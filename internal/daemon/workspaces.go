@@ -634,8 +634,9 @@ func (m *Workspaces) restartWithPatterns(ctx context.Context, name string, old *
 	m.mu.Lock()
 	m.served[name] = next
 	m.mu.Unlock()
-	if old.err != nil {
-		// its root came back: the registry learns it before its first pass, as at a start
+	if rootMoved(old, next) {
+		// its root came back, or leads elsewhere now: the registry learns it before its first
+		// pass, as at a start
 		m.readForStart()
 	}
 	close(held)

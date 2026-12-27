@@ -452,7 +452,9 @@ so a link pointed elsewhere is followed from the next one.
 - The workspace is still listed, guarded and stored under the root as configured.
 - The todo system names a workspace's variables by its root as configured. The daemon gives them
   to the workspace under where its root leads too, the spelling its documents are looked up by, so
-  a workspace configured through a link resolves its `$KB_ROOT` refs.
+  a workspace configured through a link resolves its `$KB_ROOT` refs. A restart that finds the link
+  pointed elsewhere reads the registry again, before its first pass where it can
+  (`TestARetargetedLinkResolvesWhereItLeadsNow`).
 
 In the code: `internal/daemon/todos.go`, `internal/daemon/workspaces.go`, `internal/daemon/modes.go`, `core/index/mode.go`
 
