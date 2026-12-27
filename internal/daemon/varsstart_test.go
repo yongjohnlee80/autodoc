@@ -504,3 +504,56 @@ func TestAWorkspaceConfiguredThroughASymlinkResolvesItsVariables(t *testing.T) {
 		t.Errorf("a disagreement suspected for kb: %q", got)
 	}
 }
+
+// TestARetargetedLinkResolvesWhereItLeadsNow: a workspace configured through a link is served
+// again (its patterns set) after the link was pointed at another folder. Both opens succeed, so
+// only where the root leads changed: the registry is read again before the new first pass, which
+// resolves with the workspace's variables under the new folder, and none are left under the old
+// one. Setting the patterns with the link unchanged asks for no read (the control).
+func TestARetargetedLinkResolvesWhereItLeadsNow(t *testing.T) {
+	m, _ := open(t)
+	first, second := realTemp(t), realTemp(t)
+	writeAll(t, first, kbRootFiles)
+	writeAll(t, second, kbRootFiles)
+	writeAll(t, second, map[string]string{"notes/b.md": "See [the ADR]($KB_ROOT/adrs/a.md).\n"})
+	link := filepath.Join(realTemp(t), "kb-link")
+	if err := os.Symlink(first, link); err != nil {
+		t.Skipf("no symlink here: %v", err)
+	}
+	m.SetTodoStores(servedVars(m, effectiveOwn))
+	if _, err := m.Add(context.Background(), workspace.Spec{Name: "kb", Root: link}); err != nil {
+		t.Fatal(err)
+	}
+	indexed(t, m, "kb", 2)
+	asked := m.storesWant.Load()
+	if err := m.SetPatterns(context.Background(), "kb", workspace.DefaultInclude(), workspace.DefaultExclude()); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.storesWant.Load(); got != asked {
+		t.Errorf("a restart with the link unchanged asked for %d reads of the registry, want none", got-asked)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(second, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetPatterns(context.Background(), "kb", workspace.DefaultInclude(), workspace.DefaultExclude()); err != nil {
+		t.Fatal(err)
+	}
+	if _, vars := m.storeAt(filepath.Join(second, "notes", "b.md")); vars.Get("KB_ROOT") != link {
+		t.Fatalf("as the restart returns, a document where the link leads now: KB_ROOT %q, want %q", vars.Get("KB_ROOT"), link)
+	}
+	if _, vars := m.storeAt(filepath.Join(first, "notes", "n.md")); vars.Get("KB_ROOT") != "" {
+		t.Errorf("a document where the link led before: KB_ROOT %q, want none", vars.Get("KB_ROOT"))
+	}
+	indexed(t, m, "kb", 3)
+	w, _ := m.Get("kb")
+	ls, err := w.Index().Store().Links(context.Background(), "notes/b.md", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ls) != 1 || !ls[0].Resolved || ls[0].Path != "adrs/a.md" {
+		t.Errorf("the new note's links: %+v, want its $KB_ROOT link resolved to adrs/a.md", ls)
+	}
+}
