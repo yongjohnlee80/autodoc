@@ -40,6 +40,10 @@ type TodoRegistry struct {
 	// (docs/decisions/todos.md#tasks-are-checked-by-the-todo-format): a store's documents are checked
 	// by it, never by their workspace's KB schema. nil for none.
 	Check func(src []byte) schema.Result
+	// Effective is what the todo system answers now as the variables of the workspace whose root is
+	// root, the ones workspace.vars and todos.vars show: computed apart from Vars, it is compared
+	// with them for every served workspace after each read (checkVars). nil: not compared.
+	Effective func(ctx context.Context, root string) (map[string]string, error)
 }
 
 // varsPoll is how often the registry's variable files are checked for an edit.
@@ -60,10 +64,12 @@ type registry struct {
 	roots  []string               // the workspace roots of vars, longest first
 	modes  map[string]*index.Vars // vars as a mode's, by root
 	check  func([]byte) schema.Result
+	// effective is the registry's Effective: never part of what it says (same)
+	effective func(ctx context.Context, root string) (map[string]string, error)
 }
 
 func newRegistry(r TodoRegistry) *registry {
-	g := &registry{files: r.Files, check: r.Check, modes: map[string]*index.Vars{}}
+	g := &registry{files: r.Files, check: r.Check, effective: r.Effective, modes: map[string]*index.Vars{}}
 	for _, st := range r.Stores {
 		st.Dir, st.KB = paths.Slash(st.Dir), paths.Slash(st.KB)
 		g.stores = append(g.stores, st)
@@ -89,6 +95,17 @@ func newRegistry(r TodoRegistry) *registry {
 func (g *registry) same(o *registry) bool {
 	return slices.Equal(g.stores, o.stores) && slices.Equal(g.files, o.files) &&
 		maps.EqualFunc(g.vars, o.vars, func(a, b map[string]string) bool { return maps.Equal(a, b) })
+}
+
+// rootVars are the variables a document directly in the workspace rooted at root (in the slash
+// form), in no store, resolves with: varsOf's for a path in no deeper workspace, as a map.
+func (g *registry) rootVars(root string) map[string]string {
+	for _, r := range g.roots {
+		if paths.Under(root, r) {
+			return g.vars[r]
+		}
+	}
+	return g.vars[""]
 }
 
 // varsOf are the variables a document at abs (in the slash form), in store st (nil for none),
@@ -133,8 +150,10 @@ func (m *Workspaces) SetTodoStores(list TodoStores) {
 				seen := m.storesWant.Load() // every change asked before this read is in it
 				if err := m.rereadTodoStores(); err != nil {
 					// not read, or not re-indexed: the waiting verbs are not told it was, and it is
-					// read again shortly (their wait is bounded, and logs)
+					// read again shortly (their wait is bounded, and logs); a start waiting on the
+					// read goes on (readForStart)
 					time.AfterFunc(storesRetry, m.signalStores)
+					m.storesTriedThrough(seen)
 					continue
 				}
 				m.storesReadThrough(seen)
@@ -188,10 +207,59 @@ func (m *Workspaces) signalStores() {
 // storesReadThrough records that every change up to seen has been read, and wakes TodoStoresSettled.
 func (m *Workspaces) storesReadThrough(seen int64) {
 	m.storesDone.Store(seen)
+	m.storesTriedThrough(seen)
+}
+
+// storesTriedThrough records that a read was tried for every change up to seen, read or not, and
+// wakes TodoStoresSettled and readForStart, which look again at what they wait for.
+func (m *Workspaces) storesTriedThrough(seen int64) {
+	m.storesTried.Store(seen)
 	m.mu.Lock()
 	close(m.storesRead)
 	m.storesRead = make(chan struct{})
 	m.mu.Unlock()
+}
+
+// readForStart has the reader read the todo registry again and waits until it has tried: read it
+// and re-indexed what it moved, or failed. A start calls it with its workspaces served and held
+// (start's held), so the read knows their roots and their first pass resolves every document's
+// refs with its workspace's variables (docs/decisions/todos.md#resolving-refs-in-every-document):
+// the todo system knows a workspace's root only while it is served. A read that fails is tried
+// again shortly, as for any change, and re-indexes what it moves then. With no reader, at once.
+func (m *Workspaces) readForStart() {
+	m.mu.Lock()
+	reading := m.storesReader
+	m.mu.Unlock()
+	if !reading {
+		return
+	}
+	want := m.storesWant.Add(1)
+	m.signalStores()
+	for {
+		m.mu.Lock()
+		read := m.storesRead
+		m.mu.Unlock()
+		if m.storesTried.Load() >= want {
+			break
+		}
+		select {
+		case <-read:
+		case <-m.ctx.Done():
+			return
+		}
+	}
+	if m.storesDone.Load() < want {
+		logger.Warning(m.opts.Log, nil, "the todo registry was not read as the workspaces started: they start with the variables read before it, and re-resolve once it is read")
+	}
+}
+
+// rootChanged has the todo registry read again when a workspace served anew opened where the one
+// before had not, or the reverse: the todo system knows a workspace's root, and its variables,
+// only while it is open.
+func (m *Workspaces) rootChanged(was, now *served) {
+	if (was.err == nil) != (now.err == nil) {
+		m.TodoStoresChanged()
+	}
 }
 
 // TodoStoresSettled returns once the reader has read every change TodoStoresChanged was told of
@@ -226,6 +294,7 @@ func (m *Workspaces) rereadTodoStores() error {
 	if err != nil {
 		return err
 	}
+	m.checkVars()
 	if !changed && !m.storesRevalidate {
 		return nil
 	}
@@ -454,4 +523,84 @@ func (m *Workspaces) noteTodoExcluded() {
 			m.event(w.id, "workspace.todo_excluded", detail)
 		}
 	}
+}
+
+// checkVars compares, for every served workspace, the variables its documents resolve with in the
+// index (the registry's, by its root) with the ones the todo system answers for it now
+// (registry.effective, what workspace.vars shows). The two are computed in different places, so a
+// fault in either, or in when the registry is read, shows here, whatever its cause: each
+// disagreement is logged as a warning and an event, and index.status says it (vars_disagree)
+// until a read agrees again (docs/decisions/todos.md#resolving-refs-in-every-document). The
+// reader's alone.
+func (m *Workspaces) checkVars() {
+	g := m.stores.Load()
+	if g == nil || g.vars == nil || g.effective == nil {
+		return
+	}
+	type ws struct {
+		id         int64
+		name, root string
+	}
+	m.mu.Lock()
+	var all []ws
+	for name, s := range m.served {
+		if s.err == nil && s.ix != nil {
+			all = append(all, ws{s.id, name, paths.Slash(diskRoot(s.root, s.canon))})
+		}
+	}
+	m.mu.Unlock()
+	for _, w := range all {
+		want, err := g.effective(m.ctx, w.root)
+		if err != nil {
+			logger.Warning(m.opts.Log, err, "workspace "+w.name+": its variables could not be read to compare with the index's")
+			continue
+		}
+		m.noteVars(w.id, w.name, varsDiffer(g.rootVars(w.root), want))
+	}
+}
+
+// varsDiffer says how held, the index's variables, differ from want, the todo system's: each name
+// whose values differ, in order. "" when they agree.
+func varsDiffer(held, want map[string]string) string {
+	names := map[string]bool{}
+	for n := range held {
+		names[n] = true
+	}
+	for n := range want {
+		names[n] = true
+	}
+	var out []string
+	for _, n := range slices.Sorted(maps.Keys(names)) {
+		if held[n] != want[n] {
+			out = append(out, fmt.Sprintf("%s: the index resolves %q, workspace.vars answers %q", n, held[n], want[n]))
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+// noteVars records how workspace id's variables disagree ("" when they agree) for index.status, and
+// logs each new disagreement, and an agreement after one.
+func (m *Workspaces) noteVars(id int64, name, why string) {
+	m.mu.Lock()
+	was := m.varsDisagree[id]
+	if why == "" {
+		delete(m.varsDisagree, id)
+	} else {
+		m.varsDisagree[id] = why
+	}
+	m.mu.Unlock()
+	switch {
+	case why != "" && why != was:
+		logger.Warning(m.opts.Log, nil, logger.Fields{"event": "workspace.vars_disagree", "workspace": name, "detail": why})
+		m.event(id, "workspace.vars_disagree", why)
+	case why == "" && was != "":
+		logger.Info(m.opts.Log, logger.Fields{"event": "workspace.vars_agree", "workspace": name})
+	}
+}
+
+// varsDisagreement is how workspace id's variables disagree, for index.status; "" when they agree.
+func (m *Workspaces) varsDisagreement(id int64) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.varsDisagree[id]
 }
