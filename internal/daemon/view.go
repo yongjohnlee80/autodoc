@@ -74,6 +74,15 @@ func (v *view) Warming() []string {
 	return v.m.warming(v.name)
 }
 
+// VarsDisagree is how the variables the index resolves the workspace's documents with disagree with
+// the ones workspace.vars answers (checkVars), for index.status; "" while they agree.
+func (v *view) VarsDisagree() string {
+	if !v.opened() {
+		return ""
+	}
+	return v.m.varsDisagreement(v.s.id)
+}
+
 func (v *view) Searched() {
 	if v.opened() {
 		v.m.queue.searchWorkspace(v.name)
