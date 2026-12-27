@@ -418,10 +418,17 @@ name stays unresolved and is never read from the workspace root.
   (`app/varsrestart_test.go`) runs the restart through the daemon's own wiring, and
   `TestAStartReadsTheRegistryBeforeTheFirstPass` (`internal/daemon/varsstart_test.go`) runs it
   in the daemon package.
+- So a start, and adding a workspace, wait for that read. A read held up (a variable file on a
+  mount that does not answer) holds them up with it, as opening a root on such a mount already
+  does.
 - The variables the index holds for a workspace and the ones `workspace.vars` answers for it are
-  computed in two places. After each read of the registry, the daemon compares them for every
-  served workspace. A disagreement is logged as a warning and a `workspace.vars_disagree` event,
-  and `index.status` names it in `vars_disagree` until a read agrees again.
+  computed in two places. The daemon compares them for every served workspace after each read of
+  the registry and, while no read is asked for, every two seconds, so a snapshot no read ever
+  corrects (the fault above) is found. A disagreement two comparisons in a row see is logged as a
+  warning and a `workspace.vars_disagree` event, and `index.status` names it in `vars_disagree`
+  until a comparison agrees again. One seen once is not said: a comparison racing a change (a
+  workspace added, or a variable written, while a read was under way) sees it once, and the next
+  one agrees. `TestTheGuardSaysASnapshotNoReadCorrected` shows the guard finding the fault.
 
 In the code: `core/index/links.go`, `core/index/mode.go`, `internal/daemon/modes.go`, `internal/daemon/workspaces.go`, `core/todo/storevars.go`
 
@@ -443,6 +450,9 @@ so a link pointed elsewhere is followed from the next one.
   folder it leads to), the longer spelling decides which document it names. A ref spelled a third
   way is an external link: the index never resolves a ref against the disk.
 - The workspace is still listed, guarded and stored under the root as configured.
+- The todo system names a workspace's variables by its root as configured. The daemon gives them
+  to the workspace under where its root leads too, the spelling its documents are looked up by, so
+  a workspace configured through a link resolves its `$KB_ROOT` refs.
 
 In the code: `internal/daemon/todos.go`, `internal/daemon/workspaces.go`, `internal/daemon/modes.go`, `core/index/mode.go`
 

@@ -83,8 +83,9 @@ type Workspaces struct {
 	storesRead   chan struct{}
 	storesReader bool
 	// varsDisagree is how each served workspace's variables in the index disagree with the todo
-	// system's, by id, under mu (checkVars): none while they agree
-	varsDisagree map[int64]string
+	// system's, by id, under mu (checkVars): none while they agree. varsSuspect is a disagreement
+	// seen once and not yet said: it is said when the next comparison sees it again.
+	varsDisagree, varsSuspect map[int64]string
 	// storesRevalidate says the stores' last revalidation failed, so the reader does it again even
 	// when the registry reads the same (the reader's own). revalidateAll, when set (a test), is
 	// what revalidating every served workspace does.
@@ -148,6 +149,9 @@ type served struct {
 	ctx           context.Context
 	halt          func() // stops its indexer and follower; its root stays open; nil for one not opened
 	stop          func() // halts it and closes its root; nil for one not opened
+	// held, when not nil, closes once its indexer and follower may run (start): until then a
+	// revalidation leaves it to the first pass (revalidate)
+	held <-chan struct{}
 	// view is the workspace as rpc reads it, under its name now (m.mu): a rename gives it a new
 	// view, so a request already holding the old one keeps the name it began with
 	view *view
@@ -200,7 +204,7 @@ func New(ctx context.Context, db *store.Store, o Options) *Workspaces {
 	m := &Workspaces{db: db, ctx: ctx, opts: o, served: map[string]*served{}, restarting: map[string]bool{},
 		schemas: map[int64]*schemaHolder{}, texts: map[int64]*textExtensions{}, collided: map[int64]string{}, slots: slots,
 		overrides: map[string]embed.Provider{}, overrideGen: map[string]uint64{}, modes: map[int64]*modes{}, storesDirty: make(chan struct{}, 1), storesRead: make(chan struct{}),
-		varsDisagree: map[int64]string{}}
+		varsDisagree: map[int64]string{}, varsSuspect: map[int64]string{}}
 	m.queue = newEmbeddingQueue(m)
 	if o.Guard != nil {
 		o.Guard.SetServed(m.boundsRoots)
@@ -396,7 +400,7 @@ func (m *Workspaces) start(id int64, c workspace.Spec, held <-chan struct{}) (*s
 	s := &served{id: id, override: override, root: c.Root, canon: canon, include: c.Include, exclude: c.Exclude,
 		ix: ix, follower: f, schema: sh, text: text, sectionTokens: sectionTokens, policy: policy,
 		provider: rpc.ProviderChoice{Override: override, Err: errText(providerErr)},
-		ctx:      ctx, halt: halt, stop: stop}
+		ctx:      ctx, halt: halt, stop: stop, held: held}
 	s.name.Store(&c.Name)
 	// every request reaches the files through the guard; the indexer and the follower, which no
 	// request drives, read the root as it is
@@ -407,6 +411,19 @@ func (m *Workspaces) start(id int64, c workspace.Spec, held <-chan struct{}) (*s
 	s.view = &view{m: m, s: s, name: c.Name}
 	m.refreshOperations(c.Name, s.fsys)
 	return s, nil
+}
+
+// isHeld reports whether s's indexer and follower still wait to run (start's held).
+func (s *served) isHeld() bool {
+	if s.held == nil {
+		return false
+	}
+	select {
+	case <-s.held:
+		return false
+	default:
+		return true
+	}
 }
 
 // released waits until held closes (nil: at once) and reports whether the start goes on: false
@@ -456,13 +473,13 @@ func (m *Workspaces) revalidate(id int64) error {
 	m.mu.Lock()
 	var ix *index.Indexer
 	for _, s := range m.served {
-		if s.id == id && s.stop != nil {
+		if s.id == id && s.stop != nil && !s.isHeld() {
 			ix = s.ix
 		}
 	}
 	m.mu.Unlock()
 	if ix == nil {
-		return nil // not started yet: its first pass compares the new fingerprint itself
+		return nil // not started yet, or held: its first pass compares the new fingerprint itself
 	}
 	if err := ix.Revalidate(m.ctx); err != nil {
 		logger.Warning(m.opts.Log, err, "revalidating files after a schema change")
@@ -844,6 +861,7 @@ func (m *Workspaces) Remove(ctx context.Context, name string) error {
 		}
 		delete(m.texts, s.id)
 		delete(m.varsDisagree, s.id)
+		delete(m.varsSuspect, s.id)
 		m.TodoStoresChanged()
 	}
 	return err
