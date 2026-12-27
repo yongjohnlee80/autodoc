@@ -270,13 +270,23 @@ func (m *Workspaces) readForStart() {
 	}
 }
 
-// rootChanged has the todo registry read again when a workspace served anew opened where the one
-// before had not, or the reverse: the todo system knows a workspace's root, and its variables,
-// only while it is open.
+// rootChanged has the todo registry read again when rootMoved says a workspace served anew is
+// known to it otherwise than the one before.
 func (m *Workspaces) rootChanged(was, now *served) {
-	if (was.err == nil) != (now.err == nil) {
+	if rootMoved(was, now) {
 		m.TodoStoresChanged()
 	}
+}
+
+// rootMoved reports whether now, a workspace served anew, opened where was had not, or the reverse,
+// or opened where its root leads elsewhere on the disk (a link pointed at another folder): the
+// todo system knows a workspace's root only while it is open, and the registry gives its variables
+// under where the root leads (newRegistryAt), so either way the registry read before is not now's.
+func rootMoved(was, now *served) bool {
+	if (was.err == nil) != (now.err == nil) {
+		return true
+	}
+	return now.err == nil && paths.Slash(diskRoot(was.root, was.canon)) != paths.Slash(diskRoot(now.root, now.canon))
 }
 
 // TodoStoresSettled returns once the reader has read every change TodoStoresChanged was told of
