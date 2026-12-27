@@ -68,7 +68,13 @@ type registry struct {
 	effective func(ctx context.Context, root string) (map[string]string, error)
 }
 
-func newRegistry(r TodoRegistry) *registry {
+func newRegistry(r TodoRegistry) *registry { return newRegistryAt(r, nil) }
+
+// newRegistryAt is r's registry with disk, the roots (slash form) of served workspaces configured
+// by another spelling than the one their root leads to on the disk, by that spelling: a workspace's
+// variables are also its under the disk's spelling, the one its documents are looked up by
+// (docs/decisions/todos.md#a-root-is-compared-where-the-disk-says-it-is).
+func newRegistryAt(r TodoRegistry, disk map[string]string) *registry {
 	g := &registry{files: r.Files, check: r.Check, effective: r.Effective, modes: map[string]*index.Vars{}}
 	for _, st := range r.Stores {
 		st.Dir, st.KB = paths.Slash(st.Dir), paths.Slash(st.KB)
@@ -79,6 +85,13 @@ func newRegistry(r TodoRegistry) *registry {
 		g.vars = make(map[string]map[string]string, len(r.Vars))
 		for root, vs := range r.Vars {
 			g.vars[paths.Slash(root)] = vs
+		}
+		for configured, there := range disk {
+			if vs, ok := g.vars[configured]; ok {
+				if _, own := g.vars[there]; !own {
+					g.vars[there] = vs
+				}
+			}
 		}
 	}
 	for root, vs := range g.vars {
@@ -160,6 +173,10 @@ func (m *Workspaces) SetTodoStores(list TodoStores) {
 			case <-poll.C:
 				if m.varsFilesChanged() {
 					m.rereadTodoStores()
+				} else if m.storesDone.Load() == m.storesWant.Load() {
+					// no read is asked for: what the index holds is compared again, so a snapshot
+					// no read corrects (a read missed) is said within two polls
+					m.checkVars()
 				}
 			}
 		}
@@ -249,7 +266,7 @@ func (m *Workspaces) readForStart() {
 		}
 	}
 	if m.storesDone.Load() < want {
-		logger.Warning(m.opts.Log, nil, "the todo registry was not read as the workspaces started: they start with the variables read before it, and re-resolve once it is read")
+		logger.Warning(m.opts.Log, nil, "the todo registry's read as the workspaces started did not finish (the read, or the re-indexing after it, failed, and is tried again shortly): a workspace may start with the variables read before it, and re-resolves once the read succeeds")
 	}
 }
 
@@ -334,6 +351,14 @@ func (m *Workspaces) revalidateServed() error {
 func (m *Workspaces) readTodoStores() (bool, error) {
 	m.mu.Lock()
 	list := m.todoStores
+	disk := map[string]string{}
+	for _, s := range m.served {
+		if s.err == nil && s.ix != nil {
+			if configured, there := paths.Slash(paths.Clean(s.root)), paths.Slash(diskRoot(s.root, s.canon)); there != configured {
+				disk[configured] = there
+			}
+		}
+	}
 	m.mu.Unlock()
 	if list == nil {
 		return false, nil
@@ -343,7 +368,7 @@ func (m *Workspaces) readTodoStores() (bool, error) {
 		logger.Warning(m.opts.Log, err, "reading the todo stores: the workspaces keep the stores they had")
 		return false, err
 	}
-	g := newRegistry(got)
+	g := newRegistryAt(got, disk)
 	if old := m.stores.Load(); old != nil && old.same(g) {
 		return false, nil
 	}
@@ -526,36 +551,47 @@ func (m *Workspaces) noteTodoExcluded() {
 }
 
 // checkVars compares, for every served workspace, the variables its documents resolve with in the
-// index (the registry's, by its root) with the ones the todo system answers for it now
-// (registry.effective, what workspace.vars shows). The two are computed in different places, so a
-// fault in either, or in when the registry is read, shows here, whatever its cause: each
-// disagreement is logged as a warning and an event, and index.status says it (vars_disagree)
-// until a read agrees again (docs/decisions/todos.md#resolving-refs-in-every-document). The
-// reader's alone.
+// index (the registry's, by where its root leads) with the ones the todo system answers for it now
+// (registry.effective, by its root as configured: what workspace.vars shows). The two are computed
+// in different places, so a fault in either, or in when the registry is read, shows here, whatever
+// its cause: a disagreement seen by two comparisons in a row is logged as a warning and an event,
+// and index.status says it (vars_disagree) until one agrees again
+// (docs/decisions/todos.md#resolving-refs-in-every-document). The reader runs it after each read
+// and, while no read is asked for, at each poll, so a snapshot that no read ever corrects is said.
+// A comparison racing a change (a workspace served, or a variable written, while a read was under
+// way) sees a disagreement once; the next comparison, the change's own read or the next poll,
+// sees them agree.
 func (m *Workspaces) checkVars() {
 	g := m.stores.Load()
 	if g == nil || g.vars == nil || g.effective == nil {
 		return
 	}
 	type ws struct {
-		id         int64
-		name, root string
+		s                  *served
+		name, root, onDisk string
 	}
 	m.mu.Lock()
 	var all []ws
 	for name, s := range m.served {
 		if s.err == nil && s.ix != nil {
-			all = append(all, ws{s.id, name, paths.Slash(diskRoot(s.root, s.canon))})
+			all = append(all, ws{s, name, paths.Clean(s.root), paths.Slash(diskRoot(s.root, s.canon))})
 		}
 	}
 	m.mu.Unlock()
-	for _, w := range all {
+	whys := make([]string, len(all))
+	read := make([]bool, len(all))
+	for i, w := range all {
 		want, err := g.effective(m.ctx, w.root)
 		if err != nil {
 			logger.Warning(m.opts.Log, err, "workspace "+w.name+": its variables could not be read to compare with the index's")
 			continue
 		}
-		m.noteVars(w.id, w.name, varsDiffer(g.rootVars(w.root), want))
+		whys[i], read[i] = varsDiffer(g.rootVars(w.onDisk), want), true
+	}
+	for i, w := range all {
+		if read[i] {
+			m.noteVars(w.s, w.name, whys[i])
+		}
 	}
 }
 
@@ -578,19 +614,35 @@ func varsDiffer(held, want map[string]string) string {
 	return strings.Join(out, "; ")
 }
 
-// noteVars records how workspace id's variables disagree ("" when they agree) for index.status, and
-// logs each new disagreement, and an agreement after one.
-func (m *Workspaces) noteVars(id int64, name, why string) {
+// noteVars records how s's variables disagree ("" when they agree) for index.status: a disagreement
+// once it is seen twice in a row (a variable written while a read was under way is seen once), an
+// agreement at once. It logs each new disagreement it records, and an agreement after one. Nothing
+// is recorded for a workspace no longer served as s (removed or restarted since it was compared).
+func (m *Workspaces) noteVars(s *served, name, why string) {
 	m.mu.Lock()
+	if m.served[name] != s {
+		m.mu.Unlock()
+		return
+	}
+	id := s.id
 	was := m.varsDisagree[id]
-	if why == "" {
+	said := false
+	switch {
+	case why == "":
 		delete(m.varsDisagree, id)
-	} else {
+		delete(m.varsSuspect, id)
+	case why == was:
+		delete(m.varsSuspect, id)
+	case why == m.varsSuspect[id]:
 		m.varsDisagree[id] = why
+		delete(m.varsSuspect, id)
+		said = true
+	default:
+		m.varsSuspect[id] = why
 	}
 	m.mu.Unlock()
 	switch {
-	case why != "" && why != was:
+	case said:
 		logger.Warning(m.opts.Log, nil, logger.Fields{"event": "workspace.vars_disagree", "workspace": name, "detail": why})
 		m.event(id, "workspace.vars_disagree", why)
 	case why == "" && was != "":

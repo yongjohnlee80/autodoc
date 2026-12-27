@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -288,9 +289,9 @@ func TestAWorkspaceWhoseRootCameBackResolvesItsVariables(t *testing.T) {
 
 // TestTheIndexsVariablesAreComparedWithTheWorkspaces: the variables the index holds for a served
 // workspace are compared with the ones the todo system answers for it (Effective, workspace.vars'),
-// after each read of the registry. A registry that gives the workspace none of its own (the fault
-// this guards against) is said: index.status's vars_disagree names KB_ROOT, and an event is logged.
-// Once a read agrees, it is no longer said.
+// after each read of the registry and at each poll. A registry that gives the workspace none of its
+// own (the fault this guards against) is said once two comparisons saw it: index.status's
+// vars_disagree names KB_ROOT, and an event is logged. Once a read agrees, it is no longer said.
 func TestTheIndexsVariablesAreComparedWithTheWorkspaces(t *testing.T) {
 	m, db := open(t)
 	root := realTemp(t)
@@ -311,19 +312,9 @@ func TestTheIndexsVariablesAreComparedWithTheWorkspaces(t *testing.T) {
 	}
 	w, _ := m.Get("kb")
 	said := func() string { return w.(*view).VarsDisagree() }
-	if got := said(); !strings.Contains(got, "KB_ROOT") {
-		t.Fatalf("vars_disagree %q after the read: want KB_ROOT named", got)
-	}
-	evs, _, _, err := db.Events(context.Background(), 0, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	logged := false
-	for _, e := range evs {
-		logged = logged || (e.Kind == "workspace.vars_disagree" && e.Workspace == "kb" && strings.Contains(e.Detail, "KB_ROOT"))
-	}
-	if !logged {
-		t.Errorf("no workspace.vars_disagree event naming KB_ROOT: %+v", evs)
+	eventually(t, "vars_disagree naming KB_ROOT", func() bool { return strings.Contains(said(), "KB_ROOT") })
+	if n := disagreeEvents(t, db, "kb"); n != 1 {
+		t.Errorf("%d workspace.vars_disagree events naming KB_ROOT, want 1", n)
 	}
 	right.Store(true)
 	m.TodoStoresChanged()
@@ -332,5 +323,184 @@ func TestTheIndexsVariablesAreComparedWithTheWorkspaces(t *testing.T) {
 	}
 	if got := said(); got != "" {
 		t.Errorf("vars_disagree %q once the registry agrees: want none", got)
+	}
+}
+
+// disagreeEvents counts the workspace.vars_disagree events logged for workspace name naming KB_ROOT.
+func disagreeEvents(t *testing.T, db *store.Store, name string) int {
+	t.Helper()
+	evs, _, _, err := db.Events(context.Background(), 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range evs {
+		if e.Kind == "workspace.vars_disagree" && e.Workspace == name && strings.Contains(e.Detail, "KB_ROOT") {
+			n++
+		}
+	}
+	return n
+}
+
+// suspected is the disagreement seen once and not yet said for workspace name, "" for none.
+func suspected(m *Workspaces, name string) string {
+	w, ok := m.Get(name)
+	if !ok {
+		return ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.varsSuspect[w.(*view).s.id]
+}
+
+// effectiveOwn is a todo system's Effective that gives each root its own KB_ROOT.
+func effectiveOwn(_ context.Context, r string) (map[string]string, error) {
+	return map[string]string{"HOME": "/h", "KB_ROOT": r}, nil
+}
+
+// TestTheGuardSaysASnapshotNoReadCorrected: the fault the guard is for is a snapshot taken wrong
+// with no read after it (as when the registry was read before the workspaces were served). The
+// registry here is read once more with the workspace's variables missing, and nothing asks for a
+// read: the polls compare what the index holds, and say it.
+func TestTheGuardSaysASnapshotNoReadCorrected(t *testing.T) {
+	m, db := open(t)
+	root := realTemp(t)
+	writeAll(t, root, kbRootFiles)
+	var wrong atomic.Bool
+	m.SetTodoStores(func(ctx context.Context) (TodoRegistry, error) {
+		r, _ := servedVars(m, effectiveOwn)(ctx)
+		if wrong.Load() {
+			delete(r.Vars, root)
+		}
+		return r, nil
+	})
+	if _, err := m.Add(context.Background(), workspace.Spec{Name: "kb", Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := m.Get("kb")
+	if got := w.(*view).VarsDisagree(); got != "" {
+		t.Fatalf("vars_disagree %q while the registry is right", got)
+	}
+	wrong.Store(true)
+	if _, err := m.readTodoStores(); err != nil { // a read nothing compares after
+		t.Fatal(err)
+	}
+	eventually(t, "the polls saying KB_ROOT", func() bool { return strings.Contains(w.(*view).VarsDisagree(), "KB_ROOT") })
+	if n := disagreeEvents(t, db, "kb"); n != 1 {
+		t.Errorf("%d workspace.vars_disagree events naming KB_ROOT, want 1", n)
+	}
+}
+
+// TestAWorkspaceServedDuringAReadIsNotSaidToDisagree: a read under way when a workspace is added
+// was not given the workspace (TodoRoots listed before it was served), so its snapshot holds none of
+// the workspace's variables, and its comparison, made with the workspace served, sees them differ
+// once. The Add's own read then agrees: nothing is said, no event is logged.
+func TestAWorkspaceServedDuringAReadIsNotSaidToDisagree(t *testing.T) {
+	m, db := open(t)
+	root := realTemp(t)
+	writeAll(t, root, kbRootFiles)
+	vars := servedVars(m, effectiveOwn)
+	var hold atomic.Bool
+	inside, proceed := make(chan struct{}), make(chan struct{})
+	m.SetTodoStores(func(ctx context.Context) (TodoRegistry, error) {
+		r, err := vars(ctx) // the served workspaces, listed now
+		if hold.CompareAndSwap(true, false) {
+			close(inside)
+			select {
+			case <-proceed:
+			case <-time.After(10 * time.Second):
+			}
+		}
+		return r, err
+	})
+	if err := m.OpenAll(); err != nil {
+		t.Fatal(err)
+	}
+	hold.Store(true)
+	m.TodoStoresChanged() // a read, under way while the workspace is added
+	<-inside
+	added := make(chan error, 1)
+	go func() {
+		_, err := m.Add(context.Background(), workspace.Spec{Name: "kb", Root: root})
+		added <- err
+	}()
+	eventually(t, "kb served", func() bool { _, ok := m.Get("kb"); return ok })
+	close(proceed)
+	if err := <-added; err != nil {
+		t.Fatal(err)
+	}
+	if err := m.TodoStoresSettled(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := suspected(m, "kb"); got != "" {
+		t.Errorf("a disagreement suspected for kb, %q: the read under way was compared for a workspace it was not given", got)
+	}
+	if n := disagreeEvents(t, db, "kb"); n != 0 {
+		t.Errorf("%d workspace.vars_disagree events for kb, want none", n)
+	}
+}
+
+// TestAVariableWrittenDuringAReadIsNotSaid: a comparison that sees the todo system answer otherwise
+// than the snapshot it just read (a variable written between the two) is not said: the next
+// comparison sees them agree. Here Effective answers another KB_ROOT once.
+func TestAVariableWrittenDuringAReadIsNotSaid(t *testing.T) {
+	m, db := open(t)
+	root := realTemp(t)
+	writeAll(t, root, kbRootFiles)
+	var once atomic.Bool
+	effective := func(ctx context.Context, r string) (map[string]string, error) {
+		vs, _ := effectiveOwn(ctx, r)
+		if once.CompareAndSwap(true, false) {
+			vs["KB_ROOT"] = "/written/meanwhile"
+		}
+		return vs, nil
+	}
+	m.SetTodoStores(servedVars(m, effective))
+	if _, err := m.Add(context.Background(), workspace.Spec{Name: "kb", Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	once.Store(true)
+	m.TodoStoresChanged()
+	if err := m.TodoStoresSettled(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if once.Load() {
+		t.Fatal("the read compared nothing: this cell would show nothing")
+	}
+	eventually(t, "the next comparison agreeing", func() bool { return suspected(m, "kb") == "" })
+	w, _ := m.Get("kb")
+	if got := w.(*view).VarsDisagree(); got != "" {
+		t.Errorf("vars_disagree %q, want none", got)
+	}
+	if n := disagreeEvents(t, db, "kb"); n != 0 {
+		t.Errorf("%d workspace.vars_disagree events for kb, want none", n)
+	}
+}
+
+// TestAWorkspaceConfiguredThroughASymlinkResolvesItsVariables: the todo system names a workspace's
+// variables by its root as configured, here a link; its documents are looked up by where the root
+// leads on the disk. The variables are the workspace's under both spellings, so its $KB_ROOT links
+// resolve, and the guard finds the index and workspace.vars agreeing.
+func TestAWorkspaceConfiguredThroughASymlinkResolvesItsVariables(t *testing.T) {
+	m, _ := open(t)
+	root := realTemp(t)
+	writeAll(t, root, kbRootFiles)
+	link := filepath.Join(realTemp(t), "kb-link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skipf("no symlink here: %v", err)
+	}
+	m.SetTodoStores(servedVars(m, effectiveOwn))
+	if _, err := m.Add(context.Background(), workspace.Spec{Name: "kb", Root: link}); err != nil {
+		t.Fatal(err)
+	}
+	if _, vars := m.storeAt(filepath.Join(root, "notes", "n.md")); vars.Get("KB_ROOT") != link {
+		t.Fatalf("a document where the link leads: KB_ROOT %q, want %q", vars.Get("KB_ROOT"), link)
+	}
+	indexed(t, m, "kb", 2)
+	if ls := noteLinks(t, m, "kb"); !allResolved(ls) {
+		t.Errorf("after the first pass: %+v, want both links resolved", ls)
+	}
+	if got := suspected(m, "kb"); got != "" {
+		t.Errorf("a disagreement suspected for kb: %q", got)
 	}
 }
