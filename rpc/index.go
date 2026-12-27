@@ -122,8 +122,13 @@ type statusJSON struct {
 	HeldUnchecked       int64           `json:"held_unchecked"`
 	Following           *followingJSON  `json:"following,omitempty"`
 	Warming             []string        `json:"warming,omitempty"`
+	VarsDisagree        string          `json:"vars_disagree,omitempty"` // absent while the index's variables agree with workspace.vars'
 	Embeddings          *embeddingsJSON `json:"embeddings,omitempty"`
 }
+
+// varsChecked is a workspace that compares the variables its index resolves documents with to the
+// ones workspace.vars answers (docs/decisions/todos.md#resolving-refs-in-every-document).
+type varsChecked interface{ VarsDisagree() string }
 
 type failingJSON struct {
 	Path     string `json:"path"`
@@ -173,6 +178,9 @@ func statusOf(st index.Status, w Workspace) statusJSON {
 		out.Following = &followingJSON{Mode: f.Following, Error: f.Err, Retrying: f.Retrying}
 	}
 	out.Warming = w.Warming()
+	if c, ok := w.(varsChecked); ok {
+		out.VarsDisagree = c.VarsDisagree()
+	}
 	if e := st.Embeddings; e != nil {
 		emb := &embeddingsJSON{Provider: e.Provider, Model: e.Model, Target: e.Target, Texts: e.Texts, Pending: e.Pending,
 			Semantic: e.Semantic, LastError: e.LastErr, Refused: e.Refused, TargetPending: e.TargetPending,

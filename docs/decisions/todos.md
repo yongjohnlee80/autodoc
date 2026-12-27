@@ -406,8 +406,24 @@ name stays unresolved and is never read from the workspace root.
   resolves only through `$HOME`, the global variables and the environment.
 - A workspace's variables are part of its documents' indexer version, so a variable change
   re-indexes exactly the documents whose refs use it, with no file edited.
+- The variables are right from the first pass after a daemon start. The todo system knows a
+  workspace's root, and with it the workspace's variables, only while the workspace is served. So
+  the daemon opens every stored workspace with its indexer and follower held, reads the todo
+  registry again, and only then lets them run. Adding a workspace, and serving one again once its
+  root is back, do the same; a workspace that stops or starts opening reads the registry again.
+  A document an older build indexed with other variables is re-indexed by its indexer version on
+  that first pass, with nothing for the user to do. Before 2026-12-27 the registry was read before
+  any workspace was served and not again at a start, so every `$KB_ROOT` link stayed unresolved
+  until some other change read it. `TestAfterARestartEveryWorkspaceVariableLinkResolves`
+  (`app/varsrestart_test.go`) runs the restart through the daemon's own wiring, and
+  `TestAStartReadsTheRegistryBeforeTheFirstPass` (`internal/daemon/varsstart_test.go`) runs it
+  in the daemon package.
+- The variables the index holds for a workspace and the ones `workspace.vars` answers for it are
+  computed in two places. After each read of the registry, the daemon compares them for every
+  served workspace. A disagreement is logged as a warning and a `workspace.vars_disagree` event,
+  and `index.status` names it in `vars_disagree` until a read agrees again.
 
-In the code: `core/index/links.go`, `core/index/mode.go`, `internal/daemon/modes.go`, `core/todo/storevars.go`
+In the code: `core/index/links.go`, `core/index/mode.go`, `internal/daemon/modes.go`, `internal/daemon/workspaces.go`, `core/todo/storevars.go`
 
 ## A root is compared where the disk says it is
 

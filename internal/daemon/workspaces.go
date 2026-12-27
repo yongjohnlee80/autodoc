@@ -73,11 +73,18 @@ type Workspaces struct {
 	stores      atomic.Pointer[registry]
 	storesDirty chan struct{} // TodoStoresChanged's signal to the reader, one pending at most
 	// storesWant counts TodoStoresChanged's calls, storesDone the count the reader had seen when
-	// its last read (and the revalidation after it) finished; storesRead closes when it does, and
-	// is made anew (TodoStoresSettled). storesReader says the reader runs (SetTodoStores).
+	// its last read (and the revalidation after it) finished; storesRead closes when it does, or
+	// when a read fails, and is made anew (TodoStoresSettled, readForStart). storesReader says the
+	// reader runs (SetTodoStores).
 	storesWant, storesDone atomic.Int64
-	storesRead             chan struct{}
-	storesReader           bool
+	// storesTried is the count the reader had seen when its last read was tried, read or not
+	// (readForStart)
+	storesTried  atomic.Int64
+	storesRead   chan struct{}
+	storesReader bool
+	// varsDisagree is how each served workspace's variables in the index disagree with the todo
+	// system's, by id, under mu (checkVars): none while they agree
+	varsDisagree map[int64]string
 	// storesRevalidate says the stores' last revalidation failed, so the reader does it again even
 	// when the registry reads the same (the reader's own). revalidateAll, when set (a test), is
 	// what revalidating every served workspace does.
@@ -192,7 +199,8 @@ func New(ctx context.Context, db *store.Store, o Options) *Workspaces {
 	}
 	m := &Workspaces{db: db, ctx: ctx, opts: o, served: map[string]*served{}, restarting: map[string]bool{},
 		schemas: map[int64]*schemaHolder{}, texts: map[int64]*textExtensions{}, collided: map[int64]string{}, slots: slots,
-		overrides: map[string]embed.Provider{}, overrideGen: map[string]uint64{}, modes: map[int64]*modes{}, storesDirty: make(chan struct{}, 1), storesRead: make(chan struct{})}
+		overrides: map[string]embed.Provider{}, overrideGen: map[string]uint64{}, modes: map[int64]*modes{}, storesDirty: make(chan struct{}, 1), storesRead: make(chan struct{}),
+		varsDisagree: map[int64]string{}}
 	m.queue = newEmbeddingQueue(m)
 	if o.Guard != nil {
 		o.Guard.SetServed(m.boundsRoots)
@@ -223,6 +231,13 @@ var pastDefaultExcludes = [][]string{
 // OpenAll serves every workspace the store has. One whose root cannot be opened is listed with its
 // error, and served once it is added again. A workspace still on a past default exclude moves to
 // the current one first.
+//
+// Every workspace is opened first, its indexer and follower held, and the todo registry is read
+// again once they are all served: the variables a document resolves with are keyed by its
+// workspace's root, which the todo system knows only for a served workspace. So the first pass
+// after a start resolves every $NAME ref with its workspace's variables, and a document an older
+// build indexed with others is re-indexed by its indexer version
+// (docs/decisions/todos.md#resolving-refs-in-every-document).
 func (m *Workspaces) OpenAll() error {
 	m.chg.Lock()
 	defer m.chg.Unlock()
@@ -242,12 +257,15 @@ func (m *Workspaces) OpenAll() error {
 		logger.Info(m.opts.Log, logger.Fields{"event": "workspace moved to the current default exclude",
 			"workspace": w.Name, "exclude": workspace.DefaultExclude()})
 	}
+	held := make(chan struct{})
 	for _, w := range ws {
-		s := m.serve(w.ID, workspace.Spec{Name: w.Name, Root: w.Root, Include: w.Include, Exclude: w.Exclude})
+		s := m.serveHeld(w.ID, workspace.Spec{Name: w.Name, Root: w.Root, Include: w.Include, Exclude: w.Exclude}, held)
 		m.mu.Lock()
 		m.served[w.Name] = s
 		m.mu.Unlock()
 	}
+	m.readForStart()
+	close(held)
 	m.queue.start()
 	m.noteTodoExcluded()
 	return nil
@@ -263,8 +281,11 @@ func pastDefault(exclude []string) bool {
 }
 
 // serve starts a stored workspace, or lists it with the error that kept it from starting.
-func (m *Workspaces) serve(id int64, c workspace.Spec) *served {
-	s, err := m.start(id, c)
+func (m *Workspaces) serve(id int64, c workspace.Spec) *served { return m.serveHeld(id, c, nil) }
+
+// serveHeld is serve, its indexer and follower held until held closes (start's).
+func (m *Workspaces) serveHeld(id int64, c workspace.Spec, held <-chan struct{}) *served {
+	s, err := m.start(id, c, held)
 	if err != nil {
 		logger.Warning(m.opts.Log, err, "workspace not served: "+c.Name)
 		s = &served{id: id, root: c.Root, include: c.Include, exclude: c.Exclude, err: err}
@@ -277,8 +298,10 @@ func (m *Workspaces) serve(id int64, c workspace.Spec) *served {
 // code never sets it.
 var startFault func(name string) error
 
-// start opens a workspace's root and starts its indexer and follower.
-func (m *Workspaces) start(id int64, c workspace.Spec) (*served, error) {
+// start opens a workspace's root and starts its indexer and follower. With held, they begin only
+// once it closes, so a start can make its workspace served before its first pass (OpenAll, Add); a
+// halt or stop before then ends them unstarted. nil: at once.
+func (m *Workspaces) start(id int64, c workspace.Spec, held <-chan struct{}) (*served, error) {
 	if startFault != nil {
 		if err := startFault(c.Name); err != nil {
 			return nil, err
@@ -348,12 +371,18 @@ func (m *Workspaces) start(id int64, c workspace.Spec) (*served, error) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
+		if !released(ctx, held) {
+			return
+		}
 		if err := ix.Run(ctx); err != nil && ctx.Err() == nil {
 			logger.Error(m.opts.Log, err, "indexer stopped: "+c.Name)
 		}
 	}()
 	go func() {
 		defer wg.Done()
+		if !released(ctx, held) {
+			return
+		}
 		_ = f.Run(ctx)
 	}()
 	halt := func() {
@@ -378,6 +407,20 @@ func (m *Workspaces) start(id int64, c workspace.Spec) (*served, error) {
 	s.view = &view{m: m, s: s, name: c.Name}
 	m.refreshOperations(c.Name, s.fsys)
 	return s, nil
+}
+
+// released waits until held closes (nil: at once) and reports whether the start goes on: false
+// once ctx ended first, a halt before the workspace began.
+func released(ctx context.Context, held <-chan struct{}) bool {
+	if held == nil {
+		return true
+	}
+	select {
+	case <-held:
+		return ctx.Err() == nil
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // schemaHolder is workspace id's schema holder, made on its first start.
@@ -498,6 +541,7 @@ func (m *Workspaces) SetEmbedding(p embed.Provider) {
 		delete(m.restarting, name)
 		m.mu.Unlock()
 		s.stop() // the halt is done; this closes the old root
+		m.rootChanged(s, next)
 	}
 }
 
@@ -559,18 +603,25 @@ func (m *Workspaces) restartWithPatterns(ctx context.Context, name string, old *
 	if old.stop != nil {
 		old.stop()
 	}
-	next, err := m.start(old.id, candidate)
+	held := make(chan struct{})
+	next, err := m.start(old.id, candidate, held)
 	if err != nil {
 		rollbackErr := m.db.SetWorkspacePatterns(context.WithoutCancel(ctx), old.id, old.include, old.exclude)
 		restored := m.serve(old.id, workspace.Spec{Name: name, Root: old.root, Include: old.include, Exclude: old.exclude})
 		m.mu.Lock()
 		m.served[name] = restored
 		m.mu.Unlock()
+		m.rootChanged(old, restored)
 		return errors.Join(err, rollbackErr)
 	}
 	m.mu.Lock()
 	m.served[name] = next
 	m.mu.Unlock()
+	if old.err != nil {
+		// its root came back: the registry learns it before its first pass, as at a start
+		m.readForStart()
+	}
+	close(held)
 	return nil
 }
 
@@ -692,7 +743,8 @@ func (m *Workspaces) Add(ctx context.Context, c workspace.Spec) (rpc.Workspace, 
 	if err != nil {
 		return nil, err
 	}
-	s, err := m.start(row.ID, c)
+	held := make(chan struct{})
+	s, err := m.start(row.ID, c, held)
 	if err != nil {
 		// the root went away between the check and the start: undo the row
 		_ = m.db.RemoveWorkspace(context.WithoutCancel(ctx), row.ID)
@@ -701,10 +753,12 @@ func (m *Workspaces) Add(ctx context.Context, c workspace.Spec) (rpc.Workspace, 
 	m.mu.Lock()
 	m.served[c.Name] = s
 	m.mu.Unlock()
+	// a new workspace can own todo stores and has variables: the registry the modes read is read
+	// again, served, before its first pass, which then resolves its refs with them
+	m.readForStart()
+	close(held)
 	m.queue.start()
 	m.queue.wakeWorkspace(c.Name)
-	// a new workspace can own todo stores and has variables: the registry the modes read is read again
-	m.TodoStoresChanged()
 	return s.view, nil
 }
 
@@ -780,6 +834,7 @@ func (m *Workspaces) Remove(ctx context.Context, name string) error {
 	defer m.mu.Unlock()
 	if back != nil {
 		m.served[name] = back
+		m.rootChanged(s, back)
 	} else { // the store no longer has it
 		delete(m.served, name)
 		m.queue.forget(name)
@@ -788,6 +843,7 @@ func (m *Workspaces) Remove(ctx context.Context, name string) error {
 			delete(m.schemas, s.id)
 		}
 		delete(m.texts, s.id)
+		delete(m.varsDisagree, s.id)
 		m.TodoStoresChanged()
 	}
 	return err

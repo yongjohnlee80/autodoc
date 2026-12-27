@@ -862,7 +862,7 @@ func todoStores(m *todo.Manager) serving.TodoStores {
 		if err != nil {
 			return serving.TodoRegistry{}, err
 		}
-		reg := serving.TodoRegistry{Stores: make([]serving.TodoStore, 0, len(list)), Check: todo.CheckFile}
+		reg := serving.TodoRegistry{Stores: make([]serving.TodoStore, 0, len(list)), Check: todo.CheckFile, Effective: m.EffectiveVars}
 		for _, s := range list {
 			reg.Stores = append(reg.Stores, serving.TodoStore{ID: s.ID, Dir: s.Path, KB: s.KB})
 		}

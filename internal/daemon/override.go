@@ -152,6 +152,7 @@ func (m *Workspaces) restartOne(name string, s *served) {
 	delete(m.restarting, name)
 	m.mu.Unlock()
 	s.stop()
+	m.rootChanged(s, next)
 	m.queue.wakeWorkspace(name)
 }
 
