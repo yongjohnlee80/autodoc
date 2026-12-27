@@ -506,6 +506,12 @@ The daemon returns the `statusJSON` snapshot (`rpc/index.go`):
 }
 ```
 
+One more field appears only when something is wrong: `vars_disagree`. It says that the variables
+the index resolves the workspace's `$NAME` links with differ from the ones `workspace.vars` shows,
+and names each variable that differs. The daemon compares the two after every read of the todo
+registry and logs a `workspace.vars_disagree` event when they differ. The field goes away once a
+read agrees again.
+
 ### Re-Indexing a Specific File (`index.reindex`)
 
 If you ever want to force the daemon to re-parse and re-index a specific document immediately via RPC, call `index.reindex` with the workspace name and workspace-relative path:
