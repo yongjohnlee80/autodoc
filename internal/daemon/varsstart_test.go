@@ -134,6 +134,99 @@ func TestAStartReadsTheRegistryBeforeTheFirstPass(t *testing.T) {
 	}
 }
 
+// TestNoDocumentIsIndexedBeforeTheStartsRegistryRead: the workspaces' indexers are held while the
+// registry is read at a start, so the first pass never runs with the variables read before it.
+// The read here waits up to 2 s for the note to show up in the index: an indexer that was not
+// held indexes it in that time, with KB_ROOT unset; a held one cannot, and the read gives up.
+func TestNoDocumentIsIndexedBeforeTheStartsRegistryRead(t *testing.T) {
+	m, db := open(t)
+	root := realTemp(t)
+	writeAll(t, root, kbRootFiles)
+	if _, err := db.AddWorkspace(context.Background(), "kb", root, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	vars := servedVars(m, nil)
+	var waited atomic.Bool
+	var early atomic.Pointer[[]index.Link] // the note's links, read during the start's read
+	m.SetTodoStores(func(ctx context.Context) (TodoRegistry, error) {
+		if w, ok := m.Get("kb"); ok && w.Err() == nil && w.Index() != nil && waited.CompareAndSwap(false, true) {
+			for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+				if ls, err := w.Index().Store().Links(ctx, "notes/n.md", nil); err == nil && len(ls) > 0 {
+					early.Store(&ls)
+					break
+				}
+			}
+		}
+		return vars(ctx)
+	})
+	if err := m.OpenAll(); err != nil {
+		t.Fatal(err)
+	}
+	if !waited.Load() {
+		t.Fatal("the registry was not read with kb served: this cell would show nothing")
+	}
+	if ls := early.Load(); ls != nil {
+		t.Fatalf("the note was indexed before the start's registry read, with %+v: its indexer was not held", *ls)
+	}
+	indexed(t, m, "kb", 2)
+	if ls := noteLinks(t, m, "kb"); !allResolved(ls) {
+		t.Errorf("after the first pass: %+v, want both links resolved", ls)
+	}
+}
+
+// TestAWorkspaceAddedLateResolvesItsVariables: a workspace added to a running daemon is known to
+// the registry before its first pass, with nothing else read or changed.
+func TestAWorkspaceAddedLateResolvesItsVariables(t *testing.T) {
+	m, _ := open(t)
+	m.SetTodoStores(servedVars(m, nil))
+	if err := m.OpenAll(); err != nil {
+		t.Fatal(err)
+	}
+	root := realTemp(t)
+	writeAll(t, root, kbRootFiles)
+	if _, err := m.Add(context.Background(), workspace.Spec{Name: "kb", Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	if _, vars := m.storeAt(filepath.Join(root, "notes", "n.md")); vars.Get("KB_ROOT") != root {
+		t.Fatalf("as Add returns: KB_ROOT %q, want %q", vars.Get("KB_ROOT"), root)
+	}
+	indexed(t, m, "kb", 2)
+	if ls := noteLinks(t, m, "kb"); !allResolved(ls) {
+		t.Errorf("after the first pass: %+v, want both links resolved", ls)
+	}
+}
+
+// TestAWorkspaceThatCannotBeServedAgainLeavesTheRegistry: a workspace served, then restarted
+// (its patterns set) where neither the new start nor the old one's restore opens, is no longer
+// served: the registry is read again, and its root's variables are gone from what the index holds.
+func TestAWorkspaceThatCannotBeServedAgainLeavesTheRegistry(t *testing.T) {
+	m, _ := open(t)
+	m.SetTodoStores(servedVars(m, nil))
+	root := realTemp(t)
+	writeAll(t, root, kbRootFiles)
+	if _, err := m.Add(context.Background(), workspace.Spec{Name: "kb", Root: root}); err != nil {
+		t.Fatal(err)
+	}
+	note := filepath.Join(root, "notes", "n.md")
+	if _, vars := m.storeAt(note); vars.Get("KB_ROOT") != root {
+		t.Fatalf("served: KB_ROOT %q, want %q", vars.Get("KB_ROOT"), root)
+	}
+	startFault = func(name string) error { return errors.New("the root went away") }
+	t.Cleanup(func() { startFault = nil })
+	if err := m.SetPatterns(context.Background(), "kb", workspace.DefaultInclude(), workspace.DefaultExclude()); err == nil {
+		t.Fatal("the restart started: this cell would show nothing")
+	}
+	if w, _ := m.Get("kb"); w.Err() == nil {
+		t.Fatal("kb is still served: this cell would show nothing")
+	}
+	if err := m.TodoStoresSettled(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, vars := m.storeAt(note); vars.Get("KB_ROOT") != "" {
+		t.Errorf("kb no longer served: KB_ROOT %q, want none (the registry was not read again)", vars.Get("KB_ROOT"))
+	}
+}
+
 // TestAStartRepairsAnIndexAnOlderStartLeftWithoutItsVariables: an index written while the registry
 // gave the workspace none of its variables (an older build's start: only those of a path in no
 // workspace) is repaired by the next start alone. The indexer version the note was indexed under
