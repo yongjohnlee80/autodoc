@@ -13,7 +13,7 @@ import (
 )
 
 // crewSetupMain runs `autodoc crew setup --kind K [--host window|nvim] [--program P]
-// [--autodoc CMD]`: it prints the crew agent's setup (crew.SetupFor) as JSON, for a
+// [--autodoc CMD] [--command-words JSON]`: it prints the crew agent's setup (crew.SetupFor) as JSON, for a
 // host to start the agent with: what to append to its command, AutoDoc's env to merge after the
 // profile's, the user-level files it needs, whether it reports its permission prompts (for
 // crew.register), and what to tell the user. The agent's environment, the profile's included, is the
@@ -31,13 +31,22 @@ func crewSetupMain(configPath string, args []string, environ []string, stdout, s
 	autodoc := fs.String("autodoc", "autodoc", "the command the agent's hooks run AutoDoc with, as a shell reads it")
 	agentDir := fs.String("agent-dir", "", "the folder the host owns for the agent, where a kind's folder files go (never the user's project)")
 	noAgentServer := fs.Bool("no-agent-server", false, "the host can't run an agent's own server (a Codex agent's app-server): the agent starts as one with no folder of its own for it does")
+	commandWords := fs.String("command-words", "", "the words of the command the host starts the agent with, as a JSON list of strings, the kind's own CLI first: given, a kind whose own flag may stand in a command once only (OpenCode's --standalone) adds it where the command lacks it; absent, or for a command that runs a wrapper of another name, it adds none")
 	mailVia := fs.String("mail-via", "", "mcp: the host registers the session with the mail_via this setup answers (crew.register's), so a kind that can read its mail through the crew MCP server is given it; absent or cli: the CLI's setup. agy, whose mail is MCP alone, is given the server either way")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *kind == "" || fs.NArg() != 0 || (*host != crew.HostNvim && *host != crew.HostWindow) || (*mailVia != "" && *mailVia != "cli" && *mailVia != "mcp") {
-		fmt.Fprintln(stderr, "usage: autodoc crew setup --kind K [--host window|nvim] [--program P] [--autodoc CMD] [--agent-dir DIR] [--no-agent-server] [--mail-via mcp|cli]")
+		fmt.Fprintln(stderr, "usage: autodoc crew setup --kind K [--host window|nvim] [--program P] [--autodoc CMD] [--agent-dir DIR] [--no-agent-server] [--command-words JSON] [--mail-via mcp|cli]")
 		return 2
+	}
+	// the command's words, when the host says them: a list with its program first, or it is no command
+	var command []string
+	if *commandWords != "" {
+		if err := json.Unmarshal([]byte(*commandWords), &command); err != nil || len(command) == 0 || command[0] == "" {
+			fmt.Fprintln(stderr, "autodoc: --command-words: want a JSON list of strings, the agent's program first")
+			return 2
+		}
 	}
 	// the crew MCP server only for a host that registers the mail mode it is answered (--mail-via
 	// mcp), or for a kind whose mail is MCP alone (agy), which its kind's default already says: a
@@ -68,7 +77,7 @@ func crewSetupMain(configPath string, args []string, environ []string, stdout, s
 		fmt.Fprintln(stderr, "autodoc:", err)
 		return 1
 	}
-	s, err := crew.SetupFor(crew.SetupInput{Kind: *kind, Program: *program, Host: *host, Autodoc: *autodoc, Env: env,
+	s, err := crew.SetupFor(crew.SetupInput{Kind: *kind, Program: *program, Command: command, Host: *host, Autodoc: *autodoc, Env: env,
 		DataDir: data, Dir: dir, AgentDir: *agentDir, Servers: servers, NoAgentServer: *noAgentServer}, filepath.Join(data, "claude-hooks.json"))
 	if err != nil {
 		fmt.Fprintln(stderr, "autodoc:", err)

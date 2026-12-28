@@ -22,13 +22,18 @@ import (
 
 // crewSetupOf is the setup of a crew agent of kind whose folder is dir, as the agent's own autodoc
 // (bin, on config) answers it: `autodoc crew setup --kind K --host window --autodoc <bin>
-// --agent-dir <dir>` (docs/decisions/crew.md: every host asks, none builds). Its mail mode, argv,
-// env, allowance, folder files and after-steps are that build's. The profile's environment
-// (environ) is the process's own, never on its command line, which any user can read.
-func CrewSetupOf(bin, config, kind, dir string, environ []string) (crew.Setup, error) {
+// --agent-dir <dir>` (docs/decisions/crew.md: every host asks, none builds), told the words of the
+// agent's command (command, AgentProfile.setupCommand) when the window can say them. Its mail
+// mode, argv, env, allowance, folder files and after-steps are that build's. The profile's
+// environment (environ) is the process's own, never on its command line, which any user can read.
+func CrewSetupOf(bin, config, kind, dir string, command, environ []string) (crew.Setup, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), crewSetupTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, CrewSetupArgs(config, kind, dir, bin)...)
+	args, err := CrewSetupArgs(config, kind, dir, bin, command)
+	if err != nil {
+		return crew.Setup{}, fmt.Errorf("crew setup: %w", err)
+	}
+	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	cmd.Env = environ
 	out, err := cmd.Output()
@@ -89,8 +94,10 @@ const crewSetupTimeout = 10 * time.Second
 // a PATH could make another (its config reaches it through $AUTODOC_CONFIG in the agent's
 // environment), its folder, and --mail-via mcp (the window registers the session with the mail_via
 // it is answered), and --no-agent-server where the window can't run an agent's own server
-// (CanRunAgentServers). Never an environment value of the profile's.
-func CrewSetupArgs(config, kind, dir, bin string) []string {
+// (CanRunAgentServers); and, when the window can say them, the words of the agent's command
+// (--command-words, a JSON list: the words the agent's own command line shows anyway). Never an
+// environment value of the profile's.
+func CrewSetupArgs(config, kind, dir, bin string, command []string) ([]string, error) {
 	args := []string{}
 	if config != "" {
 		args = append(args, "--config", config)
@@ -100,23 +107,31 @@ func CrewSetupArgs(config, kind, dir, bin string) []string {
 	if !CanRunAgentServers {
 		args = append(args, "--no-agent-server")
 	}
-	return append(args, "--mail-via", "mcp")
+	if len(command) > 0 {
+		words, err := json.Marshal(command)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--command-words", string(words))
+	}
+	return append(args, "--mail-via", "mcp"), nil
 }
 
-// askSetup runs kind's setup for the agent folder dir under environ off the loop, as the crew
-// host runs its calls (its registration's too), every start: its answer depends on the folder, the
-// profile's env, the program and the build, so none is kept for another start. then runs on the
-// loop with it. A test's seams may replace the run (agentSeams.SetupRun).
-func (a *Agents) askSetup(kind, dir string, environ []string, then func(crew.Setup, error)) {
+// askSetup runs kind's setup for the agent folder dir under environ off the loop, told the words of
+// its command (command; nil when the window can't say them), as the crew host runs its calls (its
+// registration's too), every start: its answer depends on the folder, the profile's env, the
+// command and the build, so none is kept for another start. then runs on the loop with it. A
+// test's seams may replace the run (agentSeams.SetupRun).
+func (a *Agents) askSetup(kind, dir string, command, environ []string, then func(crew.Setup, error)) {
 	run := a.seams.SetupRun()
 	if run == nil {
 		bin, config := a.AgentBin(), a.agentConfig // read on the loop
-		run = func(kind, dir string, environ []string) (crew.Setup, error) {
-			return CrewSetupOf(bin, config, kind, dir, environ)
+		run = func(kind, dir string, command, environ []string) (crew.Setup, error) {
+			return CrewSetupOf(bin, config, kind, dir, command, environ)
 		}
 	}
 	a.Crew.Go(func(context.Context) any {
-		s, err := run(kind, dir, environ)
+		s, err := run(kind, dir, command, environ)
 		return setupAnswer{s, err}
 	}, func(v any) {
 		ans, _ := v.(setupAnswer)

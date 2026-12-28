@@ -745,7 +745,7 @@ const (
 // that doesn't answer within the probe's time, is unknown: the start is refused, saying why, never
 // taken as a Codex before the flag (no flag, the registration step).
 func TestSetupForCodexWithNoFolderRefusesACodexItCantRead(t *testing.T) {
-	crew.SetCodexProbeTimeout(t, 300*time.Millisecond)
+	crew.SetCLIProbeTimeout(t, 300*time.Millisecond)
 	for name, path := range map[string]string{
 		"not found":    t.TempDir(),
 		"help fails":   newCodex(t, codexPlays{"fail", ""}),
@@ -771,7 +771,7 @@ func TestSetupForCodexWithNoFolderRefusesACodexItCantRead(t *testing.T) {
 // child holding its output, is cut off soon after the probe's time runs out, not a second probe's
 // time later: the start waits about the probe's time for a Codex that never answers, no more.
 func TestTheCodexProbeCutsOffAChildHoldingItsOutputAtOnce(t *testing.T) {
-	crew.SetCodexProbeTimeout(t, 4*time.Second)
+	crew.SetCLIProbeTimeout(t, 4*time.Second)
 	bin := newCodex(t, codexPlays{"version", "0.163.0", "hold", ""})
 	start := time.Now()
 	s, err := crew.SetupFor(crew.SetupInput{Kind: crew.KindCodex, Host: crew.HostNvim, Env: map[string]string{"PATH": bin}, Dir: lingeringDir(t)}, "")
@@ -789,7 +789,7 @@ func TestTheCodexProbeCutsOffAChildHoldingItsOutputAtOnce(t *testing.T) {
 func TestSetupForCodexWithNoFolderNeverKeepsAFailedProbe(t *testing.T) {
 	// a time a test binary's start fits in (the stand-in is one), -race and Windows included; the
 	// hanging --help sleeps 5 s, past it
-	crew.SetCodexProbeTimeout(t, 3*time.Second)
+	crew.SetCLIProbeTimeout(t, 3*time.Second)
 	for name, failing := range map[string]string{"fails": "fail", "hangs": "hang"} {
 		// its --version answers throughout: the failed --help is of a Codex the probe can name
 		bin := newCodex(t, codexPlays{"version", "0.163.0", "help", codexNewerHelp})

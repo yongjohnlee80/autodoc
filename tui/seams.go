@@ -78,7 +78,7 @@ type seams struct {
 	// AgentBin are read off the loop too, by an agent's start (runAgent): each is set through its
 	// setter (setAgentSpawn, setAgentCodexHere, setAgentBin), and a program reads its own atomic copy
 	// (live), so a test may set one on the loop while the program runs.
-	agentSetupRun func(kind, dir string, environ []string) (crew.Setup, error)
+	agentSetupRun func(kind, dir string, command, environ []string) (crew.Setup, error)
 	agentSpawn    func(pty.Cmd) (terminal.TerminalProcess, error)
 	// shellSpawn, when a test sets it, is a shell tab's program in place of the user's shell on a
 	// pseudo-terminal: a spawn the test holds, say (newShell).
@@ -192,7 +192,7 @@ func (s *seams) VimQuestionPending(p feature.PrefsView) bool {
 	return vimQuestionPending(s, p)
 }
 
-func (s *seams) SetupRun() func(kind, dir string, environ []string) (crew.Setup, error) {
+func (s *seams) SetupRun() func(kind, dir string, command, environ []string) (crew.Setup, error) {
 	return s.agentSetupRun
 }
 func (s *seams) Spawn() func(pty.Cmd) (terminal.TerminalProcess, error) {

@@ -144,3 +144,46 @@ func TestCrewSetupGivesNoAgentServerToAHostThatCantRunOne(t *testing.T) {
 		t.Fatalf("an agent folder, no flag: server %q, argv %q; want its own server, the TUI on it", s.Server, s.Argv)
 	}
 }
+
+// TestCrewSetupToldAnOpenCodesCommandGivesItItsOwnServer: `crew setup --kind opencode
+// --command-words '["opencode", …]'` (a host saying the words of the agent's command) answers
+// --standalone for an OpenCode that takes it, so the agent runs a server of its own, never the
+// user's shared one with another agent's identity. Without the words, or for a command that names
+// --standalone itself, it answers no flag: OpenCode refuses it twice. Words that are no list of
+// strings with a program first are usage (exit 2).
+func TestCrewSetupToldAnOpenCodesCommandGivesItItsOwnServer(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	bin := t.TempDir()
+	script := "#!/bin/sh\ncase \"$1\" in --version) echo 'opencode v2.5.1';; --help) echo '      --standalone   Run with a private server instead of the background service';; esac\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	setup := func(args ...string) (crew.Setup, int, string) {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		code := run(t.Context(), append([]string{"crew", "setup", "--kind", "opencode", "--host", "window", "--agent-dir", t.TempDir()}, args...), Options{Version: "v1.2.3"}, &out, &errOut)
+		var s crew.Setup
+		if code == 0 {
+			if err := json.Unmarshal(out.Bytes(), &s); err != nil {
+				t.Fatalf("%q: %v", out.String(), err)
+			}
+		}
+		return s, code, errOut.String()
+	}
+	if s, code, msg := setup("--command-words", `["opencode","--model","a b"]`); code != 0 || !slices.Equal(s.Argv, []string{crew.OpenCodeStandalone}) {
+		t.Fatalf("told its command: exit %d (%s), argv %q; want --standalone alone", code, msg, s.Argv)
+	}
+	if s, code, msg := setup(); code != 0 || len(s.Argv) != 0 {
+		t.Fatalf("not told its command: exit %d (%s), argv %q; want no flag", code, msg, s.Argv)
+	}
+	if s, code, msg := setup("--command-words", `["opencode","--standalone"]`); code != 0 || len(s.Argv) != 0 {
+		t.Fatalf("a command with --standalone: exit %d (%s), argv %q; want no second one", code, msg, s.Argv)
+	}
+	for _, words := range []string{"opencode --model x", "[]", `[""]`, `{"program":"opencode"}`, `["opencode",1]`} {
+		if _, code, msg := setup("--command-words", words); code != 2 || !strings.Contains(msg, "--command-words") {
+			t.Errorf("--command-words %s: exit %d (%s); want usage (2), naming the flag", words, code, msg)
+		}
+	}
+}
