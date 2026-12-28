@@ -313,9 +313,7 @@ func TestTheIndexsVariablesAreComparedWithTheWorkspaces(t *testing.T) {
 	w, _ := m.Get("kb")
 	said := func() string { return w.(*view).VarsDisagree() }
 	eventually(t, "vars_disagree naming KB_ROOT", func() bool { return strings.Contains(said(), "KB_ROOT") })
-	if n := disagreeEvents(t, db, "kb"); n != 1 {
-		t.Errorf("%d workspace.vars_disagree events naming KB_ROOT, want 1", n)
-	}
+	saidOnce(t, db, "kb")
 	right.Store(true)
 	m.TodoStoresChanged()
 	if err := m.TodoStoresSettled(context.Background()); err != nil {
@@ -340,6 +338,16 @@ func disagreeEvents(t *testing.T, db *store.Store, name string) int {
 		}
 	}
 	return n
+}
+
+// saidOnce fails t unless one workspace.vars_disagree event naming KB_ROOT is logged for workspace
+// name. It waits for it: noteVars records the disagreement for index.status, then logs the event.
+func saidOnce(t *testing.T, db *store.Store, name string) {
+	t.Helper()
+	eventually(t, "the workspace.vars_disagree event", func() bool { return disagreeEvents(t, db, name) > 0 })
+	if n := disagreeEvents(t, db, name); n != 1 {
+		t.Errorf("%d workspace.vars_disagree events naming KB_ROOT, want 1", n)
+	}
 }
 
 // suspected is the disagreement seen once and not yet said for workspace name, "" for none.
@@ -386,9 +394,7 @@ func TestTheGuardSaysASnapshotNoReadCorrected(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the polls saying KB_ROOT", func() bool { return strings.Contains(w.(*view).VarsDisagree(), "KB_ROOT") })
-	if n := disagreeEvents(t, db, "kb"); n != 1 {
-		t.Errorf("%d workspace.vars_disagree events naming KB_ROOT, want 1", n)
-	}
+	saidOnce(t, db, "kb")
 }
 
 // TestAWorkspaceServedDuringAReadIsNotSaidToDisagree: a read under way when a workspace is added
