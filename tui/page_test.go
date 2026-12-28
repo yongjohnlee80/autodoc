@@ -19,6 +19,8 @@ type watching struct {
 	events []string
 	edited []feature.Page
 	listed int
+
+	onListed func() // called on the loop at each Listed, when set
 }
 
 func (w *watching) log(e string)         { w.mu.Lock(); w.events = append(w.events, e); w.mu.Unlock() }
@@ -32,8 +34,15 @@ func (w *watching) Edited(p feature.Page) {
 func (w *watching) Moved(line, at int)    { w.log(fmt.Sprintf("moved %d %d", line, at)) }
 func (w *watching) Reread(p feature.Page) { w.log("reread " + p.Ref.Path) }
 func (w *watching) Closed()               { w.log("closed") }
-func (w *watching) Listed()               { w.mu.Lock(); w.listed++; w.mu.Unlock() }
-func (w *watching) seen() []string        { w.mu.Lock(); defer w.mu.Unlock(); return slices.Clone(w.events) }
+func (w *watching) Listed() {
+	w.mu.Lock()
+	w.listed++
+	w.mu.Unlock()
+	if w.onListed != nil {
+		w.onListed()
+	}
+}
+func (w *watching) seen() []string { w.mu.Lock(); defer w.mu.Unlock(); return slices.Clone(w.events) }
 
 // The registry hands a watcher the page in order: nothing before a page is shown; Closed before
 // each later Shown; Edited, Moved and Reread only while a page is shown.
@@ -129,11 +138,15 @@ func TestCoreSetPrefFilesAndListings(t *testing.T) {
 	if idx := onLoop(r, func() string { v, _ := r.h.p.Tree().Source("App.wrapIndex"); return fmt.Sprint(v) }); !strings.HasPrefix(idx, "{number 1 ") {
 		t.Errorf("App.wrapIndex after SetPref(wrap, false) = %s; want the row of false (1)", idx)
 	}
+	// the files' generation at the last Listed. The workspaces' snapshot calls Listed too, with the
+	// files as they were, so a call alone is not this listing's.
+	var heard uint64
 	w := &watching{fake: fake{name: "w"}}
+	w.onListed = func() { heard = core{r.h}.Files().Gen }
 	onLoop(r, func() bool { r.h.reg.Features = append(r.h.reg.Features, w); return true })
 	before := onLoop(r, func() feature.FileList { return core{r.h}.Files() })
 	onLoop(r, func() bool { r.h.listFiles(); return true })
-	r.s.WaitFor(t, "the listing heard", func(string) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.listed > 0 })
+	r.waitWithin(t, "the listing heard", daemonWait, func() bool { return onLoop(r, func() bool { return heard > before.Gen }) })
 	after := onLoop(r, func() feature.FileList { return core{r.h}.Files() })
 	if !after.Loaded || after.Gen <= before.Gen || !slices.Contains(after.Paths, "guide.md") {
 		t.Errorf("Files after a listing: %+v (before %+v)", after, before)
