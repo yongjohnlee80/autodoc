@@ -588,7 +588,7 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
 | Claude Code | the session's inbox socket, one JSON line | its `SessionStart` hook: `autodoc crew endpoint --claude` | the socket's peer is the registered process (pid and start time), in Claude's socket folders |
 | Codex | the app-server's queue: `codex queue`, run as argv | its host, as the agent starts (the setup's step, `autodoc crew endpoint --codex-here --wait 60s`, run once by the agent's autodoc): it finds the thread whose folder is the agent's on the shared app-server (its JSON-RPC, a WebSocket on its control socket: its loaded threads, since a TUI's thread is loaded as it starts and `thread/list` doesn't list it before its first turn; a miss says what the look saw, and is looked for again, as Codex makes the thread some seconds after it starts) and registers it, looking every 2 s for a minute, then raises the session's attention, blocked; the guide's `autodoc crew endpoint --codex-thread "$CODEX_THREAD_ID"` is the fallback. On MCP mail (`crew setup --mail-via mcp`) the agent has an app-server of its own: the host starts `codex app-server --listen unix://<agent folder>/codex.sock` with the crew MCP server on its command line, each crew tool approved by name, and the TUI attaches to it (`--remote`); nothing is written to `~/.codex`, and a TUI given `-c` overrides itself would run embedded, off every app-server. The host runs that server only while the CLI runs (its own process group, a pid file in the agent folder; a server left by a window that died is stopped at the next start), and `AUTODOC_CODEX_SERVER` names it to the agent's autodoc, bounded to Codex's socket folder | the server socket is the user's own, in a folder only the user can enter |
 | Antigravity | the language server's `SendAgentMessage`, on loopback | `autodoc crew bridge --agy`, which the agent runs once from its shell | the conversation is that server's; its token is held in daemon memory only |
-| OpenCode | AutoDoc's plugin in the opencode process, on a unix socket | the plugin itself: at load, a session it makes and the TUI shows (an opencode started to resume a session registers that one, at its first message) | the socket's peer is the registered process; the plugin wakes only its own session, with its own copies of the notices, picked by its mail mode |
+| OpenCode | AutoDoc's plugin, on a unix socket: in the opencode process (OpenCode 1), in the agent's TUI (OpenCode 2) | the plugin itself: at load, a session it makes and the TUI shows (an opencode started to resume a session registers that one: at its first message on OpenCode 1, at load on OpenCode 2, whose TUI shows it) | the socket's peer is the registered process; the plugin wakes only its own session, with its own copies of the notices, picked by its mail mode |
 
 - A locator never carries a secret, and one outside the CLI's own socket folders, or not on
   loopback, is refused at registration. The daemon never connects to an arbitrary host.
@@ -631,6 +631,31 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
 - A woken OpenCode session is shown in the TUI before its turn starts, so the turn is the one you
   see. A failed OpenCode registration raises the session's attention, so the window says why it
   can't be woken.
+- OpenCode's plugin is a folder of four files, since OpenCode has had two plugin shapes. OpenCode 1
+  imports the folder's `index.js` into the agent's own opencode process. OpenCode 2 loads `tui.js`
+  into the agent's TUI and `server.js` into its server, and loads nothing from a single file, which
+  is what AutoDoc wrote before: an OpenCode 2 agent then had no waker, and its mail reached it only
+  as its host's typed notice. Each of the three is one side of `crew.js`, the waker itself.
+  - On OpenCode 2 the waker is the TUI's part, for three reasons, each read on 2.5.1. The TUI is
+    the agent's own process, with its environment and its command line, where the server may be
+    one the user's other OpenCodes share. OpenCode unloads a server plugin once its folder has had
+    no session activity for a while (an hour by default), which is when an agent waits for mail; a
+    TUI part stays for the TUI's life. And only the TUI can show a session.
+  - The server's part does one thing: it names the session's waker (`AUTODOC_CREW_WAKER`) in every
+    shell the agent starts, so an opencode run there does nothing, as OpenCode 1's plugin sees to
+    from its own process. It acts only in a server that is its TUI's own (`--standalone`).
+  - A session the plugin makes at load starts on the model the TUI is on and the agent its command
+    line names: OpenCode 2 gives a prompt no model of its own, so a wake can't name one.
+  - One entry loads the folder in both: the key `plugin`, with the folder's file URL (read on
+    1.0.0, 1.18.29, 1.19.6 and 2.5.1). OpenCode 2's own key, `plugins`, is not written. Nothing
+    says every OpenCode 1 lets a key it does not know pass, and one that refused it would not
+    start; an OpenCode 2 that stops reading `plugin` loses only the wake, and `crew.list` says so
+    (`no_endpoint`).
+  - The folder's name ends in a digest of its files, and a folder is written once. Two AutoDocs on
+    one machine each keep their own, and OpenCode 2, which loads a changed plugin again, never
+    sees one change under an agent that runs. An AutoDoc plugin that a session's
+    `OPENCODE_CONFIG_CONTENT` already names gives way to the one being added: a process holds one
+    waker.
 - A kind's adapter reports its agent's permission prompts: a prompt raises the session's permission
   attention, saying what it asks, and the last one answered clears it. A window presses Enter after
   typing to an agent only when its prompts are reported (`crew.list`'s `prompts_reported`) and it
@@ -675,7 +700,8 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
 In the code: `core/crew/scheduler.go`, `core/crew/scheduler_run.go`, `core/crew/wakeclaude.go`,
 `core/crew/wakecodex.go`, `core/crew/wakeagy.go`, `core/crew/wakeopencode.go`,
 `app/crewbridge.go`, `app/crewcodexbridge.go`, `app/crewopencode.go`, `core/crew/opencodeplugin.go`,
-`core/crew/opencode/autodoc-crew.js`, `app/serve.go`
+`core/crew/opencode/crew.js`, `core/crew/opencode/autodoc-crew.js`, `core/crew/opencode/tui.js`,
+`core/crew/opencode/server.js`, `app/serve.go`
 
 ## Wakes an OS can't offer
 
@@ -1025,8 +1051,8 @@ only when it delivered the server, else `cli`.
 
 An OpenCode agent runs a server of its own. From OpenCode 2 a plain `opencode` is a client of one
 background server for the user, started by whichever OpenCode came first and kept with that one's
-environment. An agent's tools, MCP servers and plugins run in that server, so a second OpenCode
-agent would act as the first, with its crew session, its editor token and its folders.
+environment. An agent's tools, MCP servers and server plugins run in that server, so a second
+OpenCode agent would act as the first, with its crew session, its editor token and its folders.
 `--standalone` gives the agent a private server that ends with it. OpenCode refuses the flag given
 twice, and together with `--server`, so the setup adds it only to a command it knows to lack both.
 A host says the words of the agent's command (`--command-words`, a JSON list, the kind's own CLI

@@ -57,7 +57,7 @@ var pluginAttention = regexp.MustCompile(`\b(?:crewAttention|attend)\(\s*"(\w+)"
 // all. Here every crewAttention and attend call in the plugin's own source is run through the real CLI, as an
 // OpenCode session: each one exits 0.
 func TestEveryAttentionThePluginRunsIsOneTheCLITakes(t *testing.T) {
-	src, err := os.ReadFile("../core/crew/opencode/autodoc-crew.js")
+	src, err := os.ReadFile("../core/crew/opencode/crew.js") // the waker itself: every attention of the plugin's is run there
 	if err != nil {
 		t.Fatal(err)
 	}
