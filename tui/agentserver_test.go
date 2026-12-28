@@ -32,7 +32,7 @@ func TestTheServerIsStartedWithTheCLIsEnvironment(t *testing.T) {
 	p, _ := a.Profile("codex-one")
 	const secret = "tok-setup-9a1b"
 	var socket, envFile string
-	seamsOf(a).agentSetupRun = func(_, dir string, _ []string) (crew.Setup, error) {
+	seamsOf(a).agentSetupRun = func(_, dir string, _, _ []string) (crew.Setup, error) {
 		socket, envFile = filepath.Join(dir, crew.CodexServerSocket), filepath.Join(dir, "server.env")
 		endsWithTheTest(t, socket)
 		server := []string{"sh", "-c", `env > "$2"; touch "$1"; while :; do sleep 1; done`, "sh", socket, envFile}
@@ -99,7 +99,7 @@ func TestTheWindowStopsTheServerWhenItsCLIFailsToStart(t *testing.T) {
 	a, c, _ := crewAgents(t, crewKinds)
 	p, _ := a.Profile("codex-one")
 	var socket string
-	seamsOf(a).agentSetupRun = func(_, dir string, _ []string) (crew.Setup, error) {
+	seamsOf(a).agentSetupRun = func(_, dir string, _, _ []string) (crew.Setup, error) {
 		socket = filepath.Join(dir, crew.CodexServerSocket)
 		return crew.Setup{Server: fakeServer(t, socket, true), ServerSocket: socket, MailVia: crew.MailViaMCP}, nil
 	}

@@ -49,11 +49,12 @@ func KeptCauses(m *Manager) int {
 	return len(m.causes)
 }
 
-// SetCodexProbeTimeout bounds the Codex probe's runs by d for the test's length.
-func SetCodexProbeTimeout(t interface{ Cleanup(func()) }, d time.Duration) {
-	was := codexProbeTimeout
-	codexProbeTimeout = d
-	t.Cleanup(func() { codexProbeTimeout = was })
+// SetCLIProbeTimeout bounds the runs of the probe that reads what a CLI takes (Codex's --no-daemon,
+// OpenCode's --standalone) by d for the test's length.
+func SetCLIProbeTimeout(t interface{ Cleanup(func()) }, d time.Duration) {
+	was := cliProbeTimeout
+	cliProbeTimeout = d
+	t.Cleanup(func() { cliProbeTimeout = was })
 }
 
 // SetClaudeFindTimeouts bounds ClaudeOf's run of mise by first, and its run again after a timeout

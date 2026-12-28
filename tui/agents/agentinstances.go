@@ -348,7 +348,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		// its setup first (crew setup, the agent's own build, as every host asks): how its session
 		// reads its mail is what the setup delivered, so the guide, the folder's settings and files,
 		// and the registration all follow it
-		a.askSetup(crewKind, dir, p.environ(a.seams.Env()), func(setup crew.Setup, err error) {
+		a.askSetup(crewKind, dir, p.setupCommand(), p.environ(a.seams.Env()), func(setup crew.Setup, err error) {
 			if stale() {
 				instance.starting = false
 				a.listAgents()
