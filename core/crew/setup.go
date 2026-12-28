@@ -36,6 +36,12 @@ const (
 type SetupInput struct {
 	Kind    string // crew's kind (KindClaude, KindOpenCode, …)
 	Program string // the CLI the agent's command runs, a name looked up on Env's PATH or a path; "" for the kind's own
+	// Command is the words of the command the host starts the agent with, the kind's own CLI first,
+	// then its arguments as the host's shell reads them. Nil when the host can't say: it doesn't
+	// pass them, or the command runs a wrapper of another name, whose words tell nothing of what the
+	// CLI is given. A kind whose own flag may stand in a command once only (OpenCode's --standalone)
+	// reads them, and adds its flag only where it knows the command lacks it.
+	Command []string
 	Host    string // HostWindow or HostNvim
 	Autodoc string // the command, as a shell reads it, that the hooks run AutoDoc with (a host's wrapper)
 	// Env is the environment the agent starts with, the profile's own included: read (its PATH finds
@@ -130,7 +136,8 @@ type Setup struct {
 //     notice. A Neovim host gets them as --settings; a window writes them into the agent's folder
 //     itself, so its Argv holds only --mcp-config, when it takes the crew MCP server.
 //   - OpenCode: AutoDoc's plugin, written into in.DataDir (AutoDoc's own folder, so setup writes
-//     it), and the OPENCODE_CONFIG_CONTENT that loads it, in.Env's own value extended.
+//     it), and the OPENCODE_CONFIG_CONTENT that loads it, in.Env's own value extended; told its
+//     command (in.Command), a server of its own (--standalone) where the OpenCode takes one.
 //   - Codex: one step after its start, the agent's autodoc registering the folder's thread, looking
 //     until it is found (crew endpoint --codex-here --wait); given in.Servers, an app-server of its
 //     own carrying them (Server), the TUI attached to it (codexSetup).
@@ -389,7 +396,7 @@ func claudeSetup(in SetupInput, cache string, s *Setup) error {
 // AUTODOC_CODEX_SERVER names the agent's server to its autodoc, for codex-here and the waker's
 // locator. With no folder of its own, or on a host that can't run the agent's server
 // (NoAgentServer), there is no server of its own: a Codex that takes --no-daemon is given it
-// (codexHasNoDaemon), and has no step, since no server holds its thread to find, so it isn't woken,
+// (cliHasFlag), and has no step, since no server holds its thread to find, so it isn't woken,
 // and the setup says so; a Codex before the flag keeps the registration step, as it always had (it
 // has no shared daemon to keep off). One whose Codex can't be read (not found, failing, or slow) is
 // refused: either way of starting it could be wrong.
@@ -410,7 +417,7 @@ func codexSetup(in SetupInput, _ string, s *Setup) error {
 		if len(in.Servers) > 0 {
 			s.Notices = append(s.Notices, "Codex's crew MCP server needs "+needs+": its mail stays the CLI's")
 		}
-		has, err := codexHasNoDaemon(program, in.Env, in.Dir)
+		has, err := cliHasFlag(program, "--no-daemon", in.Env, in.Dir)
 		if err != nil {
 			// unknown is neither: a start without the flag would run in the shared daemon, and one
 			// with it would fail on a Codex before it
@@ -480,17 +487,17 @@ func codexSetup(in SetupInput, _ string, s *Setup) error {
 	return nil
 }
 
-// codexNoDaemon is, by Codex (its binary, modification time and --version line), whether it takes
-// --no-daemon. Only an answer is kept, never a failure: a shim that failed once, or was slow, may
+// cliFlags is, by CLI (its binary, modification time and --version line) and flag, whether it takes
+// the flag. Only an answer is kept, never a failure: a shim that failed once, or was slow, may
 // answer the next time.
-var codexNoDaemon sync.Map
+var cliFlags sync.Map
 
-// codexHasNoDaemon is whether the Codex program, found as a shell in dir with env's PATH finds it,
-// takes --no-daemon (its --help names it): a Codex before it would refuse the flag and not start. It
+// cliHasFlag is whether the CLI program (Codex, OpenCode), found as a shell in dir with env's PATH
+// finds it, takes flag (its --help names it): one before the flag would refuse it and not start. It
 // runs as the agent's start will, in dir with env (the profile's) over the daemon's own, since a shim
-// (mise's) picks the Codex by both, so its path tells nothing. An error is unknown: one it can't
-// find, run or read within codexProbeTimeout.
-func codexHasNoDaemon(program string, env map[string]string, dir string) (bool, error) {
+// (mise's) picks the CLI by both, so its path tells nothing. An error is unknown: one it can't
+// find, run or read within cliProbeTimeout.
+func cliHasFlag(program, flag string, env map[string]string, dir string) (bool, error) {
 	bin := program
 	if !isPath(program) {
 		found := programsOn(program, env["PATH"], dir)
@@ -510,22 +517,22 @@ func codexHasNoDaemon(program string, env map[string]string, dir string) (bool, 
 		environ = append(environ, k+"="+env[k]) // a later entry wins
 	}
 	run := func(arg string) ([]byte, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), codexProbeTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), cliProbeTimeout)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, arg)
-		cmd.Dir, cmd.Env, cmd.WaitDelay = dir, environ, codexProbeWaitDelay // a child holding its output is cut off too
+		cmd.Dir, cmd.Env, cmd.WaitDelay = dir, environ, cliProbeWaitDelay // a child holding its output is cut off too
 		out, err := cmd.Output()
 		if err != nil {
 			return nil, fmt.Errorf("%s %s: %w", bin, arg, err)
 		}
 		return out, nil
 	}
-	// the Codex the shim runs here: with no version, the answer is this start's alone
+	// the CLI the shim runs here: with no version, the answer is this start's alone
 	version, verr := run("--version")
 	key := ""
 	if v := bytes.TrimSpace(version); verr == nil && len(v) > 0 {
-		key = bin + "\x00" + fi.ModTime().String() + "\x00" + string(v)
-		if has, ok := codexNoDaemon.Load(key); ok {
+		key = bin + "\x00" + fi.ModTime().String() + "\x00" + string(v) + "\x00" + flag
+		if has, ok := cliFlags.Load(key); ok {
 			return has.(bool), nil
 		}
 	}
@@ -533,20 +540,20 @@ func codexHasNoDaemon(program string, env map[string]string, dir string) (bool, 
 	if err != nil {
 		return false, err
 	}
-	has := bytes.Contains(help, []byte("--no-daemon"))
+	has := bytes.Contains(help, []byte(flag))
 	if key != "" {
-		codexNoDaemon.Store(key, has)
+		cliFlags.Store(key, has)
 	}
 	return has, nil
 }
 
-// codexProbeTimeout bounds each of codexHasNoDaemon's runs of the CLI (a mise shim runs mise first).
-var codexProbeTimeout = 5 * time.Second
+// cliProbeTimeout bounds each of cliHasFlag's runs of the CLI (a mise shim runs mise first).
+var cliProbeTimeout = 5 * time.Second
 
-// codexProbeWaitDelay is how long a run of codexHasNoDaemon waits, once the CLI has exited or been
+// cliProbeWaitDelay is how long a run of cliHasFlag waits, once the CLI has exited or been
 // killed, for a child still holding its output: short, so a run never takes much past
-// codexProbeTimeout.
-const codexProbeWaitDelay = time.Second
+// cliProbeTimeout.
+const cliProbeWaitDelay = time.Second
 
 // CodexServerSocket is a Codex agent's own app-server socket, in its folder (Codex makes it a link
 // to the socket it binds in its own socket folder, CodexSocketDirs).
@@ -577,11 +584,63 @@ func tomlValue(v any) string {
 // a value the host's own environment carries never decides it.
 const EnvMailVia = "AUTODOC_CREW_MAIL_VIA"
 
+// OpenCodeStandalone is the flag that gives an OpenCode a server of its own, which ends with it,
+// in place of the user's shared background server (OpenCode 2).
+const OpenCodeStandalone = "--standalone"
+
+// openCodeServer is the flag by which an OpenCode's command names the server it attaches to. OpenCode
+// refuses it together with OpenCodeStandalone.
+const openCodeServer = "--server"
+
+// opencodeOwnServer gives an OpenCode agent a server of its own, where its host told the setup its
+// command (in.Command). From OpenCode 2 a plain `opencode` is a client of one background server for
+// the user, started by whichever OpenCode came first and kept with that one's environment: an
+// agent's tools, MCP servers and plugins run there, so a second agent would act as the first, with
+// its crew session, its editor token and its folders. OpenCodeStandalone keeps the agent off it.
+//
+// OpenCode refuses the flag given twice, and together with --server, so it is added only to a
+// command known to lack both: one that names --standalone already has what it needs; one that names
+// --server is the user's choice of a server, left as it is and said; one that ends its options (--)
+// has no place left for a flag, and the setup says so. An OpenCode before the flag (its --help
+// doesn't name it) has no shared server to keep off, and starts as before. One that can't be read
+// (not found, failing, or slow) is refused, as a Codex is: a start without the flag could run in
+// another agent's server, and one with it would fail on an OpenCode before it. A host that doesn't
+// say the command (Neovim's, which keeps its own agents off the shared server) is given nothing.
+func opencodeOwnServer(in SetupInput, s *Setup) error {
+	if len(in.Command) == 0 {
+		return nil
+	}
+	for _, w := range in.Command[1:] {
+		switch {
+		case w == OpenCodeStandalone || strings.HasPrefix(w, OpenCodeStandalone+"="):
+			return nil
+		case w == openCodeServer || strings.HasPrefix(w, openCodeServer+"="):
+			s.Notices = append(s.Notices, "OpenCode starts on the server its command names ("+openCodeServer+"), not on one of its own: its tools, MCP servers and plugins are that server's, so it may act there as another agent")
+			return nil
+		case w == "--":
+			s.Notices = append(s.Notices, "OpenCode's command ends its options (--), so "+OpenCodeStandalone+" can't be added after it: put "+OpenCodeStandalone+" before the --, or the agent runs on the user's shared OpenCode server, where it may act as another agent")
+			return nil
+		}
+	}
+	has, err := cliHasFlag(in.Command[0], OpenCodeStandalone, in.Env, in.Dir)
+	if err != nil {
+		return fmt.Errorf("crew: can't tell whether OpenCode takes %s, which gives an agent a server of its own in place of the user's shared one, where it would act as another agent (%w): put %s in its command, or start it again once OpenCode answers", OpenCodeStandalone, err, OpenCodeStandalone)
+	}
+	if has {
+		s.Argv = append(s.Argv, OpenCodeStandalone)
+	}
+	return nil
+}
+
 // opencodeSetup is AutoDoc's plugin, written into in.DataDir, and the OPENCODE_CONFIG_CONTENT that
-// loads it, the guide's commands allowed, and the mail mode its plugin wakes with (EnvMailVia).
+// loads it, the guide's commands allowed, and the mail mode its plugin wakes with (EnvMailVia);
+// and, told its command, a server of its own (opencodeOwnServer).
 func opencodeSetup(in SetupInput, _ string, s *Setup) error {
 	if in.DataDir == "" { // its plugin is a file of AutoDoc's own: with no folder for it, nowhere
 		return fmt.Errorf("%w: OpenCode's plugin needs one, and none was given", ErrDataDir)
+	}
+	if err := opencodeOwnServer(in, s); err != nil { // before anything is written: a refused start leaves nothing
+		return err
 	}
 	path, err := WriteOpenCodePlugin(filepath.Join(in.DataDir, "opencode"))
 	if err != nil {

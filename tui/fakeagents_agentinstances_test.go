@@ -68,7 +68,7 @@ type fakeSeams struct {
 	lookAgentCLI    func(string) (string, error)
 	vimPending      bool
 	// the agents' hooks (agentSeams), each nil or "" for the program's own
-	setupRun        func(kind, dir string, environ []string) (crew.Setup, error)
+	setupRun        func(kind, dir string, command, environ []string) (crew.Setup, error)
 	spawn           func(pty.Cmd) (terminal.TerminalProcess, error)
 	commandCheck    func(shell usershell.Shell, command string, env []string) error
 	codexHere       func(environ []string, args ...string) error
@@ -94,7 +94,7 @@ func (s *fakeSeams) LookAgentCLI() func(string) (string, error) { return s.lookA
 
 func (s *fakeSeams) VimQuestionPending(feature.PrefsView) bool { return s.vimPending }
 
-func (s *fakeSeams) SetupRun() func(kind, dir string, environ []string) (crew.Setup, error) {
+func (s *fakeSeams) SetupRun() func(kind, dir string, command, environ []string) (crew.Setup, error) {
 	return s.setupRun
 }
 

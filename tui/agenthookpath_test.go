@@ -16,7 +16,10 @@ import (
 // build as AUTODOC_BIN.
 func TestTheCommandsAutoDocWritesNameTheBuildByItsPath(t *testing.T) {
 	build := fakeBuild(t, filepath.Join(t.TempDir(), "o'brien build"))
-	args := agents.CrewSetupArgs("", crew.KindClaude, t.TempDir(), build)
+	args, err := agents.CrewSetupArgs("", crew.KindClaude, t.TempDir(), build, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if i := slices.Index(args, "--autodoc"); i < 0 || i+1 >= len(args) || args[i+1] != agents.ShellQuote(build) {
 		t.Errorf("crew setup's arguments %q: want --autodoc %s", args, agents.ShellQuote(build))
 	}

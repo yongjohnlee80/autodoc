@@ -17,9 +17,9 @@ func TestACrewOpenCodeAgentWritesNothingIntoTheWorkingFolder(t *testing.T) {
 	a, c, _ := crewAgents(t, crewKinds)
 	run := seamsOf(a).agentSetupRun
 	var asked string
-	seamsOf(a).agentSetupRun = func(kind, dir string, environ []string) (crew.Setup, error) {
+	seamsOf(a).agentSetupRun = func(kind, dir string, command, environ []string) (crew.Setup, error) {
 		asked = dir
-		return run(kind, dir, environ)
+		return run(kind, dir, command, environ)
 	}
 	p, _ := a.Profile("opencode-one")
 	instance, err := a.StartInstance(p)

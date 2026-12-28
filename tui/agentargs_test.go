@@ -31,8 +31,8 @@ func TestARefusedAgentCommandIsNeverSpawned(t *testing.T) {
 	t.Run("a setup's argument the command can't carry", func(t *testing.T) {
 		a, c, _ := crewAgents(t, crewKinds)
 		setup := seamsOf(a).agentSetupRun
-		seamsOf(a).agentSetupRun = func(kind, dir string, environ []string) (crew.Setup, error) {
-			s, err := setup(kind, dir, environ)
+		seamsOf(a).agentSetupRun = func(kind, dir string, command, environ []string) (crew.Setup, error) {
+			s, err := setup(kind, dir, command, environ)
 			s.Argv = append(s.Argv, "--settings", "x\x00y")
 			return s, err
 		}

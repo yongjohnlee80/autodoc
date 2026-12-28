@@ -78,7 +78,7 @@ type AgentSeams interface {
 	// of the agent's autodoc (runAfterSteps); PromptsReported replaces the crew's answer of whether
 	// the window sees the agent's permission prompts (promptsSeen); AgentBin is the autodoc build
 	// an agent calls in place of this one.
-	SetupRun() func(kind, dir string, environ []string) (crew.Setup, error)
+	SetupRun() func(kind, dir string, command, environ []string) (crew.Setup, error)
 	Spawn() func(pty.Cmd) (terminal.TerminalProcess, error)
 	CommandCheck() func(shell usershell.Shell, command string, env []string) error
 	CodexHere() func(environ []string, args ...string) error
@@ -402,6 +402,16 @@ func agentKind(command string) string {
 // as written (a name the shell looks up on PATH, or a path), "" when there is none. A mise exec
 // with no -- is mise itself.
 func agentProgram(command string) string {
+	if w := agentCommandWords(command); len(w) > 0 {
+		return w[0]
+	}
+	return ""
+}
+
+// agentCommandWords are command's words from the program its first simple command runs on
+// (agentProgram, then the words after it), each as the shell that runs it reads it; none when
+// there is no program.
+func agentCommandWords(command string) []string {
 	w := usershell.Words(command)
 	for len(w) > 0 {
 		f := w[0].Text
@@ -415,14 +425,33 @@ func agentProgram(command string) string {
 		case procenv.ProgramName(nil, f) == "mise" && len(w) > 1 && (w[1].Text == "exec" || w[1].Text == "x"):
 			i := slices.IndexFunc(w, func(x usershell.Word) bool { return x.Text == "--" })
 			if i < 0 {
-				return f // its tools run their own default program: none of them guessed
+				return wordTexts(w) // its tools run their own default program: none of them guessed
 			}
 			w = w[i+1:]
 		default:
-			return f
+			return wordTexts(w)
 		}
 	}
-	return ""
+	return nil
+}
+
+// wordTexts are words' texts.
+func wordTexts(words []usershell.Word) []string {
+	out := make([]string, len(words))
+	for i, w := range words {
+		out[i] = w.Text
+	}
+	return out
+}
+
+// setupCommand is what a crew start's setup is told of p's command (crew.SetupInput.Command): its
+// words from its program on, when that program is the kind's own CLI; nil for a wrapper of another
+// name, whose words tell nothing of what the CLI is given (and which the setup would run to read).
+func (p AgentProfile) setupCommand() []string {
+	if agentKind(p.Command) != p.kind() {
+		return nil
+	}
+	return agentCommandWords(p.Command)
 }
 
 // skipOptions is w past its leading options and a "--"; an option in valued takes the next word.

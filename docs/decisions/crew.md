@@ -1023,6 +1023,24 @@ gets it in `OPENCODE_CONFIG_CONTENT`'s `mcp` key, beside the user's own servers,
 since OpenCode gates no MCP tool. A setup answers how the session reads its mail (`mail_via`): `mcp`
 only when it delivered the server, else `cli`.
 
+An OpenCode agent runs a server of its own. From OpenCode 2 a plain `opencode` is a client of one
+background server for the user, started by whichever OpenCode came first and kept with that one's
+environment. An agent's tools, MCP servers and plugins run in that server, so a second OpenCode
+agent would act as the first, with its crew session, its editor token and its folders.
+`--standalone` gives the agent a private server that ends with it. OpenCode refuses the flag given
+twice, and together with `--server`, so the setup adds it only to a command it knows to lack both.
+A host says the words of the agent's command (`--command-words`, a JSON list, the kind's own CLI
+first); the window does when the command's program is the kind's own CLI, and says none for a
+wrapper of another name, whose words tell nothing of what the CLI is given. Told the words, the
+setup leaves a command that names `--standalone`; leaves one that names `--server`, the user's
+choice of a server, and says what that means; says so when a command ends its options (`--`); and
+otherwise reads the OpenCode the command runs (its `--help`, as it reads a Codex for
+`--no-daemon`). One that takes the flag gets it; one before the flag starts as before, having no
+shared server to keep off; one that can't be read (not found, failing, or slow) is refused, saying
+why, since a start without the flag could run in another agent's server and one with it would fail
+on an older OpenCode. Told no words, the setup adds nothing: Neovim's host keeps its own agents off
+the shared server, reading the command it builds.
+
 Antigravity's setup gives the agent its mail as the crew MCP servers' tools. The servers' config
 goes in the agent's own folder, as `.agents/mcp_config.json`, which agy reads in its working folder
 or, from Neovim, in the folder `--add-dir` adds. Everything else is on its command line, for that

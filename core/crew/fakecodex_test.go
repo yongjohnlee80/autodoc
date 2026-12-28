@@ -12,11 +12,11 @@ import (
 
 func init() { helperMains = append(helperMains, fakeCodexMain) }
 
-// fakeCodexMain is a Codex CLI's --version and --help, when this test binary runs under the name
-// codex (a copy newCodex made): one fake for every OS, where a shell script stood before. It acts on
-// the files beside it:
+// fakeCodexMain is a Codex CLI's --version and --help, or an OpenCode's, when this test binary runs
+// under the name codex or opencode (a copy newCLI made): one fake for every OS, where a shell script
+// stood before. It acts on the files beside it:
 //
-//	version  the build --version names (codex-cli <version>); absent, --version exits 2
+//	version  the build --version names (codex-cli <version>, opencode v<version>); absent, --version exits 2
 //	help     what --help prints; absent, --help exits 2
 //	fail     present: every call exits 1
 //	helphang present: --help sleeps 5 s
@@ -27,7 +27,8 @@ func init() { helperMains = append(helperMains, fakeCodexMain) }
 //
 // Any other arguments exit 0, printing nothing.
 func fakeCodexMain() bool {
-	if base := filepath.Base(os.Args[0]); strings.TrimSuffix(base, filepath.Ext(base)) != "codex" {
+	name := strings.TrimSuffix(filepath.Base(os.Args[0]), filepath.Ext(os.Args[0]))
+	if name != "codex" && name != "opencode" {
 		return false
 	}
 	if len(os.Args) == 3 && os.Args[1] == "hold" { // the child keeping the output
@@ -61,7 +62,11 @@ func fakeCodexMain() bool {
 		if !ok {
 			os.Exit(2)
 		}
-		_, _ = io.WriteString(os.Stdout, "codex-cli "+v+"\n")
+		if name == "codex" {
+			_, _ = io.WriteString(os.Stdout, "codex-cli "+v+"\n")
+		} else {
+			_, _ = io.WriteString(os.Stdout, name+" v"+v+"\n")
+		}
 		return true
 	case "--help":
 		if b, ok := beside("broken"); ok {
@@ -98,14 +103,20 @@ func fakeCodexMain() bool {
 // content.
 type codexPlays []string
 
-// newCodex is a folder holding an executable named codex (this test binary, linked or copied under
-// the OS's program name for it) that plays plays, to stand as an agent's PATH. The folder outlives a
-// child the codex left running (lingeringDir).
+// newCodex is a folder holding an executable named codex that plays plays (newCLI).
 func newCodex(t *testing.T, plays codexPlays) string {
+	t.Helper()
+	return newCLI(t, "codex", plays)
+}
+
+// newCLI is a folder holding an executable named name, codex or opencode (this test binary, linked
+// or copied under the OS's program name for it) that plays plays, to stand as an agent's PATH. The
+// folder outlives a child the CLI left running (lingeringDir).
+func newCLI(t *testing.T, name string, plays codexPlays) string {
 	t.Helper()
 	dir := lingeringDir(t)
 	src := miseCopy(t) // this test binary, copied once
-	codex := filepath.Join(dir, "codex"+exeSuffix)
+	codex := filepath.Join(dir, name+exeSuffix)
 	if os.Link(src, codex) != nil {
 		if err := copyTo(src, codex); err != nil {
 			t.Fatal(err)

@@ -34,7 +34,7 @@ func TestACodexAgentsStepLooksOnItsOwnServer(t *testing.T) {
 	a, c, _ := crewAgents(t, crewKinds)
 	runs := &codexRuns{calls: make(chan []string, 4), environ: make(chan []string, 4)}
 	seamsOf(a).setAgentCodexHere(runs.run)
-	seamsOf(a).agentSetupRun = func(string, string, []string) (crew.Setup, error) {
+	seamsOf(a).agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) {
 		return crew.Setup{Env: map[string]string{crew.EnvCodexServer: "/agent/codex.sock"},
 			After: [][]string{{"crew", "endpoint", "--codex-here", "--since", crew.SetupSince, "--wait", "60s"}}}, nil
 	}

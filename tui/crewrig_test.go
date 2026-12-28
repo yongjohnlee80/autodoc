@@ -53,7 +53,7 @@ func crewAgentsOn(t *testing.T, profiles string, noServer bool) (*agents.Agents,
 		path = t.TempDir()
 		standIn(t, path, "codex")
 	}
-	seamsOf(a).agentSetupRun = func(kind, dir string, environ []string) (corecrew.Setup, error) {
+	seamsOf(a).agentSetupRun = func(kind, dir string, command, environ []string) (corecrew.Setup, error) {
 		s, err := corecrew.SetupFor(corecrew.SetupInput{Kind: kind, Host: corecrew.HostWindow, Env: map[string]string{"PATH": path},
 			DataDir: data, Dir: dir, AgentDir: dir, NoAgentServer: noServer}, "")
 		if err == nil && len(s.Server) > 0 {
