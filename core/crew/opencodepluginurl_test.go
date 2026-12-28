@@ -9,7 +9,7 @@ import (
 )
 
 // TestThePluginURLNamesTheFile: the plugin's URL is a local file: URL, absolute and escaped, so it
-// names the very file wherever it is: a folder holding '#', '%', '?', a space or non-ASCII, and a
+// names the very folder wherever it is: a folder holding '#', '%', '?', a space or non-ASCII, and a
 // relative path (made absolute against the working directory) all read back as their own path. On
 // Windows its path starts at the drive (file:///C:/…), never the drive as a host (file://C:/…).
 func TestThePluginURLNamesTheFile(t *testing.T) {

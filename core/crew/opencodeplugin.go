@@ -2,61 +2,140 @@ package crew
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/yongjohnlee80/golib/paths"
 )
 
-// opencodePlugin is AutoDoc's OpenCode plugin
-// (docs/decisions/crew.md#wakers-and-the-wake-scheduler): it registers its session and wakes it
-// when asked (crew.OpenCodeWaker).
-//
+// AutoDoc's OpenCode plugin (docs/decisions/crew.md#wakers-and-the-wake-scheduler) registers its
+// session and wakes it when asked (crew.OpenCodeWaker). It is a folder of four files, for the two
+// plugin shapes OpenCode has had: OpenCode 1 imports the folder's index.js, into the agent's own
+// opencode process; OpenCode 2 loads its tui.js into the agent's TUI and its server.js into its
+// server, and never index.js. Each is one side of crew.js, the waker itself.
+
+//go:embed opencode/crew.js
+var opencodePluginCore []byte
+
 //go:embed opencode/autodoc-crew.js
-var opencodePlugin []byte
+var opencodePluginV1 []byte
 
-// OpenCodePluginName is the plugin's file name in its folder.
-const OpenCodePluginName = "autodoc-crew.js"
+//go:embed opencode/server.js
+var opencodePluginServer []byte
 
-// WriteOpenCodePlugin writes the plugin into dir, unless it is there already as it is, and answers
-// its path. It goes through a temporary file renamed over it: an opencode starting at the moment
-// loads the old plugin or the new, whole.
+//go:embed opencode/tui.js
+var opencodePluginTUI []byte
+
+// opencodePluginFile is one file of the plugin's folder.
+type opencodePluginFile struct {
+	name string
+	body []byte
+}
+
+// opencodePluginFiles are the plugin's files, as its folder holds them.
+var opencodePluginFiles = []opencodePluginFile{
+	{"crew.js", opencodePluginCore},
+	{"index.js", opencodePluginV1},
+	{"server.js", opencodePluginServer},
+	{"tui.js", opencodePluginTUI},
+}
+
+// opencodePluginStem starts the name of every plugin folder AutoDoc writes. opencodePluginOld is the
+// single file an AutoDoc before the folder wrote, which OpenCode 2 loads nothing from.
+const (
+	opencodePluginStem = "autodoc-crew-"
+	opencodePluginOld  = "autodoc-crew.js"
+)
+
+// opencodePluginFolder is a plugin folder's name: the stem and a digest.
+var opencodePluginFolder = regexp.MustCompile(`^` + regexp.QuoteMeta(opencodePluginStem) + `[0-9a-f]{12}$`)
+
+// OpenCodePluginName is the plugin's folder name in AutoDoc's opencode folder. It ends in a digest
+// of the folder's files, so a folder is written once and never changed: another AutoDoc's plugin is
+// another folder, neither writes over the other's, and OpenCode, which loads a changed plugin
+// again, never sees this one change under an agent that runs.
+var OpenCodePluginName = opencodePluginStem + opencodePluginDigest(opencodePluginFiles)
+
+// opencodePluginDigest is the digest in the name of a folder holding files: of each file's name,
+// length and bytes.
+func opencodePluginDigest(files []opencodePluginFile) string {
+	h := sha256.New()
+	for _, f := range files {
+		fmt.Fprintf(h, "%s %d\n", f.name, len(f.body))
+		h.Write(f.body)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+// opencodePluginWhole is whether the folder at path holds every file of the plugin as it is.
+func opencodePluginWhole(path string) bool {
+	for _, f := range opencodePluginFiles {
+		if b, err := os.ReadFile(filepath.Join(path, f.name)); err != nil || !bytes.Equal(b, f.body) {
+			return false
+		}
+	}
+	return true
+}
+
+// WriteOpenCodePlugin writes the plugin's folder into dir, unless it is there already as it is, and
+// answers the folder's path. The folder is made beside its place and renamed into it: an opencode
+// starting at the moment finds no folder, or a whole one.
 func WriteOpenCodePlugin(dir string) (string, error) {
 	path := filepath.Join(dir, OpenCodePluginName)
-	if b, err := os.ReadFile(path); err == nil && bytes.Equal(b, opencodePlugin) {
+	if opencodePluginWhole(path) {
 		return path, nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	f, err := os.CreateTemp(dir, "."+OpenCodePluginName+".*")
+	tmp, err := os.MkdirTemp(dir, "."+OpenCodePluginName+".*")
 	if err != nil {
 		return "", err
 	}
-	tmp := f.Name()
-	defer func() { _ = os.Remove(tmp) }() // after the rename, nothing is there: a no-op
-	if _, err := f.Write(opencodePlugin); err != nil {
-		_ = f.Close()
+	defer func() { _ = os.RemoveAll(tmp) }() // after the rename, nothing is there: a no-op
+	for _, f := range opencodePluginFiles {
+		file := filepath.Join(tmp, f.name)
+		if err := os.WriteFile(file, f.body, 0o644); err != nil {
+			return "", err
+		}
+		if err := os.Chmod(file, 0o644); err != nil { // whatever the umask: opencode reads it
+			return "", err
+		}
+	}
+	if err := os.Chmod(tmp, 0o755); err != nil {
 		return "", err
 	}
-	if err := f.Chmod(0o644); err != nil {
-		_ = f.Close()
-		return "", err
+	if err := os.Rename(tmp, path); err == nil {
+		return path, nil
 	}
-	if err := f.Close(); err != nil {
-		return "", err
+	// A folder is in its place. Another AutoDoc of this build made it meanwhile, whole: done. Or one
+	// is there that is not whole (a file of it changed, or went missing): each such file is put
+	// right, renamed over its own.
+	if opencodePluginWhole(path) {
+		return path, nil
 	}
-	return path, os.Rename(tmp, path)
+	for _, f := range opencodePluginFiles {
+		if b, err := os.ReadFile(filepath.Join(path, f.name)); err == nil && bytes.Equal(b, f.body) {
+			continue
+		}
+		if err := os.Rename(filepath.Join(tmp, f.name), filepath.Join(path, f.name)); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
 }
 
 // pluginURL is the file URL of the plugin at path: absolute, and escaped, so a folder whose name
-// holds '#', '?', '%', a space or any non-ASCII names the very file (a URL's '#' starts a fragment
+// holds '#', '?', '%', a space or any non-ASCII names the very folder (a URL's '#' starts a fragment
 // and '%' an escape).
 func pluginURL(path string) (string, error) {
 	abs, err := filepath.Abs(path)
@@ -149,10 +228,20 @@ func OpenCodeWithMCP(v string, servers []MCPServer) (string, error) {
 	return encodeOpenCodeConfig(cfg)
 }
 
-// OpenCodeConfigContent is $OPENCODE_CONFIG_CONTENT with the plugin at path in its plugin list:
-// existing, a value already set (the user's, or another tool's), kept whole and its list extended,
-// never replaced. OpenCode merges it over the user's own configuration. A plugin whose path holds a
-// '?' is refused: opencode loads none from there, its URL escaped or not (by a live probe).
+// OpenCodeConfigContent is $OPENCODE_CONFIG_CONTENT with the plugin's folder at path in its plugin
+// list: existing, a value already set (the user's, or another tool's), kept whole and its list
+// extended, never replaced. OpenCode merges it over the user's own configuration.
+//
+// The list is the key `plugin`, with the folder as a file URL, which is the one entry both
+// OpenCodes load: OpenCode 1 imports a folder's index.js, and OpenCode 2 still reads this key and
+// takes the folder's parts (read on 1.0.0, 1.18.29, 1.19.6 and 2.5.1). OpenCode 2's own key,
+// `plugins`, is not written: nothing says every OpenCode 1 lets a key it does not know pass, and one
+// that refused it would not start, where an OpenCode 2 that stops reading `plugin` only loses the
+// wake, and says so in crew.list.
+//
+// An AutoDoc plugin the list already names (openCodePluginEntry) gives way to this one: a process
+// holds one waker. A plugin whose path holds a '?' is refused: opencode loads none from there, its
+// URL escaped or not (by a live probe).
 func OpenCodeConfigContent(existing, path string) (string, error) {
 	if strings.ContainsRune(path, '?') {
 		return "", fmt.Errorf("the plugin's folder %s holds a '?', and opencode loads no plugin from such a path: give --dir another folder", filepath.Dir(path))
@@ -177,9 +266,22 @@ func OpenCodeConfigContent(existing, path string) (string, error) {
 	default:
 		return "", errors.New("$OPENCODE_CONFIG_CONTENT's plugin is not a list")
 	}
+	list = slices.DeleteFunc(list, func(e any) bool {
+		s, ok := e.(string)
+		return ok && s != u && openCodePluginEntry(s)
+	})
 	if !slices.Contains(list, any(u)) {
 		list = append(list, u)
 	}
 	cfg["plugin"] = list
 	return encodeOpenCodeConfig(cfg)
+}
+
+// openCodePluginEntry is whether entry, one of a plugin list, names an AutoDoc crew plugin by its
+// last element: a plugin folder (this build's or another's), or the single file an AutoDoc before
+// the folder wrote. It may be a file URL or a path.
+func openCodePluginEntry(entry string) bool {
+	e := strings.TrimRight(strings.ReplaceAll(entry, `\`, "/"), "/")
+	base := e[strings.LastIndexByte(e, '/')+1:]
+	return base == opencodePluginOld || opencodePluginFolder.MatchString(base)
 }
