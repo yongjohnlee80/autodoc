@@ -98,21 +98,42 @@ func (h *CrewHost) PeerAgents(then func([]feature.AgentEntry)) {
 }
 
 // SendTask sends codename@scope (another host's agent) a request as the user, from the window's
-// scope (inbox.send), keyed by key: never rung, so it is queued and woken as any mail, and a stopped
-// agent gets its own host's fallback; the window never types into another host's terminal.
-func (h *CrewHost) SendTask(codename, scope, subject, body, key string, then func(error)) {
+// scope (inbox.send): never rung, so it is queued and woken as any mail, and a stopped agent gets
+// its own host's fallback; the window never types into another host's terminal. One key is made
+// for the send and kept for every ask of it, as userSend's is: an ask repeated after a lost answer
+// is the same send, which the daemon answers with the first's, and two tasks handed over are never
+// taken for one, whatever their task's id and revision. then hears, on the loop:
+//   - nil: it is stored;
+//   - an error wrapping agents.ErrDoorbellNotSent: refused for certain (no scope, no such agent, a
+//     stale epoch, a refused body, an older daemon), so nothing was stored;
+//   - any other error: its outcome is unknown after UserSendTries asks: it may have been stored.
+func (h *CrewHost) SendTask(codename, scope, subject, body string, then func(error)) {
 	own, epoch, ok := h.held()
 	if !ok {
 		then(fmt.Errorf("%w: the window holds no crew scope", agents.ErrDoorbellNotSent))
 		return
 	}
-	h.c.Go(func(ctx context.Context) any {
-		_, err := h.c.Call(ctx, "inbox.send", own, h.run, epoch, []any{codename + "@" + scope}, body, key, mail.KindRequest, subject, false)
-		return err
-	}, func(v any) {
-		err, _ := v.(error)
-		then(err)
-	})
+	key := newSecret() // one key for every ask of this send
+	var ask func(left int)
+	ask = func(left int) {
+		h.c.Go(func(ctx context.Context) any {
+			_, err := h.c.Call(ctx, "inbox.send", own, h.run, epoch, []any{codename + "@" + scope}, body, key, mail.KindRequest, subject, false)
+			return err
+		}, func(v any) {
+			err, _ := v.(error)
+			switch {
+			case err == nil:
+				then(nil)
+			case doorbellNotSent(err):
+				then(fmt.Errorf("%w: %v", agents.ErrDoorbellNotSent, err))
+			case left > 1:
+				h.c.After(userSendGap, func() { ask(left - 1) })
+			default:
+				then(err)
+			}
+		})
+	}
+	ask(UserSendTries)
 }
 
 // queueSend mails codename, the window's own agent, a message from the user as userSend does, but
@@ -204,6 +225,7 @@ func peersOf(rows any, own string) []feature.AgentEntry {
 		m := feature.AsMap(r)
 		code, scope, presence := feature.Str(m, "codename"), feature.Str(m, "scope"), feature.Str(m, "presence")
 		if code == "" || scope == "" || scope == own || scope == mail.GlobalScope || // the user's and the daemon's own
+			feature.Str(m, "kind") == corecrew.KindHost || // a host's own session forwards its window's mail: no agent reads a task sent to it
 			(presence != corecrew.PresenceLive && presence != corecrew.PresenceReconnecting) {
 			continue
 		}
