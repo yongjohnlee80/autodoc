@@ -17,3 +17,6 @@ func interactive(env procenv.Env) []string {
 
 // commandWords is line's words as /bin/sh reads them.
 func commandWords(line string) []Word { return POSIXWords(line) }
+
+// commandFirst is line's first simple command as /bin/sh reads it.
+func commandFirst(line string) (string, bool) { return POSIXFirstCommand(line) }

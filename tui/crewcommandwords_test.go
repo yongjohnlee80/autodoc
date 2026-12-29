@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
@@ -10,11 +11,16 @@ import (
 // TestTheWindowTellsACrewSetupItsAgentsCommand: a crew agent's start tells its setup the words of
 // the agent's command, its own CLI first, so the setup knows what the command already carries
 // before it adds a flag of its own (an OpenCode's --standalone, which OpenCode refuses twice, and
-// together with --server). A profile set to a kind whose command runs a wrapper of another name
-// tells none: its words say nothing of what the CLI is given.
+// together with --server). A profile whose command the window can't read as the CLI and its
+// options alone (a wrapper of another name, a launcher first) tells none. Such an OpenCode starts
+// only when its command says itself how it is kept off the shared server: otherwise the start is
+// refused before any setup is asked or any session registered, and a notice says what to do.
 func TestTheWindowTellsACrewSetupItsAgentsCommand(t *testing.T) {
 	a, c, _ := crewAgents(t, `[{"name":"Own","command":"opencode --model haiku","codename":"own"},`+
-		`{"name":"Wrapped","command":"wrapped --model haiku","kind":"opencode","codename":"wrapped"}]`)
+		`{"name":"Says","command":"wrapped --model haiku --standalone","kind":"opencode","codename":"says"},`+
+		`{"name":"Wrapped","command":"wrapped --model haiku","kind":"opencode","codename":"wrapped"},`+
+		`{"name":"Launched","command":"env -i HOME=/tmp opencode --model haiku","codename":"launched"},`+
+		`{"name":"Two","command":"opencode --model haiku && echo done","codename":"two"}]`)
 	run := seamsOf(a).agentSetupRun
 	type asked struct {
 		kind    string
@@ -25,26 +31,44 @@ func TestTheWindowTellsACrewSetupItsAgentsCommand(t *testing.T) {
 		asks = append(asks, asked{kind, command})
 		return run(kind, dir, command, environ)
 	}
-	for i, want := range []struct {
+	for _, want := range []struct {
 		codename string
 		command  []string
+		refused  bool
 	}{
-		{"own", []string{"opencode", "--model", "haiku"}},
-		{"wrapped", nil},
+		{"own", []string{"opencode", "--model", "haiku"}, false},
+		{"says", nil, false},
+		{"wrapped", nil, true},
+		{"launched", nil, true},
+		{"two", nil, true},
 	} {
 		p, ok := a.Profile(want.codename)
 		if !ok {
 			t.Fatalf("no profile %q", want.codename)
 		}
+		before, notes := len(asks), len(c.notes)
 		instance, err := a.StartInstance(p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		awaitStart(t, c, instance)
-		if len(asks) != i+1 {
-			t.Fatalf("%s: %d setups asked, want %d", want.codename, len(asks), i+1)
+		if want.refused {
+			if len(asks) != before {
+				t.Errorf("%s: a setup was asked for a command the window can't read, want none", want.codename)
+			}
+			said := strings.Join(c.notes[notes:], "\n")
+			if !strings.Contains(said, "did not start") || !strings.Contains(said, crew.OpenCodeStandalone) || strings.Contains(said, "HOME=/tmp") {
+				t.Errorf("%s: the notices %q; want one saying it did not start and naming --standalone, with no word of its command", want.codename, said)
+			}
+			if state := instance.State(); state.Running || state.Starting {
+				t.Errorf("%s: its state is %+v after a refused start, want neither running nor starting", want.codename, state)
+			}
+			continue
 		}
-		got := asks[i]
+		if len(asks) != before+1 {
+			t.Fatalf("%s: %d setups asked, want one", want.codename, len(asks)-before)
+		}
+		got := asks[before]
 		if got.kind != crew.KindOpenCode || !slices.Equal(got.command, want.command) || (got.command == nil) != (want.command == nil) {
 			t.Errorf("%s: its setup was asked for kind %q with the command %q, want opencode with %q", want.codename, got.kind, got.command, want.command)
 		}

@@ -155,7 +155,7 @@ func TestCrewSetupToldAnOpenCodesCommandGivesItItsOwnServer(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	bin := t.TempDir()
-	script := "#!/bin/sh\ncase \"$1\" in --version) echo 'opencode v2.5.1';; --help) echo '      --standalone   Run with a private server instead of the background service';; esac\nexit 0\n"
+	script := "#!/bin/sh\ncase \"$1\" in --version) echo 'opencode v2.5.1';; --help) printf '%s\\n' 'USAGE' '  opencode <subcommand> [flags] [<directory>]' 'FLAGS' '  --standalone            Run with a private server instead of the background service';; esac\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

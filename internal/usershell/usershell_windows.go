@@ -55,3 +55,6 @@ func comspec(env procenv.Env) string {
 
 // commandWords is line's words as PowerShell reads them.
 func commandWords(line string) []Word { return powerShellWords(line) }
+
+// commandFirst is line's first simple command as PowerShell reads it.
+func commandFirst(line string) (string, bool) { return powerShellFirstCommand(line) }

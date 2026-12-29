@@ -412,7 +412,8 @@ func agentProgram(command string) string {
 // (agentProgram, then the words after it), each as the shell that runs it reads it; none when
 // there is no program.
 func agentCommandWords(command string) []string {
-	w := usershell.Words(command)
+	first, _ := usershell.FirstCommand(command)
+	w := usershell.Words(first)
 	for len(w) > 0 {
 		f := w[0].Text
 		switch {
@@ -444,14 +445,31 @@ func wordTexts(words []usershell.Word) []string {
 	return out
 }
 
-// setupCommand is what a crew start's setup is told of p's command (crew.SetupInput.Command): its
-// words from its program on, when that program is the kind's own CLI; nil for a wrapper of another
-// name, whose words tell nothing of what the CLI is given (and which the setup would run to read).
-func (p AgentProfile) setupCommand() []string {
-	if agentKind(p.Command) != p.kind() {
-		return nil
+// setupCommand is what a crew start's setup is told of p's command (crew.SetupInput.Command), or
+// why the start is refused.
+//
+// The words are told when the command line is one simple command whose program, as written, is the
+// kind's own CLI (PowerShell's call operator before it aside). Then the CLI a probe finds, in the
+// profile's env and the agent's folder, is the one the shell runs, and an argument added at the
+// line's end is one of its own (withCommandArgs).
+//
+// Any other line tells none. A NAME=value or a launcher before the program (env, exec, mise exec)
+// can make the shell run another CLI than a probe would find; a wrapper's words tell nothing of
+// what the CLI is given; and after a second command (&&, ;, a pipe) the line's end is not the
+// CLI's. Whether such a line may start at all is its kind's to say, from the words of its first
+// simple command (crew.UnreadCommand): an OpenCode that doesn't say itself how it is kept off the
+// shared server is refused.
+func (p AgentProfile) setupCommand() ([]string, error) {
+	first, whole := usershell.FirstCommand(p.Command)
+	w := usershell.Words(first)
+	if len(w) > 1 && w[0].Text == "&" && w[0].Bare == 1 { // PowerShell's call operator, before a quoted path
+		w = w[1:]
 	}
-	return agentCommandWords(p.Command)
+	kind := p.kind()
+	if whole && len(w) > 0 && !w[0].Assignment() && procenv.ProgramName(nil, w[0].Text) == kind {
+		return wordTexts(w), nil
+	}
+	return nil, crew.UnreadCommand(kind, wordTexts(w))
 }
 
 // skipOptions is w past its leading options and a "--"; an option in valued takes the next word.

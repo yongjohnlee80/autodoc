@@ -334,6 +334,16 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		a.refuse(panel, instance, err)
 		return instance, nil
 	}
+	var command []string
+	if crewed {
+		// what its setup is told of its command, or a command no setup may start (setupCommand)
+		var err error
+		if command, err = p.setupCommand(); err != nil { // nothing set up or registered for it
+			a.c.Notify(a.c.Trf("autodoc.crew.did_not_start", p.Name, err.Error()))
+			a.refuse(panel, instance, err)
+			return instance, nil
+		}
+	}
 	if crewed {
 		// registered first (docs/decisions/crew.md#sessions-and-the-guard): the process starts only
 		// once its session's context is written, and a refused registration starts nothing. The
@@ -348,7 +358,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		// its setup first (crew setup, the agent's own build, as every host asks): how its session
 		// reads its mail is what the setup delivered, so the guide, the folder's settings and files,
 		// and the registration all follow it
-		a.askSetup(crewKind, dir, p.setupCommand(), p.environ(a.seams.Env()), func(setup crew.Setup, err error) {
+		a.askSetup(crewKind, dir, command, p.environ(a.seams.Env()), func(setup crew.Setup, err error) {
 			if stale() {
 				instance.starting = false
 				a.listAgents()

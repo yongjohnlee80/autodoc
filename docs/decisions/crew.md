@@ -1051,18 +1051,28 @@ background server for the user, started by whichever OpenCode came first and kep
 environment. An agent's tools, MCP servers and server plugins run in that server, so a second
 OpenCode agent would act as the first, with its crew session, its editor token and its folders.
 `--standalone` gives the agent a private server that ends with it. OpenCode refuses the flag given
-twice, and together with `--server`, so the setup adds it only to a command it knows to lack both.
-A host says the words of the agent's command (`--command-words`, a JSON list, the kind's own CLI
-first); the window does when the command's program is the kind's own CLI, and says none for a
-wrapper of another name, whose words tell nothing of what the CLI is given. Told the words, the
-setup leaves a command that names `--standalone`; leaves one that names `--server`, the user's
-choice of a server, and says what that means; says so when a command ends its options (`--`); and
-otherwise reads the OpenCode the command runs (its `--help`, as it reads a Codex for
-`--no-daemon`). One that takes the flag gets it; one before the flag starts as before, having no
-shared server to keep off; one that can't be read (not found, failing, or slow) is refused, saying
-why, since a start without the flag could run in another agent's server and one with it would fail
-on an older OpenCode. Told no words, the setup adds nothing: Neovim's host keeps its own agents off
-the shared server, reading the command it builds.
+twice, and together with `--server`, so the setup adds it only to a command it knows to lack both. A
+host says the words of the agent's command (`--command-words`, a JSON list, the kind's own CLI
+first). The window says them only when the command line is one simple command whose program, as
+written, is the kind's own CLI: then the CLI a probe finds, in the profile's env and the agent's
+folder, is the one its shell runs, and a flag added at the line's end is that CLI's own. It says
+none for any other line: a variable or a launcher before the program (`PATH=… opencode`, `env`,
+`mise exec … --`) can make the shell run another OpenCode than a probe would find, a wrapper's words
+tell nothing of what the CLI is given, and after a second command (`&&`, `;`, a pipe) the line's end
+is not OpenCode's. Such an OpenCode command must say `--standalone` or `--server` itself, among its
+first command's words; one that doesn't is refused before any setup is asked, saying to put the flag
+where its OpenCode reads it or to make the command `opencode` and its options alone, and repeating
+no word of the command. Told the words, the setup leaves a command that names `--standalone`; leaves
+one that names `--server`, the user's choice of a server, and says what that means; says so when a
+command ends its options (`--`); and otherwise reads the OpenCode the command runs (its `--help`). A
+help is an OpenCode's own only with a line that begins with its command and what it takes (`opencode
+<subcommand> [flags]` from 2, `opencode [project]` before it): one that only mentions opencode, a
+wrapper's, is refused, and is never taken for an OpenCode before the flag. One that takes the flag
+gets it; one before the flag starts as before, having no shared server to keep off; one that can't
+be read (not found, failing, or slow) is refused, saying why, since a start without the flag could
+run in another agent's server and one with it would fail on an older OpenCode. Told no words, the
+setup adds nothing: Neovim's host keeps its own agents off the shared server, reading the command it
+builds.
 
 Antigravity's setup gives the agent its mail as the crew MCP servers' tools. The servers' config
 goes in the agent's own folder, as `.agents/mcp_config.json`, which agy reads in its working folder
