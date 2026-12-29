@@ -8105,6 +8105,10 @@ H J K L, Shift+flechas   redimensionarlo</translation>
         <source>Another host's agent, in %1: %2. A sends it the task as your request, queued until a wake reaches it.</source>
         <translation>Agente de otro anfitrión, en %1: %2. A le envía la tarea como tu petición, en cola hasta que un aviso lo despierte.</translation>
     </message>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_send_unknown">
+        <source>todos: assigned to %1; whether it was sent is not known (%2). It may be in its inbox: check before you press A again</source>
+        <translation>tareas: asignada a %1; no se sabe si se envió (%2). Puede estar en su bandeja: compruébalo antes de pulsar A otra vez</translation>
+    </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_sent">
         <source>todos: assigned to %1, and sent to it</source>
         <translation>tareas: asignada a %1 y enviada</translation>

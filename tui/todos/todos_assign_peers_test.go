@@ -3,11 +3,13 @@ package todos
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
@@ -21,7 +23,7 @@ type peerCore struct {
 	sendErr error
 }
 
-type peerSend struct{ codename, scope, subject, body, key string }
+type peerSend struct{ codename, scope, subject, body string }
 
 func (c *peerCore) WindowScope() string { return c.scope }
 func (c *peerCore) PeerAgents(then func([]feature.AgentEntry)) {
@@ -31,8 +33,8 @@ func (c *peerCore) PeerAgents(then func([]feature.AgentEntry)) {
 	}
 	then(c.peers)
 }
-func (c *peerCore) SendTask(codename, scope, subject, body, key string, then func(error)) {
-	c.sent = append(c.sent, peerSend{codename, scope, subject, body, key})
+func (c *peerCore) SendTask(codename, scope, subject, body string, then func(error)) {
+	c.sent = append(c.sent, peerSend{codename, scope, subject, body})
 	then(c.sendErr)
 }
 
@@ -91,8 +93,9 @@ func TestTodosAssignListsEveryConnectedAgent(t *testing.T) {
 // TestTodosAssignHandsAnotherHostsAgentATaskAsTheUser (item 17): choosing another host's agent
 // assigns the task to its bare codename (its host's own form) with the window's scope, so its own
 // host's notifier leaves it to the window, and the window sends it, as the user, one Task: request
-// to codename@scope: the task's file, id and the instruction, keyed by the assignment (a retry is
-// the same send). Nothing is handed to the window's own agents, and the notice says it was sent.
+// to codename@scope: the task's file, id and the instruction. The send's key is the Core's, one a
+// task handed over (crewsend_peers_test.go). Nothing is handed to the window's own agents, and the
+// notice says it was sent.
 //
 // Moved from tui/todos_assign_peers_test.go with its name and asserts unchanged.
 func TestTodosAssignHandsAnotherHostsAgentATaskAsTheUser(t *testing.T) {
@@ -116,9 +119,9 @@ func TestTodosAssignHandsAnotherHostsAgentATaskAsTheUser(t *testing.T) {
 		t.Fatalf("sent %d tasks, want one: %+v", len(c.sent), c.sent)
 	}
 	s := c.sent[0]
-	if s.codename != "jarvis" || s.scope != "autovim:plugins" || s.subject != "Task: Ship" || s.key != "assign:t1:r2" ||
+	if s.codename != "jarvis" || s.scope != "autovim:plugins" || s.subject != "Task: Ship" ||
 		!strings.Contains(s.body, "File: ") || !strings.Contains(s.body, filepath.Join("in-progress", "t1.md")) || !strings.Contains(s.body, "ID: t1") || !strings.Contains(s.body, "Instruction: Go.") {
-		t.Errorf("the task sent %+v, want jarvis in autovim:plugins, Task: Ship, its file, id and instruction, keyed assign:t1:r2", s)
+		t.Errorf("the task sent %+v, want jarvis in autovim:plugins, Task: Ship, its file, id and instruction", s)
 	}
 	if len(c.handed) != 0 {
 		t.Errorf("handed to the window's own agents %d times", len(c.handed))
@@ -185,8 +188,9 @@ func TestTodosAssignQueuesForAnAgentNoWakeReaches(t *testing.T) {
 		t.Errorf("the notices %v, want queued: lector@plugins can't be woken now (no_endpoint)", c.Notes)
 	}
 
+	// a send the daemon refused for certain: assigned, and known not to have been sent
 	r, _ := newPeerCore("autodoc:0123456789abcdef", peer("jarvis", "autovim:plugins", "plugins", true, ""))
-	r.sendErr = errors.New("mail.no_recipient")
+	r.sendErr = fmt.Errorf("%w: mail.no_recipient", agents.ErrDoorbellNotSent)
 	w := New(r)
 	w.list()
 	onTask(t, w, "open")
@@ -194,9 +198,25 @@ func TestTodosAssignQueuesForAnAgentNoWakeReaches(t *testing.T) {
 	w.assignPick.Accept(1, "")
 	w.assignSet("Go.")
 	if !slices.ContainsFunc(r.Notes, func(n string) bool {
-		return strings.Contains(n, "not sent") && strings.Contains(n, "mail.no_recipient")
+		return strings.Contains(n, "but not sent") && strings.Contains(n, "mail.no_recipient")
 	}) {
 		t.Errorf("the notices %v, want assigned but not sent, with why", r.Notes)
+	}
+
+	// a send whose answer was lost: it may have arrived, so the notice never says it was not sent,
+	// which would invite a second A and a second request
+	u, _ := newPeerCore("autodoc:0123456789abcdef", peer("jarvis", "autovim:plugins", "plugins", true, ""))
+	u.sendErr = errors.New("unexpected EOF")
+	x := New(u)
+	x.list()
+	onTask(t, x, "open")
+	x.assign()
+	x.assignPick.Accept(1, "")
+	x.assignSet("Go.")
+	if !slices.ContainsFunc(u.Notes, func(n string) bool {
+		return strings.Contains(n, "not known") && strings.Contains(n, "jarvis@plugins") && strings.Contains(n, "unexpected EOF")
+	}) || slices.ContainsFunc(u.Notes, func(n string) bool { return strings.Contains(n, "but not sent") }) {
+		t.Errorf("the notices %v, want one saying the send's outcome is not known, and none saying it was not sent", u.Notes)
 	}
 }
 
