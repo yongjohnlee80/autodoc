@@ -31,10 +31,13 @@ const until = async (ok, ms = 3000) => {
     await Bun.sleep(10);
   }
 };
-const runs = () => (existsSync(join(fake, "log")) ? readFileSync(join(fake, "log"), "utf8").trim().split("\n") : []);
+// fileLines is a file's lines, none empty: a stand-in's `>>` opens its file before it writes, and a
+// file read in that moment is empty, which split alone would give back as one empty line.
+const fileLines = (name) => (existsSync(join(fake, name)) ? readFileSync(join(fake, name), "utf8").split("\n").map((l) => l.trimEnd()).filter((l) => l !== "") : []);
+const runs = () => fileLines("log");
 const endpoint = () => (existsSync(join(fake, "endpoint")) ? readFileSync(join(fake, "endpoint"), "utf8").trim() : null);
 const go = (id, code = 0) => writeFileSync(join(fake, `go-${id}`), String(code));
-const attentions = () => (existsSync(join(fake, "attention")) ? readFileSync(join(fake, "attention"), "utf8").trim().split("\n").map((l) => l.trimEnd()) : []);
+const attentions = () => fileLines("attention");
 
 // wake writes one request to the plugin's socket and answers its reply.
 const wake = (line) =>
@@ -76,7 +79,7 @@ const TUI = ["bun", "/$bunfs/root/opencode", "--standalone"];
 // start runs the TUI's part as opencode would; the cells of registration by message start it without
 // its session made at load (prepare), and all without its heartbeat.
 const start = (opts = {}) => {
-  stop = tui(ctx, { registerMs: 400, prepare: false, heartbeatMs: 0, argv: TUI, routeAt: [0, 20, 40, 80], modelAt: [0, 20, 40, 80], ...opts });
+  stop = tui(ctx, { registerMs: 5000, prepare: false, heartbeatMs: 0, argv: TUI, routeAt: [0, 20, 40, 80], modelAt: [0, 20, 40, 80], ...opts });
   return stop;
 };
 // emit is an event of the server's, as the TUI hands one to a plugin's listeners.
