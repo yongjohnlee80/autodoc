@@ -145,7 +145,10 @@ func TestTheCrewHostSendsAnotherHostsAgentATaskUnrung(t *testing.T) {
 // stored, so it is asked again with the same key, which the daemon answers with the first send's
 // own answer: stored once, and heard as sent. One whose every answer is lost is heard as an error
 // that is not "not sent", after UserSendTries asks of the one key: its outcome is not known, and
-// the caller must not say it failed.
+// the caller must not say it failed. Nor is one whose first answer was lost and whose second ask
+// is refused: the daemon checks who holds the scope before it looks the key up, so after a
+// takeover the second ask is refused for a stale epoch though the first was stored. That is heard
+// as unknown too, after those two asks and no more.
 func TestATaskSentWithItsAnswerLostIsAskedAgainByItsKey(t *testing.T) {
 	a, c, w := crewAgents(t, oneTwo)
 	var keys []any
@@ -178,6 +181,24 @@ func TestATaskSentWithItsAnswerLostIsAskedAgainByItsKey(t *testing.T) {
 	}
 	if len(heard) != 1 || heard[0] == nil || errors.Is(heard[0], agents.ErrDoorbellNotSent) {
 		t.Errorf("every answer lost: heard %v, want one error that does not say it was not sent", heard)
+	}
+
+	// an answer lost, then the scope taken over: the second ask is refused for its epoch
+	keys, heard = nil, nil
+	w.inboxSend = func(p []any) (any, error) {
+		keys = append(keys, p[5])
+		if len(keys) == 1 {
+			return nil, io.ErrUnexpectedEOF
+		}
+		return nil, &golibrpc.Error{Code: corecrew.CodeStaleEpoch, Message: "the scope has another owner"}
+	}
+	crewOf(a).SendTask("jarvis", "autovim:plugins", "Task: t", "body", hear)
+	settleMessaging(c, w)
+	if len(keys) != 2 || keys[0] != keys[1] {
+		t.Fatalf("an answer lost, then a stale epoch: asked with keys %v, want two asks of one key and no third", keys)
+	}
+	if len(heard) != 1 || heard[0] == nil || errors.Is(heard[0], agents.ErrDoorbellNotSent) {
+		t.Errorf("an answer lost, then a stale epoch: heard %v, want one error that does not say it was not sent", heard)
 	}
 }
 
