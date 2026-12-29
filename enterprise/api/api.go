@@ -587,14 +587,12 @@ func (h *Handler) noToken(r *http.Request, message string) answer {
 	addr := ""
 	if h.tries != nil {
 		addr = addressOf(r.RemoteAddr)
-		now := h.now.Now()
-		if wait, spent := h.tries.spent(addr, now); spent {
+		if wait, ok := h.tries.take(addr, h.now.Now()); !ok {
 			h.refused.unauthorizedFrom(addr, true)
 			a := refuse(http.StatusTooManyRequests, "too_many_requests", fmt.Sprintf("too many requests without a valid token from this address: again in %d s", retryAfter(wait)))
 			a.retry, a.quiet = retryAfter(wait), true
 			return a
 		}
-		h.tries.take(addr, now)
 	}
 	h.refused.unauthorizedFrom(addr, false)
 	a := refuse(http.StatusUnauthorized, "unauthorized", message)

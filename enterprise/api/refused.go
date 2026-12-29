@@ -4,7 +4,6 @@ import (
 	"container/list"
 	"fmt"
 	"maps"
-	"math"
 	"net"
 	"net/netip"
 	"slices"
@@ -206,38 +205,16 @@ type tries struct {
 
 // tried is one address's tries left.
 type tried struct {
-	addr   string
-	tokens float64
-	last   time.Time
+	addr string
+	left *bucket
 }
 
 func newTries() *tries { return &tries{byAddr: map[string]*list.Element{}, seen: list.New()} }
 
-// spent reports whether addr has no try left at now, and how long until it has one. An address
-// never refused has every try, and is not remembered.
-func (t *tries) spent(addr string, now time.Time) (wait time.Duration, spent bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	e, known := t.byAddr[addr]
-	if !known {
-		return 0, false
-	}
-	a := e.Value.(*tried)
-	a.fill(now)
-	if a.tokens >= triesBurst {
-		// every try back: nothing to remember of it
-		t.seen.Remove(e)
-		delete(t.byAddr, addr)
-		return 0, false
-	}
-	if a.tokens >= 1 {
-		return 0, false
-	}
-	return time.Duration((1 - a.tokens) / triesRate * float64(time.Second)), true
-}
-
-// take takes one try from addr at now, for an unauthorized request of its own.
-func (t *tries) take(addr string, now time.Time) {
+// take takes a try from addr at now, for an unauthorized request of its own, or says how long until
+// one is back. It is one step: of requests that come together, no more take a try than there are
+// tries left. An address not remembered has every try.
+func (t *tries) take(addr string, now time.Time) (wait time.Duration, ok bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e, known := t.byAddr[addr]
@@ -247,22 +224,12 @@ func (t *tries) take(addr string, now time.Time) {
 			delete(t.byAddr, oldest.Value.(*tried).addr)
 			t.seen.Remove(oldest)
 		}
-		e = t.seen.PushFront(&tried{addr: addr, tokens: triesBurst, last: now})
+		e = t.seen.PushFront(&tried{addr: addr, left: newBucket(triesRate, triesBurst, now)})
 		t.byAddr[addr] = e
 	} else {
 		t.seen.MoveToFront(e)
 	}
-	a := e.Value.(*tried)
-	a.fill(now)
-	a.tokens = math.Max(a.tokens-1, 0)
-}
-
-// fill brings the tries up to date at now; a clock that went back adds none.
-func (a *tried) fill(now time.Time) {
-	if d := now.Sub(a.last); d > 0 {
-		a.tokens = math.Min(triesBurst, a.tokens+d.Seconds()*triesRate)
-		a.last = now
-	}
+	return e.Value.(*tried).left.take(now)
 }
 
 // addressOf is what a request's tries are counted by: the address it came from, without its port;

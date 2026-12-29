@@ -9,8 +9,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -298,6 +300,50 @@ func TestBehindAProxyNoAddressIsCounted(t *testing.T) {
 	}
 }
 
+// Of requests without a valid token that come from one address together, one takes its last try: it
+// is answered 401 and the others 429, however they interleave. Each round is an address of its own
+// with one try left, and the clock stands still, so none comes back. The requests are let go by a
+// spin, not a channel, and there are many rounds, for they must meet within a few instructions to
+// show it. The mutant, named here: the tries looked at in one step and taken in another, so two
+// requests take the last one.
+func TestOfRequestsTogetherOneTakesTheLastTry(t *testing.T) {
+	clk := &testClock{now: time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)}
+	_, h, _ := limited(t, &fake{}, &fake{}, Client{}, WithClock(clk.Now))
+	var sum summaries
+	sum.hold(h)
+	const together, rounds = 4, 5000
+	for round := range rounds {
+		req := httptest.NewRequest(http.MethodPost, Path, nil)
+		req.RemoteAddr = fmt.Sprintf("10.1.%d.%d:40000", round/250, round%250)
+		for i := range triesBurst - 1 {
+			if a := h.noToken(req, ""); a.status != http.StatusUnauthorized {
+				t.Fatalf("round %d, request %d alone: %d", round, i+1, a.status)
+			}
+		}
+		var ready, unauthorized, spent atomic.Int32
+		var done sync.WaitGroup
+		for range together {
+			done.Add(1)
+			go func() {
+				defer done.Done()
+				for ready.Add(1); ready.Load() < together; {
+					runtime.Gosched()
+				}
+				switch h.noToken(req, "").status {
+				case http.StatusUnauthorized:
+					unauthorized.Add(1)
+				case http.StatusTooManyRequests:
+					spent.Add(1)
+				}
+			}()
+		}
+		done.Wait()
+		if u, n := unauthorized.Load(), spent.Load(); u != 1 || n != together-1 {
+			t.Fatalf("round %d: %d answered 401 and %d answered 429, want 1 and %d", round, u, n, together-1)
+		}
+	}
+}
+
 // The tries remember ten thousand addresses at most, and forget the one longest unseen first: the
 // first of ten thousand and one, out of tries, has every try again, and the last is still out.
 func TestTheTriesForgetTheAddressLongestUnseen(t *testing.T) {
@@ -309,7 +355,7 @@ func TestTheTriesForgetTheAddressLongestUnseen(t *testing.T) {
 		}
 	}
 	spend("first")
-	if _, spent := tr.spent("first", now); !spent {
+	if _, ok := tr.take("first", now); ok {
 		t.Fatal("the first address has a try left after twenty were taken")
 	}
 	for i := range triesAddrs - 1 {
@@ -319,10 +365,10 @@ func TestTheTriesForgetTheAddressLongestUnseen(t *testing.T) {
 	if n := len(tr.byAddr); n != triesAddrs || tr.seen.Len() != triesAddrs {
 		t.Errorf("%d addresses remembered (%d in order), want %d", n, tr.seen.Len(), triesAddrs)
 	}
-	if _, spent := tr.spent("first", now); spent {
+	if _, ok := tr.take("first", now); !ok {
 		t.Error("the address longest unseen was not the one forgotten")
 	}
-	if _, spent := tr.spent("last", now); !spent {
+	if _, ok := tr.take("last", now); ok {
 		t.Error("the last address, out of tries, was forgotten")
 	}
 }
