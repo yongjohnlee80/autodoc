@@ -745,7 +745,8 @@ func openCodeReads(help []byte) string {
 //
 // Any other is refused, whatever it says: a shell (`bash -c opencode --standalone` gives the flag
 // to the shell), a launcher of another kind or one with options of its own, a wrapper of another
-// name, a line of several commands (`echo opencode --standalone && exec opencode`). What such a
+// name, a line of several commands (`echo opencode --standalone && exec opencode`), and on
+// Windows a line written in more than PowerShell's few plain characters (usershell.Simple). What such a
 // command hands the OpenCode it runs is not known, so the agent could start in the user's shared
 // server and act as another agent. The OpenCode behind a NAME=value or mise exec need not be the
 // one a probe would find (the variable or the tool picks it), which is why it must say the flag
@@ -767,7 +768,7 @@ func UnreadCommand(kind string, words []string) (notices []string, err error) {
 			}
 		}
 	}
-	return nil, fmt.Errorf("crew: this agent's command is not one whose words are known to reach the OpenCode it runs (it starts a shell or a launcher, runs a wrapper, redirects, holds a word its shell changes or leaves open, or is more than one command), so it can't be given a server of its own in place of the user's shared one, where it would act as another agent: make the command opencode and its options alone (a profile's own variables go in its env), or put %s after opencode in a command with nothing before opencode but NAME=value words, env and NAME=value words, or mise exec, its tools and --",
+	return nil, fmt.Errorf("crew: this agent's command is not one whose words are known to reach the OpenCode it runs (it starts a shell or a launcher, runs a wrapper, redirects, holds a word its shell changes or leaves open, is more than one command, or, on Windows, is written in more than PowerShell's plain characters), so it can't be given a server of its own in place of the user's shared one, where it would act as another agent: make the command opencode and its options alone (a profile's own variables go in its env; on Windows in ASCII letters, digits and _ - . / \\ : = + ~, with a value that holds a space, a comma or parentheses in quotes), or put %s after opencode in a command with nothing before opencode but NAME=value words, env and NAME=value words, or mise exec, its tools and --",
 		OpenCodeStandalone)
 }
 

@@ -2,6 +2,7 @@ package usershell
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -300,22 +301,114 @@ func TestPowerShellsOtherBlanksDashesAndQuotesAreReadAsItReadsThem(t *testing.T)
 	}
 }
 
+// A PowerShell line is plain only in the characters psPlain names, each of them tried here outside
+// quotes, in single quotes and in double quotes: a list of what is let through, so a character
+// nobody thought of is not.
+func TestAPowerShellLineIsPlainOnlyInItsFewCharacters(t *testing.T) {
+	alnum := func(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' }
+	for c := byte(0); c < 0x80; c++ {
+		s := string(rune(c))
+		bare := alnum(c) || strings.Contains(`_-./\:=+~`, s)
+		for line, want := range map[string]bool{
+			"opencode a" + s + "b":     bare || c == ' ' || c == '\t', // a blank: two words
+			"opencode 'a" + s + "b'":   bare || strings.Contains(" ,()", s),
+			"opencode \"a" + s + "b\"": bare || strings.Contains(" ,()'", s),
+		} {
+			if got := psPlain(line); got != want {
+				t.Errorf("psPlain(%q) = %v, want %v", line, got, want)
+			}
+		}
+	}
+	for line, want := range map[string]bool{
+		"":                       false,
+		"   ":                    false,
+		"&":                      false,
+		"& ":                     false,
+		"& opencode":             true,
+		"&\topencode":            true,
+		"&opencode":              false,
+		"opencode & x":           false, // the call operator comes first or not at all
+		"opencode 'o''brien'":    true,  // two apostrophes in single quotes are one
+		"opencode ''''":          true,  // an apostrophe alone
+		"opencode ''":            false,
+		`opencode ""`:            false,
+		"opencode x=''":          false,
+		"opencode 'left open":    false,
+		`opencode "left open`:    false,
+		"opencode 'a''":          false, // left open after the apostrophe
+		"opencode 'a b'":         true,
+		`opencode 'a b\'`:        false, // a space, and a last backslash
+		`opencode 'ab\'`:         true,  // no space: no quote is written around it
+		`opencode 'a b\c'`:       true,
+		`opencode x='a b\'`:      false,
+		`opencode 'a b'\`:        false, // a quote closes its word
+		"opencode 'a'b":          false,
+		"opencode 'a''b'":        true,
+		`opencode "a""b"`:        false,
+		"opencode x='a' y":       true,
+		"opencode -a":            true,
+		"opencode -a=b/c":        true,
+		"opencode -a.b":          false,
+		"opencode -a:":           false,
+		"opencode -a:b":          false,
+		"opencode -'a'":          false,
+		`opencode -"a"`:          false,
+		"opencode --a.b:c":       true, // two dashes: no parameter of PowerShell's
+		"opencode --'a.b'":       true,
+		"opencode -":             true,
+		"opencode - .":           true,
+		"opencode '-a.b'":        true, // quoted from its start: a word like any other
+		"opencode a-b.c:d":       true,
+		"opencode ~":             false,
+		"opencode ~/x":           false,
+		"opencode x~1":           true,
+		"opencode '~/x'":         true,
+		"~/bin/opencode":         false,
+		"opencode\rx":            false,
+		"opencode\nx":            false,
+		"opencode x\u00a0":       false,
+		"opencode \u00e9":        false,
+		"opencode '\u2019'":      false,
+		"opencode \u2018a\u2019": false,
+	} {
+		if got := psPlain(line); got != want {
+			t.Errorf("psPlain(%q) = %v, want %v", line, got, want)
+		}
+	}
+	// what is plain is a line this reader reads whole, with no word of it one the shell changes
+	for _, line := range []string{"opencode --model x", `& 'C:\a b\x.exe' 'o''brien' "it's (x)" --a='b,c' -d=e x~1`} {
+		if !psPlain(line) {
+			t.Errorf("psPlain(%q) = false, want true", line)
+		}
+		if _, whole := simple(line, powerShellFirstCommand, powerShellWords); !whole {
+			t.Errorf("the reader does not read the plain line %q as its words and nothing more", line)
+		}
+	}
+}
+
 // A line is its words as written when it is one simple command of words alone and none of them,
 // after the shell's own leading variables, is one the shell changes: text written after such a
-// line is one more argument of its program. For PowerShell that leaves out a line with the
-// stop-parsing token in any spelling, and one with a blank, a dash or a quote of PowerShell's that
-// is not the plain one. Either way the first word read is still the program, so a line that is
-// refused is refused as its own kind's.
+// line is one more argument of its program. For PowerShell it must also be written in the few
+// characters whose reading is known all the way to a program (psPlain), which leaves out every
+// line the reviews found one at a time: the stop-parsing token in any spelling, a blank, a dash or
+// a quote of PowerShell's that is not the plain one, an escape (a continuation, and one at a
+// word's start, which PowerShell passes over so that a # after it begins a comment), a comma
+// outside quotes, an empty quoted word. Either way the first word read is still the program, so a
+// line that is refused is refused as its own kind's.
 func TestALineIsItsWordsAsWritten(t *testing.T) {
 	for _, sh := range []Shell{{Program: "pwsh", kind: powershell}, {Program: "powershell", kind: winps}} {
 		for line, want := range map[string][]string{
-			`opencode --model x`:                                      {"opencode", "--model", "x"},
-			`& 'C:\Program Files\oc\opencode.exe' --model x`:          {`C:\Program Files\oc\opencode.exe`, "--model", "x"},
-			`opencode a--% --%b '--% '`:                               {"opencode", "a--%", "--%b", "--% "},
-			"opencode `\n--model x":                                   {"opencode", "--model", "x"},
-			`opencode 'a $b' "c; d"`:                                  {"opencode", "a $b", "c; d"},
-			"C:\\Users\\Jos\u00e9\\opencode.exe --model \u6a21\u578b": {"C:\\Users\\Jos\u00e9\\opencode.exe", "--model", "\u6a21\u578b"},
-			"opencode 'a,b' \"c,d\" e``f":                             {"opencode", "a,b", "c,d", "e`f"},
+			`opencode`:                 {"opencode"},
+			`opencode --model x`:       {"opencode", "--model", "x"},
+			"  opencode\t--model  x  ": {"opencode", "--model", "x"},
+			`& 'C:\Program Files\oc\opencode.exe' --model x`:           {`C:\Program Files\oc\opencode.exe`, "--model", "x"},
+			`& "C:\Program Files (x86)\oc\opencode.exe" -c`:            {`C:\Program Files (x86)\oc\opencode.exe`, "-c"},
+			`opencode --model anthropic/claude-sonnet-4.5 --port 4096`: {"opencode", "--model", "anthropic/claude-sonnet-4.5", "--port", "4096"},
+			`opencode --dir='C:\my dir' -s ses_1`:                      {"opencode", `--dir=C:\my dir`, "-s", "ses_1"},
+			`opencode 'a,b' "c,d" 'o''brien' "it's"`:                   {"opencode", "a,b", "c,d", "o'brien", "it's"},
+			`opencode C:\x\ 'C:\x\' --log-level=DEBUG`:                 {"opencode", `C:\x\`, `C:\x\`, "--log-level=DEBUG"},
+			`opencode '~/notes' --x=~/y -`:                             {"opencode", "~/notes", "--x=~/y", "-"},
+			`opencode '-a.b' "-x:" --a.b --x:y`:                        {"opencode", "-a.b", "-x:", "--a.b", "--x:y"},
 		} {
 			w, plain := sh.Simple(line)
 			if !plain || !slices.Equal(texts(w), want) {
@@ -358,6 +451,50 @@ func TestALineIsItsWordsAsWritten(t *testing.T) {
 			`opencode > out`,
 			`opencode {x}`,
 			`opencode (x)`,
+			// an escape at a word's start is passed over by PowerShell, whatever blank follows it, and
+			// a # after it begins a comment: the flag written after the line would be inside it
+			"opencode `\r# note",
+			"opencode ` # note",
+			"opencode `\t# note",
+			"opencode `\n# note",
+			"opencode `\r\n# note",
+			// and no escape is followed any more, inside a word or as a continuation
+			"opencode a` b",
+			"opencode a``b",
+			"opencode `\n--model x",
+			// an empty word: Windows PowerShell 5.1 hands a program none
+			`opencode --model ''`,
+			`opencode --model ""`,
+			`opencode --model=''`,
+			// a word with a space that ends in a backslash
+			`opencode 'a b\'`,
+			`opencode --dir="C:\my dir\"`,
+			// a parameter to PowerShell, whose name ends at a . and which takes the word after a :
+			`opencode -a.b`,
+			`opencode -x:`,
+			`opencode -x:y`,
+			`opencode -'x'`,
+			// a quote that does not close its word
+			`opencode 'a'b`,
+			`opencode "a""b"`,
+			`opencode 'a'"b"`,
+			// what a batch file's cmd.exe, or PowerShell itself, may read as more than a character
+			`opencode a--% --%b '--% '`,
+			`opencode 'a $b'`,
+			`opencode "c; d"`,
+			`opencode 'a%b'`,
+			`opencode a^b`,
+			`opencode a#b`,
+			`opencode user@host`,
+			`opencode *.go`,
+			`opencode ~/x`,
+			"opencode 'a\tb'",
+			"opencode a\vb",
+			`&opencode x`,
+			// and every character past ASCII, a letter too
+			"opencode Jos\u00e9",
+			"opencode '\u6a21\u578b'",
+			"opencode x\u02ba", // a modifier letter that a code page's best fit turns into a double quote
 		} {
 			w, plain := sh.Simple(line)
 			if plain {

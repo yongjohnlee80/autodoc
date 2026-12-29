@@ -12,28 +12,13 @@ import (
 // /bin/sh; Windows PowerShell 5.1 and pwsh): whatever the reading of a line lets through, the
 // shell must hand on. The CLI is this test binary, printing what it was given. A line the flag
 // would not reach (flagLines: a comment after a continuation, an escape or a quote left open, a
-// redirection, an expansion, a second command, PowerShell's stop-parsing token in any spelling)
-// is not told, and so is never given one.
+// redirection, an expansion, a second command; for PowerShell, any line written in more than its
+// few plain characters) is not told, and so is never given one.
 func TestAFlagWrittenAfterALineReachesItsProgramInEveryShell(t *testing.T) {
 	const flag = "--standalone"
 	given := func(t *testing.T, c agentCommandCase, line string) ([]string, error) {
 		t.Helper()
-		prog, args := agentArgv(c.env, line)
-		args, err := withCommandArgs(c.env, args, []string{flag})
-		if err != nil {
-			return nil, err
-		}
-		cmd := exec.Command(prog, args...)
-		cmd.Env = c.env.With(argvPrinterEnv + "=1")
-		out, err := cmd.Output()
-		if err != nil {
-			return nil, err
-		}
-		var got []string
-		if err := json.Unmarshal(out, &got); err != nil {
-			return nil, err
-		}
-		return got, nil
+		return flagGiven(c, line, flag)
 	}
 	for _, c := range agentCommandCases(t) {
 		t.Run(c.label, func(t *testing.T) {
@@ -68,4 +53,25 @@ func TestAFlagWrittenAfterALineReachesItsProgramInEveryShell(t *testing.T) {
 			}
 		})
 	}
+}
+
+// flagGiven is what the CLI of c is given when line is run by c's shell with flag written after it
+// as a setup's argument is (withCommandArgs): the CLI is this test binary, printing its arguments.
+func flagGiven(c agentCommandCase, line, flag string) ([]string, error) {
+	prog, args := agentArgv(c.env, line)
+	args, err := withCommandArgs(c.env, args, []string{flag})
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(prog, args...)
+	cmd.Env = c.env.With(argvPrinterEnv + "=1")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	var got []string
+	if err := json.Unmarshal(out, &got); err != nil {
+		return nil, err
+	}
+	return got, nil
 }

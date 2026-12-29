@@ -1068,15 +1068,27 @@ would find, a wrapper's words tell nothing of what the CLI is given, after a sec
 the program as none or as several: `--model $MODEL`, unset, leaves `--model` to take the flag for
 its value. What the shell expands in a leading `NAME=value` changes no word, and is let be. A line
 that ends inside a quote, or on an escape with nothing after it, would take the flag into its last
-word, and is no such line either; nor is a PowerShell line with the stop-parsing token, a word whose
-value is `--%` however it is quoted, after which the flag would be the program's as written, quotes
-and all; nor one with any character past ASCII that is no letter, mark or digit (a no-break space, a
-line separator, a typographic quote or dash), since PowerShell reads several of those as a blank, a
-dash or a quote and where its words end is then PowerShell's to say; nor one with a comma outside
-quotes (a list, given to a program as several words), an escape that makes another character, or a
-carriage return, which is a new line to PowerShell. A line continuation is gone before the shell
-reads the line, so a `#` after one is still a comment's, and the flag would be inside it. Such an
-OpenCode command starts only when it says `--standalone` or `--server` itself where the word is
+word, and is no such line either. A line continuation is gone before a POSIX shell reads the line,
+so a `#` after one is still a comment's, and the flag would be inside it. A PowerShell line is held
+to more: it is such a line only when it is written in a few plain characters, ASCII letters and
+digits and `_ - . / \ : = + ~` with blanks between words, and inside quotes a space, a comma,
+parentheses and an apostrophe as well. Three reviews each found one more thing PowerShell does to a
+line that the reader had not followed (its stop-parsing token known by a word's value, the line and
+the paragraph separator read as blanks, an escape before a blank at a word's start passed over so
+that a `#` after it begins a comment), and a list of what is let through cannot miss one. So a
+backtick, a `$`, an `@`, a `#`, a `%` or a `^` (cmd.exe's in a batch file, an agent CLI's `.cmd`
+shim), a comma outside quotes (a native program is given the word as written, a script or a function
+of PowerShell's own a list, and which of the two a name is, is not known where the line is read) and
+every character past ASCII (PowerShell reads several as a blank, a dash or a quote, and a code
+page's best fit turns some letters into a quote for a program that reads its command line so) make a
+line that is not told. Nor is one with an empty quoted word (Windows PowerShell 5.1 hands a program
+no word for it, and the word before it takes the flag), a word with a space that ends in a backslash
+(5.1 writes it between double quotes as it is, and the program takes the words after it into that
+one), a word that begins with one dash and holds a `.` or a `:` (a parameter to PowerShell, whose
+name ends at the `.` and which takes the word after a last `:`), a quote that does not close its
+word, or a `~` that begins a word. The cost is a command that is right and is refused all the same,
+a path with an accented letter or a continuation line, and the refusal says how to write one. Such
+an OpenCode command starts only when it says `--standalone` or `--server` itself where the word is
 known to reach OpenCode: after the word named opencode and before a bare `--`, with nothing before
 that word but `NAME=value` words (the shell's own, or `env`'s), or `mise exec`, its tools and `--`.
 Any other is refused whatever it says: a shell (`bash -c opencode --standalone` gives the flag to
