@@ -10,9 +10,11 @@ import (
 // its quotes and escapes taken out; Bare, how many of its leading bytes stood unquoted (a
 // NAME=value assignment needs its NAME= so); and Expands, whether the shell would change it before
 // a program gets it. A POSIX shell expands a $ or a ` outside single quotes and unescaped, and a
-// pattern's * ? [ or a { outside quotes; PowerShell a $ outside single quotes and unescaped, and an
-// @ that begins a word (a splat), and it takes the stop-parsing token for itself, a word whose
-// value is --% however it is quoted, after which the rest is the program's as written. Such a
+// pattern's * ? [ or a { outside quotes; PowerShell a $ outside single quotes and unescaped, an @
+// that begins a word (a splat), a comma outside quotes (a list, given to a program as several
+// words) and an escape that makes another character (`n, `u{…}); and it takes the stop-parsing
+// token for itself, a word whose value is --% however it is quoted, after which the rest is the
+// program's as written. Such a
 // word may reach the program as no word or as several, or change what the words after it are, so
 // it is not the word read here.
 type Word struct {
@@ -156,6 +158,9 @@ func powerShellWords(line string) []Word {
 			for i++; i < len(line); i++ {
 				if line[i] == '`' && i+1 < len(line) {
 					i++
+					if psEscapes(line[i]) {
+						w.expands = true // in quotes too
+					}
 					w.b.WriteByte(line[i])
 					continue
 				}
@@ -180,6 +185,9 @@ func powerShellWords(line string) []Word {
 			w.quoted()
 			if i+1 < len(line) {
 				i++
+				if psEscapes(line[i]) {
+					w.expands = true
+				}
 				w.b.WriteByte(line[i])
 			}
 		case '&', ';', '|':
@@ -191,7 +199,7 @@ func powerShellWords(line string) []Word {
 			}
 			w.out = append(w.out, Word{Text: op, Bare: len(op)})
 		default:
-			if c == '$' || (c == '@' && !w.in) {
+			if c == '$' || c == ',' || (c == '@' && !w.in) { // a comma makes a list, which a program is given as several words
 				w.expands = true
 			}
 			w.in = true
@@ -331,10 +339,10 @@ func powerShellFirstCommand(line string) (first string, whole bool) {
 	start, begun := true, false // at a word's start; past the command's first character
 	for i := 0; i < len(line); i++ {
 		switch c := line[i]; c {
-		case ' ', '\t', '\r':
+		case ' ', '\t':
 			start = true
 			continue
-		case '\n', ';', '|', '(', ')', '{', '}', '<', '>':
+		case '\n', '\r', ';', '|', '(', ')', '{', '}', '<', '>': // a carriage return is a new line to PowerShell, alone too
 			return endsAt(line, i)
 		case '&':
 			if begun {
@@ -403,27 +411,39 @@ func continuation(line string, i int) int {
 	return 0
 }
 
-// psChar is r as PowerShell's reader takes it: its other blanks (a no-break space, the Unicode
-// spaces, a next-line, a vertical tab, a form feed) are blanks, its other dashes (en, em, the
-// horizontal bar) are -, and its other quotes (the typographic ones) are ' or ". Every other
+// psEscapes is whether c, after PowerShell's escape character, makes another character than
+// itself: a null, a bell, a backspace, an escape, a form feed, a newline, a carriage return, a
+// tab, a character by its number, a vertical tab. The word is then not the one read here.
+func psEscapes(c byte) bool { return strings.IndexByte("0abefnrtuv", c) >= 0 }
+
+// psChar is r as PowerShell's reader takes it. Its typographic quotes are ' or ", and its other
+// dashes are -. Every other character past ASCII that is no letter, mark or digit is read as a
+// blank: PowerShell ends a word at any separator (a no-break space, the Unicode spaces, the line
+// and the paragraph separator) and at a next-line, and a blank is the careful reading of whatever
+// else is no part of a name. A vertical tab and a form feed are its blanks too. Every other
 // character is itself.
 func psChar(r rune) rune {
 	switch {
-	case r == '\v', r == '\f', r == 0x85, r > 0x7f && unicode.Is(unicode.Zs, r):
+	case r == '\v', r == '\f':
 		return ' '
-	case r == 0x2013, r == 0x2014, r == 0x2015:
-		return '-'
+	case r < 0x80:
+		return r
 	case r == 0x2018, r == 0x2019, r == 0x201a, r == 0x201b:
 		return '\''
 	case r == 0x201c, r == 0x201d, r == 0x201e:
 		return '"'
+	case unicode.Is(unicode.Pd, r):
+		return '-'
+	case unicode.IsLetter(r), unicode.IsMark(r), unicode.IsDigit(r):
+		return r
 	}
-	return r
+	return ' ' // a separator of any kind, a next-line, or any other sign past ASCII
 }
 
-// psAmbiguous is whether line holds a character PowerShell reads as a blank, a dash or a quote
-// that is not the plain one (psChar). Such a line is read here for what it names and no further:
-// where its words and its quotes end is PowerShell's to say.
+// psAmbiguous is whether line holds a character PowerShell reads, or may read, as a blank, a dash
+// or a quote that is not the plain one (psChar): any character past ASCII that is no letter, mark
+// or digit. Such a line is read here for what it names and no further: where its words and its
+// quotes end is PowerShell's to say.
 func psAmbiguous(line string) bool {
 	return strings.ContainsFunc(line, func(r rune) bool { return psChar(r) != r })
 }

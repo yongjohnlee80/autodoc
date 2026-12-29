@@ -256,26 +256,38 @@ func TestAPowerShellWordSaysWhetherItsShellExpandsIt(t *testing.T) {
 // splits them, and the token is a word it takes for itself.
 func TestPowerShellsOtherBlanksDashesAndQuotesAreReadAsItReadsThem(t *testing.T) {
 	for line, want := range map[string][]string{
-		"opencode\u00a0--model\u2003x\u0085y": {"opencode", "--model", "x", "y"},
-		"\u2018a b\u2019 \u201cc d\u201e e":   {"a b", "c d", "e"},
-		"\u2013x \u2014y \u2015z":             {"-x", "-y", "-z"},
-		"a\vb\fc":                             {"a", "b", "c"},
+		"opencode\u00a0--model\u2003x\u0085y":       {"opencode", "--model", "x", "y"},
+		"\u2018a b\u2019 \u201cc d\u201e e":         {"a b", "c d", "e"},
+		"\u2013x \u2014y \u2015z":                   {"-x", "-y", "-z"},
+		"a\vb\fc":                                   {"a", "b", "c"},
+		"a\u2028b\u2029c":                           {"a", "b", "c"},                                        // the line and the paragraph separator
+		"a\u200bb\ufeffc\u00b7d":                    {"a", "b", "c", "d"},                                   // whatever else past ASCII is no letter: read as a blank
+		"\u2010x \u2212y":                           {"-x", "y"},                                            // a hyphen is a dash; a minus sign is no dash, and so a blank
+		"Jos\u00e9 \u6a21\u578b cafe\u0301 x\u0663": {"Jos\u00e9", "\u6a21\u578b", "cafe\u0301", "x\u0663"}, // letters, marks and digits are themselves
 	} {
 		if got := texts(powerShellWords(line)); !slices.Equal(got, want) {
 			t.Errorf("powerShellWords(%q) = %q, want %q", line, got, want)
 		}
 	}
 	for line, want := range map[string]bool{
-		`--%`:         true,
-		`'--%'`:       true,
-		`"--%"`:       true,
-		`--'%'`:       true, // its value is what counts
-		"`--%":        true,
-		"\u2013-%":    true, // an en dash is a dash
-		`a--%`:        false,
-		`--%b`:        false,
-		`'--% '`:      false,
-		`--model=--%`: false,
+		`--%`:          true,
+		`'--%'`:        true,
+		`"--%"`:        true,
+		`--'%'`:        true, // its value is what counts
+		"`--%":         true,
+		"\u2013-%":     true, // an en dash is a dash
+		`a--%`:         false,
+		`--%b`:         false,
+		`'--% '`:       false,
+		`a,b`:          true, // a list: a program is given it as several words
+		`'a,b'`:        false,
+		`"a,b"`:        false,
+		"a`nb":         true, // an escape that makes another character
+		"\"a`tb\"":     true,
+		"\"`u{2d}-%\"": true,
+		"a``b":         false, // an escaped ` is itself
+		"a` b":         false,
+		`--model=--%`:  false,
 	} {
 		w := powerShellWords(line)
 		if len(w) != 1 || w[0].Expands != want {
@@ -297,11 +309,13 @@ func TestPowerShellsOtherBlanksDashesAndQuotesAreReadAsItReadsThem(t *testing.T)
 func TestALineIsItsWordsAsWritten(t *testing.T) {
 	for _, sh := range []Shell{{Program: "pwsh", kind: powershell}, {Program: "powershell", kind: winps}} {
 		for line, want := range map[string][]string{
-			`opencode --model x`:                             {"opencode", "--model", "x"},
-			`& 'C:\Program Files\oc\opencode.exe' --model x`: {`C:\Program Files\oc\opencode.exe`, "--model", "x"},
-			`opencode a--% --%b '--% '`:                      {"opencode", "a--%", "--%b", "--% "},
-			"opencode `\n--model x":                          {"opencode", "--model", "x"},
-			`opencode 'a $b' "c; d"`:                         {"opencode", "a $b", "c; d"},
+			`opencode --model x`:                                      {"opencode", "--model", "x"},
+			`& 'C:\Program Files\oc\opencode.exe' --model x`:          {`C:\Program Files\oc\opencode.exe`, "--model", "x"},
+			`opencode a--% --%b '--% '`:                               {"opencode", "a--%", "--%b", "--% "},
+			"opencode `\n--model x":                                   {"opencode", "--model", "x"},
+			`opencode 'a $b' "c; d"`:                                  {"opencode", "a $b", "c; d"},
+			"C:\\Users\\Jos\u00e9\\opencode.exe --model \u6a21\u578b": {"C:\\Users\\Jos\u00e9\\opencode.exe", "--model", "\u6a21\u578b"},
+			"opencode 'a,b' \"c,d\" e``f":                             {"opencode", "a,b", "c,d", "e`f"},
 		} {
 			w, plain := sh.Simple(line)
 			if !plain || !slices.Equal(texts(w), want) {
@@ -320,6 +334,18 @@ func TestALineIsItsWordsAsWritten(t *testing.T) {
 			"opencode \u2018--%\u2019 x",
 			"opencode \u201ca b\u201d",
 			"opencode \u2013model x",
+			"opencode\u2028--model x",     // a line separator: a blank to PowerShell
+			"opencode\u2029--% x",         // a paragraph separator
+			"opencode --%\u2028--model x", // the token, ended by a line separator
+			"opencode --%\u2029--model x", // and by a paragraph separator
+			"opencode\u200b--model x",     // and any other sign past ASCII is read as one
+			"opencode a,b",
+			"opencode --tools a, b",
+			"opencode a`nb",
+			"opencode \"a`tb\"",
+			"opencode \"`u{2d}-%\"",
+			"opencode x\rSecond-Command", // a carriage return alone is a new line
+			"opencode x\r\nSecond-Command",
 			`opencode $model`,
 			`opencode "$model"`,
 			`opencode @args`,
