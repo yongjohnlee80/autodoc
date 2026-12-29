@@ -1059,8 +1059,9 @@ host says the words of the agent's command (`--command-words`, a JSON list, the 
 first). The window says them only when the command line is one simple command whose program, as
 written, is the kind's own CLI, reading the line the terminal runs (the workspace's `{root}` and
 `{workspace}` filled in and quoted), not the profile's own: then the CLI a probe finds, in the
-profile's env and the agent's folder, is the one its shell runs, and a flag added at the line's end
-is that CLI's own. It says none for any other line: a variable or a launcher before the program
+profile's env and the agent's folder, is the one `/bin/sh` runs (PowerShell finds a program another
+way, and its line is bound to one file, below), and a flag added at the line's end is that CLI's
+own. It says none for any other line: a variable or a launcher before the program
 (`PATH=… opencode`, `env`, `mise exec … --`) can make the shell run another OpenCode than a probe
 would find, a wrapper's words tell nothing of what the CLI is given, after a second command (`&&`,
 `;`, a pipe) the line's end is not OpenCode's, a redirection's file is no word of it (`opencode >
@@ -1075,7 +1076,9 @@ digits and `_ - . / \ : = + ~` with blanks between words, and inside quotes a sp
 parentheses and an apostrophe as well. Three reviews each found one more thing PowerShell does to a
 line that the reader had not followed (its stop-parsing token known by a word's value, the line and
 the paragraph separator read as blanks, an escape before a blank at a word's start passed over so
-that a `#` after it begins a comment), and a list of what is let through cannot miss one. So a
+that a `#` after it begins a comment). So the reader follows nothing: it lets through what is
+listed and refuses the rest, and what the list lets through is what the tests run in both
+PowerShells, every ASCII character bare and in each kind of quote, and each shape of word. So a
 backtick, a `$`, an `@`, a `#`, a `%` or a `^` (cmd.exe's in a batch file, an agent CLI's `.cmd`
 shim), a comma outside quotes (a native program is given the word as written, a script or a function
 of PowerShell's own a list, and which of the two a name is, is not known where the line is read) and
@@ -1087,7 +1090,20 @@ no word for it, and the word before it takes the flag), a word with a space that
 one), a word that begins with one dash and holds a `.` or a `:` (a parameter to PowerShell, whose
 name ends at the `.` and which takes the word after a last `:`), a quote that does not close its
 word, or a `~` that begins a word. The cost is a command that is right and is refused all the same,
-a path with an accented letter or a continuation line, and the refusal says how to write one. Such
+a path with an accented letter or a continuation line, and the refusal says how to write one.
+Which file a PowerShell line starts is settled, not followed, in the same way. PowerShell takes a
+script of its own (`opencode.ps1`) before any program `PATHEXT` names, in each folder of `PATH` in
+turn, while a probe finds a program as the OS does: the file asked and the file started could be
+two, and npm installs an agent CLI as both, side by side. So the window binds the line. It finds the
+program once, in the environment the agent starts with: the first folder of `PATH` that holds one,
+`PATHEXT`'s extensions in their order, a `.ps1` never one of them whatever `PATHEXT` says. It starts
+the line with that file named by its full path, and tells the setup that path, which the setup asks
+without looking again. A script and a program side by side are one installation's, and the program
+is taken. A folder that holds the script alone, before any that holds a program, refuses the start,
+saying to name the program by its path: PowerShell would start a file that can be asked nothing and
+is handed its arguments another way. So does a command that names a `.ps1`, and a path from a
+drive's root or a drive's own current folder, which names no one file where the line is read. A
+path that names its file is started and asked as written. Such
 an OpenCode command starts only when it says `--standalone` or `--server` itself where the word is
 known to reach OpenCode: after the word named opencode and before a bare `--`, with nothing before
 that word but `NAME=value` words (the shell's own, or `env`'s), or `mise exec`, its tools and `--`.
