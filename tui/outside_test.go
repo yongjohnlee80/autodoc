@@ -50,7 +50,8 @@ func runOutside(t *testing.T) (r *running, kb, notes, abs string) {
 
 func (r *running) waitOpen(t *testing.T, ws, p string) {
 	t.Helper()
-	r.s.WaitFor(t, "file "+ws+":"+p+" open", func(string) bool {
+	// a read through the daemon, a round trip: on daemonWait, as waitFile, not a frame's clock
+	r.waitWithin(t, "file "+ws+":"+p+" open", daemonWait, func() bool {
 		f := r.file()
 		return f.open && f.ws == ws && f.path == p && !f.dirty
 	})
