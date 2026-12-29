@@ -60,6 +60,7 @@ func flagLines() []flagLine {
 		{" 'a,b' \"c,d\" 'o''brien' \"it's (x)\"", []string{"a,b", "c,d", "o'brien", "it's (x)"}},
 		{" C:\\x\\ 'C:\\y\\' -c --a.b=c:d", []string{`C:\x\`, `C:\y\`, "-c", "--a.b=c:d"}},
 		{" '-a.b' x~1 '~/y' a/b-4.5", []string{"-a.b", "x~1", "~/y", "a/b-4.5"}},
+		{" 'a(b)' \"(c)\" 'd)e' ''''", []string{"a(b)", "(c)", "d)e", "'"}}, // no space in them: handed on with no quote around them
 		{" --prompt 'a # b' a#b", nil}, // a # is none of the plain characters, quoted or not
 		{" `\n--model x", nil},         // nor is an escape: a continuation is not followed
 		{" `\r# note", nil},            // an escape at a word's start is passed over, and the # begins a comment
