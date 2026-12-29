@@ -445,8 +445,10 @@ func wordTexts(words []usershell.Word) []string {
 	return out
 }
 
-// setupCommand is what a crew start's setup is told of p's command (crew.SetupInput.Command), or
-// why the start is refused.
+// setupCommand is what a crew start's setup is told of p's command (crew.SetupInput.Command), what
+// the window has to tell the user of it, or why the start is refused. command is the line the
+// terminal runs: p's own with the workspace's values filled in and quoted (fillAgentCommand), not
+// the profile's, whose {root} is no word a shell hands on.
 //
 // The words are told when the command line is one simple command whose program, as written, is the
 // kind's own CLI (PowerShell's call operator before it aside). Then the CLI a probe finds, in the
@@ -461,8 +463,8 @@ func wordTexts(words []usershell.Word) []string {
 // all is its kind's to say (crew.UnreadCommand), from its words when it is one simple command of
 // words alone, and from none when it is more: an OpenCode starts only when it says itself how it
 // is kept off the shared server, behind nothing but variables, env or mise exec.
-func (p AgentProfile) setupCommand() ([]string, error) {
-	first, whole := usershell.FirstCommand(p.Command)
+func (p AgentProfile) setupCommand(command string) (words, notices []string, err error) {
+	first, whole := usershell.FirstCommand(command)
 	w := usershell.Words(first)
 	if len(w) > 1 && w[0].Text == "&" && w[0].Bare == 1 { // PowerShell's call operator, before a quoted path
 		w = w[1:]
@@ -480,12 +482,13 @@ func (p AgentProfile) setupCommand() ([]string, error) {
 	}
 	kind := p.kind()
 	if whole && len(w) > 0 && !w[0].Assignment() && procenv.ProgramName(nil, w[0].Text) == kind {
-		return wordTexts(w), nil
+		return wordTexts(w), nil, nil
 	}
 	if !whole {
 		w = nil // more than a command's own words as written: none of them is surely OpenCode's
 	}
-	return nil, crew.UnreadCommand(kind, wordTexts(w))
+	notices, err = crew.UnreadCommand(kind, wordTexts(w))
+	return nil, notices, err
 }
 
 // skipOptions is w past its leading options and a "--"; an option in valued takes the next word.

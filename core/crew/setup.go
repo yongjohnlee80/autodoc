@@ -577,6 +577,11 @@ const OpenCodeStandalone = "--standalone"
 // refuses it together with OpenCodeStandalone.
 const openCodeServer = "--server"
 
+// openCodeServerNotice is what the user is told, once, of an OpenCode whose command names its
+// server: the choice is theirs, and so is what it means. It is said whichever way the command was
+// read: told to the setup (opencodeOwnServer), or let start by UnreadCommand.
+const openCodeServerNotice = "OpenCode starts on the server its command names (" + openCodeServer + "), not on one of its own: its tools, MCP servers and plugins are that server's, so it may act there as another agent"
+
 // opencodeOwnServer gives an OpenCode agent a server of its own, where its host told the setup its
 // command (in.Command). From OpenCode 2 a plain `opencode` is a client of one background server for
 // the user, started by whichever OpenCode came first and kept with that one's environment: an
@@ -606,7 +611,7 @@ words:
 		case openCodeNames(w, OpenCodeStandalone):
 			return nil
 		case openCodeNames(w, openCodeServer):
-			s.Notices = append(s.Notices, "OpenCode starts on the server its command names ("+openCodeServer+"), not on one of its own: its tools, MCP servers and plugins are that server's, so it may act there as another agent")
+			s.Notices = append(s.Notices, openCodeServerNotice)
 			return nil
 		case w == "--":
 			ended = true
@@ -729,12 +734,14 @@ func openCodeReads(help []byte) string {
 }
 
 // UnreadCommand is why a host must not start kind's agent with a command it could not read as the
-// kind's own CLI and its options alone. words are the command's, when it is one simple command of
-// words alone; none when it is more than that (a redirection, a second command). It is nil for a
-// kind that reads no word of its command (every kind but OpenCode), and for an OpenCode that says
-// --standalone or --server itself where the word is known to reach it: after the word named
-// opencode and before a bare --, with nothing before that word but NAME=value words (the shell's
-// own, or env's after the word env) or `mise exec` (or x), its tools and --.
+// kind's own CLI and its options alone, and what it tells the user of one it may. words are the
+// command's, when it is one simple command of words alone; none when it is more than that (a
+// redirection, a second command). The error is nil for a kind that reads no word of its command
+// (every kind but OpenCode), and for an OpenCode that says --standalone or --server itself where
+// the word is known to reach it: after the word named opencode and before a bare --, with nothing
+// before that word but NAME=value words (the shell's own, or env's after the word env) or
+// `mise exec` (or x), its tools and --. One let start by its --server is said to the user as a
+// command told to the setup is (openCodeServerNotice): the notices are the host's to show.
 //
 // Any other is refused, whatever it says: a shell (`bash -c opencode --standalone` gives the flag
 // to the shell), a launcher of another kind or one with options of its own, a wrapper of another
@@ -743,21 +750,24 @@ func openCodeReads(help []byte) string {
 // server and act as another agent. The OpenCode behind a NAME=value or mise exec need not be the
 // one a probe would find (the variable or the tool picks it), which is why it must say the flag
 // itself: an OpenCode that doesn't take it stops at the unknown option.
-func UnreadCommand(kind string, words []string) error {
+func UnreadCommand(kind string, words []string) (notices []string, err error) {
 	if kind != KindOpenCode {
-		return nil
+		return nil, nil
 	}
 	if at := openCodeAt(words); at >= 0 {
 		for _, w := range words[at+1:] {
 			if w == "--" {
 				break // OpenCode's own: the words after it are no options
 			}
-			if openCodeNames(w, OpenCodeStandalone) || openCodeNames(w, openCodeServer) {
-				return nil
+			if openCodeNames(w, OpenCodeStandalone) {
+				return nil, nil
+			}
+			if openCodeNames(w, openCodeServer) {
+				return []string{openCodeServerNotice}, nil
 			}
 		}
 	}
-	return fmt.Errorf("crew: this agent's command is not one whose words are known to reach the OpenCode it runs (it starts a shell or a launcher, runs a wrapper, redirects, or is more than one command), so it can't be given a server of its own in place of the user's shared one, where it would act as another agent: make the command opencode and its options alone (a profile's own variables go in its env), or put %s after opencode in a command with nothing before opencode but NAME=value words, env and NAME=value words, or mise exec, its tools and --",
+	return nil, fmt.Errorf("crew: this agent's command is not one whose words are known to reach the OpenCode it runs (it starts a shell or a launcher, runs a wrapper, redirects, or is more than one command), so it can't be given a server of its own in place of the user's shared one, where it would act as another agent: make the command opencode and its options alone (a profile's own variables go in its env), or put %s after opencode in a command with nothing before opencode but NAME=value words, env and NAME=value words, or mise exec, its tools and --",
 		OpenCodeStandalone)
 }
 

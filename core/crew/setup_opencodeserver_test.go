@@ -316,12 +316,12 @@ func TestSetupForOpenCodeRefusesAHelpThatIsNotOpenCodes(t *testing.T) {
 // with nothing before that word but NAME=value words, env and NAME=value words, or mise exec, its
 // tools and --. Any other is refused whatever it says (a shell, another launcher, a launcher's own
 // option, a wrapper of another name), saying what to do and never repeating a word of the command
-// (a variable's value among them). Every other kind reads no word of its command, and is never
-// refused here.
+// (a variable's value among them). One let start by --server is said to the user, as a command
+// told to the setup is. Every other kind reads no word of its command, and is never refused here.
 func TestACommandAHostCouldNotReadIsRefusedForOpenCodeAlone(t *testing.T) {
 	for _, kind := range []string{crew.KindClaude, crew.KindCodex, crew.KindAgy, "agent", ""} {
-		if err := crew.UnreadCommand(kind, []string{"env", "FOO=1", "wrapped"}); err != nil {
-			t.Errorf("kind %q: %v; want no refusal: it reads no word of its command", kind, err)
+		if notices, err := crew.UnreadCommand(kind, []string{"env", "FOO=1", "wrapped", "--server", "x"}); err != nil || len(notices) != 0 {
+			t.Errorf("kind %q: notices %q, %v; want no refusal and nothing said: it reads no word of its command", kind, notices, err)
 		}
 	}
 	its := map[string]bool{"opencode": true, "--standalone": true, "--server": true, "mise": true, "exec": true} // the refusal's own words
@@ -356,7 +356,10 @@ func TestACommandAHostCouldNotReadIsRefusedForOpenCodeAlone(t *testing.T) {
 		"another command of mise's":                   {"mise", "run", "task", "--", "opencode", "--standalone"},
 		"the flag before a Windows OpenCode":          {"runner", "--standalone", `C:\oc\OpenCode.exe`},
 	} {
-		err := crew.UnreadCommand(crew.KindOpenCode, words)
+		notices, err := crew.UnreadCommand(crew.KindOpenCode, words)
+		if len(notices) != 0 {
+			t.Errorf("%s: a refused command's notices %q, want none", name, notices)
+		}
 		if err == nil || !strings.Contains(err.Error(), "put --standalone after opencode") || !strings.Contains(err.Error(), "as another agent") {
 			t.Errorf("%s: %v; want a refusal that names --standalone and what is at stake", name, err)
 			continue
@@ -381,8 +384,17 @@ func TestACommandAHostCouldNotReadIsRefusedForOpenCodeAlone(t *testing.T) {
 		"after a Windows OpenCode":              {`C:\oc\OpenCode.exe`, "--standalone"},
 		"behind a Windows mise":                 {`C:\bin\Mise.EXE`, "x", "--", "opencode.exe", "--standalone"},
 	} {
-		if err := crew.UnreadCommand(crew.KindOpenCode, words); err != nil {
+		notices, err := crew.UnreadCommand(crew.KindOpenCode, words)
+		if err != nil {
 			t.Errorf("%s: %v; want no refusal: the command says it itself, where OpenCode reads it", name, err)
+		}
+		// a server the command names is said to the user, as it is for a command told to the setup
+		served := slices.ContainsFunc(words, func(w string) bool { return strings.HasPrefix(w, "--server") })
+		if served && (len(notices) != 1 || saidOf(notices, "the server its command names") != 1 || saidOf(notices, "as another agent") != 1) {
+			t.Errorf("%s: notices %q; want one, saying the server its command names and that it may act as another agent", name, notices)
+		}
+		if !served && len(notices) != 0 {
+			t.Errorf("%s: notices %q; want none for a server of its own", name, notices)
 		}
 	}
 }

@@ -66,40 +66,46 @@ func TestAPOSIXLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
 		whole   bool
 	}
 	for line, want := range map[string]first{
-		`opencode --model x`:                        {`opencode --model x`, true},
-		`opencode --prompt 'a && b; c | d' "e & f"`: {`opencode --prompt 'a && b; c | d' "e & f"`, true},
-		`opencode "a \" ; b"`:                       {`opencode "a \" ; b"`, true},
-		`opencode \; x`:                             {`opencode \; x`, true},
-		`opencode 2>&1`:                             {`opencode 2`, false},
-		`opencode >log <&3`:                         {`opencode`, false},
-		`opencode > --standalone`:                   {`opencode`, false},
-		`opencode>log`:                              {`opencode`, false},
-		`opencode --model x < in`:                   {`opencode --model x`, false},
-		`opencode --prompt 'a > b' "c < d"`:         {`opencode --prompt 'a > b' "c < d"`, true},
-		`opencode a#b`:                              {`opencode a#b`, true},
-		`opencode 'left open && x`:                  {`opencode 'left open && x`, false},
-		`opencode "left open; x`:                    {`opencode "left open; x`, false},
-		`opencode --model x \`:                      {`opencode --model x \`, false},
-		`opencode a\ b 'c' "d"`:                     {`opencode a\ b 'c' "d"`, true},
-		``:                                          {``, true},
-		`opencode && echo done`:                     {`opencode`, false},
-		`opencode||read`:                            {`opencode`, false},
-		`opencode; echo done`:                       {`opencode`, false},
-		`opencode --model x ;`:                      {`opencode --model x`, false},
-		`opencode | tee log`:                        {`opencode`, false},
-		`opencode &`:                                {`opencode`, false},
-		`opencode &>log`:                            {`opencode`, false},
-		"opencode\necho done":                       {`opencode`, false},
-		"opencode\n":                                {`opencode`, false},
-		`opencode # note`:                           {`opencode`, false},
-		`(opencode)`:                                {``, false},
-		`opencode $(cat flags)`:                     {`opencode $(cat flags)`, true},
-		`KEY=$(pass show key) claude --resume`:      {`KEY=$(pass show key) claude --resume`, true},
-		`opencode $(a (b; c) "d)" 'e)' \) | f) x`:   {`opencode $(a (b; c) "d)" 'e)' \) | f) x`, true},
-		`opencode $(a; b) ; echo done`:              {`opencode $(a; b)`, false},
-		`opencode $(left open; x`:                   {`opencode $(left open; x`, false},
-		"opencode `date; echo x` y":                 {"opencode `date; echo x` y", true},
-		"opencode `left open; x":                    {"opencode `left open; x", false},
+		`opencode --model x`:                           {`opencode --model x`, true},
+		`opencode --prompt 'a && b; c | d' "e & f"`:    {`opencode --prompt 'a && b; c | d' "e & f"`, true},
+		`opencode "a \" ; b"`:                          {`opencode "a \" ; b"`, true},
+		`opencode \; x`:                                {`opencode \; x`, true},
+		`opencode 2>&1`:                                {`opencode 2`, false},
+		`opencode >log <&3`:                            {`opencode`, false},
+		`opencode > --standalone`:                      {`opencode`, false},
+		`opencode>log`:                                 {`opencode`, false},
+		`opencode --model x < in`:                      {`opencode --model x`, false},
+		`opencode --prompt 'a > b' "c < d"`:            {`opencode --prompt 'a > b' "c < d"`, true},
+		`opencode a#b`:                                 {`opencode a#b`, true},
+		`opencode 'left open && x`:                     {`opencode 'left open && x`, false},
+		`opencode "left open; x`:                       {`opencode "left open; x`, false},
+		`opencode --model x \`:                         {`opencode --model x \`, false},
+		`opencode a\ b 'c' "d"`:                        {`opencode a\ b 'c' "d"`, true},
+		"opencode \\\n--model x":                       {"opencode \\\n--model x", true},
+		"open\\\ncode --model x":                       {"open\\\ncode --model x", true},
+		"opencode --model x \\\n":                      {"opencode --model x \\\n", true},
+		"opencode --model x \\\n# no flag here":        {"opencode --model x \\\n", false},
+		"opencode --model x\\\n# one word, no comment": {"opencode --model x\\\n# one word, no comment", true},
+		"opencode \\\n\\\n # two continuations":        {"opencode \\\n\\\n", false},
+		``:                                             {``, true},
+		`opencode && echo done`:                        {`opencode`, false},
+		`opencode||read`:                               {`opencode`, false},
+		`opencode; echo done`:                          {`opencode`, false},
+		`opencode --model x ;`:                         {`opencode --model x`, false},
+		`opencode | tee log`:                           {`opencode`, false},
+		`opencode &`:                                   {`opencode`, false},
+		`opencode &>log`:                               {`opencode`, false},
+		"opencode\necho done":                          {`opencode`, false},
+		"opencode\n":                                   {`opencode`, false},
+		`opencode # note`:                              {`opencode`, false},
+		`(opencode)`:                                   {``, false},
+		`opencode $(cat flags)`:                        {`opencode $(cat flags)`, true},
+		`KEY=$(pass show key) claude --resume`:         {`KEY=$(pass show key) claude --resume`, true},
+		`opencode $(a (b; c) "d)" 'e)' \) | f) x`:      {`opencode $(a (b; c) "d)" 'e)' \) | f) x`, true},
+		`opencode $(a; b) ; echo done`:                 {`opencode $(a; b)`, false},
+		`opencode $(left open; x`:                      {`opencode $(left open; x`, false},
+		"opencode `date; echo x` y":                    {"opencode `date; echo x` y", true},
+		"opencode `left open; x":                       {"opencode `left open; x", false},
 	} {
 		if got, whole := POSIXFirstCommand(line); got != want.command || whole != want.whole {
 			t.Errorf("POSIXFirstCommand(%q) = %q, %v; want %q, %v", line, got, whole, want.command, want.whole)
@@ -134,6 +140,12 @@ func TestAPowerShellLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
 		`opencode "left open | x`:                        {`opencode "left open | x`, false},
 		"opencode --model x `":                           {"opencode --model x `", false},
 		"opencode a` b 'c' \"d\"":                        {"opencode a` b 'c' \"d\"", true},
+		"opencode `\n--model x":                          {"opencode `\n--model x", true},
+		"opencode --model x `\n# no flag here":           {"opencode --model x `\n", false},
+		"opencode --model x `\r\n# nor here":             {"opencode --model x `\r\n", false},
+		`opencode --% --model x`:                         {`opencode --% --model x`, false},
+		`opencode --model x --%`:                         {`opencode --model x --%`, false},
+		`opencode '--%' a--% --%b`:                       {`opencode '--%' a--% --%b`, true},
 		`opencode $(x)`:                                  {`opencode $`, false},
 	} {
 		if got, whole := powerShellFirstCommand(line); got != want.command || whole != want.whole {
@@ -171,6 +183,25 @@ func TestAPOSIXWordSaysWhetherItsShellExpandsIt(t *testing.T) {
 		w := POSIXWords(line)
 		if len(w) != 1 || w[0].Expands != want {
 			t.Errorf("POSIXWords(%q) = %+v, want one word, Expands %v", line, w, want)
+		}
+	}
+	// a line continuation is gone before the words are split: it begins no word and ends none
+	for line, want := range map[string][]string{
+		"opencode \\\n --model x":  {"opencode", "--model", "x"},
+		"opencode \\\n--model x":   {"opencode", "--model", "x"},
+		"open\\\ncode --mo\\\ndel": {"opencode", "--model"},
+		"opencode x \\\n":          {"opencode", "x"},
+	} {
+		if got := texts(POSIXWords(line)); !slices.Equal(got, want) {
+			t.Errorf("POSIXWords(%q) = %q, want %q", line, got, want)
+		}
+	}
+	for line, want := range map[string][]string{
+		"opencode `\n --model x": {"opencode", "--model", "x"},
+		"open`\ncode x `\r\n":    {"opencode", "x"},
+	} {
+		if got := texts(powerShellWords(line)); !slices.Equal(got, want) {
+			t.Errorf("powerShellWords(%q) = %q, want %q", line, got, want)
 		}
 	}
 	// a command substitution is one piece of its word, blanks and all
