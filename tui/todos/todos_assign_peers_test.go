@@ -23,15 +23,15 @@ type peerCore struct {
 
 type peerSend struct{ codename, scope, subject, body, key string }
 
-func (c *peerCore) windowScope() string { return c.scope }
-func (c *peerCore) peerAgents(then func([]feature.AgentEntry)) {
+func (c *peerCore) WindowScope() string { return c.scope }
+func (c *peerCore) PeerAgents(then func([]feature.AgentEntry)) {
 	if c.scope == "" {
 		then(nil)
 		return
 	}
 	then(c.peers)
 }
-func (c *peerCore) sendTask(codename, scope, subject, body, key string, then func(error)) {
+func (c *peerCore) SendTask(codename, scope, subject, body, key string, then func(error)) {
 	c.sent = append(c.sent, peerSend{codename, scope, subject, body, key})
 	then(c.sendErr)
 }
@@ -165,14 +165,14 @@ func TestTodosAssignQueuesForAnAgentNoWakeReaches(t *testing.T) {
 	}
 }
 
-// slowPeerCore answers peerAgents only when answer runs, as a crew.list in flight does.
+// slowPeerCore answers PeerAgents only when answer runs, as a crew.list in flight does.
 type slowPeerCore struct {
 	*peerCore
 	pending func()
 }
 
-func (c *slowPeerCore) peerAgents(then func([]feature.AgentEntry)) {
-	c.pending = func() { c.peerCore.peerAgents(then) }
+func (c *slowPeerCore) PeerAgents(then func([]feature.AgentEntry)) {
+	c.pending = func() { c.peerCore.PeerAgents(then) }
 }
 
 // TestTodosAssignAnsweredAfterAWorkspaceSwitchOpensNothing (item 17): A asks the crew for the other
@@ -232,15 +232,15 @@ func TestTodosAssignSendsNoPeerTaskFromAWindowWithoutACrew(t *testing.T) {
 	}
 }
 
-// queuedPeerCore holds every peerAgents answer until the cell runs it, as crew.lists in flight do:
+// queuedPeerCore holds every PeerAgents answer until the cell runs it, as crew.lists in flight do:
 // several A presses, each answered when the cell says.
 type queuedPeerCore struct {
 	*peerCore
 	pending []func()
 }
 
-func (c *queuedPeerCore) peerAgents(then func([]feature.AgentEntry)) {
-	c.pending = append(c.pending, func() { c.peerCore.peerAgents(then) })
+func (c *queuedPeerCore) PeerAgents(then func([]feature.AgentEntry)) {
+	c.pending = append(c.pending, func() { c.peerCore.PeerAgents(then) })
 }
 
 // twoTaskPeerCore is newPeerCore's window over a store with two open tasks, t1 (Ship) and t2 (Mend).

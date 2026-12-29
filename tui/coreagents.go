@@ -5,17 +5,27 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
+	"github.com/yongjohnlee80/autodoc/tui/todos"
 )
 
 // THE CORE'S AGENTS: what a feature asks of the window's agents and its crew scope through its Core
 // (todos' A, the commands): the host hands each to the agents (agentinstances.go) or the crew host
 // (crewhost.go).
 
+// The host's Core is held here to the two interfaces todos asks its Core for, by assertion, when A
+// assigns (todos_assign.go): a method renamed or unexported on either side stops the build. The
+// assertion alone would only fail, quietly, and A would list no other host's agent and assign with
+// no scope.
+var (
+	_ todos.CrewPeers    = core{}
+	_ todos.WindowScoped = core{}
+)
+
 // AgentEntries are the window's agents, as a picker lists them.
 func (c core) AgentEntries() []feature.AgentEntry { return c.h.agents.AgentEntries() }
 
-// windowScope is the crew scope the window holds, "" for none (todos_assign.go).
-func (c core) windowScope() string {
+// WindowScope is the crew scope the window holds, "" for none (todos.WindowScoped).
+func (c core) WindowScope() string {
 	if c.h.crew == nil {
 		return ""
 	}
@@ -23,9 +33,9 @@ func (c core) windowScope() string {
 	return scope
 }
 
-// peerAgents are the live crew agents of every other scope, for todos' A (todos_assign.go): none
+// PeerAgents are the live crew agents of every other scope, for todos' A (todos.CrewPeers): none
 // while the window holds no scope, since it couldn't send them anything.
-func (c core) peerAgents(then func([]feature.AgentEntry)) {
+func (c core) PeerAgents(then func([]feature.AgentEntry)) {
 	if c.h.crew == nil {
 		then(nil)
 		return
@@ -33,8 +43,8 @@ func (c core) peerAgents(then func([]feature.AgentEntry)) {
 	c.h.crew.PeerAgents(then)
 }
 
-// sendTask sends another host's agent a task as the user's request (todos_assign.go).
-func (c core) sendTask(codename, scope, subject, body, key string, then func(error)) {
+// SendTask sends another host's agent a task as the user's request (todos.CrewPeers).
+func (c core) SendTask(codename, scope, subject, body, key string, then func(error)) {
 	if c.h.crew == nil {
 		then(fmt.Errorf("%w: the window holds no crew scope", agents.ErrDoorbellNotSent))
 		return

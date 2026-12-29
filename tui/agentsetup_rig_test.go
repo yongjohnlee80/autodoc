@@ -246,6 +246,13 @@ func runSetupTUI(t *testing.T, dir string, profiles []agents.AgentProfile, def s
 // runSetupTUIIn is runSetupTUI over the daemon's workspaces files, kb's entered first.
 func runSetupTUIIn(t *testing.T, dir string, profiles []agents.AgentProfile, def string, more map[string]string, opt Options, files map[string][]string) (d *daemon, r *running, calls string) {
 	t.Helper()
+	return runSetupTUIOn(t, dir, profiles, def, more, opt, files, daemonOpts{})
+}
+
+// runSetupTUIOn is runSetupTUIIn against a daemon started with dopt, its prefs the rig's own: a
+// cell that needs the daemon to serve more (crew, so the window holds a scope) says so there.
+func runSetupTUIOn(t *testing.T, dir string, profiles []agents.AgentProfile, def string, more map[string]string, opt Options, files map[string][]string, dopt daemonOpts) (d *daemon, r *running, calls string) {
+	t.Helper()
 	// The agent's home and the stand-in build's folder (a fresh copy of the test binary) are
 	// shellTempDir's, as the agent's own folder is: on a Windows runner something can still hold a
 	// file in one of them as the cell ends, and t.TempDir's root then failed its removal ("The
@@ -263,7 +270,8 @@ func runSetupTUIIn(t *testing.T, dir string, profiles []agents.AgentProfile, def
 		prefs[prefAgentDefault] = def
 	}
 	maps.Copy(prefs, more)
-	d = startDaemonWith(t, "", files, daemonOpts{prefs: prefs})
+	dopt.prefs = prefs
+	d = startDaemonWith(t, "", files, dopt)
 	opt.AgentDir, opt.ConfigPath = dir, agentConfig
 	opt.seams.setAgentBin(bin)
 	opt.seams.agentPromptsReported = func(string, bool) bool { return true }
