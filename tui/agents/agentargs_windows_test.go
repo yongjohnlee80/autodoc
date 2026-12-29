@@ -58,8 +58,14 @@ func flagLines() []flagLine {
 		{" '--%' x", nil},
 		{" \"--%\" x", nil},
 		{" --'%' x", nil},
-		{"\u00a0--model x", nil},  // a no-break space is a blank to PowerShell
-		{" \u2018a b\u2019", nil}, // and a typographic quote a quote
+		{"\u00a0--model x", nil},     // a no-break space is a blank to PowerShell
+		{" \u2018a b\u2019", nil},    // and a typographic quote a quote
+		{"\u2028--model x", nil},     // a line separator is a blank too
+		{" --%\u2028--model x", nil}, // the token, ended by a line separator
+		{" --%\u2029--model x", nil}, // and by a paragraph separator
+		{" a,b", nil},                // a list reaches a program as several words
+		{" \"a`nb\"", nil},           // an escape that makes another character
+		{" x\rexit", nil},            // a carriage return alone is a new line
 		{" --model $model", nil},
 		{" @more", nil},
 		{" --model 'left open", nil},
@@ -75,5 +81,5 @@ func flagLines() []flagLine {
 // markerLines on Windows: lines with the stop-parsing token in each spelling, run for the record
 // with a flag written after them (never told, so never run so by AutoDoc).
 func markerLines() []string {
-	return []string{" --% --model x", " '--%' x", " \"--%\" x", " --'%' x", "\u00a0--model x"}
+	return []string{" --% --model x", " '--%' x", " \"--%\" x", " --'%' x", "\u00a0--model x", " --%\u2028--model x", " --%\u2029--model x"}
 }
