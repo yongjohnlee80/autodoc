@@ -12,12 +12,13 @@ import (
 // the agent's command, its own CLI first, so the setup knows what the command already carries
 // before it adds a flag of its own (an OpenCode's --standalone, which OpenCode refuses twice, and
 // together with --server). A profile whose command the window can't read as the CLI and its
-// options alone (a wrapper of another name, a launcher first) tells none. Such an OpenCode starts
-// only when its command says itself how it is kept off the shared server: otherwise the start is
+// options alone (a variable first, a wrapper of another name, a launcher) tells none. Such an
+// OpenCode starts only when its command says itself, where OpenCode reads it, how it is kept off
+// the shared server (a variable, then opencode and --standalone): otherwise the start is
 // refused before any setup is asked or any session registered, and a notice says what to do.
 func TestTheWindowTellsACrewSetupItsAgentsCommand(t *testing.T) {
 	a, c, _ := crewAgents(t, `[{"name":"Own","command":"opencode --model haiku","codename":"own"},`+
-		`{"name":"Says","command":"wrapped --model haiku --standalone","kind":"opencode","codename":"says"},`+
+		`{"name":"Says","command":"FOO=1 opencode --model haiku --standalone","kind":"opencode","codename":"says"},`+
 		`{"name":"Wrapped","command":"wrapped --model haiku","kind":"opencode","codename":"wrapped"},`+
 		`{"name":"Launched","command":"env -i HOME=/tmp opencode --model haiku","codename":"launched"},`+
 		`{"name":"Two","command":"opencode --model haiku && echo done","codename":"two"}]`)
