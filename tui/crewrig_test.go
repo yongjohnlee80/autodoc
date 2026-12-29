@@ -41,6 +41,7 @@ func crewAgentsOn(t *testing.T, profiles string, noServer bool) (*agents.Agents,
 		s = &seams{}
 		*s = defaultSeams
 	}
+	rigCLIs(t, s)                       // on Windows the window finds an OpenCode's program on its PATH before its setup is asked
 	agentDir := agentsFolder(t)         // on Windows an agent's process works in it, and its removal waits for the process to exit
 	userpermtest.ExposeNew(t, agentDir) // a file made there the ordinary way is exposed: only a private create keeps it private
 	a := testAgentsWith(c, s, agentDir, "")

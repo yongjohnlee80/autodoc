@@ -17,6 +17,9 @@ import (
 // the shared server (a variable, then opencode and --standalone; one that names its server with
 // --server is said to the user): otherwise the start is
 // refused before any setup is asked or any session registered, and a notice says what to do.
+//
+// Under PowerShell the CLI is told by the path of the file the line is bound to, not by the name
+// as written (toldProgram): the file the setup asks is then the one the terminal starts.
 func TestTheWindowTellsACrewSetupItsAgentsCommand(t *testing.T) {
 	a, c, _ := crewAgents(t, `[{"name":"Own","command":"opencode --model haiku","codename":"own"},`+
 		`{"name":"Says","command":"FOO=1 opencode --model haiku --standalone","kind":"opencode","codename":"says"},`+
@@ -75,14 +78,20 @@ func TestTheWindowTellsACrewSetupItsAgentsCommand(t *testing.T) {
 			t.Fatalf("%s: %d setups asked, want one", want.codename, len(asks)-before)
 		}
 		got := asks[before]
+		// the words told: the CLI (its name, or under PowerShell the file it is bound to), then the rest as written
+		told := func(n int) bool {
+			return len(got.command) >= n && len(want.command) >= n && n > 0 &&
+				sameProgram(got.command[0], toldProgram(a, want.command[0])) && slices.Equal(got.command[1:n], want.command[1:n])
+		}
 		if want.codename == "rooted" {
 			// told from the command the terminal runs: the root itself, never the profile's {root}
-			if len(got.command) != 4 || !slices.Equal(got.command[:3], want.command[:3]) || got.command[3] == "" || strings.ContainsAny(got.command[3], "{}") {
+			if len(got.command) != 4 || !told(3) || got.command[3] == "" || strings.ContainsAny(got.command[3], "{}") {
 				t.Errorf("rooted: its setup was asked with the command %q, want opencode --model haiku and the workspace's root", got.command)
 			}
 			continue
 		}
-		if got.kind != crew.KindOpenCode || !slices.Equal(got.command, want.command) || (got.command == nil) != (want.command == nil) {
+		same := len(got.command) == len(want.command) && (len(want.command) == 0 || told(len(want.command)))
+		if got.kind != crew.KindOpenCode || !same || (got.command == nil) != (want.command == nil) {
 			t.Errorf("%s: its setup was asked for kind %q with the command %q, want opencode with %q", want.codename, got.kind, got.command, want.command)
 		}
 		// a command let start by its --server is said to the user, once; no other has anything said of its server

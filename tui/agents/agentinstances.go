@@ -60,7 +60,10 @@ type AgentInstance struct {
 	// env is what its process is started with over AutoDoc's own environment: its profile's env,
 	// then AutoDoc's (agentEnv), in its environment (agentEnviron); its setup's server is started
 	// with the same (runAgent)
-	env              []string
+	env []string
+	// line is its command bound to the program its setup was told (boundCommand): what its next
+	// process runs in place of the command as written, "" when that needs no binding
+	line             string
 	tab              terminal.TerminalTabID
 	token            string
 	workspace        feature.Workspace
@@ -91,6 +94,7 @@ type agentLaunch struct {
 	context    string
 	kind       string
 	setup      crew.Setup
+	line       string // the command line bound to the program its setup was told (boundCommand), "" for the command as written
 	env        procenv.Env
 	environ    []string // agentEnviron's, for the process
 	profileEnv []string // its profile's (AgentProfile.environ), for the after-steps
@@ -103,7 +107,7 @@ func (a *Agents) republishLaunch(instance *AgentInstance) {
 	env := a.seams.Env()
 	instance.launch.Store(&agentLaunch{
 		refusal: instance.refusal, crewed: instance.crewed, context: instance.context,
-		kind: instance.profile.kind(), setup: instance.setup, env: env,
+		kind: instance.profile.kind(), setup: instance.setup, line: instance.line, env: env,
 		environ: agentEnviron(env, instance), profileEnv: instance.profile.environ(env),
 	})
 }
@@ -318,7 +322,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		a.instanceOrder = append(a.instanceOrder, p.Codename)
 	}
 	instance.profile, instance.workspace, instance.crewed, instance.env = p, ws, crewed, env
-	instance.refusal = nil
+	instance.refusal, instance.line = nil, ""
 	a.republishLaunch(instance)
 	if fillErr != nil { // nothing set up or registered for it, and nothing started with a changed word
 		a.c.Notify(a.c.Trf("autodoc.crew.did_not_start", p.Name, fillErr.Error()))
@@ -345,6 +349,14 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 			a.refuse(panel, instance, err)
 			return instance, nil
 		}
+		// an OpenCode's setup asks the program whether it takes the flag: the program it is told
+		// and the one the terminal starts are made the same file (boundCommand)
+		if instance.line, command, err = boundCommand(a.seams.Env(), agentEnviron(a.seams.Env(), instance), dir, filled, crewKind, command); err != nil {
+			a.c.Notify(a.c.Trf("autodoc.crew.did_not_start", p.Name, err.Error()))
+			a.refuse(panel, instance, err)
+			return instance, nil
+		}
+		a.republishLaunch(instance)
 	}
 	if crewed {
 		// registered first (docs/decisions/crew.md#sessions-and-the-guard): the process starts only
@@ -553,6 +565,9 @@ func (a *Agents) runAgent(instance *AgentInstance, c pty.Cmd) (terminal.Terminal
 		// server), and its arguments (Claude Code's --mcp-config) after the program's own
 		if l.kind == crew.KindOpenCode && l.setup.Env["OPENCODE_CONFIG_CONTENT"] == "" {
 			return nil, errors.New("AutoDoc's OpenCode plugin: crew setup gave no OPENCODE_CONFIG_CONTENT")
+		}
+		if l.line != "" { // the command bound to the program its setup was told, run by the same shell
+			_, c.Args = agentArgv(l.env, l.line)
 		}
 		args, err := withCommandArgs(l.env, c.Args, l.setup.Argv)
 		if err != nil {
