@@ -132,6 +132,7 @@ func TestAPowerShellLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
 		`opencode & echo done`:                           {`opencode`, false},
 		`& opencode & echo done`:                         {`& opencode`, false},
 		"opencode\r\necho done":                          {`opencode`, false},
+		"opencode x\rSecond-Command":                     {`opencode x`, false}, // a carriage return alone is a new line
 		`opencode # note`:                                {`opencode`, false},
 		`opencode { x }`:                                 {`opencode`, false},
 		`opencode > log`:                                 {`opencode`, false},
@@ -306,7 +307,7 @@ func TestPowerShellsOtherBlanksDashesAndQuotesAreReadAsItReadsThem(t *testing.T)
 // nobody thought of is not.
 func TestAPowerShellLineIsPlainOnlyInItsFewCharacters(t *testing.T) {
 	alnum := func(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' }
-	for c := byte(0); c < 0x80; c++ {
+	for c := range byte(0x80) { // every ASCII character
 		s := string(rune(c))
 		bare := alnum(c) || strings.Contains(`_-./\:=+~`, s)
 		for line, want := range map[string]bool{
