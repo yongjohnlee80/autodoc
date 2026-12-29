@@ -70,9 +70,8 @@ func TestSetupForOpenCodeToldItsCommandGivesItAServerOfItsOwn(t *testing.T) {
 // TestSetupForOpenCodeLeavesACommandThatChoseItsServer: OpenCode refuses --standalone given twice,
 // and together with --server, so a command that names either is left as it is and its OpenCode is
 // never run to be read (the PATH here holds none: a read would refuse the start). One naming
-// --server is the user's choice of a server, and the setup says once what that means; one that
-// ends its options (--) has no place for a flag after it, and the setup says so. A --standalone
-// before the -- is the command's own.
+// --server is the user's choice of a server, and the setup says once what that means. A --standalone
+// before a -- is the command's own.
 func TestSetupForOpenCodeLeavesACommandThatChoseItsServer(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -84,7 +83,6 @@ func TestSetupForOpenCodeLeavesACommandThatChoseItsServer(t *testing.T) {
 		{"--standalone before a --", []string{"opencode", "--standalone", "--", "--server"}, ""},
 		{"--server and its value", []string{"opencode", "--model", "x", "--server", "http://127.0.0.1:4096"}, "the server its command names"},
 		{"--server=value", []string{"opencode", "--server=http://127.0.0.1:4096"}, "the server its command names"},
-		{"a -- ending its options", []string{"opencode", "--model", "x", "--", "--standalone"}, "ends its options (--)"},
 	} {
 		s, err := crew.SetupFor(opencodeToldItsCommand(t, t.TempDir(), c.command...), "")
 		if err != nil || len(s.Argv) != 0 || s.Env["OPENCODE_CONFIG_CONTENT"] == "" {
@@ -177,13 +175,94 @@ func TestSetupForOpenCodeNeverKeepsAFailedProbe(t *testing.T) {
 	}
 }
 
-// TestACLIsAnswerIsKeptByTheFlagAsked: what a CLI's help answers is kept by its binary, its time,
-// its --version line and the question asked, so one binary read for Codex's --no-daemon is read
-// again as an OpenCode, never answered from the first. The stand-in's help answers both, each its
-// own way: a Codex's "yes" given to the OpenCode question would be no OpenCode's answer at all, and
-// would refuse the start.
-func TestACLIsAnswerIsKeptByTheFlagAsked(t *testing.T) {
-	bin := codexOnPath(t, codexNewerHelp+"\n"+opencodeNewerHelp) // its --help names --no-daemon, and reads as an OpenCode that takes --standalone
+// TestSetupForOpenCodeRefusesACommandThatEndsItsOptions: a command that ends its options (--) has
+// no place left for a flag. With an OpenCode that takes --standalone the start is refused, saying
+// where to put it, and nothing is written: it would otherwise run on the shared server. A
+// --standalone after the -- is no option. An OpenCode before the flag starts as it is.
+func TestSetupForOpenCodeRefusesACommandThatEndsItsOptions(t *testing.T) {
+	newer, older := opencodeOnPath(t, opencodeNewerHelp), opencodeOnPath(t, opencodeOlderHelp)
+	for name, command := range map[string][]string{
+		"a -- and a project":          {"opencode", "--model", "x", "--", "project"},
+		"a --standalone after the --": {"opencode", "--", "--standalone"},
+		"a --server after the --":     {"opencode", "--", "--server", "http://127.0.0.1:4096"},
+	} {
+		in := opencodeToldItsCommand(t, newer, command...)
+		s, err := crew.SetupFor(in, "")
+		if err == nil || !strings.Contains(err.Error(), "put --standalone before the --") || !strings.Contains(err.Error(), "as another agent") {
+			t.Errorf("%s, with an OpenCode that takes the flag: %+v %v; want the start refused, saying where to put it", name, s, err)
+		}
+		if entries, _ := os.ReadDir(in.DataDir); len(entries) != 0 {
+			t.Errorf("%s: the data folder holds %d entries after a refused start, want nothing written", name, len(entries))
+		}
+		s, err = crew.SetupFor(opencodeToldItsCommand(t, older, command...), "")
+		if err != nil || len(s.Argv) != 0 || len(s.Notices) != 0 {
+			t.Errorf("%s, with an OpenCode before the flag: argv %q, notices %q, %v; want it started as it is", name, s.Argv, s.Notices, err)
+		}
+	}
+}
+
+// TestEverySetupReadsItsCLIsHelpAnew: no answer of a CLI's help is kept from one setup to the next.
+// A wrapper that picks its CLI by the agent's folder or environment can print one --version line
+// for both, so nothing but the help of this start says which one it runs: an older OpenCode's
+// help, kept from one folder, would start a newer OpenCode in another with no --standalone. The
+// stand-in plays one version and two helps, the newer where its folder holds .codex-newer or
+// CODEX_PICK is newer. Each setup reads its own, in either order, and so does a Codex's. One
+// binary asked as a Codex and then as an OpenCode is read for each.
+func TestEverySetupReadsItsCLIsHelpAnew(t *testing.T) {
+	picked := func(t *testing.T) string { // a folder whose marker picks the newer CLI
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, ".codex-newer"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	for _, first := range []string{"older", "newer"} {
+		order := []string{"older", "newer"}
+		if first == "newer" {
+			slices.Reverse(order)
+		}
+		// by the folder
+		bin := newCLI(t, "opencode", codexPlays{"version", "1.0.0", "help", opencodeOlderHelp, "newer/version", "1.0.0", "newer/help", opencodeNewerHelp})
+		for _, which := range order {
+			in := opencodeToldItsCommand(t, bin, "opencode")
+			want := []string(nil)
+			if which == "newer" {
+				in.Dir, want = picked(t), []string{crew.OpenCodeStandalone}
+			}
+			if s, err := crew.SetupFor(in, ""); err != nil || !slices.Equal(s.Argv, want) {
+				t.Errorf("by the folder, %s first, the %s folder: argv %q, %v; want %q, read from this start's own help", first, which, s.Argv, err, want)
+			}
+		}
+		// by the environment, in one folder
+		bin = newCLI(t, "opencode", codexPlays{"version", "1.0.0", "help", opencodeOlderHelp, "newer/version", "1.0.0", "newer/help", opencodeNewerHelp})
+		dir := t.TempDir()
+		for _, which := range order {
+			in := opencodeToldItsCommand(t, bin, "opencode")
+			in.Dir = dir
+			want := []string(nil)
+			if which == "newer" {
+				in.Env["CODEX_PICK"], want = "newer", []string{crew.OpenCodeStandalone}
+			}
+			if s, err := crew.SetupFor(in, ""); err != nil || !slices.Equal(s.Argv, want) {
+				t.Errorf("by the environment, %s first, picking the %s: argv %q, %v; want %q, read from this start's own help", first, which, s.Argv, err, want)
+			}
+		}
+		// a Codex's the same way
+		cbin := newCodex(t, codexPlays{"version", "1.0.0", "help", "usage: codex", "newer/version", "1.0.0", "newer/help", codexNewerHelp})
+		for _, which := range order {
+			in := crew.SetupInput{Kind: crew.KindCodex, Host: crew.HostNvim, Env: map[string]string{"PATH": cbin}, Dir: t.TempDir()}
+			want := []string(nil)
+			if which == "newer" {
+				in.Dir, want = picked(t), []string{"--no-daemon"}
+			}
+			if s, err := crew.SetupFor(in, ""); err != nil || !slices.Equal(s.Argv, want) {
+				t.Errorf("a Codex by the folder, %s first, the %s folder: argv %q, %v; want %q", first, which, s.Argv, err, want)
+			}
+		}
+	}
+	// one binary whose help answers both questions, each its own way
+	bin := codexOnPath(t, codexNewerHelp+"\n"+opencodeNewerHelp)
 	s, err := crew.SetupFor(crew.SetupInput{Kind: crew.KindCodex, Host: crew.HostNvim, Env: map[string]string{"PATH": bin}, Dir: t.TempDir()}, "")
 	if err != nil || !slices.Equal(s.Argv, []string{"--no-daemon"}) {
 		t.Fatalf("the Codex read: %+v %v; want --no-daemon", s, err)
@@ -191,10 +270,6 @@ func TestACLIsAnswerIsKeptByTheFlagAsked(t *testing.T) {
 	s, err = crew.SetupFor(opencodeToldItsCommand(t, t.TempDir(), filepath.Join(bin, "codex"+exeSuffix)), "")
 	if err != nil || !slices.Equal(s.Argv, []string{crew.OpenCodeStandalone}) {
 		t.Fatalf("the same binary read as an OpenCode: argv %q, %v; want --standalone, read from its help and not from Codex's answer", s.Argv, err)
-	}
-	s, err = crew.SetupFor(crew.SetupInput{Kind: crew.KindCodex, Host: crew.HostNvim, Env: map[string]string{"PATH": bin}, Dir: t.TempDir()}, "")
-	if err != nil || !slices.Equal(s.Argv, []string{"--no-daemon"}) {
-		t.Fatalf("the Codex read again: %+v %v; want --no-daemon still", s, err)
 	}
 }
 
@@ -235,43 +310,79 @@ func TestSetupForOpenCodeRefusesAHelpThatIsNotOpenCodes(t *testing.T) {
 }
 
 // TestACommandAHostCouldNotReadIsRefusedForOpenCodeAlone: a host that can't read an agent's command
-// as its kind's own CLI and its options (a variable or a launcher first, a wrapper, more than one
-// command) tells a setup no word of it. For an OpenCode such a command must say itself how it is
-// kept off the shared server, with --standalone or --server among its first command's words, or
-// the host refuses it, saying what to do and never repeating a word of the command (a variable's
-// value among them). Every other kind reads no word of its command, and is never refused here.
+// as its kind's own CLI and its options tells a setup no word of it. For an OpenCode such a command
+// starts only when it says itself how it is kept off the shared server, where the word is known to
+// reach OpenCode: --standalone or --server after the word named opencode and before a bare --,
+// with nothing before that word but NAME=value words, env and NAME=value words, or mise exec, its
+// tools and --. Any other is refused whatever it says (a shell, another launcher, a launcher's own
+// option, a wrapper of another name), saying what to do and never repeating a word of the command
+// (a variable's value among them). Every other kind reads no word of its command, and is never
+// refused here.
 func TestACommandAHostCouldNotReadIsRefusedForOpenCodeAlone(t *testing.T) {
 	for _, kind := range []string{crew.KindClaude, crew.KindCodex, crew.KindAgy, "agent", ""} {
 		if err := crew.UnreadCommand(kind, []string{"env", "FOO=1", "wrapped"}); err != nil {
 			t.Errorf("kind %q: %v; want no refusal: it reads no word of its command", kind, err)
 		}
 	}
+	its := map[string]bool{"opencode": true, "--standalone": true, "--server": true, "mise": true, "exec": true} // the refusal's own words
 	for name, words := range map[string][]string{
-		"a launcher first":    {"env", "-i", "API_TOKEN=s3cr3t-value", "opencode", "--model", "x"},
-		"a wrapper":           {"wrapped", "--model", "x"},
-		"no word at all":      nil,
-		"longer words":        {"wrapped", "--standalone-ish", "--servers", "x"},
-		"the flags as values": {"wrapped", "--note=--standalone", "x--server"},
+		"no word at all":                              nil,
+		"a variable, and no flag":                     {"API_TOKEN=s3cr3t-value", "opencode", "--model", "x"},
+		"longer words":                                {"FOO=1", "opencode", "--standalone-ish", "--servers", "x"},
+		"the flags as values":                         {"FOO=1", "opencode", "--note=--standalone", "x--server"},
+		"the flag after OpenCode's own --":            {"env", "opencode", "--", "--standalone"},
+		"the flag before the word named opencode":     {"env", "--standalone", "opencode", "--model", "x"},
+		"env with an option of its own":               {"env", "-i", "API_TOKEN=s3cr3t-value", "opencode", "--standalone"},
+		"env with an option that takes a word":        {"env", "-u", "EDITOR", "opencode", "--standalone"},
+		"env splitting a string":                      {"env", "-S", "bash -c", "opencode", "--standalone"},
+		"a variable, then env":                        {"FOO=1", "env", "opencode", "--standalone"},
+		"a word that is no NAME=value":                {"a/b=c", "opencode", "--standalone"},
+		"a name that begins with a digit":             {"1A=b", "opencode", "--standalone"},
+		"a word that begins with =":                   {"=x", "opencode", "--standalone"},
+		"mise exec with an option in place of its --": {"mise", "exec", "node@22", "-x", "opencode", "--standalone"},
+		"a wrapper":                                   {"wrapped", "--model", "x"},
+		"a wrapper that says the flag":                {"wrapped", "--standalone=true"},
+		"a wrapper with a -- of its own":              {"wrapped", "--", "--standalone"},
+		"a wrapper before opencode":                   {"wrapped", "opencode", "--standalone"},
+		"another launcher":                            {"nice", "opencode", "--standalone"},
+		"a shell given the flag after its line":       {"bash", "-c", "opencode", "--standalone"},
+		"a shell whose line says the flag":            {"bash", "-lc", "opencode --standalone"},
+		"a shell under another name":                  {"mysh", "-c", "opencode", "--standalone"},
+		"a shell behind env":                          {"env", "FOO=1", "bash", "-c", "opencode", "--standalone"},
+		"mise exec with no --":                        {"mise", "exec", "opencode", "--standalone"},
+		"mise exec with an option of its own":         {"mise", "exec", "-c", "true", "--", "opencode", "--standalone"},
+		"mise exec with nothing after its --":         {"mise", "exec", "--"},
+		"mise exec before another program":            {"mise", "exec", "--", "wrapped", "opencode", "--standalone"},
+		"another command of mise's":                   {"mise", "run", "task", "--", "opencode", "--standalone"},
+		"the flag before a Windows OpenCode":          {"runner", "--standalone", `C:\oc\OpenCode.exe`},
 	} {
 		err := crew.UnreadCommand(crew.KindOpenCode, words)
-		if err == nil || !strings.Contains(err.Error(), "put --standalone in the command") || !strings.Contains(err.Error(), "as another agent") {
+		if err == nil || !strings.Contains(err.Error(), "put --standalone after opencode") || !strings.Contains(err.Error(), "as another agent") {
 			t.Errorf("%s: %v; want a refusal that names --standalone and what is at stake", name, err)
 			continue
 		}
 		for _, w := range words {
-			if len(w) > 3 && w != "opencode" && strings.Contains(err.Error(), w) {
+			if len(w) > 3 && !its[w] && strings.Contains(err.Error(), w) {
 				t.Errorf("%s: the refusal repeats the command's word %q: %v", name, w, err)
 			}
 		}
+		if strings.Contains(err.Error(), "s3cr3t") || strings.Contains(err.Error(), "API_TOKEN") {
+			t.Errorf("%s: the refusal repeats a variable of the command: %v", name, err)
+		}
 	}
 	for name, words := range map[string][]string{
-		"--standalone behind a launcher": {"mise", "exec", "opencode@2", "--", "opencode", "--standalone"},
-		"--standalone with a value":      {"wrapped", "--standalone=true"},
-		"--server and its value":         {"PATH=/x", "opencode", "--server", "http://127.0.0.1:4096"},
-		"--server=value":                 {"wrapped", "--server=http://127.0.0.1:4096"},
+		"--standalone after a variable":         {"OPENCODE_CONFIG=/x/config.json", "opencode", "--model", "x", "--standalone"},
+		"--server and its value after two":      {"PATH=/x", "_B2=", "opencode", "--server", "http://127.0.0.1:4096"},
+		"--server=value behind env":             {"env", "FOO=1", "BAR=2", "opencode", "--model", "x", "--server=http://127.0.0.1:4096"},
+		"env at a path, with no variable":       {"/usr/bin/env", "opencode", "--standalone"},
+		"--standalone behind mise exec":         {"mise", "exec", "opencode@2", "node@22", "--", "opencode", "--standalone"},
+		"mise x with no tool, the flag's value": {"mise", "x", "--", "/opt/oc/opencode", "--standalone=true"},
+		"the flag before OpenCode's own --":     {"FOO=1", "opencode", "--standalone", "--", "x"},
+		"after a Windows OpenCode":              {`C:\oc\OpenCode.exe`, "--standalone"},
+		"behind a Windows mise":                 {`C:\bin\Mise.EXE`, "x", "--", "opencode.exe", "--standalone"},
 	} {
 		if err := crew.UnreadCommand(crew.KindOpenCode, words); err != nil {
-			t.Errorf("%s: %v; want no refusal: the command says it itself", name, err)
+			t.Errorf("%s: %v; want no refusal: the command says it itself, where OpenCode reads it", name, err)
 		}
 	}
 }

@@ -58,8 +58,8 @@ func TestPowerShellWordsKeepABackslash(t *testing.T) {
 	}
 }
 
-// A line's first simple command, as a POSIX shell reads it: what stands outside quotes and ends a
-// command, or begins another, ends it; a redirection's & and what is quoted or escaped do not.
+// The words of a line's first simple command, as a POSIX shell reads it: what stands outside quotes
+// and ends a command, begins another or redirects ends them; what is quoted or escaped does not.
 func TestAPOSIXLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
 	type first struct {
 		command string
@@ -70,10 +70,17 @@ func TestAPOSIXLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
 		`opencode --prompt 'a && b; c | d' "e & f"`: {`opencode --prompt 'a && b; c | d' "e & f"`, true},
 		`opencode "a \" ; b"`:                       {`opencode "a \" ; b"`, true},
 		`opencode \; x`:                             {`opencode \; x`, true},
-		`opencode 2>&1`:                             {`opencode 2>&1`, true},
-		`opencode >log <&3`:                         {`opencode >log <&3`, true},
+		`opencode 2>&1`:                             {`opencode 2`, false},
+		`opencode >log <&3`:                         {`opencode`, false},
+		`opencode > --standalone`:                   {`opencode`, false},
+		`opencode>log`:                              {`opencode`, false},
+		`opencode --model x < in`:                   {`opencode --model x`, false},
+		`opencode --prompt 'a > b' "c < d"`:         {`opencode --prompt 'a > b' "c < d"`, true},
 		`opencode a#b`:                              {`opencode a#b`, true},
-		`opencode 'unterminated && x`:               {`opencode 'unterminated && x`, true},
+		`opencode 'left open && x`:                  {`opencode 'left open && x`, false},
+		`opencode "left open; x`:                    {`opencode "left open; x`, false},
+		`opencode --model x \`:                      {`opencode --model x \`, false},
+		`opencode a\ b 'c' "d"`:                     {`opencode a\ b 'c' "d"`, true},
 		``:                                          {``, true},
 		`opencode && echo done`:                     {`opencode`, false},
 		`opencode||read`:                            {`opencode`, false},
@@ -86,7 +93,13 @@ func TestAPOSIXLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
 		"opencode\n":                                {`opencode`, false},
 		`opencode # note`:                           {`opencode`, false},
 		`(opencode)`:                                {``, false},
-		`opencode $(cat flags)`:                     {`opencode $`, false},
+		`opencode $(cat flags)`:                     {`opencode $(cat flags)`, true},
+		`KEY=$(pass show key) claude --resume`:      {`KEY=$(pass show key) claude --resume`, true},
+		`opencode $(a (b; c) "d)" 'e)' \) | f) x`:   {`opencode $(a (b; c) "d)" 'e)' \) | f) x`, true},
+		`opencode $(a; b) ; echo done`:              {`opencode $(a; b)`, false},
+		`opencode $(left open; x`:                   {`opencode $(left open; x`, false},
+		"opencode `date; echo x` y":                 {"opencode `date; echo x` y", true},
+		"opencode `left open; x":                    {"opencode `left open; x", false},
 	} {
 		if got, whole := POSIXFirstCommand(line); got != want.command || whole != want.whole {
 			t.Errorf("POSIXFirstCommand(%q) = %q, %v; want %q, %v", line, got, whole, want.command, want.whole)
@@ -114,10 +127,94 @@ func TestAPowerShellLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
 		"opencode\r\necho done":                          {`opencode`, false},
 		`opencode # note`:                                {`opencode`, false},
 		`opencode { x }`:                                 {`opencode`, false},
+		`opencode > log`:                                 {`opencode`, false},
+		`opencode 2>&1`:                                  {`opencode 2`, false},
+		`opencode 'a > b'`:                               {`opencode 'a > b'`, true},
+		`opencode 'left open; x`:                         {`opencode 'left open; x`, false},
+		`opencode "left open | x`:                        {`opencode "left open | x`, false},
+		"opencode --model x `":                           {"opencode --model x `", false},
+		"opencode a` b 'c' \"d\"":                        {"opencode a` b 'c' \"d\"", true},
 		`opencode $(x)`:                                  {`opencode $`, false},
 	} {
 		if got, whole := powerShellFirstCommand(line); got != want.command || whole != want.whole {
 			t.Errorf("powerShellFirstCommand(%q) = %q, %v; want %q, %v", line, got, whole, want.command, want.whole)
+		}
+	}
+}
+
+// A word says whether its shell would change it before a program gets it. A POSIX shell expands a
+// $ or a ` outside single quotes and unescaped, and a pattern or a brace outside quotes; what is
+// single-quoted or escaped is as written, and so is a ~ (one word still).
+func TestAPOSIXWordSaysWhetherItsShellExpandsIt(t *testing.T) {
+	for line, want := range map[string]bool{
+		`$MODEL`:        true,
+		`a${MODEL}b`:    true,
+		`"$MODEL"`:      true,
+		`"a $MODEL b"`:  true,
+		"`date`":        true,
+		"\"`date`\"":    true,
+		`*.go`:          true,
+		`file?`:         true,
+		`[ab]c`:         true,
+		`{a,b}`:         true,
+		`'$MODEL'`:      false,
+		`\$MODEL`:       false,
+		`"\$MODEL"`:     false,
+		"'`date`'":      false,
+		`"*.go"`:        false,
+		`'[ab]?{c}'`:    false,
+		`a\*`:           false,
+		`~/work`:        false,
+		`--model=a/b-1`: false,
+		`NAME=value`:    false,
+	} {
+		w := POSIXWords(line)
+		if len(w) != 1 || w[0].Expands != want {
+			t.Errorf("POSIXWords(%q) = %+v, want one word, Expands %v", line, w, want)
+		}
+	}
+	// a command substitution is one piece of its word, blanks and all
+	for line, want := range map[string][]string{
+		`KEY=$(pass show key) claude --resume`: {`KEY=$(pass show key)`, `claude`, `--resume`},
+		`a$(b (c d) "e)" 'f)' g)h i`:           {`a$(b (c d) "e)" 'f)' g)h`, `i`},
+		"x=`a b`y z":                           {"x=`a b`y", "z"},
+		`$(left open`:                          {`$(left open`},
+		"`left open":                           {"`left open"},
+	} {
+		w := POSIXWords(line)
+		got := make([]string, len(w))
+		for i := range w {
+			got[i] = w[i].Text
+		}
+		if !slices.Equal(got, want) || !w[0].Expands {
+			t.Errorf("POSIXWords(%q) = %q (the first expands: %v), want %q, the first expanding", line, got, len(w) > 0 && w[0].Expands, want)
+		}
+	}
+	if w := POSIXWords(`opencode --model $MODEL 'a $b' --port 0`); len(w) != 6 || !w[2].Expands || w[0].Expands || w[1].Expands || w[3].Expands || w[4].Expands || w[5].Expands {
+		t.Errorf("a line's words: %+v, want the third alone to expand", w)
+	}
+}
+
+// PowerShell expands a $ outside single quotes and unescaped, and an @ that begins a word (a
+// splat). It passes a native command's patterns on as written.
+func TestAPowerShellWordSaysWhetherItsShellExpandsIt(t *testing.T) {
+	for line, want := range map[string]bool{
+		`$model`:       true,
+		`a$model`:      true,
+		`"$model"`:     true,
+		`"a $model b"`: true,
+		`@args`:        true,
+		`'$model'`:     false,
+		"`$model":      false,
+		"\"`$model\"":  false,
+		`user@host`:    false,
+		`'@args'`:      false,
+		`*.go`:         false,
+		`C:\oc\x.exe`:  false,
+	} {
+		w := powerShellWords(line)
+		if len(w) != 1 || w[0].Expands != want {
+			t.Errorf("powerShellWords(%q) = %+v, want one word, Expands %v", line, w, want)
 		}
 	}
 }
