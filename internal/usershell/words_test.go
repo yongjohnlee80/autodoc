@@ -57,3 +57,67 @@ func TestPowerShellWordsKeepABackslash(t *testing.T) {
 		t.Errorf("/bin/sh's Words: %q, want POSIX's", got)
 	}
 }
+
+// A line's first simple command, as a POSIX shell reads it: what stands outside quotes and ends a
+// command, or begins another, ends it; a redirection's & and what is quoted or escaped do not.
+func TestAPOSIXLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
+	type first struct {
+		command string
+		whole   bool
+	}
+	for line, want := range map[string]first{
+		`opencode --model x`:                        {`opencode --model x`, true},
+		`opencode --prompt 'a && b; c | d' "e & f"`: {`opencode --prompt 'a && b; c | d' "e & f"`, true},
+		`opencode "a \" ; b"`:                       {`opencode "a \" ; b"`, true},
+		`opencode \; x`:                             {`opencode \; x`, true},
+		`opencode 2>&1`:                             {`opencode 2>&1`, true},
+		`opencode >log <&3`:                         {`opencode >log <&3`, true},
+		`opencode a#b`:                              {`opencode a#b`, true},
+		`opencode 'unterminated && x`:               {`opencode 'unterminated && x`, true},
+		``:                                          {``, true},
+		`opencode && echo done`:                     {`opencode`, false},
+		`opencode||read`:                            {`opencode`, false},
+		`opencode; echo done`:                       {`opencode`, false},
+		`opencode --model x ;`:                      {`opencode --model x`, false},
+		`opencode | tee log`:                        {`opencode`, false},
+		`opencode &`:                                {`opencode`, false},
+		`opencode &>log`:                            {`opencode`, false},
+		"opencode\necho done":                       {`opencode`, false},
+		"opencode\n":                                {`opencode`, false},
+		`opencode # note`:                           {`opencode`, false},
+		`(opencode)`:                                {``, false},
+		`opencode $(cat flags)`:                     {`opencode $`, false},
+	} {
+		if got, whole := POSIXFirstCommand(line); got != want.command || whole != want.whole {
+			t.Errorf("POSIXFirstCommand(%q) = %q, %v; want %q, %v", line, got, whole, want.command, want.whole)
+		}
+	}
+}
+
+// PowerShell's: the & that begins a command is its call operator, and any other & ends it; ` is
+// its escape; a group's braces end a command too.
+func TestAPowerShellLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
+	type first struct {
+		command string
+		whole   bool
+	}
+	for line, want := range map[string]first{
+		`opencode --model x`:                             {`opencode --model x`, true},
+		`& 'C:\Program Files\oc\opencode.exe' --model x`: {`& 'C:\Program Files\oc\opencode.exe' --model x`, true},
+		`opencode "a; b" 'c | d' 'it''s & more'`:         {`opencode "a; b" 'c | d' 'it''s & more'`, true},
+		"opencode `; x":                                  {"opencode `; x", true},
+		`opencode; echo done`:                            {`opencode`, false},
+		`opencode && echo done`:                          {`opencode`, false},
+		`opencode | tee log`:                             {`opencode`, false},
+		`opencode & echo done`:                           {`opencode`, false},
+		`& opencode & echo done`:                         {`& opencode`, false},
+		"opencode\r\necho done":                          {`opencode`, false},
+		`opencode # note`:                                {`opencode`, false},
+		`opencode { x }`:                                 {`opencode`, false},
+		`opencode $(x)`:                                  {`opencode $`, false},
+	} {
+		if got, whole := powerShellFirstCommand(line); got != want.command || whole != want.whole {
+			t.Errorf("powerShellFirstCommand(%q) = %q, %v; want %q, %v", line, got, whole, want.command, want.whole)
+		}
+	}
+}
