@@ -733,8 +733,11 @@ func (h *Host) Run(ctx context.Context) error {
 	defer h.session.Close()
 	defer h.reg.Stopped() // after the loop: what each feature started stopped, bounded, before the session ends
 	h.sayLastCrash()
-	err := h.p.Run(ctx)
-	keepErr := h.ended(err)
+	var err, keepErr error
+	withStackRoom(func() { // a fault on the loop is a panic to contain, or to end on with the work kept
+		err = h.p.Run(ctx)
+		keepErr = h.ended(err)
+	})
 	if h.scripts != nil {
 		h.scripts.Close()
 	}
