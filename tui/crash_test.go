@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -137,20 +136,6 @@ func TestAFatalPanicKeepsTheDraftAndReports(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(crash, lastFatalFile)); !os.IsNotExist(err) {
 		t.Errorf("the note stays: %v", err)
 	}
-}
-
-// withStackRoom runs f with some 60 KB of its goroutine's stack free below it: for a cell that
-// reads through a nil pointer on purpose. Windows writes such a fault's record on the goroutine's
-// own stack before Go recovers it, nearly 13 KB on a processor with AMX, where Go (1.26.12) keeps
-// 4 KB: on a small stack the runtime ends the whole test binary, "exception dispatched below
-// goroutine stack bottom" (golang/go#81238). The frame held here makes the stack 128 KB at least,
-// and keeps it from being shrunk while f runs.
-//
-//go:noinline
-func withStackRoom(f func()) {
-	var room [64 << 10]byte
-	f()
-	runtime.KeepAlive(&room)
 }
 
 // TestCrashLogsKeepTheNewest: past crashKeep, the oldest logs go.
