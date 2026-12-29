@@ -4,6 +4,7 @@ package agents
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -50,32 +51,65 @@ func TestAgentKindReadsTheShellsWords(t *testing.T) {
 	}
 }
 
-// TestASetupIsToldTheWordsOfAKindsOwnCommand: a crew start's setup is told the command's words from
-// its program on, as /bin/sh reads them and past the wrappers agentKind reads past, when that
-// program is the kind's own CLI: so an OpenCode's own --standalone or --server is seen before the
-// setup adds a flag OpenCode refuses twice. A profile set to a kind whose command runs a wrapper of
-// another name, or mise's own default program, tells none: the wrapper's words say nothing of what
-// the CLI is given, and the setup would run the wrapper to read it.
+// TestASetupIsToldTheWordsOfAKindsOwnCommand: a crew start's setup is told the words of the agent's
+// command when the line is one simple command whose program, as written, is the kind's own CLI:
+// then the CLI a probe finds is the one the shell runs, and a flag added at the line's end is its
+// own. Any other line tells none: a variable or a launcher first can make the shell run another
+// CLI, a wrapper's words say nothing of what the CLI is given, and after a second command the
+// line's end is not the CLI's. An OpenCode's such line is refused unless its first command says
+// --standalone or --server itself; another kind's is never refused here.
 func TestASetupIsToldTheWordsOfAKindsOwnCommand(t *testing.T) {
 	for _, c := range []struct {
 		kind, command string
 		want          []string
+		refused       bool
 	}{
-		{"", "opencode", []string{"opencode"}},
-		{"", "opencode --model 'a b' --standalone", []string{"opencode", "--model", "a b", "--standalone"}},
-		{"", `NOTE='two words' /opt/oc/opencode --server "http://127.0.0.1:4096"`, []string{"/opt/oc/opencode", "--server", "http://127.0.0.1:4096"}},
-		{"", "env -i HOME=/tmp opencode --model x", []string{"opencode", "--model", "x"}},
-		{"", "mise exec node@22 -- opencode --model x", []string{"opencode", "--model", "x"}},
-		{"opencode", "opencode --model x", []string{"opencode", "--model", "x"}},
-		{"opencode", "wrapped --model x", nil},
-		{"opencode", "mise exec opencode@2", nil},
-		{"codex", "opencode --model x", nil},
-		{"", "", nil},
+		{"", "opencode", []string{"opencode"}, false},
+		{"", "opencode --model 'a b' --standalone", []string{"opencode", "--model", "a b", "--standalone"}, false},
+		{"", "/opt/oc/opencode --model x", []string{"/opt/oc/opencode", "--model", "x"}, false},
+		{"opencode", "opencode --model x", []string{"opencode", "--model", "x"}, false},
+		// operators inside quotes are the word's own, and a redirection's & ends nothing
+		{"", "opencode --prompt 'a && b; c | d'", []string{"opencode", "--prompt", "a && b; c | d"}, false},
+		{"", "opencode 2>&1", []string{"opencode", "2>&1"}, false},
+		// a variable or a launcher before the program: none told, and refused without the flag
+		{"", `NOTE='two words' /opt/oc/opencode --server "http://127.0.0.1:4096"`, nil, false},
+		{"", "PATH=/opt/oc2/bin:$PATH opencode --model x", nil, true},
+		{"", "env -i HOME=/tmp opencode --model x", nil, true},
+		{"", "mise exec node@22 -- opencode --model x", nil, true},
+		{"", "mise exec opencode@2.5.1 -- opencode --standalone", nil, false},
+		// a wrapper of another name
+		{"opencode", "wrapped --model x", nil, true},
+		{"opencode", "wrapped --standalone=true", nil, false},
+		{"opencode", "mise exec opencode@2", nil, true},
+		{"opencode", "OC=/opt/oc/opencode wrapped --model x", nil, true}, // a variable whose value names the CLI is no program
+		// more than one command: the line's end is not the CLI's
+		{"", "opencode && echo done", nil, true},
+		{"", "opencode --standalone && echo done", nil, false},
+		{"", "opencode && echo --standalone", nil, true},
+		{"", "opencode; echo done", nil, true},
+		{"", "opencode | tee log", nil, true},
+		{"", "opencode &", nil, true},
+		{"", "opencode # --standalone", nil, true},
+		// another kind reads no word of its command: none told for such a line, and never refused
+		{"codex", "opencode --model x", nil, false},
+		{"", "env FOO=1 claude --resume", nil, false},
+		{"", "claude && echo done", nil, false},
+		{"", "claude --resume", []string{"claude", "--resume"}, false},
+		{"", "", nil, false},
 	} {
 		p := AgentProfile{Name: "one", Command: c.command, Kind: c.kind}
-		if got := p.setupCommand(); !slices.Equal(got, c.want) || (got == nil) != (c.want == nil) {
-			t.Errorf("kind %q, command %q: the setup is told %q, want %q", c.kind, c.command, got, c.want)
+		got, err := p.setupCommand()
+		if !slices.Equal(got, c.want) || (got == nil) != (c.want == nil) || (err != nil) != c.refused {
+			t.Errorf("kind %q, command %q: the setup is told %q, refused %v (%v); want %q, refused %v", c.kind, c.command, got, err != nil, err, c.want, c.refused)
 		}
+		if err != nil && (!strings.Contains(err.Error(), "--standalone") || strings.Contains(err.Error(), "HOME=/tmp") || strings.Contains(err.Error(), "/opt/oc2")) {
+			t.Errorf("kind %q, command %q: the refusal %q; want it to name --standalone and no word of the command", c.kind, c.command, err)
+		}
+	}
+	// a kind is read from the first simple command alone: `opencode;` is opencode, and what follows
+	// the ; is another command's
+	if got := agentKind("opencode; echo done"); got != "opencode" {
+		t.Errorf("agentKind(%q) = %q, want opencode", "opencode; echo done", got)
 	}
 	// the words are the program's and those after it: agentProgram is the first of them
 	if got := agentCommandWords("A=1 exec -a name claude --resume"); !slices.Equal(got, []string{"claude", "--resume"}) {

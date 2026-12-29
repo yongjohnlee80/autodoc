@@ -38,9 +38,11 @@ type SetupInput struct {
 	Program string // the CLI the agent's command runs, a name looked up on Env's PATH or a path; "" for the kind's own
 	// Command is the words of the command the host starts the agent with, the kind's own CLI first,
 	// then its arguments as the host's shell reads them. Nil when the host can't say: it doesn't
-	// pass them, or the command runs a wrapper of another name, whose words tell nothing of what the
-	// CLI is given. A kind whose own flag may stand in a command once only (OpenCode's --standalone)
-	// reads them, and adds its flag only where it knows the command lacks it.
+	// pass them, or the command is not that CLI and its options alone (a variable or a launcher
+	// first, a wrapper of another name, more than one command), whose words tell nothing sure of
+	// what the CLI is given; such a command a host puts to UnreadCommand before it starts it. A
+	// kind whose own flag may stand in a command once only (OpenCode's --standalone) reads them,
+	// and adds its flag only where it knows the command lacks it.
 	Command []string
 	Host    string // HostWindow or HostNvim
 	Autodoc string // the command, as a shell reads it, that the hooks run AutoDoc with (a host's wrapper)
@@ -487,22 +489,35 @@ func codexSetup(in SetupInput, _ string, s *Setup) error {
 	return nil
 }
 
-// cliFlags is, by CLI (its binary, modification time and --version line) and flag, whether it takes
-// the flag. Only an answer is kept, never a failure: a shim that failed once, or was slow, may
-// answer the next time.
-var cliFlags sync.Map
+// cliAnswers is, by CLI (its binary, modification time and --version line) and question, what its
+// --help answered. Only an answer is kept, never a failure: a shim that failed once, or was slow,
+// may answer the next time.
+var cliAnswers sync.Map
 
-// cliHasFlag is whether the CLI program (Codex, OpenCode), found as a shell in dir with env's PATH
-// finds it, takes flag (its --help names it): one before the flag would refuse it and not start. It
-// runs as the agent's start will, in dir with env (the profile's) over the daemon's own, since a shim
-// (mise's) picks the CLI by both, so its path tells nothing. An error is unknown: one it can't
-// find, run or read within cliProbeTimeout.
+// cliHasFlag is whether the CLI program (Codex), found as a shell in dir with env's PATH finds it,
+// takes flag (its --help names it): one before the flag would refuse it and not start
+// (cliHelpAnswer).
 func cliHasFlag(program, flag string, env map[string]string, dir string) (bool, error) {
+	a, err := cliHelpAnswer(program, flag, env, dir, func(help []byte) string {
+		if bytes.Contains(help, []byte(flag)) {
+			return "yes"
+		}
+		return "no"
+	})
+	return a == "yes", err
+}
+
+// cliHelpAnswer is read's answer to the --help of the CLI program, found as a shell in dir with
+// env's PATH finds it; question names the answer among those kept for one CLI. It runs as the
+// agent's start will, in dir with env (the profile's) over the daemon's own, since a shim (mise's)
+// picks the CLI by both, so its path tells nothing. An error is unknown: one it can't find, run or
+// read within cliProbeTimeout.
+func cliHelpAnswer(program, question string, env map[string]string, dir string, read func(help []byte) string) (string, error) {
 	bin := program
 	if !isPath(program) {
 		found := programsOn(program, env["PATH"], dir)
 		if len(found) == 0 {
-			return false, fmt.Errorf("no %s on PATH", program)
+			return "", fmt.Errorf("no %s on PATH", program)
 		}
 		bin = found[0]
 	} else if !filepath.IsAbs(bin) {
@@ -510,7 +525,7 @@ func cliHasFlag(program, flag string, env map[string]string, dir string) (bool, 
 	}
 	fi, err := os.Stat(bin)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	environ := os.Environ()
 	for _, k := range slices.Sorted(maps.Keys(env)) {
@@ -531,26 +546,26 @@ func cliHasFlag(program, flag string, env map[string]string, dir string) (bool, 
 	version, verr := run("--version")
 	key := ""
 	if v := bytes.TrimSpace(version); verr == nil && len(v) > 0 {
-		key = bin + "\x00" + fi.ModTime().String() + "\x00" + string(v) + "\x00" + flag
-		if has, ok := cliFlags.Load(key); ok {
-			return has.(bool), nil
+		key = bin + "\x00" + fi.ModTime().String() + "\x00" + string(v) + "\x00" + question
+		if a, ok := cliAnswers.Load(key); ok {
+			return a.(string), nil
 		}
 	}
 	help, err := run("--help")
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	has := bytes.Contains(help, []byte(flag))
+	answer := read(help)
 	if key != "" {
-		cliFlags.Store(key, has)
+		cliAnswers.Store(key, answer)
 	}
-	return has, nil
+	return answer, nil
 }
 
-// cliProbeTimeout bounds each of cliHasFlag's runs of the CLI (a mise shim runs mise first).
+// cliProbeTimeout bounds each of cliHelpAnswer's runs of the CLI (a mise shim runs mise first).
 var cliProbeTimeout = 5 * time.Second
 
-// cliProbeWaitDelay is how long a run of cliHasFlag waits, once the CLI has exited or been
+// cliProbeWaitDelay is how long a run of cliHelpAnswer waits, once the CLI has exited or been
 // killed, for a child still holding its output: short, so a run never takes much past
 // cliProbeTimeout.
 const cliProbeWaitDelay = time.Second
@@ -604,17 +619,20 @@ const openCodeServer = "--server"
 // has no place left for a flag, and the setup says so. An OpenCode before the flag (its --help
 // doesn't name it) has no shared server to keep off, and starts as before. One that can't be read
 // (not found, failing, or slow) is refused, as a Codex is: a start without the flag could run in
-// another agent's server, and one with it would fail on an OpenCode before it. A host that doesn't
-// say the command (Neovim's, which keeps its own agents off the shared server) is given nothing.
+// another agent's server, and one with it would fail on an OpenCode before it. So is one whose
+// help is not an OpenCode's own (openCodeReads): a wrapper named opencode is never taken for an
+// OpenCode before the flag. A host that doesn't say the command is given nothing: Neovim's keeps
+// its own agents off the shared server, and a window says none only for a command that says the
+// flag itself (UnreadCommand refuses the rest).
 func opencodeOwnServer(in SetupInput, s *Setup) error {
 	if len(in.Command) == 0 {
 		return nil
 	}
 	for _, w := range in.Command[1:] {
 		switch {
-		case w == OpenCodeStandalone || strings.HasPrefix(w, OpenCodeStandalone+"="):
+		case openCodeNames(w, OpenCodeStandalone):
 			return nil
-		case w == openCodeServer || strings.HasPrefix(w, openCodeServer+"="):
+		case openCodeNames(w, openCodeServer):
 			s.Notices = append(s.Notices, "OpenCode starts on the server its command names ("+openCodeServer+"), not on one of its own: its tools, MCP servers and plugins are that server's, so it may act there as another agent")
 			return nil
 		case w == "--":
@@ -622,14 +640,87 @@ func opencodeOwnServer(in SetupInput, s *Setup) error {
 			return nil
 		}
 	}
-	has, err := cliHasFlag(in.Command[0], OpenCodeStandalone, in.Env, in.Dir)
+	which, err := cliHelpAnswer(in.Command[0], "opencode "+OpenCodeStandalone, in.Env, in.Dir, openCodeReads)
 	if err != nil {
 		return fmt.Errorf("crew: can't tell whether OpenCode takes %s, which gives an agent a server of its own in place of the user's shared one, where it would act as another agent (%w): put %s in its command, or start it again once OpenCode answers", OpenCodeStandalone, err, OpenCodeStandalone)
 	}
-	if has {
+	switch which {
+	case openCodeTakes:
 		s.Argv = append(s.Argv, OpenCodeStandalone)
+	case openCodeBefore: // no shared server to keep off
+	default:
+		return fmt.Errorf("crew: can't tell whether this agent's command runs an OpenCode that takes %s, which gives an agent a server of its own in place of the user's shared one, where it would act as another agent (`%s --help` doesn't read as OpenCode's): put %s in its command, or make its command the OpenCode it runs",
+			OpenCodeStandalone, filepath.Base(in.Command[0]), OpenCodeStandalone)
 	}
 	return nil
+}
+
+// openCodeNames is whether word is flag, an option of OpenCode's, alone or with its value (flag=…).
+func openCodeNames(word, flag string) bool {
+	return word == flag || strings.HasPrefix(word, flag+"=")
+}
+
+// What an OpenCode's --help answers (openCodeReads).
+const (
+	openCodeTakes  = "takes"  // a line of its own names --standalone
+	openCodeBefore = "before" // an OpenCode before the shared server
+	openCodeOther  = "other"  // not an OpenCode's own help
+)
+
+// openCodeReads is which OpenCode help is the --help of. An OpenCode's own help has a line that
+// begins with its command and what it takes: `opencode <subcommand> [flags]` from 2, `opencode
+// [project]` before it (0.15.31, 1.0.0 and 1.19.6 print it). One that only mentions opencode, a
+// wrapper's own, is another program's: it is never taken for an OpenCode before the flag, which
+// would start on the shared server. "Takes" needs a line that begins with the flag; "before", the
+// older command's line.
+func openCodeReads(help []byte) string {
+	its, before, takes := false, false, false
+	for _, line := range bytes.Split(help, []byte("\n")) {
+		f := bytes.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		if len(f) > 1 && string(f[0]) == "opencode" && (f[1][0] == '<' || f[1][0] == '[') {
+			its = true
+			if bytes.HasPrefix(f[1], []byte("[project]")) {
+				before = true
+			}
+		}
+		if w := strings.TrimSuffix(string(f[0]), ","); openCodeNames(w, OpenCodeStandalone) {
+			takes = true
+		}
+	}
+	switch {
+	case !its:
+		return openCodeOther
+	case takes:
+		return openCodeTakes
+	case before:
+		return openCodeBefore
+	}
+	return openCodeOther
+}
+
+// UnreadCommand is why a host must not start kind's agent with a command it could not read as the
+// kind's own CLI and its options alone: a NAME=value or a launcher before the program (env, exec,
+// mise exec), a wrapper of another name, or more than one simple command. words are those of the
+// command's first simple command. It is nil for a kind that reads no word of its command (every
+// kind but OpenCode), and for an OpenCode whose words say --standalone or --server themselves.
+//
+// Otherwise the start is refused. The OpenCode such a command runs need not be the one a probe
+// would find (the launcher or the variable picks it), and an option added at the line's end need
+// not reach it, so the agent could start in the user's shared server and act as another agent.
+func UnreadCommand(kind string, words []string) error {
+	if kind != KindOpenCode {
+		return nil
+	}
+	for _, w := range words {
+		if openCodeNames(w, OpenCodeStandalone) || openCodeNames(w, openCodeServer) {
+			return nil
+		}
+	}
+	return fmt.Errorf("crew: can't tell which OpenCode this agent's command runs, or where it reads its options (the command sets a variable or starts a launcher first, runs a wrapper, or is more than one command), so it can't be given a server of its own in place of the user's shared one, where it would act as another agent: put %s in the command where its OpenCode reads it, or make the command opencode and its options alone (a profile's own variables go in its env)",
+		OpenCodeStandalone)
 }
 
 // opencodeSetup is AutoDoc's plugin, written into in.DataDir, and the OPENCODE_CONFIG_CONTENT that
