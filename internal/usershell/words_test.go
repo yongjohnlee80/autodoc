@@ -141,11 +141,12 @@ func TestAPowerShellLinesFirstCommandEndsAtWhatEndsACommand(t *testing.T) {
 		"opencode --model x `":                           {"opencode --model x `", false},
 		"opencode a` b 'c' \"d\"":                        {"opencode a` b 'c' \"d\"", true},
 		"opencode `\n--model x":                          {"opencode `\n--model x", true},
+		"opencode\u00a0--model x":                        {"opencode\u00a0--model x", false},
+		"opencode \u2018a b\u2019":                       {"opencode \u2018a b\u2019", false},
+		"opencode \u201ca; b\u201d":                      {"opencode \u201ca; b\u201d", false},
+		"opencode \u2013model x":                         {"opencode \u2013model x", false},
 		"opencode --model x `\n# no flag here":           {"opencode --model x `\n", false},
 		"opencode --model x `\r\n# nor here":             {"opencode --model x `\r\n", false},
-		`opencode --% --model x`:                         {`opencode --% --model x`, false},
-		`opencode --model x --%`:                         {`opencode --model x --%`, false},
-		`opencode '--%' a--% --%b`:                       {`opencode '--%' a--% --%b`, true},
 		`opencode $(x)`:                                  {`opencode $`, false},
 	} {
 		if got, whole := powerShellFirstCommand(line); got != want.command || whole != want.whole {
@@ -246,6 +247,119 @@ func TestAPowerShellWordSaysWhetherItsShellExpandsIt(t *testing.T) {
 		w := powerShellWords(line)
 		if len(w) != 1 || w[0].Expands != want {
 			t.Errorf("powerShellWords(%q) = %+v, want one word, Expands %v", line, w, want)
+		}
+	}
+}
+
+// PowerShell reads more characters than the plain ones as a blank, a dash or a quote, and knows its
+// stop-parsing token by a word's value, however the word is quoted. Its words are split as it
+// splits them, and the token is a word it takes for itself.
+func TestPowerShellsOtherBlanksDashesAndQuotesAreReadAsItReadsThem(t *testing.T) {
+	for line, want := range map[string][]string{
+		"opencode\u00a0--model\u2003x\u0085y": {"opencode", "--model", "x", "y"},
+		"\u2018a b\u2019 \u201cc d\u201e e":   {"a b", "c d", "e"},
+		"\u2013x \u2014y \u2015z":             {"-x", "-y", "-z"},
+		"a\vb\fc":                             {"a", "b", "c"},
+	} {
+		if got := texts(powerShellWords(line)); !slices.Equal(got, want) {
+			t.Errorf("powerShellWords(%q) = %q, want %q", line, got, want)
+		}
+	}
+	for line, want := range map[string]bool{
+		`--%`:         true,
+		`'--%'`:       true,
+		`"--%"`:       true,
+		`--'%'`:       true, // its value is what counts
+		"`--%":        true,
+		"\u2013-%":    true, // an en dash is a dash
+		`a--%`:        false,
+		`--%b`:        false,
+		`'--% '`:      false,
+		`--model=--%`: false,
+	} {
+		w := powerShellWords(line)
+		if len(w) != 1 || w[0].Expands != want {
+			t.Errorf("powerShellWords(%q) = %+v, want one word, Expands %v (the stop-parsing token by its value)", line, w, want)
+		}
+	}
+	// to a POSIX shell it is a word like any other
+	if w := POSIXWords(`opencode --% '--%'`); len(w) != 3 || w[1].Expands || w[2].Expands {
+		t.Errorf("POSIXWords: %+v, want no word of it expanding", w)
+	}
+}
+
+// A line is its words as written when it is one simple command of words alone and none of them,
+// after the shell's own leading variables, is one the shell changes: text written after such a
+// line is one more argument of its program. For PowerShell that leaves out a line with the
+// stop-parsing token in any spelling, and one with a blank, a dash or a quote of PowerShell's that
+// is not the plain one. Either way the first word read is still the program, so a line that is
+// refused is refused as its own kind's.
+func TestALineIsItsWordsAsWritten(t *testing.T) {
+	for _, sh := range []Shell{{Program: "pwsh", kind: powershell}, {Program: "powershell", kind: winps}} {
+		for line, want := range map[string][]string{
+			`opencode --model x`:                             {"opencode", "--model", "x"},
+			`& 'C:\Program Files\oc\opencode.exe' --model x`: {`C:\Program Files\oc\opencode.exe`, "--model", "x"},
+			`opencode a--% --%b '--% '`:                      {"opencode", "a--%", "--%b", "--% "},
+			"opencode `\n--model x":                          {"opencode", "--model", "x"},
+			`opencode 'a $b' "c; d"`:                         {"opencode", "a $b", "c; d"},
+		} {
+			w, plain := sh.Simple(line)
+			if !plain || !slices.Equal(texts(w), want) {
+				t.Errorf("%s: Simple(%q) = %q, %v; want %q, as written", sh.Program, line, texts(w), plain, want)
+			}
+		}
+		for _, line := range []string{
+			`opencode --% --model x`,
+			`opencode --model x --%`,
+			`opencode '--%' x`,
+			`opencode "--%" x`,
+			`opencode --'%' x`,
+			"opencode `--% x",
+			"opencode\u00a0--% x",
+			"opencode\u00a0--model x",
+			"opencode \u2018--%\u2019 x",
+			"opencode \u201ca b\u201d",
+			"opencode \u2013model x",
+			`opencode $model`,
+			`opencode "$model"`,
+			`opencode @args`,
+			`opencode 'left open`,
+			"opencode x `",
+			"opencode x `\n# a comment after a continuation",
+			`opencode x # a comment`,
+			`opencode; x`,
+			`opencode | x`,
+			`opencode > out`,
+			`opencode {x}`,
+			`opencode (x)`,
+		} {
+			w, plain := sh.Simple(line)
+			if plain {
+				t.Errorf("%s: Simple(%q) is its words as written (%q); want it not", sh.Program, line, texts(w))
+			}
+			if len(w) == 0 || w[0].Text != "opencode" {
+				t.Errorf("%s: Simple(%q): its words %q; want the program read first all the same", sh.Program, line, texts(w))
+			}
+		}
+	}
+	sh := Shell{Program: "/bin/sh", kind: posix}
+	for line, want := range map[string][]string{
+		`opencode --model x`:                       {"opencode", "--model", "x"},
+		`FOO=$BAR KEY=$(pass show key) opencode x`: {"FOO=$BAR", "KEY=$(pass show key)", "opencode", "x"},
+		`opencode --% '--%'`:                       {"opencode", "--%", "--%"},
+		"opencode \\\n--model x":                   {"opencode", "--model", "x"},
+	} {
+		w, plain := sh.Simple(line)
+		if !plain || !slices.Equal(texts(w), want) {
+			t.Errorf("sh: Simple(%q) = %q, %v; want %q, as written", line, texts(w), plain, want)
+		}
+	}
+	for _, line := range []string{
+		`opencode $MODEL`, `FOO=1 opencode $MODEL`, `opencode x \`, "opencode \\\n# a comment", `opencode > out`, `opencode 'left open`,
+		`opencode *`, `opencode; x`,
+	} {
+		if w, plain := sh.Simple(line); plain {
+			t.Errorf("sh: Simple(%q) is its words as written (%q); want it not", line, texts(w))
 		}
 	}
 }

@@ -3,8 +3,6 @@
 package agents
 
 import (
-	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -217,77 +215,5 @@ func TestTheSetupIsToldTheCommandTheTerminalRuns(t *testing.T) {
 	}
 	if got, _, err := p.setupCommand(p.Command); err == nil || got != nil {
 		t.Errorf("the profile's own command, not filled: told %q, %v; want it refused (its {root} is no word as written)", got, err)
-	}
-}
-
-// A flag written after a line the window tells its setup reaches the line's program as an argument
-// of its own, through the shell that runs the line: whatever the classifier lets through, the
-// shell must hand on. The CLI is this test binary under the name opencode, printing what it was
-// given. A line the flag would not reach (a comment after a continuation, an escape or a quote
-// left open, a redirection, an expansion, a second command) is not told, and so is never given
-// one: for an OpenCode it is refused.
-func TestAFlagWrittenAfterALineTheWindowTellsReachesItsProgram(t *testing.T) {
-	env := procenv.Env(nil)
-	call := ShellQuote(printingCLI(t, "a dir", "opencode"))
-	const flag = "--standalone"
-	for _, c := range []struct {
-		tail string   // what follows the CLI on the line
-		want []string // the CLI's own arguments when the line is told; nil when it must not be
-	}{
-		{"", []string{}},
-		{" --model x", []string{"--model", "x"}},
-		{" --prompt 'a # b' \"c ; d > e\" f\\ g", []string{"--prompt", "a # b", "c ; d > e", "f g"}},
-		{" a#b --note=x#y", []string{"a#b", "--note=x#y"}},
-		{" \\\n--model x", []string{"--model", "x"}},
-		{" --mo\\\ndel x", []string{"--model", "x"}},
-		{" --model x \\\n", []string{"--model", "x"}},
-		{" --model x\\\n# joined to the word before it", []string{"--model", "x#", "joined", "to", "the", "word", "before", "it"}},
-		{" --model x \\\n# a comment after a continuation", nil},
-		{" --model x # a comment", nil},
-		{" --model x \\", nil},
-		{" --model 'left open", nil},
-		{" --model \"left open", nil},
-		{" > out", nil},
-		{" --model $MODEL", nil},
-		{" `true`", nil},
-		{" $(true)", nil},
-		{" *", nil},
-		{" ; true", nil},
-		{" && true", nil},
-		{" | cat", nil},
-	} {
-		line := call + c.tail
-		p := AgentProfile{Name: "one", Command: line}
-		words, _, err := p.setupCommand(line)
-		if c.want == nil {
-			if words != nil || err == nil {
-				t.Errorf("the line …%q: told %q, %v; want none told and the start refused: a flag after it would not reach the CLI", c.tail, words, err)
-			}
-			continue
-		}
-		if err != nil || len(words) != len(c.want)+1 || !slices.Equal(words[1:], c.want) {
-			t.Errorf("the line …%q: told %q, %v; want the CLI and %q", c.tail, words, err, c.want)
-			continue
-		}
-		prog, args := agentArgv(env, line)
-		args, err = withCommandArgs(env, args, []string{flag})
-		if err != nil {
-			t.Fatal(err)
-		}
-		cmd := exec.Command(prog, args...)
-		cmd.Env = env.With(argvPrinterEnv + "=1")
-		out, err := cmd.Output()
-		if err != nil {
-			t.Errorf("the line …%q: %s %q: %v (%s)", c.tail, prog, args, err, out)
-			continue
-		}
-		var got []string
-		if err := json.Unmarshal(out, &got); err != nil {
-			t.Errorf("the line …%q printed %q", c.tail, out)
-			continue
-		}
-		if want := append(slices.Clone(c.want), flag); !slices.Equal(got, want) {
-			t.Errorf("the line …%q with the flag written after it: the CLI was given %q, want %q", c.tail, got, want)
-		}
 	}
 }

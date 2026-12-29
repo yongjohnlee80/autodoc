@@ -45,3 +45,35 @@ func agentCommandCases(t *testing.T) []agentCommandCase {
 	}
 	return cases
 }
+
+// flagLines on Windows, as PowerShell reads a line (Windows PowerShell 5.1 and pwsh alike).
+func flagLines() []flagLine {
+	return []flagLine{
+		{"", []string{}},
+		{" --model x", []string{"--model", "x"}},
+		{" --prompt 'a # b' a#b", []string{"--prompt", "a # b", "a#b"}},
+		{" `\n--model x", []string{"--model", "x"}},
+		{" --% --model x", nil},
+		{" --model x --%", nil},
+		{" '--%' x", nil},
+		{" \"--%\" x", nil},
+		{" --'%' x", nil},
+		{"\u00a0--model x", nil},  // a no-break space is a blank to PowerShell
+		{" \u2018a b\u2019", nil}, // and a typographic quote a quote
+		{" --model $model", nil},
+		{" @more", nil},
+		{" --model 'left open", nil},
+		{" --model x `", nil},
+		{" --model x `\n# a comment after a continuation", nil},
+		{" --model x # a comment", nil},
+		{" > out", nil},
+		{" ; exit", nil},
+		{" | Out-Null", nil},
+	}
+}
+
+// markerLines on Windows: lines with the stop-parsing token in each spelling, run for the record
+// with a flag written after them (never told, so never run so by AutoDoc).
+func markerLines() []string {
+	return []string{" --% --model x", " '--%' x", " \"--%\" x", " --'%' x", "\u00a0--model x"}
+}

@@ -767,7 +767,7 @@ func UnreadCommand(kind string, words []string) (notices []string, err error) {
 			}
 		}
 	}
-	return nil, fmt.Errorf("crew: this agent's command is not one whose words are known to reach the OpenCode it runs (it starts a shell or a launcher, runs a wrapper, redirects, or is more than one command), so it can't be given a server of its own in place of the user's shared one, where it would act as another agent: make the command opencode and its options alone (a profile's own variables go in its env), or put %s after opencode in a command with nothing before opencode but NAME=value words, env and NAME=value words, or mise exec, its tools and --",
+	return nil, fmt.Errorf("crew: this agent's command is not one whose words are known to reach the OpenCode it runs (it starts a shell or a launcher, runs a wrapper, redirects, holds a word its shell changes or leaves open, or is more than one command), so it can't be given a server of its own in place of the user's shared one, where it would act as another agent: make the command opencode and its options alone (a profile's own variables go in its env), or put %s after opencode in a command with nothing before opencode but NAME=value words, env and NAME=value words, or mise exec, its tools and --",
 		OpenCodeStandalone)
 }
 
