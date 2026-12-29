@@ -20,7 +20,10 @@ const until = async (ok, ms = 3000) => {
     await Bun.sleep(10);
   }
 };
-const runs = () => (existsSync(join(fake, "log")) ? readFileSync(join(fake, "log"), "utf8").trim().split("\n") : []);
+// fileLines is a file's lines, none empty: a stand-in's `>>` opens its file before it writes, and a
+// file read in that moment is empty, which split alone would give back as one empty line.
+const fileLines = (name) => (existsSync(join(fake, name)) ? readFileSync(join(fake, name), "utf8").split("\n").map((l) => l.trimEnd()).filter((l) => l !== "") : []);
+const runs = () => fileLines("log");
 const endpoint = () => (existsSync(join(fake, "endpoint")) ? readFileSync(join(fake, "endpoint"), "utf8").trim() : null);
 const go = (id, code = 0) => writeFileSync(join(fake, `go-${id}`), String(code));
 const pidOf = (id) => Number(runs().find((l) => l.startsWith(`start ${id} `))?.split(" ")[2]);
@@ -70,11 +73,15 @@ const woken = async (id, extra = {}) => {
 
 // start runs the plugin as opencode would; the cells of registration by message start it without
 // its session made at load (prepare), which the cells of a fresh opencode turn on, and without its
-// heartbeat, which its own cell turns on.
+// heartbeat, which its own cell turns on. A registration is given 5 s: a cell holds one open over
+// several of its own steps (its go file), and on a slow runner those took longer than a short
+// bound, which then failed a registration the cell meant to succeed. The cells of the bound itself
+// (BOUND_MS) say so.
+const BOUND_MS = 400;
 const start = async (opts = {}) => {
-  plugin = await AutodocCrew({ client }, { registerMs: 400, prepare: false, heartbeatMs: 0, ...opts });
+  plugin = await AutodocCrew({ client }, { registerMs: 5000, prepare: false, heartbeatMs: 0, ...opts });
 };
-const attentions = () => (existsSync(join(fake, "attention")) ? readFileSync(join(fake, "attention"), "utf8").trim().split("\n") : []);
+const attentions = () => fileLines("attention");
 const chat = (id) => plugin["chat.message"]({ sessionID: id }, {});
 
 beforeEach(() => {
@@ -220,7 +227,7 @@ test("a failed registration of an older session still leaves the latest register
 });
 
 test("a stalled registration is cut at its bound and its child killed; the session's next message retries", async () => {
-  await start();
+  await start({ registerMs: BOUND_MS });
   await chat("ses_a");
   await until(() => runs().some((l) => l.startsWith("start ses_a ")));
   const pid = pidOf("ses_a");
@@ -236,7 +243,7 @@ test("a stalled registration is cut at its bound and its child killed; the sessi
 
 test("a session check that never answers is cut at the bound too, and retried", async () => {
   client.hang.add("ses_a");
-  await start();
+  await start({ registerMs: BOUND_MS });
   await chat("ses_a");
   await until(() => client.logs.some((m) => m.includes("no answer in time")), 2000);
   expect(runs()).toEqual([]);
