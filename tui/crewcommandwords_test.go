@@ -14,13 +14,16 @@ import (
 // together with --server). A profile whose command the window can't read as the CLI and its
 // options alone (a variable first, a wrapper of another name, a launcher) tells none. Such an
 // OpenCode starts only when its command says itself, where OpenCode reads it, how it is kept off
-// the shared server (a variable, then opencode and --standalone): otherwise the start is
+// the shared server (a variable, then opencode and --standalone; one that names its server with
+// --server is said to the user): otherwise the start is
 // refused before any setup is asked or any session registered, and a notice says what to do.
 func TestTheWindowTellsACrewSetupItsAgentsCommand(t *testing.T) {
 	a, c, _ := crewAgents(t, `[{"name":"Own","command":"opencode --model haiku","codename":"own"},`+
 		`{"name":"Says","command":"FOO=1 opencode --model haiku --standalone","kind":"opencode","codename":"says"},`+
 		`{"name":"Wrapped","command":"wrapped --model haiku","kind":"opencode","codename":"wrapped"},`+
 		`{"name":"Launched","command":"env -i HOME=/tmp opencode --model haiku","codename":"launched"},`+
+		`{"name":"Served","command":"FOO=1 opencode --model haiku --server http://127.0.0.1:4096","kind":"opencode","codename":"served"},`+
+		`{"name":"Rooted","command":"opencode --model haiku {root}","codename":"rooted"},`+
 		`{"name":"Two","command":"opencode --model haiku && echo done","codename":"two"}]`)
 	run := seamsOf(a).agentSetupRun
 	type asked struct {
@@ -39,6 +42,8 @@ func TestTheWindowTellsACrewSetupItsAgentsCommand(t *testing.T) {
 	}{
 		{"own", []string{"opencode", "--model", "haiku"}, false},
 		{"says", nil, false},
+		{"served", nil, false},
+		{"rooted", []string{"opencode", "--model", "haiku", "{root}"}, false}, // its fourth word is the workspace's root, filled in
 		{"wrapped", nil, true},
 		{"launched", nil, true},
 		{"two", nil, true},
@@ -70,8 +75,25 @@ func TestTheWindowTellsACrewSetupItsAgentsCommand(t *testing.T) {
 			t.Fatalf("%s: %d setups asked, want one", want.codename, len(asks)-before)
 		}
 		got := asks[before]
+		if want.codename == "rooted" {
+			// told from the command the terminal runs: the root itself, never the profile's {root}
+			if len(got.command) != 4 || !slices.Equal(got.command[:3], want.command[:3]) || got.command[3] == "" || strings.ContainsAny(got.command[3], "{}") {
+				t.Errorf("rooted: its setup was asked with the command %q, want opencode --model haiku and the workspace's root", got.command)
+			}
+			continue
+		}
 		if got.kind != crew.KindOpenCode || !slices.Equal(got.command, want.command) || (got.command == nil) != (want.command == nil) {
 			t.Errorf("%s: its setup was asked for kind %q with the command %q, want opencode with %q", want.codename, got.kind, got.command, want.command)
+		}
+		// a command let start by its --server is said to the user, once; no other has anything said of its server
+		said := 0
+		for _, n := range c.notes[notes:] {
+			if strings.Contains(n, "the server its command names") {
+				said++
+			}
+		}
+		if wantSaid := map[bool]int{true: 1}[want.codename == "served"]; said != wantSaid {
+			t.Errorf("%s: %d notices of the server its command names, want %d (%q)", want.codename, said, wantSaid, c.notes[notes:])
 		}
 	}
 }

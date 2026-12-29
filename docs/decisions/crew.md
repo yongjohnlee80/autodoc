@@ -1057,20 +1057,24 @@ OpenCode agent would act as the first, with its crew session, its editor token a
 twice, and together with `--server`, so the setup adds it only to a command it knows to lack both. A
 host says the words of the agent's command (`--command-words`, a JSON list, the kind's own CLI
 first). The window says them only when the command line is one simple command whose program, as
-written, is the kind's own CLI: then the CLI a probe finds, in the profile's env and the agent's
-folder, is the one its shell runs, and a flag added at the line's end is that CLI's own. It says
-none for any other line: a variable or a launcher before the program (`PATH=… opencode`, `env`,
-`mise exec … --`) can make the shell run another OpenCode than a probe would find, a wrapper's words
-tell nothing of what the CLI is given, after a second command (`&&`, `;`, a pipe) the line's end is
-not OpenCode's, a redirection's file is no word of it (`opencode > --standalone`), and a word the
-shell expands (a `$`, a command substitution, a pattern) may reach the program as none or as
-several: `--model $MODEL`, unset, leaves `--model` to take the flag for its value. What the shell
-expands in a leading `NAME=value` changes no word, and is let be. A line that ends inside a quote,
-or on an escape with nothing after it, would take the flag into its last word, and is no such line
-either. Such an OpenCode command starts only when it says `--standalone` or `--server` itself where
-the word is known to reach OpenCode: after the word named opencode and before a bare `--`, with
-nothing before that word but `NAME=value` words (the shell's own, or `env`'s), or `mise exec`, its
-tools and `--`. Any other is refused whatever it says: a shell (`bash -c opencode --standalone`
+written, is the kind's own CLI, reading the line the terminal runs (the workspace's `{root}` and
+`{workspace}` filled in and quoted), not the profile's own: then the CLI a probe finds, in the
+profile's env and the agent's folder, is the one its shell runs, and a flag added at the line's end
+is that CLI's own. It says none for any other line: a variable or a launcher before the program
+(`PATH=… opencode`, `env`, `mise exec … --`) can make the shell run another OpenCode than a probe
+would find, a wrapper's words tell nothing of what the CLI is given, after a second command (`&&`,
+`;`, a pipe) the line's end is not OpenCode's, a redirection's file is no word of it (`opencode >
+--standalone`), and a word the shell expands (a `$`, a command substitution, a pattern) may reach
+the program as none or as several: `--model $MODEL`, unset, leaves `--model` to take the flag for
+its value. What the shell expands in a leading `NAME=value` changes no word, and is let be. A line
+that ends inside a quote, or on an escape with nothing after it, would take the flag into its last
+word, and is no such line either; nor is a PowerShell line with the stop-parsing token (`--%`),
+after which the flag would be the program's as written, quotes and all. A line continuation is gone
+before the shell reads the line, so a `#` after one is still a comment's, and the flag would be
+inside it. Such an OpenCode command starts only when it says `--standalone` or `--server` itself
+where the word is known to reach OpenCode: after the word named opencode and before a bare `--`,
+with nothing before that word but `NAME=value` words (the shell's own, or `env`'s), or `mise exec`,
+its tools and `--`. Any other is refused whatever it says: a shell (`bash -c opencode --standalone`
 gives the flag to the shell, and a shell's line is its own to read), another launcher or one with
 options of its own (`env -i`), a wrapper of another name, a redirection, more than one command
 (`echo opencode --standalone && exec opencode`). It is refused before any setup is asked, saying to
@@ -1080,18 +1084,19 @@ profile (`sh -c`, PowerShell's `-NoProfile`), so no startup file stands between 
 program it names. This covers a profile whose kind is opencode, by its own word or its command's
 program: a line that starts OpenCode from inside a script of another name is not seen. Told the
 words, the setup leaves a command that names `--standalone`; leaves one that names `--server`, the
-user's choice of a server, and says what that means; and otherwise reads the OpenCode the command
-runs (its `--help`), at every setup and in the agent's own folder and environment: no answer is
-kept, since nothing a shim or a wrapper prints, its version line included, says that two starts ran
-the same OpenCode. A help is an OpenCode's own only with a line that begins with its command and
-what it takes (`opencode <subcommand> [flags]` from 2, `opencode [project]` before it): one that
-only mentions opencode, a wrapper's, is refused, and is never taken for an OpenCode before the flag.
-One that takes the flag gets it, unless its command ends its options (`--`): no flag can follow
-that, so the start is refused, saying to put it before the `--`; one before the flag starts as
-before, having no shared server to keep off; one that can't be read (not found, failing, or slow) is
-refused, saying why, since a start without the flag could run in another agent's server and one with
-it would fail on an older OpenCode. Told no words, the setup adds nothing: Neovim's host keeps its
-own agents off the shared server, reading the command it builds.
+user's choice of a server, and says what that means (the window says the same of a command it did
+not tell the setup, one let start by its `--server` behind a variable or a launcher); and otherwise
+reads the OpenCode the command runs (its `--help`), at every setup and in the agent's own folder and
+environment: no answer is kept, since nothing a shim or a wrapper prints, its version line included,
+says that two starts ran the same OpenCode. A help is an OpenCode's own only with a line that begins
+with its command and what it takes (`opencode <subcommand> [flags]` from 2, `opencode [project]`
+before it): one that only mentions opencode, a wrapper's, is refused, and is never taken for an
+OpenCode before the flag. One that takes the flag gets it, unless its command ends its options
+(`--`): no flag can follow that, so the start is refused, saying to put it before the `--`; one
+before the flag starts as before, having no shared server to keep off; one that can't be read (not
+found, failing, or slow) is refused, saying why, since a start without the flag could run in another
+agent's server and one with it would fail on an older OpenCode. Told no words, the setup adds
+nothing: Neovim's host keeps its own agents off the shared server, reading the command it builds.
 
 Antigravity's setup gives the agent its mail as the crew MCP servers' tools. The servers' config
 goes in the agent's own folder, as `.agents/mcp_config.json`, which agy reads in its working folder
