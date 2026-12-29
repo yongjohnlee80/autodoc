@@ -5568,6 +5568,10 @@ O QUE UMA TECLA PRECISA
         <source>todos: no AutoDoc agent to assign to: add one in the agent profiles</source>
         <translation>tarefas: nenhum agente do AutoDoc para atribuir: adicione um nos perfis de agente</translation>
     </message>
+    <message id="autodoc.notice.todos_assign.todos_not_assigned_to_peer_no_crew_scope">
+        <source>todos: not assigned to %1: this window holds no crew scope now. Press A again in a moment</source>
+        <translation>tarefas: não atribuída a %1: esta janela não tem escopo de equipe agora. Pressione A de novo em instantes</translation>
+    </message>
     <message id="autodoc.notice.todos_assign.you_didn_t_start_it">
         <source>you didn't start it</source>
         <translation>você não o iniciou</translation>

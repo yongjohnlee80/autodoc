@@ -125,15 +125,16 @@ func assignAndRead(t *testing.T, a *agents.Agents, c *identityHost, w *crewWindo
 // Only an assignment the window's own panel didn't make, to an agent of its own, is mailed, as it
 // happens (a todos.changed event): one made in the window's scope (its panel hands it over itself)
 // is not, nor one to an agent with no crew profile in the window's scope (two never started here;
-// ghost is no one), nor another host's form. One made in another window's scope is: that window's
-// panel, or a caller passing its scope, has no crew profile of this agent to deliver to, so the
-// assignment would otherwise fall between the two windows. One made from Neovim's scope, or with
-// none, is mailed too. Each is mailed once, whatever reads follow.
+// ghost is no one), nor another host's form. One made in another window's scope is not mailed
+// either: that window's panel hands it over itself, and with one list of profiles between the
+// windows this one may have an agent of the same codename, which would take the task as well. One
+// made from Neovim's scope, or with none, is mailed. Each is mailed once, whatever reads follow.
 func TestOnlyTheWindowsOwnAgentsGetAnotherHostsAssignments(t *testing.T) {
 	a, c, w, task, sends := todoFeedRig(t)
 	scope, _, _ := crewOf(a).Held()
 	for _, x := range []struct{ assignee, scope string }{
 		{"autodoc:one", scope},
+		{"autodoc:one", "autodoc:fedcba9876543210"},
 		{"autodoc:two", ""},
 		{"autodoc:ghost", ""},
 		{"agent:one", ""},
@@ -144,11 +145,11 @@ func TestOnlyTheWindowsOwnAgentsGetAnotherHostsAssignments(t *testing.T) {
 			t.Fatalf("%s assigned from scope %q: mailed %v, want nothing", x.assignee, x.scope, *sends)
 		}
 	}
-	for _, from := range []string{"autodoc:fedcba9876543210", "autovim:plugins", ""} {
+	for _, from := range []string{"autovim:plugins", ""} {
 		assignAndRead(t, a, c, w, task.ID, "autodoc:one", from)
 	}
-	if len(*sends) != 3 || (*sends)[0][5] == (*sends)[1][5] || (*sends)[1][5] == (*sends)[2][5] {
-		t.Fatalf("mailed %v, want three (from another window's scope, Neovim's, none), each keyed by its own change", *sends)
+	if len(*sends) != 2 || (*sends)[0][5] == (*sends)[1][5] {
+		t.Fatalf("mailed %v, want two (from Neovim's scope, and from none), each keyed by its own change", *sends)
 	}
 	for _, p := range *sends {
 		if !slices.Equal(p[3].([]any), []any{"one"}) || p[8] != false {
@@ -158,8 +159,8 @@ func TestOnlyTheWindowsOwnAgentsGetAnotherHostsAssignments(t *testing.T) {
 	crewOf(a).Event("todos.changed", "kb", task.ID)
 	crewOf(a).Connected()
 	settleMessaging(c, w)
-	if len(*sends) != 3 {
-		t.Errorf("after more reads: %d sends, want the three", len(*sends))
+	if len(*sends) != 2 {
+		t.Errorf("after more reads: %d sends, want the two", len(*sends))
 	}
 }
 

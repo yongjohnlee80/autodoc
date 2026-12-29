@@ -799,10 +799,13 @@ Neovim's notifier never delivers `autodoc:` assignees, so the window does.
   what was assigned while the window was closed.
 - **Only its own agents:** an assignee with a crew profile in the window's scope. Another window's
   agent is that window's to tell.
-- **Not the panel's own:** A in the todos panel assigns with the window's scope, and hands the task
+- **Not a panel's own:** A in the todos panel assigns with its window's scope, and hands the task
   over itself ([the user's own sends](#the-users-own-sends)). So the feed skips an assignment made
-  in its own scope, and only that: one made in another window's scope, or any scope a caller
-  passed, is delivered to the agent's own window, so no assignment falls between two windows.
+  in a window's scope, its own or another window's. Windows share one list of agent profiles, so
+  two windows may each have an agent of one codename: if the other window's feed mailed its
+  agent too, two agents would take the one task, and a start the user declined in the panel
+  would be made up for elsewhere. An assignment made from Neovim's scope, or with none, is
+  mailed.
 - **A notice, not the user's task:** kind message, subject `[todos] task assigned to you:
   <title>`. The body states the assignment ("You've been assigned a new task."), then the task's
   id, title and file, and the reason quoted as the note, word for word as Neovim's notifier writes
