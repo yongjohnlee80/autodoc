@@ -60,6 +60,4 @@ func commandWords(line string) []Word { return powerShellWords(line) }
 func commandFirst(line string) (string, bool) { return powerShellFirstCommand(line) }
 
 // commandSimple is line's words, and whether they reach its program as written, as PowerShell reads it.
-func commandSimple(line string) ([]Word, bool) {
-	return simple(line, powerShellFirstCommand, powerShellWords)
-}
+func commandSimple(line string) ([]Word, bool) { return powerShellSimple(line) }

@@ -11,12 +11,12 @@ import (
 // NAME=value assignment needs its NAME= so); and Expands, whether the shell would change it before
 // a program gets it. A POSIX shell expands a $ or a ` outside single quotes and unescaped, and a
 // pattern's * ? [ or a { outside quotes; PowerShell a $ outside single quotes and unescaped, an @
-// that begins a word (a splat), a comma outside quotes (a list, given to a program as several
-// words) and an escape that makes another character (`n, `u{…}); and it takes the stop-parsing
-// token for itself, a word whose value is --% however it is quoted, after which the rest is the
-// program's as written. Such a
-// word may reach the program as no word or as several, or change what the words after it are, so
-// it is not the word read here.
+// that begins a word (a splat), a comma outside quotes (a native program is given the word as
+// written, a command of PowerShell's own, a script or a function, a list: which of the two a name
+// is, is not known here) and an escape that makes another character (`n, `u{…}); and it takes the
+// stop-parsing token for itself, a word whose value is --% however it is quoted, after which the
+// rest is the program's as written. Such a word may reach the program as no word or as several,
+// or change what the words after it are, so it is not the word read here.
 type Word struct {
 	Text    string
 	Bare    int
@@ -199,7 +199,7 @@ func powerShellWords(line string) []Word {
 			}
 			w.out = append(w.out, Word{Text: op, Bare: len(op)})
 		default:
-			if c == '$' || c == ',' || (c == '@' && !w.in) { // a comma makes a list, which a program is given as several words
+			if c == '$' || c == ',' || (c == '@' && !w.in) { // a comma makes a list for a command of PowerShell's own
 				w.expands = true
 			}
 			w.in = true
@@ -252,9 +252,11 @@ func (w *words) end() {
 // command (what ends it, what begins another, a redirection), and whether line is those words and
 // nothing more. A line that ends inside a quote, or on an escape with nothing after it, is not:
 // what a host writes after the line would be taken into its last word. Nor is a PowerShell line
-// that holds one of PowerShell's other blanks, dashes or quotes (psAmbiguous). A line continuation (\ and a newline; PowerShell's ` and a
-// newline) is gone before the line is read, so it changes nothing of where a word, or a comment,
-// may begin. Nothing is expanded or evaluated.
+// that holds one of PowerShell's other blanks, dashes or quotes (psAmbiguous). A line continuation
+// (\ and a newline; PowerShell's ` and a newline) is gone before the line is read, so it changes
+// nothing of where a word, or a comment, may begin. Nothing is expanded or evaluated. For
+// PowerShell this names a line's command and no more: whether text written after a line reaches
+// its program is Simple's to say, which reads far fewer lines as plain (psPlain).
 func FirstCommand(line string) (first string, whole bool) { return commandFirst(line) }
 
 // FirstCommand is line's first simple command as s reads it (FirstCommand).
@@ -458,14 +460,150 @@ const psStopParsing = "--%"
 // NAME=value words is one the shell changes (Word.Expands). Text written after such a line is one
 // more argument of its program. PowerShell's call operator before the program is left out of the
 // words.
+//
+// A PowerShell line is plain only when it is also written in the few characters whose reading is
+// known all the way to a program (psPlain): the rules above say what this reader follows of
+// PowerShell, and a line is not told on the strength of a reader that may have missed a rule.
 func Simple(line string) (words []Word, plain bool) { return commandSimple(line) }
 
 // Simple is line's words and whether they reach its program as written, as s reads it (Simple).
 func (s Shell) Simple(line string) (words []Word, plain bool) {
 	if s.kind == powershell || s.kind == winps {
-		return simple(line, powerShellFirstCommand, powerShellWords)
+		return powerShellSimple(line)
 	}
 	return simple(line, POSIXFirstCommand, POSIXWords)
+}
+
+// powerShellSimple is Simple for either PowerShell: the words this reader finds, plain only when
+// the reader finds nothing against it and the line is written in psPlain's characters.
+func powerShellSimple(line string) (words []Word, plain bool) {
+	w, whole := simple(line, powerShellFirstCommand, powerShellWords)
+	return w, whole && psPlain(line)
+}
+
+// psPlain is whether a PowerShell line is written in the few characters whose reading does not
+// change on the way to a program, whatever stands between: PowerShell's own reading of a line, its
+// way of handing a program its arguments (Windows PowerShell 5.1's or pwsh's), a batch file (an
+// agent CLI's .cmd shim, whose arguments cmd.exe reads again), a script of PowerShell's own (its
+// .ps1 shim), and a program that reads its command line in the system's code page. A list of what
+// PowerShell does to a line can miss a rule, and three reviews each found one more; a list of what
+// is let through cannot.
+//
+// The characters are ASCII letters and digits and _ - . / \ : = + ~, with spaces or tabs between
+// words; and inside '…' or "…" a space, a comma, parentheses and the other kind of quote's
+// apostrophe as well (” in '…' is one apostrophe). The call operator, & and a blank, may come
+// first. A line with anything else is not plain: a backtick (an escape, or a continuation that a
+// comment may follow), a $ or an @, a #, a comma outside quotes (see Word), a % or a ^ (cmd.exe's
+// in a batch file), another operator, a control character, and every character past ASCII (a
+// blank, a dash or a quote to PowerShell, or a letter the system's code page turns into a quote
+// for a program that reads its command line so).
+//
+// And of a line in those characters, these are not plain either:
+//   - a quote that does not close its word ('a'b, "a""b"): what PowerShell joins there is its own
+//     to say;
+//   - an empty quoted part: Windows PowerShell 5.1 hands a program no word for an empty one, so
+//     the word before it takes the next (`--model ”` and a flag after it);
+//   - a word with a space that ends in a backslash: 5.1 writes it between double quotes with the
+//     backslash as it is, and a program reads that closing quote as an escaped one, taking the
+//     words after it into this one;
+//   - a word that begins with one dash and holds a . or a : or a quote: such a word is a parameter
+//     to PowerShell, whose name ends at a . (-a.b is -a and .b) and which takes the word after a
+//     last : for its value;
+//   - a ~ that begins a word outside quotes, where pwsh may put the home folder.
+func psPlain(line string) bool {
+	i := 0
+	blanks := func() {
+		for i < len(line) && psBlank(line[i]) {
+			i++
+		}
+	}
+	blanks()
+	if i < len(line) && line[i] == '&' { // the call operator, a word of its own before the program
+		if i++; i >= len(line) || !psBlank(line[i]) {
+			return false
+		}
+		blanks()
+	}
+	words := 0
+	for i < len(line) {
+		n, ok := psPlainWord(line[i:])
+		if !ok {
+			return false
+		}
+		i += n
+		words++
+		blanks()
+	}
+	return words > 0
+}
+
+// psPlainWord is how many bytes of rest, which begins at a word, make that word, and whether the
+// word is one psPlain lets through.
+func psPlainWord(rest string) (n int, ok bool) {
+	// one dash and more: a parameter to PowerShell
+	param := len(rest) > 1 && rest[0] == '-' && rest[1] != '-' && !psBlank(rest[1])
+	if rest[0] == '~' {
+		return 0, false
+	}
+	spaced, last := false, byte(0)
+	i := 0
+	for i < len(rest) && !psBlank(rest[i]) {
+		c := rest[i]
+		switch {
+		case c == '\'' || c == '"':
+			if param {
+				return 0, false
+			}
+			empty := true
+			for i++; ; i++ {
+				if i >= len(rest) {
+					return 0, false // left open
+				}
+				d := rest[i]
+				if d == c {
+					if c == '\'' && i+1 < len(rest) && rest[i+1] == '\'' { // '' in '…' is one apostrophe
+						i++
+						empty, last = false, '\''
+						continue
+					}
+					break
+				}
+				if !psBare(d) && strings.IndexByte(" ,()", d) < 0 && !(d == '\'' && c == '"') {
+					return 0, false
+				}
+				if d == ' ' {
+					spaced = true
+				}
+				empty, last = false, d
+			}
+			if empty {
+				return 0, false
+			}
+			if i++; i < len(rest) && !psBlank(rest[i]) {
+				return 0, false // a quote closes its word
+			}
+		case psBare(c):
+			if param && (c == '.' || c == ':') {
+				return 0, false
+			}
+			last = c
+			i++
+		default:
+			return 0, false
+		}
+	}
+	if spaced && last == '\\' {
+		return 0, false
+	}
+	return i, true
+}
+
+// psBlank is whether c is a blank between the words of a plain PowerShell line.
+func psBlank(c byte) bool { return c == ' ' || c == '\t' }
+
+// psBare is whether c is a character psPlain lets through outside quotes.
+func psBare(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte(`_-./\:=+~`, c) >= 0
 }
 
 func simple(line string, first func(string) (string, bool), split func(string) []Word) ([]Word, bool) {
