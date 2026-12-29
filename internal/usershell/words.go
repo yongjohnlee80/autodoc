@@ -3,11 +3,16 @@ package usershell
 import "strings"
 
 // Word is one word of a command line as its shell splits it before expanding anything: Text with
-// its quotes and escapes taken out, and Bare, how many of its leading bytes stood unquoted (a
-// NAME=value assignment needs its NAME= so).
+// its quotes and escapes taken out; Bare, how many of its leading bytes stood unquoted (a
+// NAME=value assignment needs its NAME= so); and Expands, whether the shell would change it before
+// a program gets it. A POSIX shell expands a $ or a ` outside single quotes and unescaped, and a
+// pattern's * ? [ or a { outside quotes; PowerShell a $ outside single quotes and unescaped, and an
+// @ that begins a word (a splat). Such a word may reach the program as no word or as several, so
+// it is not the word read here.
 type Word struct {
-	Text string
-	Bare int
+	Text    string
+	Bare    int
+	Expands bool
 }
 
 // Assignment reports whether w is a NAME=value assignment: its NAME= unquoted, as a POSIX shell
@@ -41,8 +46,9 @@ func (s Shell) Words(line string) []Word {
 // POSIXWords is line's words as a POSIX shell splits them before expanding them, whatever the OS:
 // for text AutoDoc reads itself by those rules (env -S's string, a profile's NAME=value field).
 // Blanks between words, '…' literal, "…" with \ escaping $ ` " \ and a newline, and \ outside
-// quotes escaping the next byte. Expansions are left as written, and an unterminated quote runs to
-// the end.
+// quotes escaping the next byte. Expansions are left as written: a command substitution outside
+// quotes, $(…) or its older `…`, is one piece of its word, blanks and all
+// (`KEY=$(pass show key) claude` is two words). An unterminated quote runs to the end.
 func POSIXWords(line string) []Word {
 	w := newWords()
 	for i := 0; i < len(line); i++ {
@@ -65,6 +71,8 @@ func POSIXWords(line string) []Word {
 					if line[i] == '\n' {
 						continue
 					}
+				} else if line[i] == '$' || line[i] == '`' {
+					w.expands = true
 				}
 				w.b.WriteByte(line[i])
 			}
@@ -77,6 +85,29 @@ func POSIXWords(line string) []Word {
 				}
 			}
 		default:
+			if c == '$' && i+1 < len(line) && line[i+1] == '(' { // a command substitution: one piece, blanks and all
+				j := closingParen(line, i+1)
+				if j < 0 {
+					j = len(line) - 1 // left open: to the end
+				}
+				w.in, w.expands = true, true
+				w.b.WriteString(line[i : j+1])
+				i = j
+				continue
+			}
+			if c == '`' { // and its older spelling
+				j := len(line) - 1
+				if k := strings.IndexByte(line[i+1:], '`'); k >= 0 {
+					j = i + 1 + k
+				}
+				w.in, w.expands = true, true
+				w.b.WriteString(line[i : j+1])
+				i = j
+				continue
+			}
+			if strings.IndexByte("$*?[{", c) >= 0 {
+				w.expands = true
+			}
 			w.in = true
 			w.b.WriteByte(c)
 		}
@@ -127,6 +158,9 @@ func powerShellWords(line string) []Word {
 					}
 					break
 				}
+				if line[i] == '$' {
+					w.expands = true
+				}
 				w.b.WriteByte(line[i])
 			}
 		case '`':
@@ -146,6 +180,9 @@ func powerShellWords(line string) []Word {
 			}
 			w.out = append(w.out, Word{Text: op, Bare: len(op)})
 		default:
+			if c == '$' || (c == '@' && !w.in) {
+				w.expands = true
+			}
 			w.in = true
 			w.b.WriteByte(c)
 		}
@@ -156,10 +193,11 @@ func powerShellWords(line string) []Word {
 
 // words collects a line's words as a splitter reads them.
 type words struct {
-	out  []Word
-	b    strings.Builder
-	in   bool
-	bare int
+	out     []Word
+	b       strings.Builder
+	in      bool
+	bare    int
+	expands bool
 }
 
 func newWords() *words { return &words{bare: -1} }
@@ -180,14 +218,17 @@ func (w *words) end() {
 	if w.bare < 0 {
 		w.bare = w.b.Len()
 	}
-	w.out = append(w.out, Word{Text: w.b.String(), Bare: w.bare})
+	w.out = append(w.out, Word{Text: w.b.String(), Bare: w.bare, Expands: w.expands})
 	w.b.Reset()
-	w.in, w.bare = false, -1
+	w.in, w.bare, w.expands = false, -1, false
 }
 
-// FirstCommand is line's first simple command as the shell this OS runs command lines in reads it
-// (Commands): line up to the first thing outside quotes that ends a simple command or begins
-// another, and whether line is that command and nothing more. Nothing is expanded or evaluated.
+// FirstCommand is the words of line's first simple command, as the shell this OS runs command
+// lines in reads it (Commands): line up to the first thing outside quotes that is no word of that
+// command (what ends it, what begins another, a redirection), and whether line is those words and
+// nothing more. A line that ends inside a quote, or on an escape with nothing after it, is not:
+// what a host writes after the line would be taken into its last word. Nothing is expanded or
+// evaluated.
 func FirstCommand(line string) (first string, whole bool) { return commandFirst(line) }
 
 // FirstCommand is line's first simple command as s reads it (FirstCommand).
@@ -198,11 +239,13 @@ func (s Shell) FirstCommand(line string) (first string, whole bool) {
 	return POSIXFirstCommand(line)
 }
 
-// POSIXFirstCommand is line's first simple command as a POSIX shell reads it, whatever the OS: line
-// up to the first of these outside quotes: ; | & a newline, a group's ( or ), or a comment's # at
-// a word's start. An & after > or < is a redirection's (2>&1) and ends nothing; `&>` is sh's
-// "in the background, then redirect", and ends the command. Redirections and $variables stay in
-// the command. `$(…)` holds a ( and so ends it: a line with one is not read as one command.
+// POSIXFirstCommand is the words of line's first simple command as a POSIX shell reads it,
+// whatever the OS: line up to the first of these outside quotes: ; | & a newline, a group's ( or
+// ), a redirection's < or >, or a comment's # at a word's start. A redirection ends them because
+// what follows it is a file's name, not a word the program is given (`cmd > --flag`); the digit
+// before one (2>) is left as a word. $variables stay, and so does a command substitution, $(…) or
+// `…`: it is part of the word it stands in, whatever it holds. A group's ( still ends them: a line
+// with one is not read as a command's words alone.
 func POSIXFirstCommand(line string) (first string, whole bool) {
 	start := true // at a word's start
 	for i := 0; i < len(line); i++ {
@@ -210,12 +253,8 @@ func POSIXFirstCommand(line string) (first string, whole bool) {
 		case ' ', '\t':
 			start = true
 			continue
-		case '\n', ';', '|', '(', ')':
+		case '\n', ';', '|', '&', '(', ')', '<', '>':
 			return endsAt(line, i)
-		case '&':
-			if i == 0 || (line[i-1] != '>' && line[i-1] != '<') {
-				return endsAt(line, i)
-			}
 		case '#':
 			if start {
 				return endsAt(line, i)
@@ -223,7 +262,7 @@ func POSIXFirstCommand(line string) (first string, whole bool) {
 		case '\'':
 			j := strings.IndexByte(line[i+1:], '\'')
 			if j < 0 {
-				return line, true
+				return line, false // left open: what is written after the line would be inside it
 			}
 			i += j + 1
 		case '"':
@@ -232,17 +271,38 @@ func POSIXFirstCommand(line string) (first string, whole bool) {
 					i++
 				}
 			}
+			if i >= len(line) {
+				return line, false // left open
+			}
 		case '\\':
+			if i+1 >= len(line) {
+				return line, false // an escape with nothing after it would take what is written after the line
+			}
 			i++
+		case '$':
+			if i+1 < len(line) && line[i+1] == '(' {
+				j := closingParen(line, i+1)
+				if j < 0 {
+					return line, false // a substitution left open
+				}
+				i = j // past its ): what it holds ends no command of this line
+			}
+		case '`':
+			j := strings.IndexByte(line[i+1:], '`')
+			if j < 0 {
+				return line, false // a substitution left open
+			}
+			i += j + 1 // past the closing `
 		}
 		start = false
 	}
 	return line, true
 }
 
-// powerShellFirstCommand is line's first simple command as PowerShell reads it: line up to the
-// first of these outside quotes: ; | & a newline, a group's ( ) { }, or a comment's # at a word's
-// start. The & that begins the command is the call operator, and part of it.
+// powerShellFirstCommand is the words of line's first simple command as PowerShell reads it: line
+// up to the first of these outside quotes: ; | & a newline, a group's ( ) { }, a redirection's <
+// or >, or a comment's # at a word's start. The & that begins the command is the call operator,
+// and part of it.
 func powerShellFirstCommand(line string) (first string, whole bool) {
 	start, begun := true, false // at a word's start; past the command's first character
 	for i := 0; i < len(line); i++ {
@@ -250,7 +310,7 @@ func powerShellFirstCommand(line string) (first string, whole bool) {
 		case ' ', '\t', '\r':
 			start = true
 			continue
-		case '\n', ';', '|', '(', ')', '{', '}':
+		case '\n', ';', '|', '(', ')', '{', '}', '<', '>':
 			return endsAt(line, i)
 		case '&':
 			if begun {
@@ -272,6 +332,9 @@ func powerShellFirstCommand(line string) (first string, whole bool) {
 					break
 				}
 			}
+			if i >= len(line) {
+				return line, false // left open: what is written after the line would be inside it
+			}
 		case '"':
 			for i++; i < len(line); i++ {
 				if line[i] == '`' && i+1 < len(line) {
@@ -286,12 +349,50 @@ func powerShellFirstCommand(line string) (first string, whole bool) {
 					break
 				}
 			}
+			if i >= len(line) {
+				return line, false // left open
+			}
 		case '`':
+			if i+1 >= len(line) {
+				return line, false // an escape with nothing after it would take what is written after the line
+			}
 			i++
 		}
 		start, begun = false, true
 	}
 	return line, true
+}
+
+// closingParen is the index of the ) that closes the ( at line[i], a command substitution's:
+// parentheses inside it are counted, and what is quoted or escaped there is passed over. -1 when
+// it is left open.
+func closingParen(line string, i int) int {
+	depth := 0
+	for ; i < len(line); i++ {
+		switch line[i] {
+		case '\\':
+			i++ // the escaped byte is no parenthesis
+		case '\'':
+			k := strings.IndexByte(line[i+1:], '\'')
+			if k < 0 {
+				return -1
+			}
+			i += k + 1 // a ) in '…' closes nothing
+		case '"':
+			for i++; i < len(line) && line[i] != '"'; i++ {
+				if line[i] == '\\' {
+					i++
+				}
+			}
+		case '(':
+			depth++ // one inside another
+		case ')':
+			if depth--; depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // endsAt is line's first simple command when something at i ends it: line before i, less the

@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/yongjohnlee80/golib/errs"
@@ -489,83 +488,54 @@ func codexSetup(in SetupInput, _ string, s *Setup) error {
 	return nil
 }
 
-// cliAnswers is, by CLI (its binary, modification time and --version line) and question, what its
-// --help answered. Only an answer is kept, never a failure: a shim that failed once, or was slow,
-// may answer the next time.
-var cliAnswers sync.Map
-
 // cliHasFlag is whether the CLI program (Codex), found as a shell in dir with env's PATH finds it,
-// takes flag (its --help names it): one before the flag would refuse it and not start
-// (cliHelpAnswer).
+// takes flag (its --help names it): one before the flag would refuse it and not start (cliHelp).
 func cliHasFlag(program, flag string, env map[string]string, dir string) (bool, error) {
-	a, err := cliHelpAnswer(program, flag, env, dir, func(help []byte) string {
-		if bytes.Contains(help, []byte(flag)) {
-			return "yes"
-		}
-		return "no"
-	})
-	return a == "yes", err
+	help, err := cliHelp(program, env, dir)
+	return bytes.Contains(help, []byte(flag)), err
 }
 
-// cliHelpAnswer is read's answer to the --help of the CLI program, found as a shell in dir with
-// env's PATH finds it; question names the answer among those kept for one CLI. It runs as the
-// agent's start will, in dir with env (the profile's) over the daemon's own, since a shim (mise's)
-// picks the CLI by both, so its path tells nothing. An error is unknown: one it can't find, run or
-// read within cliProbeTimeout.
-func cliHelpAnswer(program, question string, env map[string]string, dir string, read func(help []byte) string) (string, error) {
+// cliHelp is what the CLI program prints for --help, found as a shell in dir with env's PATH finds
+// it. It runs as the agent's start will, in dir with env (the profile's) over the daemon's own,
+// since a shim (mise's) or a wrapper picks the CLI by both, so its path tells nothing. An error is
+// unknown: one it can't find, run or read within cliProbeTimeout.
+//
+// It is run for every setup, and no answer is kept from one to the next. Nothing a shim or a
+// wrapper prints, its --version line included, says that two starts ran the same CLI: an answer
+// kept from one folder or environment would be given to an agent whose start runs another.
+func cliHelp(program string, env map[string]string, dir string) ([]byte, error) {
 	bin := program
 	if !isPath(program) {
 		found := programsOn(program, env["PATH"], dir)
 		if len(found) == 0 {
-			return "", fmt.Errorf("no %s on PATH", program)
+			return nil, fmt.Errorf("no %s on PATH", program)
 		}
 		bin = found[0]
 	} else if !filepath.IsAbs(bin) {
 		bin = filepath.Join(dir, bin)
 	}
-	fi, err := os.Stat(bin)
-	if err != nil {
-		return "", err
+	if _, err := os.Stat(bin); err != nil {
+		return nil, err
 	}
 	environ := os.Environ()
 	for _, k := range slices.Sorted(maps.Keys(env)) {
 		environ = append(environ, k+"="+env[k]) // a later entry wins
 	}
-	run := func(arg string) ([]byte, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), cliProbeTimeout)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, bin, arg)
-		cmd.Dir, cmd.Env, cmd.WaitDelay = dir, environ, cliProbeWaitDelay // a child holding its output is cut off too
-		out, err := cmd.Output()
-		if err != nil {
-			return nil, fmt.Errorf("%s %s: %w", bin, arg, err)
-		}
-		return out, nil
-	}
-	// the CLI the shim runs here: with no version, the answer is this start's alone
-	version, verr := run("--version")
-	key := ""
-	if v := bytes.TrimSpace(version); verr == nil && len(v) > 0 {
-		key = bin + "\x00" + fi.ModTime().String() + "\x00" + string(v) + "\x00" + question
-		if a, ok := cliAnswers.Load(key); ok {
-			return a.(string), nil
-		}
-	}
-	help, err := run("--help")
+	ctx, cancel := context.WithTimeout(context.Background(), cliProbeTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "--help")
+	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, environ, cliProbeWaitDelay // a child holding its output is cut off too
+	out, err := cmd.Output()
 	if err != nil {
-		return "", err
+		return nil, fmt.Errorf("%s --help: %w", bin, err)
 	}
-	answer := read(help)
-	if key != "" {
-		cliAnswers.Store(key, answer)
-	}
-	return answer, nil
+	return out, nil
 }
 
-// cliProbeTimeout bounds each of cliHelpAnswer's runs of the CLI (a mise shim runs mise first).
+// cliProbeTimeout bounds cliHelp's run of the CLI (a mise shim runs mise first).
 var cliProbeTimeout = 5 * time.Second
 
-// cliProbeWaitDelay is how long a run of cliHelpAnswer waits, once the CLI has exited or been
+// cliProbeWaitDelay is how long cliHelp's run waits, once the CLI has exited or been
 // killed, for a child still holding its output: short, so a run never takes much past
 // cliProbeTimeout.
 const cliProbeWaitDelay = time.Second
@@ -615,9 +585,10 @@ const openCodeServer = "--server"
 //
 // OpenCode refuses the flag given twice, and together with --server, so it is added only to a
 // command known to lack both: one that names --standalone already has what it needs; one that names
-// --server is the user's choice of a server, left as it is and said; one that ends its options (--)
-// has no place left for a flag, and the setup says so. An OpenCode before the flag (its --help
-// doesn't name it) has no shared server to keep off, and starts as before. One that can't be read
+// --server is the user's choice of a server, left as it is and said. An OpenCode before the flag (its
+// --help doesn't name it) has no shared server to keep off, and starts as before. One that takes
+// the flag gets it, unless its command ends its options (--): no flag can follow that, so the start
+// is refused, saying to put it before the --. One that can't be read
 // (not found, failing, or slow) is refused, as a Codex is: a start without the flag could run in
 // another agent's server, and one with it would fail on an OpenCode before it. So is one whose
 // help is not an OpenCode's own (openCodeReads): a wrapper named opencode is never taken for an
@@ -628,6 +599,8 @@ func opencodeOwnServer(in SetupInput, s *Setup) error {
 	if len(in.Command) == 0 {
 		return nil
 	}
+	ended := false // its options end (--): no flag can be added after them
+words:
 	for _, w := range in.Command[1:] {
 		switch {
 		case openCodeNames(w, OpenCodeStandalone):
@@ -636,16 +609,19 @@ func opencodeOwnServer(in SetupInput, s *Setup) error {
 			s.Notices = append(s.Notices, "OpenCode starts on the server its command names ("+openCodeServer+"), not on one of its own: its tools, MCP servers and plugins are that server's, so it may act there as another agent")
 			return nil
 		case w == "--":
-			s.Notices = append(s.Notices, "OpenCode's command ends its options (--), so "+OpenCodeStandalone+" can't be added after it: put "+OpenCodeStandalone+" before the --, or the agent runs on the user's shared OpenCode server, where it may act as another agent")
-			return nil
+			ended = true
+			break words
 		}
 	}
-	which, err := cliHelpAnswer(in.Command[0], "opencode "+OpenCodeStandalone, in.Env, in.Dir, openCodeReads)
+	help, err := cliHelp(in.Command[0], in.Env, in.Dir)
 	if err != nil {
 		return fmt.Errorf("crew: can't tell whether OpenCode takes %s, which gives an agent a server of its own in place of the user's shared one, where it would act as another agent (%w): put %s in its command, or start it again once OpenCode answers", OpenCodeStandalone, err, OpenCodeStandalone)
 	}
-	switch which {
+	switch openCodeReads(help) {
 	case openCodeTakes:
+		if ended {
+			return fmt.Errorf("crew: this agent's command ends its options (--), so %s, which gives an agent a server of its own in place of the user's shared one, where it would act as another agent, can't be added after it: put %s before the --", OpenCodeStandalone, OpenCodeStandalone)
+		}
 		s.Argv = append(s.Argv, OpenCodeStandalone)
 	case openCodeBefore: // no shared server to keep off
 	default:
@@ -653,6 +629,57 @@ func opencodeOwnServer(in SetupInput, s *Setup) error {
 			OpenCodeStandalone, filepath.Base(in.Command[0]), OpenCodeStandalone)
 	}
 	return nil
+}
+
+// commandName is word, a word of a command, as the program it names: its file name, in lower case,
+// without Windows's .exe.
+func commandName(word string) string {
+	name := word[strings.LastIndexAny(word, `/\`)+1:]
+	return strings.TrimSuffix(strings.ToLower(name), ".exe")
+}
+
+// assigns is whether word is a NAME=value: a name of letters, digits and _ that begins with no
+// digit, then =.
+func assigns(word string) bool {
+	name, _, ok := strings.Cut(word, "=")
+	if !ok || name == "" {
+		return false
+	}
+	for i, r := range name {
+		if r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (i > 0 && r >= '0' && r <= '9') {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// openCodeAt is where the word named opencode stands in words, a command's own, when nothing
+// stands before it but what is known to hand it the words after it: NAME=value words (a shell's
+// own, or env's after the word env), or `mise exec` (or x), its tools and --. It is -1 for any
+// other command: a shell, a launcher of another kind or one with options of its own, a wrapper of
+// another name.
+func openCodeAt(words []string) int {
+	i := 0
+	switch {
+	case len(words) > 0 && commandName(words[0]) == "env":
+		for i = 1; i < len(words) && assigns(words[i]); i++ {
+		}
+	case len(words) > 1 && commandName(words[0]) == "mise" && (words[1] == "exec" || words[1] == "x"):
+		for i = 2; i < len(words) && !strings.HasPrefix(words[i], "-"); i++ {
+		}
+		if i == len(words) || words[i] != "--" {
+			return -1
+		}
+		i++
+	default:
+		for ; i < len(words) && assigns(words[i]); i++ {
+		}
+	}
+	if i < len(words) && commandName(words[i]) == KindOpenCode {
+		return i
+	}
+	return -1
 }
 
 // openCodeNames is whether word is flag, an option of OpenCode's, alone or with its value (flag=…).
@@ -702,24 +729,35 @@ func openCodeReads(help []byte) string {
 }
 
 // UnreadCommand is why a host must not start kind's agent with a command it could not read as the
-// kind's own CLI and its options alone: a NAME=value or a launcher before the program (env, exec,
-// mise exec), a wrapper of another name, or more than one simple command. words are those of the
-// command's first simple command. It is nil for a kind that reads no word of its command (every
-// kind but OpenCode), and for an OpenCode whose words say --standalone or --server themselves.
+// kind's own CLI and its options alone. words are the command's, when it is one simple command of
+// words alone; none when it is more than that (a redirection, a second command). It is nil for a
+// kind that reads no word of its command (every kind but OpenCode), and for an OpenCode that says
+// --standalone or --server itself where the word is known to reach it: after the word named
+// opencode and before a bare --, with nothing before that word but NAME=value words (the shell's
+// own, or env's after the word env) or `mise exec` (or x), its tools and --.
 //
-// Otherwise the start is refused. The OpenCode such a command runs need not be the one a probe
-// would find (the launcher or the variable picks it), and an option added at the line's end need
-// not reach it, so the agent could start in the user's shared server and act as another agent.
+// Any other is refused, whatever it says: a shell (`bash -c opencode --standalone` gives the flag
+// to the shell), a launcher of another kind or one with options of its own, a wrapper of another
+// name, a line of several commands (`echo opencode --standalone && exec opencode`). What such a
+// command hands the OpenCode it runs is not known, so the agent could start in the user's shared
+// server and act as another agent. The OpenCode behind a NAME=value or mise exec need not be the
+// one a probe would find (the variable or the tool picks it), which is why it must say the flag
+// itself: an OpenCode that doesn't take it stops at the unknown option.
 func UnreadCommand(kind string, words []string) error {
 	if kind != KindOpenCode {
 		return nil
 	}
-	for _, w := range words {
-		if openCodeNames(w, OpenCodeStandalone) || openCodeNames(w, openCodeServer) {
-			return nil
+	if at := openCodeAt(words); at >= 0 {
+		for _, w := range words[at+1:] {
+			if w == "--" {
+				break // OpenCode's own: the words after it are no options
+			}
+			if openCodeNames(w, OpenCodeStandalone) || openCodeNames(w, openCodeServer) {
+				return nil
+			}
 		}
 	}
-	return fmt.Errorf("crew: can't tell which OpenCode this agent's command runs, or where it reads its options (the command sets a variable or starts a launcher first, runs a wrapper, or is more than one command), so it can't be given a server of its own in place of the user's shared one, where it would act as another agent: put %s in the command where its OpenCode reads it, or make the command opencode and its options alone (a profile's own variables go in its env)",
+	return fmt.Errorf("crew: this agent's command is not one whose words are known to reach the OpenCode it runs (it starts a shell or a launcher, runs a wrapper, redirects, or is more than one command), so it can't be given a server of its own in place of the user's shared one, where it would act as another agent: make the command opencode and its options alone (a profile's own variables go in its env), or put %s after opencode in a command with nothing before opencode but NAME=value words, env and NAME=value words, or mise exec, its tools and --",
 		OpenCodeStandalone)
 }
 
