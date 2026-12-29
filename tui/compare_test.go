@@ -60,20 +60,14 @@ func conflictedAs(t *testing.T, disk string, opt Options) (*running, string) {
 	return r, root
 }
 
-// onWideDisk is onDisk on a screen wide enough for the merge view's bar to show its notes beside
-// its buttons.
-func onWideDisk(t *testing.T) (*running, string) {
-	t.Helper()
-	return onWideDiskWith(t, "one\ntwo\nthree\n")
-}
-
-// onWideDiskWith is onWideDisk, a.md holding a.
+// onWideDiskWith is onWideDiskAs with no options.
 func onWideDiskWith(t *testing.T, a string) (*running, string) {
 	t.Helper()
 	return onWideDiskAs(t, a, Options{})
 }
 
-// onWideDiskAs is onWideDiskWith, the program run with opt; its Workspace is alpha.
+// onWideDiskAs is onDisk with a.md holding a, on a screen wide enough for the merge view's bar to
+// show its notes beside its buttons, the program run with opt; its Workspace is alpha.
 func onWideDiskAs(t *testing.T, a string, opt Options) (*running, string) {
 	t.Helper()
 	root := fileDir(t, "a.md", a, "b.md", "bbb\n")

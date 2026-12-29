@@ -7,7 +7,7 @@ import "testing"
 // line's end is the line's end, and a line past the text's end is the text's end — the cursor of a
 // text the snapshot predates (the page's text is taken at the last pause, the cursor now).
 func TestAByteOffsetIsTheCursorsCluster(t *testing.T) {
-	const family = "\U0001F468‍\U0001F469‍\U0001F467" // one cluster, 18 bytes
+	const family = "\U0001F468\u200d\U0001F469\u200d\U0001F467" // one cluster, 18 bytes
 	text := "é" + family + "x\n한국어;\n"
 	for _, c := range []struct {
 		line, col, want int

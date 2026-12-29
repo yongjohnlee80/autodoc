@@ -47,7 +47,7 @@ func PanelRows(c any, panel string, tabs TerminalPanel, id terminal.TerminalTabI
 	if look := LookOf(c); look != nil {
 		rows = append(rows, TabMenuRow("tabs.look", "&Theme and font…", func(terminal.TerminalTabID) {
 			if err := look(); err != nil {
-				keepFailure(c, fmt.Errorf("Theme and font… for the %s panel: %w", panel, err))
+				keepFailure(c, fmt.Errorf("opening Theme and font… for the %s panel: %w", panel, err))
 			}
 		}))
 	}

@@ -27,15 +27,6 @@ func globeFilterPref(c feature.Core) int {
 	return 0
 }
 
-// globeFilterNames are the filters' names, as the settings' chooser lists them.
-func globeFilterNames() []string {
-	out := make([]string, len(globeFilters))
-	for i, f := range globeFilters {
-		out[i] = f.name
-	}
-	return out
-}
-
 // globeFilterKeys are the filters' stored names.
 func globeFilterKeys() []string {
 	out := make([]string, len(globeFilters))
