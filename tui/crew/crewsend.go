@@ -104,9 +104,10 @@ func (h *CrewHost) PeerAgents(then func([]feature.AgentEntry)) {
 // is the same send, which the daemon answers with the first's, and two tasks handed over are never
 // taken for one, whatever their task's id and revision. then hears, on the loop:
 //   - nil: it is stored;
-//   - an error wrapping agents.ErrDoorbellNotSent: refused for certain (no scope, no such agent, a
-//     stale epoch, a refused body, an older daemon), so nothing was stored;
-//   - any other error: its outcome is unknown after UserSendTries asks: it may have been stored.
+//   - an error wrapping agents.ErrDoorbellNotSent: refused for certain at its first answer (no
+//     scope, no such agent, a stale epoch, a refused body, an older daemon), so nothing was stored;
+//   - any other error: its outcome is unknown, and it may have been stored: every answer was lost
+//     in UserSendTries asks, or one was lost and a later ask was refused.
 func (h *CrewHost) SendTask(codename, scope, subject, body string, then func(error)) {
 	own, epoch, ok := h.held()
 	if !ok {
@@ -114,6 +115,7 @@ func (h *CrewHost) SendTask(codename, scope, subject, body string, then func(err
 		return
 	}
 	key := newSecret() // one key for every ask of this send
+	lost := false      // an ask's answer was lost: that ask may have stored the send
 	var ask func(left int)
 	ask = func(left int) {
 		h.c.Go(func(ctx context.Context) any {
@@ -124,9 +126,16 @@ func (h *CrewHost) SendTask(codename, scope, subject, body string, then func(err
 			switch {
 			case err == nil:
 				then(nil)
-			case doorbellNotSent(err):
+			case doorbellNotSent(err) && !lost:
 				then(fmt.Errorf("%w: %v", agents.ErrDoorbellNotSent, err))
+			case doorbellNotSent(err):
+				// refused now, after an ask whose answer was lost. The daemon checks who holds the
+				// scope before it looks the key up, so a takeover between the two asks refuses the
+				// second though the first was stored. The outcome stays unknown, and it is not asked
+				// again: this refusal is certain, and another ask would be refused the same
+				then(err)
 			case left > 1:
+				lost = true
 				h.c.After(userSendGap, func() { ask(left - 1) })
 			default:
 				then(err)
