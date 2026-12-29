@@ -473,17 +473,6 @@ func (c *identityHost) drainPosts() {
 	}
 }
 
-// settle runs what a held removal's retirement posts, as the loop would, until done holds.
-func (c *identityHost) settle(t *testing.T, what string, done func() bool) {
-	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); !done(); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s never came", what)
-		}
-		c.drainPosts()
-	}
-}
-
 // A copy of tui/agents' modelAgents (agentinstances_test.go).
 func modelAgents(t *testing.T) (*agents.Agents, *identityHost) {
 	t.Helper()

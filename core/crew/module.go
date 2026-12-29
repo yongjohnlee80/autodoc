@@ -181,8 +181,7 @@ func (m *Manager) Verbs() []module.Verb {
 						return Registered{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 					}
 				}
-				return m.Register(ctx, Registration{Scope: p.Scope, Run: p.Run, Epoch: p.Epoch, Codename: p.Codename,
-					Kind: p.Kind, Workspace: p.Workspace, Instance: p.Instance, Secret: p.Secret, Prompts: p.Prompts, MailVia: p.MailVia})
+				return m.Register(ctx, Registration(p))
 			}),
 		module.Handle(host("crew.renew", "{}", "The host still holds its scope: its lease runs another 90 s.", CodeStaleEpoch),
 			func(ctx context.Context, p hostParams) (struct{}, error) {
@@ -246,7 +245,7 @@ func (m *Manager) Verbs() []module.Verb {
 				w, err := m.Wait(ctx, p.Scope, p.Run, p.Epoch, p.Sessions, time.Duration(p.Timeout)*time.Millisecond)
 				out := waitedResult{Ready: []pendingJSON{}, TimedOut: w.TimedOut}
 				for _, r := range w.Ready {
-					out.Ready = append(out.Ready, pendingJSON{Session: r.Session, Unhandled: r.Unhandled})
+					out.Ready = append(out.Ready, pendingJSON(r))
 				}
 				return out, err
 			}),

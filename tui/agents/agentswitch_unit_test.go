@@ -12,25 +12,6 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/userperm"
 )
 
-// recordingAgent is an agent CLI that, its tty raw, writes every byte it is sent to report. With
-// bracketed it asks for bracketed paste (mode 2004), as agent CLIs do.
-func recordingAgent(t *testing.T, bracketed bool) (agent, report string) {
-	t.Helper()
-	dir := t.TempDir()
-	agent, report = filepath.Join(dir, "recording-agent"), filepath.Join(dir, "report")
-	mode := ""
-	if bracketed {
-		mode = `printf '\033[?2004h'` + "\n"
-	}
-	script := "#!/bin/sh\nstty raw -echo\n" + mode + "printf 'ready\\r\\n'\nexec cat > " + ShellQuote(report) + "\n"
-	if err := os.WriteFile(agent, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return agent, report
-}
-
-func reported(report string) string { b, _ := os.ReadFile(report); return string(b) }
-
 // TestTheNoticeHookIsMergedIntoTheUsersSettings (docs/decisions/crew.md#the-workspace-notice-hook):
 // the hook is written into a new file; into one the user wrote it is added once, every key, hook,
 // number and group of theirs kept (an empty one too), however often the agent starts; a file that

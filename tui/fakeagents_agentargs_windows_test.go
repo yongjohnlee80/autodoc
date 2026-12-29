@@ -3,47 +3,41 @@
 package tui
 
 import (
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
-
-	"github.com/yongjohnlee80/autodoc/internal/procenv"
-	"github.com/yongjohnlee80/autodoc/internal/usershell"
 )
 
-// Copies of the agents' test fakes agentargs_windows_test.go declares, for the host's cells.
+// A copy of the agents' test fake agentfixtures_agentargs_test.go declares, for the host's Windows cell.
 
-// agentCommandCases on Windows: Windows PowerShell 5.1 (a PATH without pwsh) and pwsh where the
-// runner has it, each calling the CLI two ways: an .exe by its quoted path, and a batch file (npm's
-// .cmd shim, which runs the .exe through %*) by its bare name, found through PATHEXT.
-func agentCommandCases(t *testing.T) []agentCommandCase {
-	exe := printingCLI(t, "o'brien dir", "agent.exe")
-	shimDir := filepath.Join(t.TempDir(), "o'brien shim")
-	if err := os.MkdirAll(shimDir, 0o700); err != nil {
+// printingCLI copies this test binary, as name, into a folder named with an apostrophe and a space,
+// and answers its path: a CLI that prints what it was given (argvPrinterEnv).
+func printingCLI(t *testing.T, folder, name string) string {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(shimDir, "agentcli.cmd"), []byte("@\""+exe+"\" %*\r\n"), 0o700); err != nil {
+	dir := filepath.Join(t.TempDir(), folder)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	sys32 := filepath.Join(os.Getenv("SystemRoot"), "System32")
-	shells := []struct {
-		label string
-		path  string
-	}{{"winps", filepath.Join(sys32, "WindowsPowerShell", "v1.0")}}
-	if pwsh, err := exec.LookPath("pwsh"); err == nil {
-		shells = append(shells, struct {
-			label string
-			path  string
-		}{"pwsh", filepath.Dir(pwsh)})
+	path := filepath.Join(dir, name)
+	in, err := os.Open(self)
+	if err != nil {
+		t.Fatal(err)
 	}
-	var cases []agentCommandCase
-	for _, s := range shells {
-		env := procenv.Env(nil).With("PATH="+shimDir+";"+s.path+";"+sys32, "PATHEXT=.COM;.EXE;.BAT;.CMD")
-		sh := usershell.Commands(env)
-		cases = append(cases,
-			agentCommandCase{label: s.label + " exe", env: env, call: "& " + sh.Quote(exe)},
-			agentCommandCase{label: s.label + " cmd shim", env: env, call: "agentcli"})
+	defer in.Close()
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o700)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return cases
+	if _, err := io.Copy(out, in); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

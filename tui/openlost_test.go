@@ -26,11 +26,8 @@ func newLostCall() *lostCall {
 
 func (c *lostCall) free() { c.once.Do(func() { close(c.release) }) }
 
-// seam is the session's before-call hook that holds method's call of p, its second param (a
-// workspace's path, after the workspace).
-func (c *lostCall) seam(method, p string) func(string, []any) { return c.seamAt(method, 1, p) }
-
-// seamAt is seam for a call whose param i is p (file.locate's absolute path is its first).
+// seamAt is the session's before-call hook that holds method's call whose param i is p (doc.read's
+// path is its second, after the workspace; file.locate's absolute path its first).
 func (c *lostCall) seamAt(method string, i int, p string) func(string, []any) {
 	return func(m string, params []any) {
 		if m == method && len(params) > i && params[i] == p && c.armed.CompareAndSwap(true, false) {

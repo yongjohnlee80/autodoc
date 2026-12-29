@@ -50,7 +50,7 @@ func codexServer(getenv func(string) string) (string, error) {
 	}
 	server, err := filepath.EvalSymlinks(link)
 	if err != nil {
-		return "", fmt.Errorf("Codex's app-server control socket (%s): %w; is the shared app-server running?", link, err)
+		return "", fmt.Errorf("reading Codex's app-server control socket (%s): %w; is the shared app-server running?", link, err)
 	}
 	if !crew.CodexServerOK(server, codexSocketRoots()) {
 		return "", fmt.Errorf("the app-server socket %s (from %s) isn't in Codex's socket folder: refused", server, link)

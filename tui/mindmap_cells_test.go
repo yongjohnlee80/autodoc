@@ -9,10 +9,6 @@ import (
 	"github.com/yongjohnlee80/golib/tui/widget/editor"
 )
 
-func press(code rune, text string) tuicore.KeyEvent {
-	return tuicore.KeyEvent{Kind: tuicore.KeyPress, Code: code, Text: text}
-}
-
 // TestATerminalRunOpensTheCellMindmap: on a terminal, in either build (go test -tags gui runs it as a
 // GUI build's --ui), main.qml has the Relations › Mindmap item, and App.toggleMindmap opens the
 // cell Mindmap's panel, its view the cell one.

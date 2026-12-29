@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yongjohnlee80/autodoc/core/crew"
-	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -56,61 +54,6 @@ type modelPanel struct {
 	hold bool
 	held []heldStart
 }
-
-// fakeSeams are the program's seams as the agents' cells set them (agentSeams): its environment
-// (nil, AutoDoc's own), the wait for an agent server's socket, whether a first run offers the agent
-// setup, how the setup finds the CLIs (nil, on the PATH) and whether a first run's Vim question is
-// still to be asked.
-type fakeSeams struct {
-	env             procenv.Env
-	serverReady     time.Duration
-	offerAgentSetup bool
-	lookAgentCLI    func(string) (string, error)
-	vimPending      bool
-	// the agents' hooks (agentSeams), each nil or "" for the program's own
-	setupRun        func(kind, dir string, command, environ []string) (crew.Setup, error)
-	spawn           func(pty.Cmd) (terminal.TerminalProcess, error)
-	commandCheck    func(shell usershell.Shell, command string, env []string) error
-	codexHere       func(environ []string, args ...string) error
-	promptsReported func(kind string, reported bool) bool
-	agentBin        string
-}
-
-// newFakeSeams are the program's seams as the agents' cells start from them, as the host's test
-// program sets its own: a server's socket waited for 10 s, no first-run setup offered (a setup cell
-// turns it on), no Vim question pending, and
-// no command looked up on a PATH (a cell of that check sets commandOnPath).
-func newFakeSeams() *fakeSeams {
-	return &fakeSeams{serverReady: 10 * time.Second, commandCheck: noCommandCheck}
-}
-
-func (s *fakeSeams) Env() procenv.Env { return s.env }
-
-func (s *fakeSeams) ServerReady() time.Duration { return s.serverReady }
-
-func (s *fakeSeams) OfferAgentSetup() bool { return s.offerAgentSetup }
-
-func (s *fakeSeams) LookAgentCLI() func(string) (string, error) { return s.lookAgentCLI }
-
-func (s *fakeSeams) VimQuestionPending(feature.PrefsView) bool { return s.vimPending }
-
-func (s *fakeSeams) SetupRun() func(kind, dir string, command, environ []string) (crew.Setup, error) {
-	return s.setupRun
-}
-
-func (s *fakeSeams) Spawn() func(pty.Cmd) (terminal.TerminalProcess, error) { return s.spawn }
-
-func (s *fakeSeams) CommandCheck() func(shell usershell.Shell, command string, env []string) error {
-	return s.commandCheck
-}
-
-func (s *fakeSeams) CodexHere() func(environ []string, args ...string) error { return s.codexHere }
-
-func (s *fakeSeams) PromptsReported() func(kind string, reported bool) bool {
-	return s.promptsReported
-}
-
-func (s *fakeSeams) AgentBin() string { return s.agentBin }
 
 // noCommandCheck checks no command: the cells' profiles name programs that don't exist ("one",
 // "two").
@@ -356,17 +299,6 @@ func (c *identityHost) drainPosts() {
 		for _, f := range posts {
 			f()
 		}
-	}
-}
-
-// settle runs what a held removal's retirement posts, as the loop would, until done holds.
-func (c *identityHost) settle(t *testing.T, what string, done func() bool) {
-	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); !done(); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s never came", what)
-		}
-		c.drainPosts()
 	}
 }
 

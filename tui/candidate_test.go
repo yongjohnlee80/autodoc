@@ -17,14 +17,6 @@ import (
 	tuicore "github.com/yongjohnlee80/golib/tui"
 )
 
-// clickText clicks the screen where text begins.
-func (r *running) clickText(t *testing.T, text string) {
-	t.Helper()
-	if !r.tryClickText(t, text) {
-		t.Fatalf("%q is not on the screen:\n%s", text, r.s)
-	}
-}
-
 // tryClickText clicks the screen where text begins; false when it is not on the screen.
 func (r *running) tryClickText(t *testing.T, text string) bool {
 	for y, row := range strings.Split(r.s.String(), "\n") {

@@ -17,3 +17,12 @@ func globeOf(f feature.Feature) (interface{ OpenSettings() }, bool) {
 	g, ok := f.(*CellGlobeMap)
 	return g, ok
 }
+
+// globeFilterNames are the filters' names, as the settings' chooser lists them.
+func globeFilterNames() []string {
+	out := make([]string, len(globeFilters))
+	for i, f := range globeFilters {
+		out[i] = f.name
+	}
+	return out
+}

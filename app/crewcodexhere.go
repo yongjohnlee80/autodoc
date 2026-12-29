@@ -149,7 +149,7 @@ type codexServerRPC struct {
 func dialCodexServer(ctx context.Context, server string) (*codexServerRPC, error) {
 	c, err := ws.DialUnix(ctx, server, ws.DialReadLimit(8<<20))
 	if err != nil {
-		return nil, fmt.Errorf("Codex's app-server (%s): %w", server, err)
+		return nil, fmt.Errorf("connecting to Codex's app-server (%s): %w", server, err)
 	}
 	r := &codexServerRPC{c: c}
 	if err := r.call(ctx, "initialize", map[string]any{"clientInfo": map[string]string{"name": "autodoc", "version": "1"}}, nil); err != nil {

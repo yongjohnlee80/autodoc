@@ -26,12 +26,6 @@ func (h *Host) activeDocumentIn(ws string) string {
 	return ""
 }
 
-// takeSwitch is the switch agent hasn't been told of, from the workspace in use (agents.takeSwitch).
-// Loop only.
-func (h *Host) takeSwitch(agent string) (agents.WsSwitch, bool) {
-	return h.agents.TakeSwitch(agent, h.wsRefOf(h.ws), h.activeDocumentIn)
-}
-
 // editorWorkspace is editor.workspace (agents.workspaceAnswer). It takes no parameter: the
 // workspace an agent started in is its token's.
 func (h *Host) editorWorkspace(agent string, a editorArgs) (any, error) {

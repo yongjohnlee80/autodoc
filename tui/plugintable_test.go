@@ -565,7 +565,7 @@ func TestACommandCarriesTheNoteItWasChosenOn(t *testing.T) {
 
 	// multibyte: an e with a combining accent (3 bytes), a family emoji (18 bytes, one cluster), x;
 	// then Hangul (3 bytes a syllable)
-	const accent, family = "é", "\U0001F468‍\U0001F469‍\U0001F467"
+	const accent, family = "é", "\U0001F468\u200d\U0001F469\u200d\U0001F467"
 	text := accent + family + "x\n한국어;"
 	got := run("multibyte", edited(text, 0, 2))
 	if want := fmt.Sprintf(`at 1:3 byte %d rest "x\n"`, len(accent+family)); !strings.Contains(got, want) {
