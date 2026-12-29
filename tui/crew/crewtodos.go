@@ -28,10 +28,12 @@ import (
 //
 //   - Only its own agents: a crew profile in the window's scope by that codename. Another window's
 //     agent is its window's.
-//   - Not the panel's own: A in the todos panel assigns with the window's scope and hands the task
-//     over itself (todos_assign.go), so an assignment made in the window's own scope is skipped
-//     here. One made in another window's scope is not: that window's panel may have no crew
-//     profile of this agent's to deliver to, and the feed only ever skips what its own panel made.
+//   - Not a panel's own: A in the todos panel assigns with its window's scope and hands the task
+//     over itself (todos_assign.go), so an assignment made in a window's scope, this window's or
+//     another's, is skipped here. Windows share one list of agent profiles, so two of them may
+//     each have a crew profile of one codename: were the other window's feed to mail its agent
+//     too, two agents would take the one task, and a start the user declined in the panel would
+//     be made up for by another window.
 //   - A notice, never a task the user typed: kind message, subject "[todos] task assigned to you:
 //     <title>", its body stating the assignment and quoting its reason. From whoever made it, as the
 //     daemon recorded it (docs/decisions/todos.md#an-assignment-says-who-made-it): the user's surface's
@@ -253,13 +255,13 @@ func beforeStart(at string, start time.Time) bool {
 }
 
 // deliver mails one assignment to its assignee when it is one of the window's own agents and no
-// window's own panel made it; otherwise it is done with, unsent. by is who made it, as its change (or
+// window's panel made it (windowScopePrefix); otherwise it is done with, unsent. by is who made it, as its change (or
 // a resync's row) says: "" for the user's surface, sent as the user's (inbox.send); an agent's, which
 // the daemon sends from its maker (inbox.forward, by store and seq, or seq 0 and the task for a
 // resync's row): docs/decisions/todos.md#an-assignment-says-who-made-it.
 func (d *todoDelivery) deliver(ctx context.Context, s todoFeedStore, assignee, scope, by string, seq int64, id, reason, key, note string) todoFeedOutcome {
 	codename, ok := strings.CutPrefix(assignee, AssigneePrefix)
-	if !ok || codename == "" || scope == d.scope { // not a window's agent, or this window's panel handed it over
+	if !ok || codename == "" || strings.HasPrefix(scope, windowScopePrefix) { // not a window's agent, or a window's panel made it and hands it over
 		return todoDone
 	}
 	if d.own == nil {
