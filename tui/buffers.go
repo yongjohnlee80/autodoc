@@ -75,7 +75,7 @@ const newBufferMax = 256 << 10
 func (h *Host) newBufferWith(name, text string) error {
 	name = strings.TrimSpace(name)
 	if strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") {
-		return fmt.Errorf("buffer.new: %q is a name, not a path: no /, \\ or ..", name)
+		return fmt.Errorf("buffer.new: %q is a name, not a path (no /, \\ or ..)", name)
 	}
 	if len(text) > newBufferMax {
 		return fmt.Errorf("buffer.new: the text is %d KiB; at most %d KiB", (len(text)+1023)>>10, newBufferMax>>10)

@@ -164,7 +164,7 @@ func TestPanelResumeOnAnExitedAgentKeepsWhy(t *testing.T) {
 	r := exitedAgent(t)
 	onLoop(r, func() bool { r.h.resumePanel(); return true })
 	errs := keptErrors(r)
-	if len(errs) != 1 || !errors.Is(errs[0], terminal.ErrTerminalNotRunning) || !strings.HasPrefix(errs[0].Error(), "Resume the agent panel's tab: ") {
+	if len(errs) != 1 || !errors.Is(errs[0], terminal.ErrTerminalNotRunning) || !strings.HasPrefix(errs[0].Error(), "waking the agent panel's tab: ") {
 		t.Fatalf("panel.resume on an exited agent kept %v, want why, naming the agent panel's tab", errs)
 	}
 }

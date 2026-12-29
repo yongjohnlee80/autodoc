@@ -221,15 +221,6 @@ func (w *crewWindow) Go(fn func(context.Context) any, then func(any)) {
 	then(fn(context.Background()))
 }
 
-// release answers the held work, as its calls returning would.
-func (w *crewWindow) release() {
-	h := w.held
-	w.held, w.hold = nil, false
-	for _, f := range h {
-		f()
-	}
-}
-
 func (w *crewWindow) After(_ time.Duration, fn func()) { w.timers = append(w.timers, fn) }
 
 func (w *crewWindow) Notify(msg string) { w.notices = append(w.notices, msg) }
@@ -255,15 +246,6 @@ func (w *crewWindow) StoreID() string {
 		return w.store
 	}
 	return "store-1"
-}
-
-// fire runs the timers set so far, as their time coming would.
-func (w *crewWindow) fire() {
-	ts := w.timers
-	w.timers = nil
-	for _, f := range ts {
-		f()
-	}
 }
 
 // markedText is the marked test language: a message's id and its arguments, so a cell sees that a

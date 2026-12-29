@@ -1200,7 +1200,7 @@ func TestAListingThatFailsSaysSo(t *testing.T) {
 // a family emoji joined by ZWJs, a CRLF line break).
 func TestAHitOpensWhereItIsAfterJoinedCharacters(t *testing.T) {
 	t.Parallel()
-	joined := "# A\r\n\r\ncafé \U0001F468‍\U0001F469‍\U0001F467 x\r\n\r\n## Birds\r\n\r\nkestrel notes\r\n"
+	joined := "# A\r\n\r\ncafé \U0001F468\u200d\U0001F469\u200d\U0001F467 x\r\n\r\n## Birds\r\n\r\nkestrel notes\r\n"
 	if got, want := feature.CursorAt(joined, strings.Index(joined, "## Birds")), 3+1+1+8+1+1; got != want {
 		t.Errorf("cursorAt before ## Birds = %d, want %d (3, a break, a break, 8 characters, a break, a break)", got, want)
 	}

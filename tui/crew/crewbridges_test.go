@@ -190,15 +190,6 @@ func TestCrewBridgesRefreshOnlyWhileOpen(t *testing.T) {
 	}
 }
 
-// bridgeCellEnv makes this test binary a stand-in crew helper (TestMain): it waits to be signalled.
-const bridgeCellEnv = "AUTODOC_TUI_BRIDGE_CELL"
-
-func bridgeCell() {
-	for {
-		time.Sleep(time.Hour)
-	}
-}
-
 // A daemon that can't read the machine's processes (only Linux can yet), or one older than Crew
 // Bridges, is said so in words, never as an empty list or a bare code; any other failure as the
 // daemon put it.

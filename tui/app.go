@@ -270,10 +270,11 @@ type Host struct {
 	noteFile             func(string)        // told the open note's file (Options.NoteFile); nil: none
 	// browserOverride stands in for finding a headless browser in tests; nil: golib's HTMLRasterizer
 	browserOverride func() bool
-	paneMermaid     any                // the GUI pane's mermaid.js Diagrammer (mermaidjs_gui.go); nil until the pane opens
-	htmlAsk         *htmlOpen          // the HTML file the open question is about (OpenHTML.qml)
-	pageDir         string             // the root and base the page's resources load from (htmldoc.go)
-	pageDoc         *htmlview.HTMLView // the editor's own page view, kept while a table takes its place (htmldoc.go)
+	//lint:ignore U1000 only the window's build (-tags gui) uses it
+	paneMermaid any                // the GUI pane's mermaid.js Diagrammer (mermaidjs_gui.go); nil until the pane opens
+	htmlAsk     *htmlOpen          // the HTML file the open question is about (OpenHTML.qml)
+	pageDir     string             // the root and base the page's resources load from (htmldoc.go)
+	pageDoc     *htmlview.HTMLView // the editor's own page view, kept while a table takes its place (htmldoc.go)
 	// refusedNoted: the open page's refused resource was said (resourceRefused)
 	refusedNoted bool
 	// awaitExit waits for a stopped daemon's process to go (waitGone); a test's daemon shares the

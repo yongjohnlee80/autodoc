@@ -10,17 +10,6 @@ import (
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
-// pathOf is the PATH an agent's start sets (its argv's PATH=), "" for none.
-func pathOf(args []string) string {
-	path := ""
-	for _, a := range args {
-		if v, ok := strings.CutPrefix(a, "PATH="); ok {
-			path = v // the last one is what the agent gets
-		}
-	}
-	return path
-}
-
 // A folder for the agents whose own path holds the PATH separator (':', or ';' on Windows, where a
 // name can't hold ':') can't be put on a PATH whole: the start is refused, saying why, rather than
 // started on a PATH whose autodoc is someone else's.

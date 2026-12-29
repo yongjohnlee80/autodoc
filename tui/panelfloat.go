@@ -168,7 +168,7 @@ func (h *Host) resumePanel() {
 		return
 	}
 	if err := feature.NewTerminalPanel(tabs, resumeTab).Resume(tabs.Active()); err != nil {
-		h.keep(fmt.Errorf("Resume the %s panel's tab: %w", target, err))
+		h.keep(fmt.Errorf("waking the %s panel's tab: %w", target, err))
 	}
 }
 

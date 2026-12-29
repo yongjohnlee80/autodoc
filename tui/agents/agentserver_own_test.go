@@ -341,9 +341,6 @@ func TestAPlainAgentsVariablesAreInItsEnvironment(t *testing.T) {
 	}
 }
 
-// shellSets are the variables a POSIX shell sets itself at its start, whatever its environment held.
-var shellSets = map[string]bool{"PWD": true, "OLDPWD": true, "SHLVL": true, "_": true}
-
 // environMap is environ (os.Environ's form) as a map, a later entry winning, as exec.Cmd takes it.
 func environMap(environ []string) map[string]string {
 	out := map[string]string{}
