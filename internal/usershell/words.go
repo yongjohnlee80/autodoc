@@ -1,13 +1,19 @@
 package usershell
 
-import "strings"
+import (
+	"slices"
+	"strings"
+	"unicode"
+)
 
 // Word is one word of a command line as its shell splits it before expanding anything: Text with
 // its quotes and escapes taken out; Bare, how many of its leading bytes stood unquoted (a
 // NAME=value assignment needs its NAME= so); and Expands, whether the shell would change it before
 // a program gets it. A POSIX shell expands a $ or a ` outside single quotes and unescaped, and a
 // pattern's * ? [ or a { outside quotes; PowerShell a $ outside single quotes and unescaped, and an
-// @ that begins a word (a splat). Such a word may reach the program as no word or as several, so
+// @ that begins a word (a splat), and it takes the stop-parsing token for itself, a word whose
+// value is --% however it is quoted, after which the rest is the program's as written. Such a
+// word may reach the program as no word or as several, or change what the words after it are, so
 // it is not the word read here.
 type Word struct {
 	Text    string
@@ -126,6 +132,7 @@ func POSIXWords(line string) []Word {
 // around it: the call operator & (&claude is & and claude), ; | && ||. Expansions are left as
 // written, and an unterminated quote runs to the end.
 func powerShellWords(line string) []Word {
+	line = strings.Map(psChar, line) // its other blanks, dashes and quotes, as it reads them
 	w := newWords()
 	for i := 0; i < len(line); i++ {
 		switch c := line[i]; c {
@@ -192,6 +199,11 @@ func powerShellWords(line string) []Word {
 		}
 	}
 	w.end()
+	for k := range w.out {
+		if w.out[k].Text == psStopParsing { // by its value, however it is quoted
+			w.out[k].Expands = true
+		}
+	}
 	return w.out
 }
 
@@ -232,8 +244,7 @@ func (w *words) end() {
 // command (what ends it, what begins another, a redirection), and whether line is those words and
 // nothing more. A line that ends inside a quote, or on an escape with nothing after it, is not:
 // what a host writes after the line would be taken into its last word. Nor is a PowerShell line
-// with the stop-parsing token (--%): what follows it, and what is written after the line, is the
-// program's as written, quotes and all. A line continuation (\ and a newline; PowerShell's ` and a
+// that holds one of PowerShell's other blanks, dashes or quotes (psAmbiguous). A line continuation (\ and a newline; PowerShell's ` and a
 // newline) is gone before the line is read, so it changes nothing of where a word, or a comment,
 // may begin. Nothing is expanded or evaluated.
 func FirstCommand(line string) (first string, whole bool) { return commandFirst(line) }
@@ -314,6 +325,9 @@ func POSIXFirstCommand(line string) (first string, whole bool) {
 // or >, or a comment's # at a word's start. The & that begins the command is the call operator,
 // and part of it.
 func powerShellFirstCommand(line string) (first string, whole bool) {
+	if psAmbiguous(line) {
+		return line, false // a blank, a dash or a quote of PowerShell's that this does not follow
+	}
 	start, begun := true, false // at a word's start; past the command's first character
 	for i := 0; i < len(line); i++ {
 		switch c := line[i]; c {
@@ -371,10 +385,6 @@ func powerShellFirstCommand(line string) (first string, whole bool) {
 				continue // a line continuation is gone before the line is read: a # after it is still a comment's
 			}
 			i++
-		case '-':
-			if start && stopsParsing(line[i:]) {
-				return line, false // --%: what follows is the program's as written, quotes and all, and so is what is written after the line
-			}
 		}
 		start, begun = false, true
 	}
@@ -393,10 +403,68 @@ func continuation(line string, i int) int {
 	return 0
 }
 
-// stopsParsing is whether rest, at a word's start outside quotes, begins with PowerShell's
-// stop-parsing token: --% as a word of its own.
-func stopsParsing(rest string) bool {
-	return strings.HasPrefix(rest, "--%") && (len(rest) == 3 || strings.ContainsRune(" \t\r\n", rune(rest[3])))
+// psChar is r as PowerShell's reader takes it: its other blanks (a no-break space, the Unicode
+// spaces, a next-line, a vertical tab, a form feed) are blanks, its other dashes (en, em, the
+// horizontal bar) are -, and its other quotes (the typographic ones) are ' or ". Every other
+// character is itself.
+func psChar(r rune) rune {
+	switch {
+	case r == '\v', r == '\f', r == 0x85, r > 0x7f && unicode.Is(unicode.Zs, r):
+		return ' '
+	case r == 0x2013, r == 0x2014, r == 0x2015:
+		return '-'
+	case r == 0x2018, r == 0x2019, r == 0x201a, r == 0x201b:
+		return '\''
+	case r == 0x201c, r == 0x201d, r == 0x201e:
+		return '"'
+	}
+	return r
+}
+
+// psAmbiguous is whether line holds a character PowerShell reads as a blank, a dash or a quote
+// that is not the plain one (psChar). Such a line is read here for what it names and no further:
+// where its words and its quotes end is PowerShell's to say.
+func psAmbiguous(line string) bool {
+	return strings.ContainsFunc(line, func(r rune) bool { return psChar(r) != r })
+}
+
+// psStopParsing is PowerShell's stop-parsing token. After it the rest of a command is the
+// program's as written. PowerShell knows it by a word's value, however the word is quoted.
+const psStopParsing = "--%"
+
+// Simple is line's first simple command's words, and whether line is that command and its words
+// reach its program as written, as the shell this OS runs command lines in reads it: line is
+// those words and nothing more (FirstCommand), and none of them after the shell's own leading
+// NAME=value words is one the shell changes (Word.Expands). Text written after such a line is one
+// more argument of its program. PowerShell's call operator before the program is left out of the
+// words.
+func Simple(line string) (words []Word, plain bool) { return commandSimple(line) }
+
+// Simple is line's words and whether they reach its program as written, as s reads it (Simple).
+func (s Shell) Simple(line string) (words []Word, plain bool) {
+	if s.kind == powershell || s.kind == winps {
+		return simple(line, powerShellFirstCommand, powerShellWords)
+	}
+	return simple(line, POSIXFirstCommand, POSIXWords)
+}
+
+func simple(line string, first func(string) (string, bool), split func(string) []Word) ([]Word, bool) {
+	f, whole := first(line)
+	w := split(f)
+	if len(w) > 1 && w[0].Text == "&" && w[0].Bare == 1 { // PowerShell's call operator, before a quoted path
+		w = w[1:]
+	}
+	// The shell's own variables come first, and what it expands in their values changes no word
+	// of the program's. In any later word an expansion can take the word away or make several of
+	// it (`--model $MODEL`, unset, leaves --model to take the next word for its value).
+	own := 0
+	for own < len(w) && w[own].Assignment() {
+		own++
+	}
+	if slices.ContainsFunc(w[own:], func(x Word) bool { return x.Expands }) {
+		whole = false
+	}
+	return w, whole
 }
 
 // closingParen is the index of the ) that closes the ( at line[i], a command substitution's:

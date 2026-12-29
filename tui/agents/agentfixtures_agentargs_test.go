@@ -11,6 +11,14 @@ import (
 
 // The agents' cells' fixtures agentargs_test.go held, which move with the agents.
 
+// flagLine is what follows the CLI on a command line, and the CLI's own arguments when the window
+// tells its setup that line (flagLines, per OS); nil when it must not, since text written after
+// the line would not reach the CLI as an argument.
+type flagLine struct {
+	tail string
+	want []string
+}
+
 // agentCommandCase is one way an agent's command reaches its CLI: the environment its shell is
 // chosen in, and the profile command's call of the CLI.
 type agentCommandCase struct {

@@ -459,32 +459,18 @@ func wordTexts(words []usershell.Word) []string {
 // can make the shell run another CLI than a probe would find; a wrapper's words tell nothing of
 // what the CLI is given; and after a second command (&&, ;, a pipe) the line's end is not the
 // CLI's; nor is a redirection's file (`opencode > --standalone`), nor a word the shell expands
-// (`opencode --model $MODEL`). Whether such a line may start at
+// (`opencode --model $MODEL`): usershell.Simple says which lines are their words as written.
+// Whether such a line may start at
 // all is its kind's to say (crew.UnreadCommand), from its words when it is one simple command of
 // words alone, and from none when it is more: an OpenCode starts only when it says itself how it
 // is kept off the shared server, behind nothing but variables, env or mise exec.
 func (p AgentProfile) setupCommand(command string) (words, notices []string, err error) {
-	first, whole := usershell.FirstCommand(command)
-	w := usershell.Words(first)
-	if len(w) > 1 && w[0].Text == "&" && w[0].Bare == 1 { // PowerShell's call operator, before a quoted path
-		w = w[1:]
-	}
-	// The shell's own variables come first, and what it expands in their values changes no word
-	// of the program's. In any later word an expansion can take the word away or make several of
-	// it (`--model $MODEL`, unset, leaves --model to take the next word for its value): such a
-	// line is not its words as written.
-	own := 0
-	for own < len(w) && w[own].Assignment() {
-		own++
-	}
-	if slices.ContainsFunc(w[own:], func(x usershell.Word) bool { return x.Expands }) {
-		whole = false
-	}
+	w, plain := usershell.Simple(command)
 	kind := p.kind()
-	if whole && len(w) > 0 && !w[0].Assignment() && procenv.ProgramName(nil, w[0].Text) == kind {
+	if plain && len(w) > 0 && !w[0].Assignment() && procenv.ProgramName(nil, w[0].Text) == kind {
 		return wordTexts(w), nil, nil
 	}
-	if !whole {
+	if !plain {
 		w = nil // more than a command's own words as written: none of them is surely OpenCode's
 	}
 	notices, err = crew.UnreadCommand(kind, wordTexts(w))
