@@ -8096,6 +8096,10 @@ H J K L, Shift+화살표   크기 조절</translation>
         <source>Another host's agent, in %1: %2. A sends it the task as your request, queued until a wake reaches it.</source>
         <translation>다른 호스트의 에이전트(%1): %2. A는 작업을 당신의 요청으로 보내며, 깨울 수 있을 때까지 대기열에 둡니다.</translation>
     </message>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_send_unknown">
+        <source>todos: assigned to %1; whether it was sent is not known (%2). It may be in its inbox: check before you press A again</source>
+        <translation>작업: %1에게 할당했습니다. 전송되었는지는 알 수 없습니다(%2). 받은편지함에 있을 수 있으니 A를 다시 누르기 전에 확인하세요</translation>
+    </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_sent">
         <source>todos: assigned to %1, and sent to it</source>
         <translation>작업: %1에게 할당하고 보냈습니다</translation>

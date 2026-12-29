@@ -44,12 +44,12 @@ func (c core) PeerAgents(then func([]feature.AgentEntry)) {
 }
 
 // SendTask sends another host's agent a task as the user's request (todos.CrewPeers).
-func (c core) SendTask(codename, scope, subject, body, key string, then func(error)) {
+func (c core) SendTask(codename, scope, subject, body string, then func(error)) {
 	if c.h.crew == nil {
 		then(fmt.Errorf("%w: the window holds no crew scope", agents.ErrDoorbellNotSent))
 		return
 	}
-	c.h.crew.SendTask(codename, scope, subject, body, key, then)
+	c.h.crew.SendTask(codename, scope, subject, body, then)
 }
 
 // HandTask hands an agent a task.

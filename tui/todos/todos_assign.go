@@ -223,8 +223,10 @@ func (t *Todos) assignSet(text string) {
 // sendToPeer sends another host's agent the task, as the assign wrote it, as the user's request:
 // the user chose it here, in A (the one path that sends a Task: request to another scope; an
 // assignment made anywhere else reaches only the window's own agents, forwarded: crewtodos.go). It
-// is queued and woken as any mail, never typed into another host's terminal, and keyed by the
-// assignment, so a retry is the same send.
+// is queued and woken as any mail, never typed into another host's terminal. The send's key is
+// the Core's, one for each task handed over (CrewPeers), so two As on one task are two requests
+// even when the task's file did not change between them. A send refused is told apart from one
+// whose answer was lost: only the first is known not to have arrived.
 func (t *Todos) sendToPeer(a *todoAssign, s *todoStore, task map[string]any, instruction string) {
 	p, ok := t.c.(CrewPeers)
 	if !ok {
@@ -233,10 +235,12 @@ func (t *Todos) sendToPeer(a *todoAssign, s *todoStore, task map[string]any, ins
 	ref := feature.TaskRef{Title: feature.Str(task, "title"), Path: filepath.Join(s.path, filepath.FromSlash(feature.Str(task, "path"))), ID: feature.Str(task, "id")}
 	m := agents.TaskMessage(ref, instruction)
 	e := a.agent
-	p.SendTask(e.Ref.Codename, e.Peer.Scope, m.Subject, m.Body, "assign:"+feature.Str(task, "id")+":"+feature.Str(task, "rev"), func(err error) {
+	p.SendTask(e.Ref.Codename, e.Peer.Scope, m.Subject, m.Body, func(err error) {
 		switch {
-		case err != nil:
+		case errors.Is(err, agents.ErrDoorbellNotSent): // refused for certain: nothing was stored
 			t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_assigned_to_peer_not_sent", peerLabel(e), err.Error()))
+		case err != nil: // an answer lost: it may be in the agent's inbox, and a second A would be a second request
+			t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_assigned_to_peer_send_unknown", peerLabel(e), err.Error()))
 		case !e.Peer.Reachable:
 			t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_assigned_to_peer_queued", peerLabel(e), e.Peer.Why))
 		default:
@@ -248,7 +252,10 @@ func (t *Todos) sendToPeer(a *todoAssign, s *todoStore, task map[string]any, ins
 // CrewPeers is a Core whose window holds a crew scope and can hand a task to another host's agent:
 // PeerAgents answers, on the loop, the live crew agents of every other scope (crew.list), and
 // SendTask sends codename@scope the task as the user's request (inbox.send from the window's
-// scope, never rung: queued and woken as any mail).
+// scope, never rung: queued and woken as any mail). Each SendTask is one send, keyed by the Core
+// and asked again by that key when its answer is lost. then hears nil once it is stored, an error
+// wrapping agents.ErrDoorbellNotSent when it was refused for certain, and any other error when
+// its outcome is not known.
 //
 // It and WindowScoped are exported, methods and all, because the Core that satisfies them is the
 // host's, in another package: an unexported method is a name only this package can declare, so
@@ -257,7 +264,7 @@ func (t *Todos) sendToPeer(a *todoAssign, s *todoStore, task map[string]any, ins
 // declares the methods (tui/coreagents.go).
 type CrewPeers interface {
 	PeerAgents(then func([]feature.AgentEntry))
-	SendTask(codename, scope, subject, body, key string, then func(error))
+	SendTask(codename, scope, subject, body string, then func(error))
 }
 
 // WindowScoped is a Core that knows the window's crew scope ("" while it holds none): A assigns

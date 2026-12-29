@@ -8089,6 +8089,10 @@ H J K L, Shift+方向键   调整大小</translation>
         <source>Another host's agent, in %1: %2. A sends it the task as your request, queued until a wake reaches it.</source>
         <translation>其他主机的代理（%1）：%2。A 把任务作为你的请求发送，在能唤醒它之前排队等待。</translation>
     </message>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_send_unknown">
+        <source>todos: assigned to %1; whether it was sent is not known (%2). It may be in its inbox: check before you press A again</source>
+        <translation>任务：已分配给 %1；是否已发送未知（%2）。它可能已在其收件箱中：再按 A 之前请先确认</translation>
+    </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_sent">
         <source>todos: assigned to %1, and sent to it</source>
         <translation>任务：已分配给 %1 并发送</translation>

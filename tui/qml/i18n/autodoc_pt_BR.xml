@@ -8104,6 +8104,10 @@ H J K L, Shift+setas   redimensionam</translation>
         <source>Another host's agent, in %1: %2. A sends it the task as your request, queued until a wake reaches it.</source>
         <translation>Agente de outro host, em %1: %2. A envia a tarefa como seu pedido, na fila até que um aviso o acorde.</translation>
     </message>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_send_unknown">
+        <source>todos: assigned to %1; whether it was sent is not known (%2). It may be in its inbox: check before you press A again</source>
+        <translation>tarefas: atribuída a %1; não se sabe se foi enviada (%2). Pode estar na caixa de entrada: verifique antes de pressionar A de novo</translation>
+    </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_sent">
         <source>todos: assigned to %1, and sent to it</source>
         <translation>tarefas: atribuída a %1 e enviada</translation>

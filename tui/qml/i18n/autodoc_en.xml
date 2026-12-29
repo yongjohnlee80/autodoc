@@ -5843,6 +5843,10 @@ WHAT A KEY NEEDS
         <source>todos: assigned to %1, queued: it can't be woken now (%2)</source>
         <translation>todos: assigned to %1, queued: it can't be woken now (%2)</translation>
     </message>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_send_unknown">
+        <source>todos: assigned to %1; whether it was sent is not known (%2). It may be in its inbox: check before you press A again</source>
+        <translation>todos: assigned to %1; whether it was sent is not known (%2). It may be in its inbox: check before you press A again</translation>
+    </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_sent">
         <source>todos: assigned to %1, and sent to it</source>
         <translation>todos: assigned to %1, and sent to it</translation>
