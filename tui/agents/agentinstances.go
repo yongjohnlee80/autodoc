@@ -334,11 +334,13 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		a.refuse(panel, instance, err)
 		return instance, nil
 	}
-	var command []string
+	var command, said []string
 	if crewed {
-		// what its setup is told of its command, or a command no setup may start (setupCommand)
+		// what its setup is told of its command, or a command no setup may start (setupCommand):
+		// read from the command the terminal runs, the workspace's values filled in and quoted,
+		// not from the profile's own, whose {root} is no word a shell would hand on
 		var err error
-		if command, err = p.setupCommand(); err != nil { // nothing set up or registered for it
+		if command, said, err = p.setupCommand(filled); err != nil { // nothing set up or registered for it
 			a.c.Notify(a.c.Trf("autodoc.crew.did_not_start", p.Name, err.Error()))
 			a.refuse(panel, instance, err)
 			return instance, nil
@@ -366,6 +368,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 			}
 			prompts := false
 			if err == nil {
+				setup.Notices = append(slices.Clone(said), setup.Notices...) // what the window itself has to say of the command
 				prompts, err = a.applySetup(ws, p, dir, setup)
 			}
 			if err != nil {

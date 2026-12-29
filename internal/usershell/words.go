@@ -77,12 +77,14 @@ func POSIXWords(line string) []Word {
 				w.b.WriteByte(line[i])
 			}
 		case '\\':
+			if i+1 < len(line) && line[i+1] == '\n' {
+				i++ // a line continuation: gone before the words are split, so it begins and ends none
+				continue
+			}
 			w.quoted()
 			if i+1 < len(line) {
 				i++
-				if line[i] != '\n' {
-					w.b.WriteByte(line[i])
-				}
+				w.b.WriteByte(line[i])
 			}
 		default:
 			if c == '$' && i+1 < len(line) && line[i+1] == '(' { // a command substitution: one piece, blanks and all
@@ -164,12 +166,14 @@ func powerShellWords(line string) []Word {
 				w.b.WriteByte(line[i])
 			}
 		case '`':
+			if n := continuation(line, i); n > 0 {
+				i += n // a line continuation: gone before the words are split, so it begins and ends none
+				continue
+			}
 			w.quoted()
 			if i+1 < len(line) {
 				i++
-				if line[i] != '\n' {
-					w.b.WriteByte(line[i])
-				}
+				w.b.WriteByte(line[i])
 			}
 		case '&', ';', '|':
 			w.end()
@@ -227,8 +231,11 @@ func (w *words) end() {
 // lines in reads it (Commands): line up to the first thing outside quotes that is no word of that
 // command (what ends it, what begins another, a redirection), and whether line is those words and
 // nothing more. A line that ends inside a quote, or on an escape with nothing after it, is not:
-// what a host writes after the line would be taken into its last word. Nothing is expanded or
-// evaluated.
+// what a host writes after the line would be taken into its last word. Nor is a PowerShell line
+// with the stop-parsing token (--%): what follows it, and what is written after the line, is the
+// program's as written, quotes and all. A line continuation (\ and a newline; PowerShell's ` and a
+// newline) is gone before the line is read, so it changes nothing of where a word, or a comment,
+// may begin. Nothing is expanded or evaluated.
 func FirstCommand(line string) (first string, whole bool) { return commandFirst(line) }
 
 // FirstCommand is line's first simple command as s reads it (FirstCommand).
@@ -279,6 +286,9 @@ func POSIXFirstCommand(line string) (first string, whole bool) {
 				return line, false // an escape with nothing after it would take what is written after the line
 			}
 			i++
+			if line[i] == '\n' {
+				continue // a line continuation is gone before the line is read: a word may start after it where one could before (a # there is still a comment's)
+			}
 		case '$':
 			if i+1 < len(line) && line[i+1] == '(' {
 				j := closingParen(line, i+1)
@@ -356,11 +366,37 @@ func powerShellFirstCommand(line string) (first string, whole bool) {
 			if i+1 >= len(line) {
 				return line, false // an escape with nothing after it would take what is written after the line
 			}
+			if n := continuation(line, i); n > 0 {
+				i += n
+				continue // a line continuation is gone before the line is read: a # after it is still a comment's
+			}
 			i++
+		case '-':
+			if start && stopsParsing(line[i:]) {
+				return line, false // --%: what follows is the program's as written, quotes and all, and so is what is written after the line
+			}
 		}
 		start, begun = false, true
 	}
 	return line, true
+}
+
+// continuation is how many bytes after the ` at line[i] make a PowerShell line continuation with
+// it: the newline (1), or a carriage return and the newline (2); 0 when it is no continuation.
+func continuation(line string, i int) int {
+	switch {
+	case i+1 < len(line) && line[i+1] == '\n':
+		return 1
+	case i+2 < len(line) && line[i+1] == '\r' && line[i+2] == '\n':
+		return 2
+	}
+	return 0
+}
+
+// stopsParsing is whether rest, at a word's start outside quotes, begins with PowerShell's
+// stop-parsing token: --% as a word of its own.
+func stopsParsing(rest string) bool {
+	return strings.HasPrefix(rest, "--%") && (len(rest) == 3 || strings.ContainsRune(" \t\r\n", rune(rest[3])))
 }
 
 // closingParen is the index of the ) that closes the ( at line[i], a command substitution's:
