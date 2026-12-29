@@ -128,6 +128,41 @@ func TestTodosAssignHandsAnotherHostsAgentATaskAsTheUser(t *testing.T) {
 	}
 }
 
+// TestTodosAssignToAnotherHostsAgentNeedsTheWindowsScope: another host's agent is assigned by its
+// bare codename, and only the window's scope beside it keeps every Neovim's notifier from taking
+// the assignment for its own agent of that name. A window that lost its scope after the picker
+// listed the agent can send that agent nothing either. So it writes nothing, sends nothing, and
+// says so; the window's own agent is still assigned from no scope, as it always was.
+func TestTodosAssignToAnotherHostsAgentNeedsTheWindowsScope(t *testing.T) {
+	c, assigned := newPeerCore("autodoc:0123456789abcdef", peer("jarvis", "autovim:plugins", "plugins", true, ""))
+	v := New(c)
+	v.list()
+	onTask(t, v, "open")
+	v.assign()
+	v.assignPick.Accept(1, "")
+	c.scope = "" // the claim is lost while the Instructions: line is open
+	v.assignSet("Go.")
+	if len(*assigned) != 0 || len(c.sent) != 0 || len(c.handed) != 0 {
+		t.Fatalf("from no scope: todos.assign %v, sent %+v, handed %d; want nothing written, sent or handed", *assigned, c.sent, len(c.handed))
+	}
+	if !slices.ContainsFunc(c.Notes, func(n string) bool {
+		return strings.Contains(n, "not assigned to jarvis@plugins") && strings.Contains(n, "no crew scope")
+	}) {
+		t.Errorf("the notices %v, want one saying jarvis@plugins was not assigned, and why", c.Notes)
+	}
+
+	// the window's own agent, from no scope: assigned with none, and handed over, as before
+	v.assign()
+	v.assignPick.Accept(0, "")
+	v.assignSet("Go.")
+	if len(*assigned) != 1 {
+		t.Fatalf("the window's own agent from no scope: todos.assign called %d times, want once", len(*assigned))
+	}
+	if p := (*assigned)[0]; len(p) != 5 || p[3] != "autodoc:scribe" {
+		t.Errorf("todos.assign params %v, want autodoc:scribe and no scope", p)
+	}
+}
+
 // TestTodosAssignQueuesForAnAgentNoWakeReaches (item 17): another host's agent no wake reaches now
 // (no_endpoint) is still choosable; its task is sent, queued, and the notice says why it isn't woken.
 // A send refused leaves the task assigned and says why.

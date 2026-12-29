@@ -5859,6 +5859,10 @@ WHAT A KEY NEEDS
         <source>todos: no AutoDoc agent to assign to: add one in the agent profiles</source>
         <translation>todos: no AutoDoc agent to assign to: add one in the agent profiles</translation>
     </message>
+    <message id="autodoc.notice.todos_assign.todos_not_assigned_to_peer_no_crew_scope">
+        <source>todos: not assigned to %1: this window holds no crew scope now. Press A again in a moment</source>
+        <translation>todos: not assigned to %1: this window holds no crew scope now. Press A again in a moment</translation>
+    </message>
     <message id="autodoc.notice.todos_assign.you_didn_t_start_it">
         <source>you didn't start it</source>
         <translation>you didn't start it</translation>

@@ -5553,6 +5553,10 @@ WHAT A KEY NEEDS
         <source>todos: no AutoDoc agent to assign to: add one in the agent profiles</source>
         <translation>待办：没有可分配的 AutoDoc 智能体：请在智能体配置中添加</translation>
     </message>
+    <message id="autodoc.notice.todos_assign.todos_not_assigned_to_peer_no_crew_scope">
+        <source>todos: not assigned to %1: this window holds no crew scope now. Press A again in a moment</source>
+        <translation>任务：未分配给 %1：此窗口当前没有团队作用域。请稍后再按 A</translation>
+    </message>
     <message id="autodoc.notice.todos_assign.you_didn_t_start_it">
         <source>you didn't start it</source>
         <translation>你未启动它</translation>

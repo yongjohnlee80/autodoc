@@ -188,11 +188,20 @@ func (t *Todos) assignSet(text string) {
 	}
 	s, x := a.store, a.task
 	from := feature.Str(x, "status")
-	params := []any{s.at, feature.Str(x, "id"), feature.Str(x, "rev"), assignee, instruction}
+	scope := ""
 	if w, ok := t.c.(WindowScoped); ok {
-		if scope := w.WindowScope(); scope != "" { // the window's own: its assignment feed leaves this one to handOver (crewtodos.go)
-			params = append(params, scope)
-		}
+		scope = w.WindowScope()
+	}
+	if a.agent.Peer != nil && scope == "" {
+		// the window lost its scope after the picker listed this agent. Its bare codename with no
+		// scope is an assignment every Neovim's notifier takes for its own agent of that name, and
+		// from no scope nothing can be sent to the one chosen: nothing is written
+		t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_not_assigned_to_peer_no_crew_scope", peerLabel(a.agent)))
+		return
+	}
+	params := []any{s.at, feature.Str(x, "id"), feature.Str(x, "rev"), assignee, instruction}
+	if scope != "" { // a window's own: every window's assignment feed leaves this one to the hand-over below (crewtodos.go)
+		params = append(params, scope)
 	}
 	t.write(s, "todos.assign", params, func(v any) {
 		if !a.ws.Current() { // the assignment stands; another workspace's agent never hears of it

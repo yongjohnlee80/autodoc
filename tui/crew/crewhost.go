@@ -243,6 +243,10 @@ func (h *CrewHost) claimAny(ctx context.Context, held string) claimed {
 	return h.claimScope(ctx)
 }
 
+// windowScopePrefix starts every scope a window claims. An assignment that carries such a scope was
+// made by a window's todos panel (crewtodos.go).
+const windowScopePrefix = "autodoc:"
+
 // claimScope claims the oldest listed scope that is free, or else a new one, which it lists. A busy
 // scope is another live window's; any other failure ends the claim, so a daemon or store failure
 // never mints a new identity.
@@ -260,7 +264,7 @@ func (h *CrewHost) claimScope(ctx context.Context) claimed {
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	id := "autodoc:" + hex.EncodeToString(b)
+	id := windowScopePrefix + hex.EncodeToString(b)
 	epoch, err := h.claimOne(ctx, id)
 	if err != nil {
 		return claimed{err: err} // a lost answer is retried by the next connection with a new id: unused ids cost nothing
@@ -298,7 +302,7 @@ func (h *CrewHost) listed() []string {
 	for _, e := range entries {
 		// a name is crewFileName's; one that decodes to no window scope is not a claim
 		id, err := agents.ParseCrewFileName(e.Name())
-		if err != nil || !e.Type().IsRegular() || !strings.HasPrefix(id, "autodoc:") {
+		if err != nil || !e.Type().IsRegular() || !strings.HasPrefix(id, windowScopePrefix) {
 			continue
 		}
 		info, err := e.Info()
