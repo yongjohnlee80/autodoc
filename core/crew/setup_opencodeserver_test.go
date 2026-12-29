@@ -67,6 +67,42 @@ func TestSetupForOpenCodeToldItsCommandGivesItAServerOfItsOwn(t *testing.T) {
 	}
 }
 
+// TestSetupForOpenCodeAsksTheProgramItsCommandNamesByPath: a command that names its program by a
+// path is asked at that path, whatever else of the name stands on the agent's PATH. A host that
+// starts the command through a shell which finds a bare name another way than the OS does (the
+// window, under PowerShell) tells the setup the path of the file it starts, and what is asked is
+// then what is started: an OpenCode that takes --standalone is given it though an older one
+// stands first on PATH, and an older one is given none though a newer one stands there.
+func TestSetupForOpenCodeAsksTheProgramItsCommandNamesByPath(t *testing.T) {
+	newer, older := opencodeOnPath(t, opencodeNewerHelp), opencodeOnPath(t, opencodeOlderHelp)
+	at := func(dir string) string { return filepath.Join(dir, "opencode"+exeSuffix) }
+	for name, c := range map[string]struct {
+		path, program string
+		want          []string
+	}{
+		"the newer by its path, the older on PATH": {older, at(newer), []string{crew.OpenCodeStandalone}},
+		"the older by its path, the newer on PATH": {newer, at(older), nil},
+	} {
+		s, err := crew.SetupFor(opencodeToldItsCommand(t, c.path, c.program, "--model", "x"), "")
+		if err != nil || !slices.Equal(s.Argv, c.want) {
+			t.Errorf("%s: argv %q, %v; want %q: the program asked is the one its command names", name, s.Argv, err, c.want)
+		}
+	}
+	// the control: the same two, the command naming none of them by a path, follow PATH
+	for name, c := range map[string]struct {
+		path string
+		want []string
+	}{
+		"the older on PATH": {older, nil},
+		"the newer on PATH": {newer, []string{crew.OpenCodeStandalone}},
+	} {
+		s, err := crew.SetupFor(opencodeToldItsCommand(t, c.path, "opencode", "--model", "x"), "")
+		if err != nil || !slices.Equal(s.Argv, c.want) {
+			t.Errorf("%s, the command a bare name: argv %q, %v; want %q", name, s.Argv, err, c.want)
+		}
+	}
+}
+
 // TestSetupForOpenCodeLeavesACommandThatChoseItsServer: OpenCode refuses --standalone given twice,
 // and together with --server, so a command that names either is left as it is and its OpenCode is
 // never run to be read (the PATH here holds none: a read would refuse the start). One naming
