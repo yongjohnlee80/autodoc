@@ -142,13 +142,13 @@ func (t *Todos) assign() {
 		t.assignPick.SetAll(agents)
 		t.assignPick.Open()
 	}
-	p, ok := t.c.(crewPeers)
+	p, ok := t.c.(CrewPeers)
 	if !ok {
 		open(own)
 		return
 	}
 	// every other host's live agent too (item 17), read as A opens
-	p.peerAgents(func(peers []feature.AgentEntry) { open(append(own, peers...)) })
+	p.PeerAgents(func(peers []feature.AgentEntry) { open(append(own, peers...)) })
 }
 
 // assignTo is the agent chosen: the Instructions: line is asked for, emptied.
@@ -189,8 +189,8 @@ func (t *Todos) assignSet(text string) {
 	s, x := a.store, a.task
 	from := feature.Str(x, "status")
 	params := []any{s.at, feature.Str(x, "id"), feature.Str(x, "rev"), assignee, instruction}
-	if w, ok := t.c.(windowScoped); ok {
-		if scope := w.windowScope(); scope != "" { // the window's own: its assignment feed leaves this one to handOver (crewtodos.go)
+	if w, ok := t.c.(WindowScoped); ok {
+		if scope := w.WindowScope(); scope != "" { // the window's own: its assignment feed leaves this one to handOver (crewtodos.go)
 			params = append(params, scope)
 		}
 	}
@@ -217,14 +217,14 @@ func (t *Todos) assignSet(text string) {
 // is queued and woken as any mail, never typed into another host's terminal, and keyed by the
 // assignment, so a retry is the same send.
 func (t *Todos) sendToPeer(a *todoAssign, s *todoStore, task map[string]any, instruction string) {
-	p, ok := t.c.(crewPeers)
+	p, ok := t.c.(CrewPeers)
 	if !ok {
 		return
 	}
 	ref := feature.TaskRef{Title: feature.Str(task, "title"), Path: filepath.Join(s.path, filepath.FromSlash(feature.Str(task, "path"))), ID: feature.Str(task, "id")}
 	m := agents.TaskMessage(ref, instruction)
 	e := a.agent
-	p.sendTask(e.Ref.Codename, e.Peer.Scope, m.Subject, m.Body, "assign:"+feature.Str(task, "id")+":"+feature.Str(task, "rev"), func(err error) {
+	p.SendTask(e.Ref.Codename, e.Peer.Scope, m.Subject, m.Body, "assign:"+feature.Str(task, "id")+":"+feature.Str(task, "rev"), func(err error) {
 		switch {
 		case err != nil:
 			t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_assigned_to_peer_not_sent", peerLabel(e), err.Error()))
@@ -236,18 +236,24 @@ func (t *Todos) sendToPeer(a *todoAssign, s *todoStore, task map[string]any, ins
 	})
 }
 
-// crewPeers is a Core whose window holds a crew scope and can hand a task to another host's agent:
-// peerAgents answers, on the loop, the live crew agents of every other scope (crew.list), and
-// sendTask sends codename@scope the task as the user's request (inbox.send from the window's
+// CrewPeers is a Core whose window holds a crew scope and can hand a task to another host's agent:
+// PeerAgents answers, on the loop, the live crew agents of every other scope (crew.list), and
+// SendTask sends codename@scope the task as the user's request (inbox.send from the window's
 // scope, never rung: queued and woken as any mail).
-type crewPeers interface {
-	peerAgents(then func([]feature.AgentEntry))
-	sendTask(codename, scope, subject, body, key string, then func(error))
+//
+// It and WindowScoped are exported, methods and all, because the Core that satisfies them is the
+// host's, in another package: an unexported method is a name only this package can declare, so
+// no other package's type has it, and the assertion on t.c then fails without a word (A listed
+// no other host's agent, and assigned with no scope). The host holds its Core to both where it
+// declares the methods (tui/coreagents.go).
+type CrewPeers interface {
+	PeerAgents(then func([]feature.AgentEntry))
+	SendTask(codename, scope, subject, body, key string, then func(error))
 }
 
-// windowScoped is a Core that knows the window's crew scope ("" while it holds none): A assigns
+// WindowScoped is a Core that knows the window's crew scope ("" while it holds none): A assigns
 // with it, so the window's assignment feed knows the assignment for one A hands over itself.
-type windowScoped interface{ windowScope() string }
+type WindowScoped interface{ WindowScope() string }
 
 // handOver gives the task, as the assign wrote it, to the agent through HandTask. Its file is where
 // the assign left it (in-progress/ once an open task is assigned), so the path is the answer's, not

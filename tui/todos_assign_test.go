@@ -10,6 +10,8 @@ import (
 
 	"github.com/yongjohnlee80/golib/tui/decl/decltest"
 
+	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/core/crew/crewtest"
 	"github.com/yongjohnlee80/autodoc/core/todo"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/todos"
@@ -61,6 +63,63 @@ func taskIn(t *testing.T, d *daemon, bucket, title string) (todo.Task, bool) {
 		}
 	}
 	return todo.Task{}, false
+}
+
+// assignScope is the scope the store keeps for task id's assignment: its last assign in the change
+// log as a new consumer reads it, or its row of the snapshot when the log answers a resync.
+func assignScope(t *testing.T, d *daemon, id string) (scope string, found bool) {
+	t.Helper()
+	page, err := d.todos.Changes(context.Background(), kbTodos, "the-assign-cell", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range page.Changes {
+		if c.Kind == todo.KindAssign && c.ID == id {
+			scope, found = c.Scope, true
+		}
+	}
+	for _, row := range page.Snapshot {
+		if row.ID == id && row.Assignee != "" {
+			scope, found = row.Scope, true
+		}
+	}
+	return scope, found
+}
+
+// TestTodosAssignCarriesTheWindowsCrewScope: an A is made from the window's crew scope. Todos asks
+// its Core for that scope by assertion (todos.WindowScoped), and the Core is the host's, in this
+// package. While the interface's method was unexported in package todos, no type of this package
+// had it: the assertion failed without a word, and every A the program made was written with no
+// scope, whatever the cells of package todos said with their own Core. Here the daemon serves
+// crew, the window holds its scope, and the assignment the store keeps names it
+// (docs/decisions/todos.md#an-assignment-carries-its-assigners-scope).
+func TestTodosAssignCarriesTheWindowsCrewScope(t *testing.T) {
+	agent := hearingAgent(t, t.TempDir())
+	d, r, _ := runSetupTUIOn(t, agentsFolder(t), []agents.AgentProfile{
+		{Name: "Scribe", Codename: "scribe", Command: agentCall(agent, "scribe")},
+	}, "", nil, Options{}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: crew.New(crewtest.NewMem(time.Now))})
+	tasks := seedTodos(t, d, true, todo.Spec{Title: "Draft the guide"})
+	var scope string
+	r.s.WaitFor(t, "the window holds its scope", func(string) bool {
+		scope = onLoop(r, func() string { s, _, _ := r.h.crew.Held(); return s })
+		return scope != ""
+	})
+	openTodos(t, r, "kb", '1')
+	r.s.WaitForText(t, "## Draft the guide")
+
+	// A, Scribe, an empty Instructions: line: the assign is written before anything is handed over
+	r.keys(t, key('A'))
+	r.s.WaitForText(t, "Scribe  (scribe)")
+	r.keys(t, enter())
+	r.s.WaitForText(t, "Instructions:")
+	r.keys(t, enter())
+	r.s.WaitFor(t, "the task assigned", func(string) bool {
+		x, ok := taskIn(t, d, "in-progress", "Draft the guide")
+		return ok && x.Assignee == "autodoc:scribe"
+	})
+	if got, ok := assignScope(t, d, tasks[0].ID); !ok || got != scope {
+		t.Fatalf("the store keeps scope %q for the assignment (found %v), want the window's own, %q", got, ok, scope)
+	}
 }
 
 // TestTodosAssignHandsTheTaskToAnAutoDocAgent: A on a task opens a picker of AutoDoc's own agents,

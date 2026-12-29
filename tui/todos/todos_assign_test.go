@@ -274,7 +274,7 @@ type scopedAgentCore struct {
 	scope string
 }
 
-func (c *scopedAgentCore) windowScope() string { return c.scope }
+func (c *scopedAgentCore) WindowScope() string { return c.scope }
 
 // TestTodosAssignCarriesTheWindowsScope: A assigns with the window's crew scope, so the window's
 // assignment feed (crewtodos.go) leaves this assignment to the hand-over A makes itself; a window
