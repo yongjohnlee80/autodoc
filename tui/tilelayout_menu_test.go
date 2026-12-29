@@ -273,9 +273,12 @@ func TestAnEdgeChosenTilesThePanelAsItIsNow(t *testing.T) {
 	r.s.WaitForText(t, "Float")
 	r.keys(t, key('t'))
 	r.s.WaitForText(t, "Bottom")
-	r.waitWithin(t, "the terminal's Layout stored Tiled", daemonWait, func() bool {
+	// stored, and its answer in: until then loadPrefs lays the write still waiting (Tiled) over the
+	// list it reads, and the reload below would keep it
+	r.waitWithin(t, "the terminal's Layout stored Tiled, no write or list out", daemonWait, func() bool {
 		p, err := d.db.Preferences(context.Background())
-		return err == nil && p[layoutKey("terminal")] == layoutTiled
+		return err == nil && p[layoutKey("terminal")] == layoutTiled &&
+			onLoop(r, func() bool { return len(r.h.prefWrites) == 0 && r.h.prefsLoading == 0 })
 	})
 	if err := d.db.SetPreference(context.Background(), layoutKey("terminal"), layoutFloat); err != nil {
 		t.Fatal(err)
