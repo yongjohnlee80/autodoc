@@ -20,3 +20,6 @@ func commandWords(line string) []Word { return POSIXWords(line) }
 
 // commandFirst is line's first simple command as /bin/sh reads it.
 func commandFirst(line string) (string, bool) { return POSIXFirstCommand(line) }
+
+// commandSimple is line's words, and whether they reach its program as written, as /bin/sh reads it.
+func commandSimple(line string) ([]Word, bool) { return simple(line, POSIXFirstCommand, POSIXWords) }
