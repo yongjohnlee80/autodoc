@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -115,7 +116,10 @@ func TestAFatalPanicKeepsTheDraftAndReports(t *testing.T) {
 	b := &openBuffer{n: 1}
 	b.file.dirty = true // and no editor buffer: keeping the text panics
 	h.buffers, h.active, h.file = []*openBuffer{b}, b, &b.file
-	err := h.ended(errors.Join(errors.New("ran"), &tuicore.PanicError{Value: feature.NamedPanic{Name: "App.render", Value: "bad frame"}, Stack: []byte("goroutine 1 [running]:\nRender()")}))
+	var err error
+	withStackRoom(func() { // keeping the text reads through a nil pointer
+		err = h.ended(errors.Join(errors.New("ran"), &tuicore.PanicError{Value: feature.NamedPanic{Name: "App.render", Value: "bad frame"}, Stack: []byte("goroutine 1 [running]:\nRender()")}))
+	})
 	if err == nil || !strings.Contains(err.Error(), "keeping the unsaved text panicked") {
 		t.Errorf("ended = %v", err)
 	}
@@ -133,6 +137,20 @@ func TestAFatalPanicKeepsTheDraftAndReports(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(crash, lastFatalFile)); !os.IsNotExist(err) {
 		t.Errorf("the note stays: %v", err)
 	}
+}
+
+// withStackRoom runs f with some 60 KB of its goroutine's stack free below it: for a cell that
+// reads through a nil pointer on purpose. Windows writes such a fault's record on the goroutine's
+// own stack before Go recovers it, nearly 13 KB on a processor with AMX, where Go (1.26.12) keeps
+// 4 KB: on a small stack the runtime ends the whole test binary, "exception dispatched below
+// goroutine stack bottom" (golang/go#81238). The frame held here makes the stack 128 KB at least,
+// and keeps it from being shrunk while f runs.
+//
+//go:noinline
+func withStackRoom(f func()) {
+	var room [64 << 10]byte
+	f()
+	runtime.KeepAlive(&room)
 }
 
 // TestCrashLogsKeepTheNewest: past crashKeep, the oldest logs go.

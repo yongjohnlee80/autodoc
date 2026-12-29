@@ -25,7 +25,8 @@ func TestAnOutsideFileHeldOpenSaysItIsInUse(t *testing.T) {
 	}
 	defer held.Close()
 	r.keys(t, decltest.Ctrl('s'))
-	r.waitStatus(t, "the file is in use by another program: try again in a moment")
+	// the save waits the hold out before it gives up, so this is a save's wait, not a frame's
+	r.waitSaveStatus(t, "the file is in use by another program: try again in a moment")
 	if s := onLoop(r, func() string { v, _ := r.h.p.Tree().Source("App.status"); return v.Raw }); strings.Contains(s, "remote") {
 		t.Fatalf("the status says %q: a file in use read as a remote daemon", s)
 	}

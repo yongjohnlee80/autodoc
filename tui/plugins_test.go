@@ -1169,7 +1169,7 @@ func TestAPluginIsToldTheThemeAndTheSizeItGot(t *testing.T) {
 		t.Fatalf("laid %dx%d; the screen:\n%s", w, h, r.s)
 	}
 	r.h.p.Post(func() { r.h.switchTheme("retro") })
-	r.s.WaitForText(t, "theme retro")
+	r.waitShown(t, "theme retro") // a whole layout's reload, then the plugin's own frame: no frame's clock
 }
 
 // ---------------------------------------------------------------- adding and managing
