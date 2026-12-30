@@ -183,16 +183,31 @@ func (pg *pgStore) startRenew(ctx context.Context) {
 // renew renews the store's lease every third of its length until the store closes.
 func (pg *pgStore) renew(ctx context.Context) {
 	defer close(pg.done)
+	wait := leaseTTL / 3
 	for {
-		// NOTE: a timed wait: the lease lasts its TTL from each renew, so one every third of it keeps
-		// the store's while two in a row fail
-		if !clock.Sleep(ctx, leaseTTL/3) {
+		// NOTE: a timed wait: the lease lasts its TTL from each renew
+		if !clock.Sleep(ctx, wait) {
 			return
 		}
-		if err := pg.lease.Renew(ctx); errors.Is(err, pglease.ErrLost) {
+		began := time.Now()
+		err := pg.lease.Renew(ctx)
+		if errors.Is(err, pglease.ErrLost) {
 			return // every write fails its fence from here: the store is another's
 		}
+		wait = renewWait(leaseTTL, time.Since(began), err)
 	}
+}
+
+// renewWait is how long to wait for the next renew of a lease of ttl after one that took took and
+// answered err. A renew that hangs is ended after a sixth of the TTL, and the lease counts as lost
+// five sixths after the last good one began. So a failed renew is tried again soon: a third later,
+// one that hung would have left no time for another. Two in a row may hang and the third still
+// begins in time.
+func renewWait(ttl, took time.Duration, err error) time.Duration {
+	if err != nil {
+		return ttl / 30
+	}
+	return max(ttl/3-took, 0)
 }
 
 // close stops the renew and releases the lease, on a context of its own: the caller's may have
