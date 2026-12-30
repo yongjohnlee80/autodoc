@@ -41,6 +41,9 @@ type grantKeeper struct {
 // one it was decided about.
 var errGrantStoreMoved = errors.New("the backend serves another store by now")
 
+// errGrantAnswerLost is what a change is told when its connection went before its answer came.
+var errGrantAnswerLost = errors.New("the connection was lost before the backend answered")
+
 // grantsAsked is what a question about a grant keeps from when it is asked, for grantLua.
 func (h *Host) grantsAsked() string {
 	if h.grantsOf == nil {

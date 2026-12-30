@@ -34,7 +34,7 @@ func TestPanelPreferenceRowsApplyLiveAndQueueWritesInOrder(t *testing.T) {
 		if !strings.Contains(status.Raw, "SPC g opens alpha") || r.h.agents.DefaultProfile() != "alpha" || len(r.h.agents.Profiles()) != 1 {
 			return false
 		}
-		want := [][2]string{{prefTermEdge, "left"}, {prefAgentEdge, "center"}, {agents.PrefAgentProfiles, json}, {agents.PrefAgentDefaultCodename, "alpha"}}
+		want := []prefWrite{{name: prefTermEdge, value: "left"}, {name: prefAgentEdge, value: "center"}, {name: agents.PrefAgentProfiles, value: json}, {name: agents.PrefAgentDefaultCodename, value: "alpha"}}
 		return reflect.DeepEqual(r.h.prefWrites[before:], want)
 	})
 	if !got {

@@ -527,6 +527,226 @@ func TestAnAnswerAboutOneStoresLaunchIsNoneAboutAnothers(t *testing.T) {
 	}
 }
 
+// TestALaunchAnsweredBetweenTwoStoresIsDecidedByTheSecond: a plugin's start, asked about over store
+// A, is answered while the window has no connection, or its Yes is lost with the connection. Store B
+// is the next. Nothing of it is kept in B: a start B allows runs, once and with no card, and one B
+// has no answer for is asked about.
+func TestALaunchAnsweredBetweenTwoStoresIsDecidedByTheSecond(t *testing.T) {
+	for _, c := range []struct {
+		name               string
+		yes, lost, allowed bool
+	}{
+		{"Yes, allowed there", true, false, true}, {"Yes, no answer there", true, false, false},
+		{"Yes, lost on its way", true, true, false}, {"No, allowed there", false, false, true}, {"No, no answer there", false, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			sock := restartSock(t)
+			notes := map[string][]string{"kb": {"a.md", "a\n"}}
+			opts := daemonOpts{version: "vB"}
+			if c.allowed {
+				opts.grants = map[string][]string{launchHolder("p"): {launchCapability}}
+			}
+			a := startDaemonWith(t, sock, notes, daemonOpts{version: "vA"})
+			sess, g := NewSession(sock, nil), &held{}
+			sess.SetBeforeCall(g.wait)
+			r := runProduct(t, sess)
+			started := 0 // the loop's
+			onLoop(r, func() bool { r.h.launchConsent("p", "P", func() { started++ }); return true })
+			r.waitWithin(t, "the card over A", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.asker.Pending }) })
+			answer := func() {
+				onLoop(r, func() bool {
+					if c.yes {
+						r.h.asker.Accepted()
+					} else {
+						r.h.asker.Rejected()
+					}
+					r.h.asker.Closed()
+					return true
+				})
+			}
+			if c.lost {
+				g.shut("grants.set")
+				answer()
+				r.waitWithin(t, "the Yes on its way", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.grants.out != nil }) })
+			}
+			a.stop()
+			r.waitWithin(t, "no connection", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.grants.gen == 0 }) })
+			if c.lost {
+				g.open("grants.set")
+			} else {
+				answer()
+			}
+			b := startDaemonWith(t, sock, notes, opts)
+			if c.allowed {
+				r.waitWithin(t, "the start B allows", daemonWait, func() bool { return onLoop(r, func() bool { return started > 0 }) })
+				if onLoop(r, func() bool { return r.h.asker.Pending }) {
+					t.Error("asked about a start B allows")
+				}
+			} else {
+				r.waitWithin(t, "the question about B", daemonWait, func() bool {
+					return onLoop(r, func() bool { return r.h.session.Version() == "vB" && r.h.asker.Pending && r.h.launchAsking["p"] })
+				})
+				if stored(t, b, launchHolder("p"), launchCapability) {
+					t.Error("a Yes over A is kept in B")
+				}
+			}
+			if got := launchPref(t, b, prefPluginLaunchDeclined); got != "" && got != "[]" {
+				t.Errorf("a No over A is kept in B: %s", got)
+			}
+			if n := onLoop(r, func() int { return started }); n != 0 && !c.allowed || n > 1 {
+				t.Errorf("started %d times", n)
+			}
+		})
+	}
+}
+
+// heldPref holds the first write of the preference name before it is sent, until release: the
+// writes after it wait.
+func heldPref(sess *Session, name string) (held chan struct{}, release func()) {
+	held, freed := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	sess.SetBeforeCall(func(method string, p []any) {
+		if method == "preference.set" && len(p) > 0 && p[0] == name {
+			once.Do(func() { close(held); <-freed })
+		}
+	})
+	return held, func() { close(freed) }
+}
+
+// refuse asks about the start of name on r and refuses it, behind a zoom that is on its way when
+// behind is set. held is closed as the write that is held (heldPref) goes out.
+func refuse(t *testing.T, r *running, behind bool, held chan struct{}, name string, start func()) {
+	t.Helper()
+	out := func() {
+		t.Helper()
+		select {
+		case <-held:
+		case <-time.After(daemonWait):
+			t.Fatal("the write to be held never went out")
+		}
+	}
+	if behind {
+		onLoop(r, func() bool { r.h.storePref(prefZoom, "110"); return true })
+		out()
+	}
+	onLoop(r, func() bool { r.h.launchConsent(name, name, start); return true })
+	r.waitWithin(t, "the card", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.asker.Pending }) })
+	onLoop(r, func() bool { r.h.asker.Rejected(); r.h.asker.Closed(); return true })
+	if got := onLoop(r, func() string { return r.h.prefs.Value(prefPluginLaunchDeclined) }); got != `["`+name+`"]` {
+		t.Fatalf("refused starts %s, want %s's", got, name)
+	}
+	if !behind {
+		out()
+	}
+}
+
+// TestARefusedStartWaitingToBeStoredIsItsStoresAlone: a No over store A waits behind another
+// preference's write, and the session reaches a daemon of store B, with refusals of its own. A's are
+// neither shown over B's nor written there, whether the write before it ends once B is adopted or
+// while there is no connection, and when the No was itself on its way.
+func TestARefusedStartWaitingToBeStoredIsItsStoresAlone(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		behind, away bool
+	}{{"freed on B", true, false}, {"freed with no connection", true, true}, {"on its way itself", false, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			sock := restartSock(t)
+			notes := map[string][]string{"kb": {"a.md", "a\n"}}
+			a := startDaemonWith(t, sock, notes, daemonOpts{version: "vA"})
+			sess := NewSession(sock, nil)
+			first := prefPluginLaunchDeclined
+			if c.behind {
+				first = prefZoom
+			}
+			held, release := heldPref(sess, first)
+			r := runProduct(t, sess)
+			refuse(t, r, c.behind, held, "p", func() { t.Error("p started") })
+			a.stop()
+			if c.away {
+				r.waitWithin(t, "no connection", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.grants.gen == 0 }) })
+				release()
+				r.waitWithin(t, "the refusal held", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.prefsHeld }) })
+			}
+			prefs := maps.Clone(testPrefs)
+			prefs[prefPluginLaunchDeclined] = `["only-b"]`
+			b := startDaemonWith(t, sock, notes, daemonOpts{version: "vB", prefs: prefs})
+			r.waitWithin(t, "B's grants and preferences", daemonWait, func() bool {
+				return onLoop(r, func() bool { return r.h.session.Version() == "vB" && r.h.luaPrefsRead })
+			})
+			shown := func() string { return onLoop(r, func() string { return r.h.prefs.Value(prefPluginLaunchDeclined) }) }
+			if got := shown(); got != `["only-b"]` {
+				t.Errorf("the refused starts over B are %s", got)
+			}
+			if !c.away {
+				release()
+			}
+			r.waitWithin(t, "nothing left to write", daemonWait, func() bool {
+				return onLoop(r, func() bool { return len(r.h.prefWrites) == 0 && r.h.prefsLoading == 0 && !r.h.prefsHeld })
+			})
+			if got, kept := shown(), launchPref(t, b, prefPluginLaunchDeclined); got != `["only-b"]` || kept != `["only-b"]` {
+				t.Errorf("the refused starts over B are %s, and %s in its store", got, kept)
+			}
+		})
+	}
+}
+
+// TestARefusedStartWaitsForItsOwnStore: as above, and the window connects to the same store again:
+// the No is shown all along, and stored there.
+func TestARefusedStartWaitsForItsOwnStore(t *testing.T) {
+	for _, away := range []bool{false, true} {
+		t.Run(map[bool]string{false: "freed once back", true: "freed with no store adopted"}[away], func(t *testing.T) {
+			t.Parallel()
+			d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+			sess := NewSession(d.sock, nil)
+			held, release := heldPref(sess, prefZoom)
+			r := runProduct(t, sess)
+			refuse(t, r, true, held, "p", func() { t.Error("p started") })
+			first := onLoop(r, func() uint64 { return r.h.grants.gen })
+			if away {
+				onLoop(r, func() bool { r.h.dropGrants(); return true }) // as start does before it connects
+				release()
+				r.waitWithin(t, "the refusal held", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.prefsHeld }) })
+				if got := launchPref(t, d, prefPluginLaunchDeclined); got != "" {
+					t.Errorf("written with no store adopted: %s", got)
+				}
+			}
+			onLoop(r, func() bool { r.h.start(); return true })
+			r.waitWithin(t, "the store again", daemonWait, func() bool {
+				return onLoop(r, func() bool { return r.h.grants.gen != 0 && r.h.grants.gen != first && r.h.luaPrefsRead })
+			})
+			if got := onLoop(r, func() string { return r.h.prefs.Value(prefPluginLaunchDeclined) }); got != `["p"]` {
+				t.Errorf("the refused starts shown are %s", got)
+			}
+			if !away {
+				release()
+			}
+			r.waitWithin(t, "the refusal stored", daemonWait, func() bool { return launchPref(t, d, prefPluginLaunchDeclined) == `["p"]` })
+		})
+	}
+}
+
+// TestAnotherStoreDecidesTheStartsAgain: a plugin that starts with the program is refused over store
+// A, and that is stored. The daemon that comes next serves store B, which allows it: it starts,
+// though the program was not started again.
+func TestAnotherStoreDecidesTheStartsAgain(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	installPlugin2(t, dir, "atstart", "service", "echo", "start = \"launch\"\n")
+	sock := restartSock(t)
+	notes := map[string][]string{"kb": {"a.md", "a\n"}}
+	a := startDaemonWith(t, sock, notes, daemonOpts{version: "vA"})
+	r := runTUI(t, NewSession(sock, nil).As(standInName).NoOlder(), Options{Product: &Product{Name: standInName}, Plugins: Plugins{Dir: dir, LogDir: t.TempDir(), Socket: sock}})
+	stopPluginRunsAtTheEnd(t, r)
+	r.waitWithin(t, "the card over A", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.asker.Pending && r.h.launchAsking["atstart"] }) })
+	onLoop(r, func() bool { r.h.asker.Rejected(); r.h.asker.Closed(); return true })
+	r.waitWithin(t, "the refusal in A", daemonWait, func() bool { return launchPref(t, a, prefPluginLaunchDeclined) == `["atstart"]` })
+	a.stop()
+	startDaemonWith(t, sock, notes, daemonOpts{version: "vB", grants: map[string][]string{launchHolder("atstart"): {launchCapability}}})
+	r.waitWithin(t, "the start B allows", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.plugins.running["atstart"] != nil }) })
+}
+
 // TestAnAnswerOlderThanTheCopyEndsNothing: an answer whose rev is below the copy's is not kept: the
 // copy, and a failed revoke's mark, stay. One of another generation is not kept either. A newer one
 // without the key ends the mark, so a later grant of it by any window holds.
