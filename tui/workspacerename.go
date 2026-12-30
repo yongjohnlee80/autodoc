@@ -70,11 +70,11 @@ func (h *Host) wsHeld(ws string) wsHold { return wsHold{h, len(h.wsRenames), ws}
 // now is the name that same workspace has by now, whoever has the old one.
 func (w wsHold) now() string { return w.h.wsSince(w.from, w.ws) }
 
-// renamed reports whether the workspace was renamed since, even if it has its old name back. A request's
-// answer is not to be used then: it was asked by a name that, when the daemon took it, may have been no
-// workspace's, or another's.
+// renamed reports whether the workspace was renamed since, even if it has its old name back, or its name
+// given to another. A request's answer is not to be used then: it was asked by a name that, when the
+// daemon took it, may have been no workspace's, or another's.
 func (w wsHold) renamed() bool {
-	return slices.ContainsFunc(w.h.wsRenames[w.from:], func(r wsRename) bool { return r.from == w.ws })
+	return slices.ContainsFunc(w.h.wsRenames[w.from:], func(r wsRename) bool { return r.from == w.ws || r.to == w.ws })
 }
 
 // wsSince is the name that the workspace called ws after the first from renames has now.
