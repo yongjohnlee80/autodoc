@@ -463,3 +463,61 @@ func TestAStepTheDeadlineCutsShortIsNotTheReason(t *testing.T) {
 		t.Error("the silent socket was never reached: the cell did not test the cut")
 	}
 }
+
+// TestAFinderReplacesASpawnAndHandoffs: a session given a spawn and a state directory as well, in
+// either order, starts no daemon, says it starts none, and neither writes nor heeds a handoff.
+func TestAFinderReplacesASpawnAndHandoffs(t *testing.T) {
+	for name, build := range map[string]func(s *Session, find func(context.Context) (Found, error), state string) *Session{
+		"the finder last": func(s *Session, find func(context.Context) (Found, error), state string) *Session {
+			return s.UseHandoffs(state).UseFinder(find)
+		},
+		"the finder first": func(s *Session, find func(context.Context) (Found, error), state string) *Session {
+			return s.UseFinder(find).UseHandoffs(state)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sock, state := ipc.ScratchAddr(shortDir(t), "s.sock"), t.TempDir()
+			f := &finder{answers: []Found{found(sock, "run-a", testStore)}}
+			spawned := false
+			s := build(NewSession(sock, func() (string, error) { spawned = true; return "", nil }).As("standin"), f.find, state)
+			s.SetProbeWindow(400 * time.Millisecond)
+			t.Cleanup(s.Close)
+			if s.CanSpawn() {
+				t.Error("a session with a finder says it starts daemons")
+			}
+			var ce *ConnectError
+			if err := s.Connect(within(t)); !errors.As(err, &ce) || spawned {
+				t.Errorf("with nothing answering: %v, spawned %v; want the deadline and no spawn", err, spawned)
+			}
+			if err := s.WriteHandoff(); err != nil || HasHandoff(state, sock) {
+				t.Errorf("a handoff: %v, written %v; want none written", err, HasHandoff(state, sock))
+			}
+		})
+	}
+}
+
+// TestAnotherUsersDaemonAtTheProbeEndsTheConnect: the hello is refused for its protocol, and by the
+// probe's dial another user's process holds the socket (played: ipc.PlayUser). That ends the
+// connect, as it does at the first dial.
+func TestAnotherUsersDaemonAtTheProbeEndsTheConnect(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("no peer credentials on " + runtime.GOOS)
+	}
+	sock := ipc.ScratchAddr(shortDir(t), "s.sock")
+	startRunSaying(t, sock, rpc.Protocol-1, rpc.Protocol-1, "run-a", map[string]any{"store_id": testStore})
+	s := foundSession(t, (&finder{}).find, 10*time.Second)
+	s.setAddr(sock)
+	ctx := within(t)
+	cli, err := s.dial(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cli.Call(ctx, "sys.hello", map[string]any{}); err != nil { // accepted as this user's by now
+		t.Fatal(err)
+	}
+	restore := ipc.PlayUser(os.Getuid() + 1)
+	defer restore()
+	if taken, again, err := s.helloFound(ctx, cli, found(sock, "run-a", testStore)); taken || !errors.Is(err, ipc.ErrOtherUser) {
+		t.Fatalf("another user's process at the probe: taken %v, again %v, %v; want ErrOtherUser to end the connect", taken, again, err)
+	}
+}

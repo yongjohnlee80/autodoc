@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -25,6 +26,13 @@ import (
 
 const installedStandInEnv = "AUTODOC_TEST_INSTALLED"
 
+// installedChildEnv marks the process the stand-in leaves behind when its folder has a child file:
+// it holds the stand-in's stdout and stderr for childHolds, longer than a cell allows a run.
+const (
+	installedChildEnv = "AUTODOC_TEST_INSTALLED_CHILD"
+	childHolds        = 25 * time.Second
+)
+
 // standInAutodoc is the stand-in's main: dir scripts it.
 func standInAutodoc(dir string) int {
 	argv, _ := json.Marshal(os.Args[1:])
@@ -38,6 +46,16 @@ func standInAutodoc(dir string) int {
 	if err := os.WriteFile(filepath.Join(dir, "pid"), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 97
+	}
+	if _, err := os.Stat(filepath.Join(dir, "child")); err == nil && os.Getenv(installedChildEnv) == "" {
+		cmd := exec.Command(os.Args[0]) // a process of its own that keeps its pipes
+		cmd.Env = append(os.Environ(), installedChildEnv+"=1")
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		_ = cmd.Start()
+	}
+	if os.Getenv(installedChildEnv) != "" {
+		time.Sleep(childHolds)
+		return 0
 	}
 	if _, err := os.Stat(filepath.Join(dir, "hang")); err == nil {
 		time.Sleep(time.Hour) // until its context ends it
@@ -261,6 +279,45 @@ func TestACancelledRunEndsTheInstalledAutodoc(t *testing.T) {
 	if !client.WaitGone(runCtx(t), pid, 20*time.Second) {
 		t.Errorf("the installed autodoc (pid %d) runs on after its run was cancelled", pid)
 	}
+}
+
+// TestARunEndsWithItsProcessNotItsPipes: the installed autodoc leaves a process behind that holds
+// its stdout and stderr. A run that ended well answers what it printed, one that failed answers its
+// own words, and one that is cancelled ends: none waits for the process left behind.
+func TestARunEndsWithItsProcessNotItsPipes(t *testing.T) {
+	soon := func(t *testing.T, began time.Time) {
+		t.Helper()
+		if took := time.Since(began); took > childHolds/2 {
+			t.Errorf("the run took %s, want it ended with its process", took)
+		}
+	}
+	t.Run("ended well", func(t *testing.T) {
+		a, _ := scriptedAutodoc(t, "", map[string]string{"child": "", "stdout": printedLine})
+		began := time.Now()
+		if got, err := a.daemon(runCtx(t)); err != nil || got != printedFound {
+			t.Errorf("daemon() = %+v, %v; want %+v", got, err, printedFound)
+		}
+		soon(t, began)
+	})
+	t.Run("failed", func(t *testing.T) {
+		a, _ := scriptedAutodoc(t, "", map[string]string{"child": "", "stderr": "autodoc: why\n", "exit": "1"})
+		began := time.Now()
+		var failed *runError
+		if _, err := a.daemon(runCtx(t)); !errors.As(err, &failed) || failed.text != "autodoc: why" {
+			t.Errorf("daemon() of a run that failed: %v, want its own words", err)
+		}
+		soon(t, began)
+	})
+	t.Run("cancelled", func(t *testing.T) {
+		a, _ := scriptedAutodoc(t, "", map[string]string{"child": "", "hang": ""})
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		began := time.Now()
+		if _, err := a.daemon(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("daemon() past its deadline: %v, want the deadline", err)
+		}
+		soon(t, began)
+	})
 }
 
 // TestAnAutodocThatIsNotInstalledSaysSo: with no binary at the path, the answer is that it is

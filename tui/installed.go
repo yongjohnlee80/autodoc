@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/rpc"
@@ -44,6 +45,9 @@ const (
 	exitCannotServe     = 3 // that build does not serve the protocol asked for: nothing was stopped
 )
 
+// runPipeWait bounds the wait for a run's output once its process has ended or been stopped.
+const runPipeWait = 2 * time.Second
+
 // runError is a run of the installed autodoc that ended in failure: its exit code, and what it
 // said.
 type runError struct {
@@ -65,6 +69,9 @@ func (a installedAutodoc) run(ctx context.Context, args ...string) ([]byte, erro
 	}
 	cmd := exec.CommandContext(ctx, a.bin, args...)
 	cmd.Env = a.env
+	// a process the binary started may hold its pipes open after it has ended: the run ends all the
+	// same, with what the binary itself printed
+	cmd.WaitDelay = runPipeWait
 	var said bytes.Buffer
 	cmd.Stderr = &said
 	out, err := cmd.Output()
@@ -72,6 +79,8 @@ func (a installedAutodoc) run(ctx context.Context, args ...string) ([]byte, erro
 	switch {
 	case err == nil:
 		return out, nil
+	case errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil:
+		return out, nil // it ended well; only its pipes outlived it
 	case ctx.Err() != nil:
 		return nil, ctx.Err() // ended with its context: the process was killed, and its exit says nothing
 	case errors.As(err, &exit):
