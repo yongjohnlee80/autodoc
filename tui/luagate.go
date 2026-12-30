@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -31,6 +32,21 @@ type grantKeeper struct {
 	// changeGrants gives holder caps, or takes them back, and tells then, which may be nil, once it
 	// is kept or has failed. nil: the preference keeps them.
 	changeGrants func(holder string, caps []string, on bool, then func(err error))
+	// grantsOf names the store whose grants the window shows. A question is about the store it was
+	// asked over: a Yes given after the window has moved to another is no answer about that one's
+	grantsOf func() string
+}
+
+// errGrantStoreMoved is what a change is told when the window has moved to another store than the
+// one it was decided about.
+var errGrantStoreMoved = errors.New("the backend serves another store by now")
+
+// grantsAsked is what a question about a grant keeps from when it is asked, for grantLua.
+func (h *Host) grantsAsked() string {
+	if h.grantsOf == nil {
+		return ""
+	}
+	return h.grantsOf()
 }
 
 // luaGrants is script.Grants over the grants kept.
@@ -81,6 +97,7 @@ func (h *Host) askLuaGrants() {
 			continue
 		}
 		h.luaAsking, h.luaShown = true, &a
+		asked := h.grantsAsked()
 		next := func() { h.luaAsking, h.luaShown = false, nil; h.p.Post(h.askLuaGrants) }
 		who := h.trf("autodoc.question.luagate.the_lua_script", a.script)
 		if name, ok := strings.CutPrefix(a.script, "plugin:"); ok {
@@ -92,7 +109,7 @@ func (h *Host) askLuaGrants() {
 			Title: h.trf("autodoc.question.luagate.let_use", who, strings.Join(open, ", ")),
 			Text:  luaGrantText(h.trf, open),
 			Yes:   h.tr("autodoc.question.luagate.allow"), No: h.tr("autodoc.question.luagate.not_now"),
-			OnYes:    func() { h.allowLua(a.script, open, next) },
+			OnYes:    func() { h.allowLua(a.script, open, asked, next) },
 			OnCancel: func() { h.grantAnswered(a.script, open, grantRefused); next() },
 		})
 		return
@@ -101,8 +118,8 @@ func (h *Host) askLuaGrants() {
 
 // allowLua is the card's Allow: script is told once its grant is kept, from what holds then (a
 // revoke of one of caps made since refuses it), and next asks the next card.
-func (h *Host) allowLua(script string, caps []string, next func()) {
-	h.grantLua(script, caps, func(err error) {
+func (h *Host) allowLua(script string, caps []string, asked string, next func()) {
+	h.grantLua(script, caps, asked, func(err error) {
 		how := grantAllowed
 		if err != nil {
 			how = grantUnsaved
@@ -114,9 +131,14 @@ func (h *Host) allowLua(script string, caps []string, next func()) {
 	})
 }
 
-// grantLua remembers that script may use caps, and tells then once it is kept.
-func (h *Host) grantLua(script string, caps []string, then func(err error)) {
+// grantLua remembers that script may use caps, and tells then once it is kept. asked is
+// grantsAsked's as the user was asked.
+func (h *Host) grantLua(script string, caps []string, asked string, then func(err error)) {
 	if h.changeGrants != nil {
+		if asked != h.grantsOf() {
+			then(errGrantStoreMoved)
+			return
+		}
 		h.changeGrants(script, caps, true, then)
 		return
 	}

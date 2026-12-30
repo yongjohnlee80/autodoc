@@ -44,7 +44,10 @@ type seams struct {
 
 	// grantReadRetry is the wait before a product window asks for its grants again, after the read
 	// everything waits for failed (productgrants.go).
-	grantReadRetry time.Duration
+	// grantReadWait is how long such a read may go without an answer before it counts as failed.
+	// NOTE: deadline: the window trusts the grants it has while it reads them again, and a backend
+	// that hangs says nothing.
+	grantReadRetry, grantReadWait time.Duration
 
 	// serverReady bounds the wait for a started agent server's socket; a server not listening by
 	// then is stopped, and the CLI isn't started. Read off the loop, by the agent's start.
@@ -173,6 +176,7 @@ var defaultSeams = seams{
 	pluginTermGrace: 1 * time.Second,
 	serverReady:     10 * time.Second,
 	grantReadRetry:  time.Second,
+	grantReadWait:   5 * time.Second,
 	terminalCardArm: 400 * time.Millisecond,
 	registry: registrySource{url: regindex.PagesURL + "index.json", cacheDir: func() (string, error) {
 		d, err := os.UserCacheDir()

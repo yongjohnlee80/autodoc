@@ -83,6 +83,7 @@ func (h *Host) askLaunch(a launchAsk) {
 	}
 	h.launchAsking[a.name] = true
 	done := func() { delete(h.launchAsking, a.name) }
+	asked := h.grantsAsked()
 	h.asker.AskWhenFree(feature.Question{
 		Title: h.trf("autodoc.question.pluginlaunch.start_the_plugin_with_autodoc", a.title),
 		Text:  h.trf("autodoc.question.pluginlaunch.it_is_a_program_of_its_own", a.name),
@@ -90,7 +91,7 @@ func (h *Host) askLaunch(a launchAsk) {
 		No:    h.tr("autodoc.question.pluginlaunch.no_not_with_autodoc"),
 		OnYes: func() {
 			// the plugin starts from the grant as it is kept, never beside the question
-			h.grantLua(launchHolder(a.name), []string{launchCapability}, func(err error) {
+			h.grantLua(launchHolder(a.name), []string{launchCapability}, asked, func(err error) {
 				done()
 				if err == nil && h.prefs.luaGrants[launchHolder(a.name)][launchCapability] {
 					a.start()

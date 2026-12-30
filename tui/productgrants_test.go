@@ -7,10 +7,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
 
 	"github.com/yongjohnlee80/autodoc/core/store"
+	"github.com/yongjohnlee80/autodoc/rpc"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
@@ -481,5 +483,179 @@ func TestAChangeAfterAFailureWaitsForItsOwnRead(t *testing.T) {
 	r.waitWithin(t, "the change that waited", daemonWait, func() bool { return r.granted("s", "b") })
 	if got := sent.all(); !reflect.DeepEqual(got, []string{"+s/a", "+s/b"}) {
 		t.Errorf("sent %q, want each once", got)
+	}
+}
+
+// TestADecisionAboutOneStoreIsNotCarriedToAnother: with store A, an Allow and a revoke wait behind a
+// recovery, a revoke has failed, and a card is open. The session then reaches a daemon of store B.
+// None of A's decisions is written to B or holds there, whoever waited is told, and a Yes on the
+// card opened over A grants nothing. To the same store the queue is kept (TestAChangeWaitsFor…).
+func TestADecisionAboutOneStoreIsNotCarriedToAnother(t *testing.T) {
+	t.Parallel()
+	sock := restartSock(t)
+	notes := map[string][]string{"kb": {"a.md", "a\n"}}
+	a := startDaemonWith(t, sock, notes, daemonOpts{version: "vA"})
+	if _, err := a.db.SetGrants(context.Background(), standInName, "s", []string{"kept"}, true); err != nil {
+		t.Fatal(err)
+	}
+	sess, sent := NewSession(sock, nil), &sentGrants{}
+	var fail atomic.Bool
+	sess.SetBeforeCall(sent.record)
+	sess.SetCallError(func(method string) error {
+		if fail.Load() && (method == "grants.set" || method == "grants.list") {
+			return errors.New("lost")
+		}
+		return nil
+	})
+	r := runProduct(t, sess)
+	fail.Store(true) // the recovery the first failure opens never closes on A
+	if err := r.changed(t, "s", "kept", false); err == nil {
+		t.Fatal("the revoke was to fail")
+	}
+	var told []error // the loop's
+	var answered []bool
+	onLoop(r, func() bool {
+		r.h.changeGrants("s", []string{"allowed"}, true, func(err error) { told = append(told, err) })
+		r.h.changeGrants("s", []string{"kept"}, false, func(err error) { told = append(told, err) })
+		r.h.onGrantAnswered = func(_ string, _ []string, allowed bool) { answered = append(answered, allowed) }
+		r.h.luaPrefsRead = true
+		luaGrants{r.h}.Request("card.lua", []string{"editor.write"})
+		return true
+	})
+	r.waitWithin(t, "the card over A", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.luaAsking && r.h.asker.Pending }) })
+	before := len(sent.all())
+	a.stop()
+	b := startDaemonWith(t, sock, notes, daemonOpts{version: "vB"})
+	if _, err := b.db.SetGrants(context.Background(), standInName, "s", []string{"kept"}, true); err != nil {
+		t.Fatal(err)
+	}
+	fail.Store(false)
+	r.waitWithin(t, "B's grants", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.session.Version() == "vB" && r.h.grants.read })
+	})
+	if !onLoop(r, func() bool {
+		return len(told) == 2 && errors.Is(told[0], errGrantStoreMoved) && errors.Is(told[1], errGrantStoreMoved)
+	}) {
+		t.Error("the changes that waited were not told that the store is another")
+	}
+	if !r.granted("s", "kept") {
+		t.Error("a revoke of A's grant refuses B's")
+	}
+	r.keys(t, key('a')) // Allow, on the card opened over A
+	r.waitWithin(t, "the card's answer", daemonWait, func() bool { return onLoop(r, func() bool { return len(answered) == 1 }) })
+	if onLoop(r, func() bool { return answered[0] }) || r.granted("card.lua", "editor.write") {
+		t.Error("a Yes over A granted a capability on B")
+	}
+	if err := r.changed(t, "s", "new", true); err != nil { // what is sent from here goes behind all that was
+		t.Fatal(err)
+	}
+	if got := sent.all()[before:]; !reflect.DeepEqual(got, []string{"+s/new"}) {
+		t.Errorf("sent to B: %q, want its own change alone", got)
+	}
+	if stored(t, b, "s", "allowed") || stored(t, b, "card.lua", "editor.write") {
+		t.Error("a decision about A is stored in B")
+	}
+}
+
+// TestAnotherWindowsRevokeIsHeardThoughItsReadFails: another window's revoke is told by an event,
+// or lost with an expired cursor, and the read that follows fails. From the failure nothing is
+// granted, no question is asked, and the read is asked again until it answers: then what was taken
+// back is refused and the rest is held again. A plain read does not close an open recovery.
+func TestAnotherWindowsRevokeIsHeardThoughItsReadFails(t *testing.T) {
+	for _, how := range []string{"the event", "an expired cursor"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			d := startDaemonWith(t, "", map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{events: true})
+			for _, c := range []string{"taken", "kept"} {
+				if _, err := d.db.SetGrants(context.Background(), standInName, "s", []string{c}, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sess := NewSession(d.sock, nil)
+			var fail, expire atomic.Bool
+			var failed atomic.Int32
+			sess.SetCallError(func(method string) error {
+				switch {
+				case method == "grants.list" && fail.Load():
+					failed.Add(1)
+					return errors.New("not now")
+				case method == "sys.events" && expire.CompareAndSwap(true, false):
+					return &golibrpc.Error{Code: rpc.CodeCursorExpired, Message: "too far behind"}
+				}
+				return nil
+			})
+			r := runProduct(t, sess)
+			if !r.granted("s", "taken") || !r.granted("s", "kept") {
+				t.Fatal("the grants were not read")
+			}
+			fail.Store(true)
+			if how == "the event" {
+				other := runProduct(t, NewSession(d.sock, nil))
+				if err := other.changed(t, "s", "taken", false); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if _, err := d.db.SetGrants(context.Background(), standInName, "s", []string{"taken"}, false); err != nil {
+					t.Fatal(err)
+				}
+				expire.Store(true)
+			}
+			r.waitWithin(t, "a failed read", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.grants.stale }) })
+			if r.granted("s", "taken") || r.granted("s", "kept") || r.shownGrants("s", "taken") || onLoop(r, func() bool { return r.h.luaPrefsRead }) {
+				t.Error("a copy known to be out of date still grants, or a question would be asked over it")
+			}
+			r.waitWithin(t, "the read asked again", daemonWait, func() bool { return failed.Load() >= 2 })
+			fail.Store(false)
+			r.waitWithin(t, "the read that answers", daemonWait, func() bool { return r.granted("s", "kept") })
+			if r.granted("s", "taken") || !onLoop(r, func() bool { return r.h.luaPrefsRead }) {
+				t.Error("the revoke was not heard, or the questions still wait")
+			}
+		})
+	}
+}
+
+// TestAReadThatHangsCountsAsFailed: another window's revoke is told, and the read that follows is
+// neither answered nor refused, while more changes keep being told, each with a read of its own.
+// The window trusts what it has for the wait of the first such read and no longer.
+func TestAReadThatHangsCountsAsFailed(t *testing.T) {
+	const wait = 700 * time.Millisecond
+	sm := tune(t)
+	sm.grantReadWait, sm.grantReadRetry = wait, 50*time.Millisecond
+	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+	set := func(capability string, on bool) {
+		t.Helper()
+		if _, err := d.db.SetGrants(context.Background(), standInName, "s", []string{capability}, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("taken", true)
+	set("kept", true)
+	sess, g := NewSession(d.sock, nil), &held{}
+	sess.SetBeforeCall(g.wait)
+	r := runProduct(t, sess)
+	g.shut("grants.list")
+	set("taken", false)
+	began := time.Now()
+	onLoop(r, func() bool { r.h.loadGrants(); return true })
+	if !r.granted("s", "taken") {
+		t.Error("the copy is refused while its read is only on its way")
+	}
+	for r.granted("s", "taken") {
+		if time.Since(began) > 20*wait {
+			t.Fatal("a revoked capability is held for as long as the read hangs")
+		}
+		time.Sleep(wait / 4) // told of more, sooner than any read is late
+		onLoop(r, func() bool { r.h.loadGrants(); return true })
+	}
+	if took := time.Since(began); took < wait/2 {
+		t.Errorf("the copy was refused after %s, want its read's own wait of %s", took, wait)
+	}
+	if r.granted("s", "kept") {
+		t.Error("a copy known to be out of date still grants")
+	}
+	g.open("grants.list")
+	r.waitWithin(t, "a read that answers", daemonWait, func() bool { return r.granted("s", "kept") })
+	if r.granted("s", "taken") {
+		t.Error("the revoke was not heard")
 	}
 }
