@@ -197,12 +197,13 @@ func (s *Server) hello(ctx context.Context, p sysHello) (*helloJSON, error) {
 		return nil, &golibrpc.Error{Code: CodeProtocolMismatch,
 			Message: fmt.Sprintf("protocol mismatch: client %d, server %d (serves %d to %d)", proto, Protocol, MinProtocol, Protocol)}
 	}
-	sess.SetValue(sessHello, true)
 	sess.SetValue(sessProtocol, proto)
 	reply.Protocol = proto
 	reply.Client = newClientToken(name + who(name, info))
-	sess.SetValue(sessClient, reply.Client)
+	sess.SetValue(sessIdent, ident{name: name, client: reply.Client})
 	sess.SetValue(sessCaller, s.caller(ctx, info["crew"]))
+	// Last: it opens the gate, and a request already sent behind this hello must find who it is from.
+	sess.SetValue(sessHello, true)
 	if s.events != nil {
 		// where this client's sys.events begins: what happened before it connected is in its snapshot
 		if _, head, _, err := s.events.Events(ctx, -1, 1); err == nil {

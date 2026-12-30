@@ -137,7 +137,7 @@ func newWireRec(t *testing.T, srv *Server) *wireRec {
 	sess := &golibrpc.Session{}
 	sess.SetValue(sessHello, true)
 	sess.SetValue(sessProtocol, Protocol)
-	sess.SetValue(sessClient, "wire#00000000")
+	sess.SetValue(sessIdent, ident{name: "wire", client: "wire#00000000"})
 	return &wireRec{t: t, srv: srv, sess: sess, out: map[string]*strings.Builder{}}
 }
 

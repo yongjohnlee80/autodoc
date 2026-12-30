@@ -128,7 +128,8 @@ func (s *Server) serve(v module.Verb, errs []module.PublicError) golibrpc.Handle
 		ctx = context.WithValue(ctx, sessionKey{}, req.Session)
 		ctx = module.WithConn(ctx, req.Session) // the connection's own: one Session per connection, whatever its hellos
 		ctx = module.WithCaller(ctx, callerOf(req.Session))
-		return h(module.WithClient(ctx, clientOf(req.Session)), req)
+		ctx = withIdent(ctx, req.Session)
+		return h(module.WithClient(ctx, requestIdent(ctx).client), req)
 	}
 }
 

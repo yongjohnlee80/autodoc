@@ -98,6 +98,32 @@ const (
 	PrefUpdatedAt PreferenceField = "updated_at"
 )
 
+// Grant is one grant of a program that is not AutoDoc: holder may use capability in product.
+type Grant struct{ Product, Holder, Capability string }
+
+// GrantField names a product_grant column.
+type GrantField string
+
+const (
+	GrantProduct    GrantField = "product"
+	GrantHolder     GrantField = "holder"
+	GrantCapability GrantField = "capability"
+)
+
+// GrantRev is the count of the changes made to one product's grants.
+type GrantRev struct {
+	Product string
+	Rev     int64
+}
+
+// GrantRevField names a product_grant_rev column.
+type GrantRevField string
+
+const (
+	GrantRevProduct GrantRevField = "product"
+	GrantRevRev     GrantRevField = "rev"
+)
+
 // Provider is an embedding provider. APIKey is the key as the store keeps it, sealed.
 type Provider struct {
 	ID                   int64
@@ -309,6 +335,8 @@ type tables struct {
 	connections *dao.Schema[*Connection, ConnectionField, noSort, int64]
 	models      *dao.Schema[*Model, ModelField, noSort, string]
 	events      *dao.Schema[*Event, EventField, noSort, int64]
+	grants      *dao.Schema[*Grant, GrantField, noSort, string]
+	grantRevs   *dao.Schema[*GrantRev, GrantRevField, noSort, string]
 	declared    []any // every package's own declared tables (declare.go)
 }
 
@@ -496,5 +524,22 @@ func newTables(c dao.DataConn) *tables {
 				EventAt:        col("event", EventAt, func(e *Event) any { return &e.At }),
 			}),
 			dao.SortMap[*Event, EventField, noSort, int64](map[noSort]string{BySeq: `"event"."seq"`})),
+		// Neither grants table has a key of one column that a caller names, so neither has a dao.ID.
+		grants: dao.New[*Grant, GrantField, noSort, string](c,
+			dao.Table[*Grant, GrantField, noSort, string]("product_grant"),
+			dao.Fields[*Grant, GrantField, noSort, string](map[GrantField]dao.Field[*Grant]{
+				GrantProduct:    col("product_grant", GrantProduct, func(g *Grant) any { return &g.Product }),
+				GrantHolder:     col("product_grant", GrantHolder, func(g *Grant) any { return &g.Holder }),
+				GrantCapability: col("product_grant", GrantCapability, func(g *Grant) any { return &g.Capability }),
+			}),
+			dao.Conflict[*Grant, GrantField, noSort, string](GrantProduct, GrantHolder, GrantCapability),
+			dao.SortMap[*Grant, GrantField, noSort, string](map[noSort]string{ByKey: `"product_grant"."holder", "product_grant"."capability"`})),
+		grantRevs: dao.New[*GrantRev, GrantRevField, noSort, string](c,
+			dao.Table[*GrantRev, GrantRevField, noSort, string]("product_grant_rev"),
+			dao.Fields[*GrantRev, GrantRevField, noSort, string](map[GrantRevField]dao.Field[*GrantRev]{
+				GrantRevProduct: col("product_grant_rev", GrantRevProduct, func(r *GrantRev) any { return &r.Product }),
+				GrantRevRev:     col("product_grant_rev", GrantRevRev, func(r *GrantRev) any { return &r.Rev }),
+			}),
+			dao.Conflict[*GrantRev, GrantRevField, noSort, string](GrantRevProduct)),
 	}
 }

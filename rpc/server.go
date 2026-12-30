@@ -233,6 +233,11 @@ import (
 // inbox.list's more, true when a page holds the items it could (by count or by bytes) and an older
 // one is there below the last; the undeliverable notices are the newest only, never paged, so their
 // more is false. A client below 53 reads items alone and pages on until a page comes back empty.
+// Protocol 56 is the grants of a program that is not AutoDoc
+// (docs/decisions/contract.md#another-programs-grants-are-its-own):
+// grants.list and grants.set, for a session whose hello gave that program's name. They answer
+// "unsupported" to AutoDoc's own sessions and to one with no name, and are bound to no script.
+//
 // Protocol 55 is a file the system refused (rpc.file_refused, -32023): held by another program, a
 // Windows sharing or lock violation, or not permitted, answered by file.* and doc.* as such, where it
 // was an internal error. A client that doesn't know the code reads its message.
@@ -242,7 +247,7 @@ import (
 // mail to a bare agent assignee from that scope goes (own, another project's, none, or ambiguous,
 // with a warning when nobody will be told). crew routes nothing. A session below 54 is refused
 // crew, and its answers carry no reach.
-const Protocol int64 = 55
+const Protocol int64 = 56
 
 // MinProtocol is the oldest protocol this build still serves. A session keeps the protocol it
 // declared: a verb added after it answers as an unknown method, as an older daemon would, and every
@@ -394,6 +399,17 @@ type Preferences interface {
 	SetPreference(ctx context.Context, name, value string) error
 }
 
+// Grants is what the grants verbs need of the store (store.Store has both): one program's grants,
+// by its name. A server whose Preferences is no Grants answers the grants verbs that it cannot.
+type Grants interface {
+	Grants(ctx context.Context, product string) (store.Grants, error)
+	SetGrants(ctx context.Context, product, holder string, caps []string, on bool) (store.Grants, error)
+}
+
+// New finds the Grants in the Preferences it is given, so a store that stopped being one would only
+// be a server that answers "unsupported": this line makes it a build that fails.
+var _ Grants = (*store.Store)(nil)
+
 // Server is the API over the daemon's workspaces.
 type Server struct {
 	reg          registrations.Tables // the build's registrations, sys.capabilities reports them
@@ -405,6 +421,7 @@ type Server struct {
 	rpc          *golibrpc.Server
 	workspaces   Workspaces
 	preferences  Preferences
+	grants       Grants // the store's, when what keeps the preferences keeps grants too; nil: none
 	embeddings   Embeddings
 	setup        embeddingSetup // the embeddings', when they set a model up (embedsetup.go)
 	rankers      Rankers
@@ -511,6 +528,7 @@ func New(workspaces Workspaces, version string, opts ...Option) *Server {
 		version: version, instance: hex.EncodeToString(id[:]), reg: o.reg, disks: o.disks, guard: o.guard, taskFiles: o.taskFiles, profiler: o.profiler, storeID: o.storeID, storeEngine: o.storeEngine, storeSchema: o.storeSchema, setters: settersOf(workspaces), ownDirs: workspace.CanonicalDirs(o.ownDirs),
 		modelContext: modelContextOf(o.embeddings), setup: setupOf(o.embeddings),
 		verbs: map[string]verb{}, legacy: map[string]verb{}, stop: make(chan struct{})}
+	s.grants, _ = o.preferences.(Grants) // what keeps the preferences keeps the grants: the daemon's store has both
 	ropts := []golibrpc.Option{golibrpc.WithLogger(o.log), golibrpc.MaxMessageBytes(MaxMessage), golibrpc.WithGate(s.gate)}
 	if o.listener != nil {
 		ropts = append(ropts, golibrpc.WithListener(o.listener))
@@ -528,6 +546,7 @@ func (s *Server) register() {
 	s.own(s.scaffoldVerb())
 	s.own(s.configureVerb())
 	s.own(s.preferenceVerbs()...)
+	s.own(s.grantsVerbs()...)
 	s.own(s.searchVerbs()...)
 	s.own(s.indexVerbs()...)
 	s.own(s.graphVerbs()...)
@@ -665,6 +684,10 @@ var errNoSuchWorkspace = errors.New("rpc: no such workspace")
 
 // errNoPreferences answers the preference verbs of a server given no Preferences.
 var errNoPreferences = errors.New("rpc: this server keeps no preferences")
+
+// errNoGrants answers the grants verbs of a session that has no program of its own, and of a
+// server given no Grants.
+var errNoGrants = errors.New("rpc: this session has no grants of its own")
 
 var errNoEvents = errors.New("rpc: this server keeps no event log")
 

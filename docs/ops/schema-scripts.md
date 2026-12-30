@@ -82,6 +82,8 @@ A new workspace-owned table follows the same rule.
 | `ranker_usage` | a ranker's requests, texts, tokens and failures by day (000013) | `(ranker_id, day)` |
 | `ranker_log` | a ranker's recent calls, the last 200 kept (000013) | `id` |
 | `preference` | a client's preference, by name: the store's, not a workspace's (000002) | `name` |
+| `product_grant` | a grant of a program that is not AutoDoc, by that program's name: a holder (a script, a plugin, an agent) may use a capability in it; the store's, not a workspace's (000038) | `(product, holder, capability)` |
+| `product_grant_rev` | the count of the changes made to one program's grants: it rises by one a change, whether a row changed or not (000038) | `product` |
 | `workspace_pattern` | an include or exclude pattern of a workspace, in order | `(workspace_id, kind, ord)` |
 | `workspace_graph_only` | a graph_only pattern of a workspace, in order: paths indexed for the graph, never for search (000021, [graph-only indexing](../decisions/todos.md#graph-only-indexing)) | `(workspace_id, ord)` |
 | `workspace_connection` | a workspace's source or destination database: engine, sealed DSN, schema ([databases attach to a workspace](../decisions/store.md#databases-attach-to-a-workspace)) | `(workspace_id, role)` |
