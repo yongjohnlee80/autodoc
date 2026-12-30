@@ -66,8 +66,10 @@ func (h *Host) compareRegistrations() {
 	case theirs.StrictSubsetOf(own) && !h.registrationOffered:
 		h.registrationOffered = true
 		h.registrationTarget = h.connectedTarget() // what Restart stops is the backend this question names
+		h.registrationTarget.registrations = true
 		h.set("App.registrationQuestion", h.trf("autodoc.text.registrations.this_backend_autodoc_lacks_which_this_build_read", h.session.Version(), lacks))
-		h.set("App.canRestartRegistrations", h.session.CanSpawn())
+		// a backend that names no run cannot be the one a restart stops: none is offered
+		h.set("App.canRestartRegistrations", h.canRestart() && h.registrationTarget.instance != "")
 		h.open("registrations")
 	case theirs.StrictSubsetOf(own), own.StrictSubsetOf(theirs):
 		// offered once already, or the daemon reads more than this build: its own say
@@ -81,6 +83,9 @@ func (h *Host) compareRegistrations() {
 // over this connection, and the reconnect starts this build in its place.
 func (h *Host) restartForRegistrations() {
 	h.closeDialog("registrations")
+	if h.registrationTarget.instance == "" {
+		return // the dialog offered no restart
+	}
 	h.registrationRestart = true
 	h.restartConfirmed(h.registrationTarget)
 }
