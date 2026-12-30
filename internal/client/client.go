@@ -57,6 +57,11 @@ type Session struct {
 	// a Connect that spawns dials it from then on.
 	resolve    func(ctx context.Context) string
 	configured string
+	// find, when set, names the daemon at each Connect, in place of an address and a spawn
+	// (UseFinder): the session resolves no socket and starts no daemon of its own
+	find func(ctx context.Context) (Found, error)
+	// noOlder holds the session to this build's protocol, whatever its name (NoOlder)
+	noOlder bool
 	// storePath, when set, is the store this session must find served: a daemon that answers with
 	// another store's id is refused (StoreMismatchError)
 	storePath string
@@ -136,6 +141,42 @@ func NewSession(addr string, spawn func() (string, error)) *Session {
 // still serves it (rpc.MinProtocol), so a client that is not the TUI survives a protocol apart.
 func (s *Session) As(name string) *Session {
 	s.name = name
+	return s
+}
+
+// Found is a daemon as something outside the session found it: where it answers, and what its own
+// hello said it serves and which run it is. A session with a finder takes a connection only when
+// the hello on that connection says the same.
+type Found struct{ Address, StoreID, Engine, Schema, Instance string }
+
+// is reports whether hello, a sys.hello's answer, is the daemon f names: the same run, serving the
+// same store (and on PostgreSQL the same engine and schema; both are empty for a SQLite store, on
+// either side). An empty instance matches nothing: a daemon that cannot be told from another is
+// not the one that was found.
+func (f Found) is(hello map[string]any) bool {
+	instance, _ := hello["instance"].(string)
+	storeID, _ := hello["store_id"].(string)
+	engine, _ := hello["engine"].(string)
+	schema, _ := hello["schema"].(string)
+	return f.Instance != "" && instance == f.Instance && storeID == f.StoreID && engine == f.Engine && schema == f.Schema
+}
+
+// UseFinder has find name the daemon at each Connect, in place of an address and a spawn: a
+// program that runs on another program's daemon asks that program where it is, and never starts,
+// resolves or restarts one by rules of its own. Connect then takes only the daemon find named
+// (connectFound). Such a session starts no daemon (CanSpawn is false) and keeps no handoffs.
+func (s *Session) UseFinder(find func(ctx context.Context) (Found, error)) *Session {
+	s.find = find
+	return s
+}
+
+// NoOlder holds the session to this build's protocol, whatever its name. A daemon that refuses it
+// is a *MismatchError, an older one kept as Stale(), as for rpc.TUIName: the hello is never said
+// again at the daemon's protocol, which would give a program written against this build's verbs a
+// session that lacks some of them. A daemon that admits it is used, a newer one included: the
+// check of server_protocol stays rpc.TUIName's alone.
+func (s *Session) NoOlder() *Session {
+	s.noOlder = true
 	return s
 }
 
@@ -268,6 +309,9 @@ func (s *Session) Connect(ctx context.Context) error {
 	if oldPoll != nil {
 		_ = oldPoll.Close()
 	}
+	if s.find != nil {
+		return s.connectFound(ctx)
+	}
 	if s.resolve != nil {
 		s.setAddr(s.resolve(ctx))
 	}
@@ -326,6 +370,12 @@ func (s *Session) Connect(ctx context.Context) error {
 		_ = cli.Close()
 		return err
 	}
+	s.adopt(cli, m)
+	return nil
+}
+
+// adopt makes cli the session's connection, with what its hello said.
+func (s *Session) adopt(cli *golibrpc.Client, m map[string]any) {
 	v, _ := m["version"].(string)
 	pid, _ := m["pid"].(int64)
 	token, _ := m["client"].(string)
@@ -337,14 +387,143 @@ func (s *Session) Connect(ctx context.Context) error {
 	s.client, s.version, s.pid, s.stale, s.token, s.head, s.storeID = cli, v, pid, nil, token, head, storeID
 	s.instance, s.proto = instance, proto
 	s.mu.Unlock()
-	return nil
+}
+
+// errNotTheDaemonFound is a daemon that answered where the finder pointed and is not the one it
+// named: another took its place between the find and the hello. The next find names what is there.
+var errNotTheDaemonFound = errors.New("the daemon that answered is not the one that was found")
+
+// connectFound is Connect for a session with a finder. Each round asks the finder for the daemon,
+// dials it, and says hello at this build's protocol; the connection is taken only when that hello
+// names the daemon found (Found.is). ONE deadline, from here, bounds every find, dial, hello, probe
+// and wait between rounds: a run of dials that succeed and hellos from a daemon that is not the one
+// found spends it as failed dials do, and ends as a *ConnectError. The older daemon an earlier
+// Connect kept (Stale) is dropped first: it is not this Connect's.
+//
+// A hello refused for its protocol names no daemon, so the daemon is probed on a connection of its
+// own. Only when the probe reaches the very run that was found is that a mismatch, with an older
+// one kept as Stale, the run a restart may name. A probe that reaches another daemon keeps
+// nothing: the next round finds it, and it may admit this build. The hello is never said again at
+// the daemon's protocol (NoOlder's rule, which a session with a finder always keeps).
+//
+// The finder's own error ends Connect with it, whole: it is the other program's word for why no
+// daemon can be had. So does a socket another user's process listens on, at once. Every
+// connection that is not taken is closed.
+func (s *Session) connectFound(parent context.Context) error {
+	s.mu.Lock()
+	s.stale = nil
+	s.mu.Unlock()
+	ctx, cancel := context.WithDeadline(parent, time.Now().Add(s.window))
+	defer cancel()
+	backoff := 100 * time.Millisecond
+	// last is why the latest whole round gave no session. A step the deadline cut short says only
+	// that time ran out, so it stands as the reason only when no round came before it.
+	var last error
+	deadline, _ := ctx.Deadline()
+	over := func() bool { return ctx.Err() != nil || !time.Now().Before(deadline) }
+	note := func(err error) {
+		if last == nil || !over() {
+			last = err
+		}
+	}
+	for {
+		f, err := s.find(ctx)
+		if err != nil {
+			if over() {
+				note(err)
+				return s.foundEnded(ctx, parent, last)
+			}
+			return err
+		}
+		s.setAddr(f.Address)
+		cli, err := s.dial(ctx)
+		switch {
+		case errors.Is(err, ipc.ErrOtherUser):
+			return err // another user's process holds the socket: no wait makes it this user's
+		case err != nil:
+			note(err)
+		default:
+			taken, again, err := s.helloFound(ctx, cli, f)
+			var mismatch *MismatchError
+			switch {
+			case taken:
+				return nil
+			case err != nil && !errors.As(err, &mismatch) && over():
+				note(err) // the deadline cut the hello short: the connect's end, not the daemon's answer
+				return s.foundEnded(ctx, parent, last)
+			case err != nil:
+				return err
+			}
+			note(again)
+		}
+		select {
+		case <-ctx.Done():
+			return s.foundEnded(ctx, parent, last)
+			// NOTE: the daemon is another process, started or replaced by a third: nothing tells this
+			// one when the daemon found answers, so the find is asked again, the wait doubling to
+			// 2 s, bounded by the one deadline.
+		case <-time.After(backoff):
+		}
+		backoff = min(backoff*2, 2*time.Second)
+	}
+}
+
+// foundEnded is how connectFound ends with its context done: the caller's own cancellation as it
+// is, and the session's deadline as a *ConnectError with the last step's error.
+func (s *Session) foundEnded(ctx, parent context.Context, last error) error {
+	<-ctx.Done() // a step can see the deadline pass a moment before the context does
+	if err := parent.Err(); err != nil {
+		return err
+	}
+	return &ConnectError{Addr: s.address(), Window: s.window, Last: last}
+}
+
+// helloFound says hello on cli, a connection to where f was found. taken: the hello named f, and
+// cli is the session's. err: Connect ends with it (a mismatch, or a hello that failed otherwise).
+// Neither: again is why this round gave no session, and the next round finds the daemon again.
+// cli is closed unless it was taken.
+func (s *Session) helloFound(ctx context.Context, cli *golibrpc.Client, f Found) (taken bool, again, err error) {
+	res, herr := cli.Call(ctx, "sys.hello", s.helloInfo(rpc.Protocol))
+	m, _ := res.(map[string]any)
+	var re *golibrpc.Error
+	switch {
+	case herr == nil && f.is(m):
+		s.adopt(cli, m)
+		return true, nil, nil
+	case herr == nil:
+		_ = cli.Close()
+		return false, errNotTheDaemonFound, nil
+	case errors.As(herr, &re) && re.Code == rpc.CodeProtocolMismatch:
+		_ = cli.Close() // a refused hello spends its connection: the probe is a new one
+		info, perr := s.probe(ctx)
+		switch {
+		case perr != nil:
+			return false, fmt.Errorf("hello: protocol mismatch, and the probe failed: %w", perr), nil
+		case info.Instance != "" && info.Instance == f.Instance:
+			if info.Protocol < rpc.Protocol {
+				s.mu.Lock()
+				s.stale = &info
+				s.mu.Unlock()
+			}
+			return false, nil, &MismatchError{Client: rpc.Protocol, Server: info.Protocol, Version: info.Version}
+		case info.Instance == "" && f.Instance == "":
+			// a daemon too old to say its run: refused by its versions, with nothing kept as stale,
+			// so no restart of it can be offered
+			return false, nil, &MismatchError{Client: rpc.Protocol, Server: info.Protocol, Version: info.Version}
+		}
+		return false, errNotTheDaemonFound, nil // another daemon answers by now: it may admit this build
+	}
+	_ = cli.Close()
+	return false, nil, fmt.Errorf("hello: %w", herr)
 }
 
 // hello says hello on cli at this build's protocol, and answers with the connection that was
 // admitted and its reply; it closes cli when it fails. The TUI is held to this build's protocol: a
 // daemon that refuses it, or admits it at another, is a mismatch (and an older one is kept as
-// Stale). Another client, refused by an older daemon this build still serves, says hello again at
-// that daemon's protocol, on a new connection: a refused hello spends its session for good.
+// Stale). A session that asked to be held to it (NoOlder) gets the same mismatch from a daemon
+// that refuses it. Any other client, refused by an older daemon this build still serves, says
+// hello again at that daemon's protocol, on a new connection: a refused hello spends its session
+// for good.
 func (s *Session) hello(ctx context.Context, cli *golibrpc.Client) (*golibrpc.Client, map[string]any, error) {
 	res, err := cli.Call(ctx, "sys.hello", s.helloInfo(rpc.Protocol))
 	if err != nil {
@@ -353,7 +532,7 @@ func (s *Session) hello(ctx context.Context, cli *golibrpc.Client) (*golibrpc.Cl
 		if !errors.As(err, &re) || re.Code != rpc.CodeProtocolMismatch {
 			return nil, nil, fmt.Errorf("hello: %w", err)
 		}
-		if s.name == rpc.TUIName {
+		if s.name == rpc.TUIName || s.noOlder {
 			return nil, nil, s.mismatch(ctx)
 		}
 		info, err := s.probe(ctx)
