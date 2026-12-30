@@ -293,15 +293,16 @@ type Host struct {
 	refusedNoted bool
 	// awaitExit waits for a stopped daemon's process to go (waitGone); a test's daemon shares the
 	// test's process, so its test waits on the daemon instead
-	awaitExit func(ctx context.Context, pid int64) bool
-	where     string // the status line's "autodoc <version> · <workspace>", or why there is none
-	epoch     uint64
-	listSeq   uint64           // numbers the file list's loads; the latest wins (feature/search.go)
-	listRetry time.Duration    // the delay before the file list's next retry after a failure; 0 after a success
-	files     feature.FileList // the workspace's files, as last listed (page.go)
-	page      feature.Page     // the page shown, its text as last snapshotted (page.go)
-	pageGen   uint64           // numbers the typing pauses; the latest wins (page.go)
-	typing    bool             // typed since the page was last snapshotted: its pause is to come (page.go)
+	awaitExit  func(ctx context.Context, pid int64) bool
+	where      string // the status line's "autodoc <version> · <workspace>", or why there is none
+	whereState string // the connection's state in it, "" while connected (showWhere)
+	epoch      uint64
+	listSeq    uint64           // numbers the file list's loads; the latest wins (feature/search.go)
+	listRetry  time.Duration    // the delay before the file list's next retry after a failure; 0 after a success
+	files      feature.FileList // the workspace's files, as last listed (page.go)
+	page       feature.Page     // the page shown, its text as last snapshotted (page.go)
+	pageGen    uint64           // numbers the typing pauses; the latest wins (page.go)
+	typing     bool             // typed since the page was last snapshotted: its pause is to come (page.go)
 
 	// the workspace manager: the row under its cursor, and whether the edition offers the database
 	// settings
@@ -704,10 +705,7 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 	} else {
 		src = opt.Layout
 		if src == nil {
-			src = layout
-			if opt.GUI { // the window starts in its own default, not the terminal's
-				src = themeImport.ReplaceAll(src, []byte("import autodoc.theme."+defaultGUITheme+" "+moduleVersion))
-			}
+			src = MainQML(opt.GUI)
 		}
 		h.layoutBase = h.windowLayout(src)           // the GUI's relation views and its own title bar (titlebar.go)
 		src = h.plugins.withCardPanels(h.layoutBase) // a panel for each card plugin found (pluginpanels.go)
@@ -718,6 +716,9 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 		if opt.KeymapFile != "" || opt.ThemeDir != "" && len(h.themeNames()) > len(themeNames) {
 			opts = append(opts, tuidecl.HotReload(tuidecl.OnReloadError(h.themeReloadError), tuidecl.OnReload(func(decl.Result) { h.reloaded(h.hotReloadedLayout()) })))
 		}
+	}
+	if h.product != nil && h.product.Translations != nil {
+		opts = append(opts, tuidecl.Translations(tuidecl.Static(h.product.Translations), ".", h.product.Name))
 	}
 	if opt.ThemeDir != "" {
 		opts = append(opts, tuidecl.Themes(h.themeCatalog.Files(), ".", "autodoc.theme", moduleVersion))
