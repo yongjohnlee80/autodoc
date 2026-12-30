@@ -78,14 +78,15 @@ func TestThePage(t *testing.T) {
 }
 
 // TestASlowDiskHoldsNothing: a typed folder is looked at off the loop. The page dismissed meanwhile, or
-// another accepted, the first is not opened.
+// another accepted, or a row chosen in either way, the first is not opened.
 func TestASlowDiskHoldsNothing(t *testing.T) {
 	records := project.In(t.TempDir())
-	one, two := folder(t), folder(t)
+	one, two, three := folder(t), folder(t), folder(t)
 	c := &featuretest.HeldCore{ScriptedCore: featuretest.NewScripted("")}
 	cur := records.Hold(project.Project{})
 	cur.Use(c)
-	pick := New(c, records, cur).Picks()["project"]
+	p := New(c, records, cur)
+	pick := p.Picks()["project"]
 	finish := func() {
 		for i := 0; i < len(c.Held); i++ {
 			c.Run(i)
@@ -105,6 +106,26 @@ func TestASlowDiskHoldsNothing(t *testing.T) {
 	finish()
 	if cur.Root() != two {
 		t.Errorf("two accepted: in %q, want the last, %q (%q)", cur.Root(), two, c.Failures)
+	}
+	for how, choose := range map[string]func(){
+		"filtered for and accepted": func() { pick.Accept(0, filepath.Base(three)) },
+		"entered":                   func() { pick.EnterRow(0) },
+	} {
+		cur.Switch(two, func(error) {})
+		p.pick.SetAll([]project.Project{{Root: three}})
+		pick.Filter("")
+		finish()
+		pick.Accept(0, one)
+		look := len(c.Held) - 1
+		choose()
+		for i := look + 1; i < len(c.Held); i++ {
+			c.Run(i)
+		}
+		c.Run(look) // the disk answers for the typed folder last
+		finish()
+		if cur.Root() != three {
+			t.Errorf("a folder typed, then a row %s: in %q, want the row's, %q (%q)", how, cur.Root(), three, c.Failures)
+		}
 	}
 }
 

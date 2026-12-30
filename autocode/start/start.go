@@ -116,15 +116,15 @@ type picker struct {
 
 // Accept opens the folder typed, when the text is a folder's whole path, and else the row chosen.
 func (k picker) Accept(i int, text string) {
+	tk := k.newer()
 	dir := typed(text)
 	if dir == "" {
 		k.Pick.Accept(i, text)
 		return
 	}
-	tk := k.page.c.Ticket(&k.page.typed, feature.TicketLocal)
 	k.page.c.Go(func(context.Context) any { return isFolder(dir) }, func(v any) {
 		switch {
-		case !tk.Current(): // accepted again since, or the page closed or opened again
+		case !tk.Current(): // answered again since, or the page closed or opened again
 		case v.(bool):
 			k.page.c.Close(k.Dialog)
 			k.page.open(dir)
@@ -136,9 +136,19 @@ func (k picker) Accept(i int, text string) {
 
 // Dismiss is the page closed with nothing chosen: a folder still being looked at is not opened.
 func (k picker) Dismiss() {
-	k.page.c.Ticket(&k.page.typed, feature.TicketLocal)
+	k.newer()
 	k.Pick.Dismiss()
 }
+
+// EnterRow opens the row's project.
+func (k picker) EnterRow(i int) {
+	k.newer()
+	k.Pick.EnterRow(i)
+}
+
+// newer begins an answer to the page, whatever it is: a folder typed before it and still being looked
+// at is not opened over it.
+func (k picker) newer() feature.Ticket { return k.page.c.Ticket(&k.page.typed, feature.TicketLocal) }
 
 // isFolder is whether a folder is at path. Off the loop: a disk may be slow to say.
 func isFolder(path string) bool {
