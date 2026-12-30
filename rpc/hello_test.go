@@ -135,3 +135,41 @@ func TestTheGateWaitsOnlyForAHello(t *testing.T) {
 		t.Fatalf("past the bound: verb %+v, hello %+v after %s; want the verb refused, the hello served", got[2].Err, got[1].Err, time.Since(start))
 	}
 }
+
+// callersFunc is a module.Callers that answers as the function does.
+type callersFunc func() (string, bool)
+
+func (f callersFunc) Caller(context.Context, string, string) (string, bool) { return f() }
+
+// TestASessionOpensOnceItSaysWhoItIs: a hello puts the session's protocol, name, token and caller
+// in place before the gate admits anything, so a request sent right behind the first hello is never
+// one of nobody's, nor an agent's taken for the user's. The caller's check, which can take a while,
+// is the moment looked at: the gate is still closed, and the name is there.
+func TestASessionOpensOnceItSaysWhoItIs(t *testing.T) {
+	s := New(Fixed(), "v")
+	sess := &golibrpc.Session{}
+	asked := 0
+	s.callers = callersFunc(func() (string, bool) {
+		asked++
+		if err := s.gate(sess, "grants.list"); err == nil {
+			t.Error("the gate admits a request before the hello has said who its caller is")
+		}
+		if id := identOf(sess); id.name != "standin" || id.client == "" || sessionProtocol(sess) != Protocol {
+			t.Errorf("while its caller is checked the session has %+v at protocol %d; want its name, a token and %d", id, sessionProtocol(sess), Protocol)
+		}
+		return "peer@scope", true
+	})
+	info := map[string]any{"protocol": Protocol, "name": "standin", "crew": map[string]any{"credential": "k"}}
+	if _, err := s.hello(context.WithValue(context.Background(), sessionKey{}, sess), sysHello{Info: optionMap{raw: info}}); err != nil {
+		t.Fatal(err)
+	}
+	if asked != 1 {
+		t.Fatalf("the caller was checked %d times, want once", asked)
+	}
+	if err := s.gate(sess, "grants.list"); err != nil {
+		t.Errorf("after the hello the gate refuses: %v", err)
+	}
+	if c := callerOf(sess); c != "peer@scope" {
+		t.Errorf("the session's caller is %q", c)
+	}
+}

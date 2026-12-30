@@ -201,6 +201,30 @@ script tools/run.lua".
 
 In the code: `tui/grants.go`, `tui/luagate.go`
 
+## Another program's grants are its own
+
+A program that is not AutoDoc may use AutoDoc's daemon and ask its user for the same capabilities.
+Its answers are kept in tables of their own, by that program's name: `product_grant`, one row a
+grant, and `product_grant_rev`, the count of the changes made. AutoDoc's own stay in `lua.grants`.
+
+- **By the hello's name.** `grants.list` and `grants.set` read and change the grants of the program
+  the session said hello as. No param names a program. A session with no name, one past 64 bytes
+  or not plain text (UTF-8 with no NUL, which is what both engines keep), and any name that begins
+  `autodoc` have none: both verbs answer "unsupported".
+- **A change and its event are of one hello.** A connection may say hello again while a change of its
+  own is under way. The name and the token are read once, as one value, when the request comes in.
+- **The name partitions; it does not authenticate.** Whatever reaches the daemon's socket can say
+  any name, and the socket is the user's own. So a program is kept apart from another that says its
+  own name, not from one that says another's.
+- **No script can call them.** Both are the protocol's own (audience internal), so a script, gated or
+  not, has no binding for either.
+- **The count rises by one a change**, whether a row changed or not, in the transaction that makes
+  the change. An answer's count says which change it follows, so a client can order its answers.
+- **Every change logs `grants.changed`** with the program's name and the caller's token, so another
+  window of that program reads its grants again.
+
+In the code: `core/store/grants.go`, `rpc/grants.go`
+
 ## A gated script's files stay in the workspace
 
 A gated script may use `file.*` and every other path verb, but only inside the workspace: reads

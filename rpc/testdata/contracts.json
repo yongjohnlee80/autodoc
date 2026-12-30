@@ -1,5 +1,5 @@
 {
-  "protocol": 55,
+  "protocol": 56,
   "min_protocol": 12,
   "verbs": [
     {
@@ -712,6 +712,52 @@
         -32023
       ],
       "doc": "file.write on an HTML file's own bytes; in a workspace, its doc.write_raw."
+    },
+    {
+      "verb": "grants.list",
+      "since": 56,
+      "scope": "global",
+      "audience": "internal",
+      "effect": "read",
+      "params": [],
+      "result": "{rev, holders: {holder: {capability: true}}}",
+      "errors": [
+        -32065
+      ],
+      "doc": "The grants of the program this session said hello as, and the count of the changes made to them."
+    },
+    {
+      "verb": "grants.set",
+      "since": 56,
+      "scope": "global",
+      "audience": "internal",
+      "effect": "settings",
+      "params": [
+        {
+          "name": "holder",
+          "type": "string",
+          "doc": "a script's name, plugin:\u003cname\u003e or agent:\u003ccodename\u003e"
+        },
+        {
+          "name": "capabilities",
+          "type": "[]string",
+          "doc": "the capabilities to give or take back"
+        },
+        {
+          "name": "on",
+          "type": "bool",
+          "doc": "true gives them, false takes them back"
+        }
+      ],
+      "result": "{rev, holders: {holder: {capability: true}}}",
+      "errors": [
+        -32065,
+        -32602
+      ],
+      "event": {
+        "kind": "grants.changed"
+      },
+      "doc": "Gives a holder capabilities, or takes them back, in the grants of the program this session said hello as. Answers the grants after the change."
     },
     {
       "verb": "graph.backlinks",
@@ -1889,6 +1935,7 @@
       "next": "this daemon or the workspace's filesystem cannot: do without it, or search with lexical among the stages",
       "messages": [
         "this server keeps no preferences",
+        "this session has no grants of its own",
         "this server keeps no embedding providers",
         "this server keeps no event log",
         "this server's store has no check here: a PostgreSQL store is checked by its database server",
@@ -1971,6 +2018,7 @@
         "embedding policy must be always, when opened, or never",
         "a preference needs a name",
         "this preference is set by its own verb: embedding.use, ranker.use or ranker.window",
+        "a grant needs a holder and capabilities within their bounds",
         "the monitor did not start: the daemon's log says why (another monitor owns the directory, or it cannot be written)",
         "no model switch is under way",
         "a ranker needs a name, a kind (tei or rerank-api), a base URL, and a model for rerank-api",
