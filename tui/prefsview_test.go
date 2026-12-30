@@ -57,13 +57,13 @@ func TestARowsChangeRunsInOrder(t *testing.T) {
 		return nil
 	}
 	row.Changed = func(p feature.PrefsView) {
-		queued := len(r.h.prefWrites) > 0 && slices.ContainsFunc(r.h.prefWrites, func(w [2]string) bool { return w[0] == "test.feature.order" })
+		queued := len(r.h.prefWrites) > 0 && slices.ContainsFunc(r.h.prefWrites, func(w prefWrite) bool { return w.name == "test.feature.order" })
 		steps = append(steps, "changed "+p.Value("test.feature.order")+map[bool]string{true: " stored", false: " unstored"}[queued])
 	}
 	got := onLoop(r, func() []string {
 		r.h.prefRows = append(r.h.prefRows, row)
 		core{r.h}.SetPref("test.feature.order", "b")
-		queued := slices.ContainsFunc(r.h.prefWrites, func(w [2]string) bool { return w[0] == "test.feature.order" && w[1] == "b" })
+		queued := slices.ContainsFunc(r.h.prefWrites, func(w prefWrite) bool { return w.name == "test.feature.order" && w.value == "b" })
 		return append(steps, map[bool]string{true: "stored b", false: "not stored"}[queued])
 	})
 	// State may run again as the program shows its rows; what counts is the order of the first

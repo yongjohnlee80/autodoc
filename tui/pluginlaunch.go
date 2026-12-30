@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -105,12 +106,14 @@ func (h *Host) askLaunch(a launchAsk) {
 			return false
 		},
 		OnYes: func() {
-			if asked != h.grantsAsked() {
-				again()
-				return
-			}
 			// the plugin starts from the grant as it is kept, never beside the question
 			h.grantLua(launchHolder(a.name), []string{launchCapability}, asked, func(err error) {
+				// not kept in the store there is now, or not known to be: that one's answers decide.
+				// Any other failure ends the question, or a daemon that refuses would have it asked for ever
+				if errors.Is(err, errGrantStoreMoved) || errors.Is(err, errGrantAnswerLost) {
+					again()
+					return
+				}
 				done()
 				if err == nil && h.prefs.luaGrants[launchHolder(a.name)][launchCapability] {
 					a.start()
@@ -118,7 +121,8 @@ func (h *Host) askLaunch(a launchAsk) {
 			})
 		},
 		OnNo: func() {
-			if moved = asked != h.grantsAsked(); !moved {
+			// between two connections the store is not known: the next may be another's already
+			if moved = asked != h.grantsAsked() || !h.luaPrefsRead; !moved {
 				h.declineLaunch(a.name)
 			}
 		},

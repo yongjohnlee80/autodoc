@@ -413,7 +413,9 @@ func (h *Host) loadPrefs() {
 	if h.prefsLoading == 0 {
 		h.prefsSetMeanwhile = map[string]string{}
 		for _, w := range h.prefWrites { // in the order set: a name's last value wins, as the store's will
-			h.prefsSetMeanwhile[w[0]] = w[1]
+			if w.store == "" || w.store == h.session.StoreID() {
+				h.prefsSetMeanwhile[w.name] = w.value
+			}
 		}
 	}
 	h.prefsLoading++
@@ -574,29 +576,79 @@ func (h *Host) setPref(name, value string, change func(*prefs)) {
 	h.storePref(name, value)
 }
 
+// prefWrite is one preference to be stored.
+type prefWrite struct {
+	name, value string
+	// store is the one store the value is for, neither shown over another's nor sent to it: a
+	// product's refused starts (pluginlaunch.go). "" goes to the store there is as it is sent
+	store string
+}
+
 // storePref writes one preference to the store, behind those waiting, so they land in the order
 // set: after setPref's full apply, and after a feature's SetPref through its row (setRowPref).
 func (h *Host) storePref(name, value string) {
 	if h.prefsSetMeanwhile != nil {
 		h.prefsSetMeanwhile[name] = value // a list in flight may not hold it yet (loadPrefs)
 	}
-	h.prefWrites = append(h.prefWrites, [2]string{name, value})
+	w := prefWrite{name: name, value: value}
+	if name == prefPluginLaunchDeclined {
+		w.store = h.grantsAsked()
+	}
+	h.prefWrites = append(h.prefWrites, w)
 	if len(h.prefWrites) == 1 {
 		h.writePref()
 	}
 }
 
-// writePref writes the first preference waiting, then the next, until none waits.
+// dropOtherStoresPrefs is run as a connection is made, before its preferences are read and its store
+// adopted: with another store there than before, what was set for that one alone is neither laid over
+// this one's list nor sent to it. The write that is out stays first, for its answer: it goes by the
+// generation it was made on.
+func (h *Host) dropOtherStoresPrefs() {
+	before, now := h.grants.store, h.session.StoreID()
+	if h.product == nil || before == "" || before == now {
+		return
+	}
+	delete(h.prefsSetMeanwhile, prefPluginLaunchDeclined)
+	out := min(len(h.prefWrites), 1)
+	if h.prefsHeld {
+		out = 0
+	}
+	waiting := slices.DeleteFunc(slices.Clone(h.prefWrites[out:]), func(w prefWrite) bool { return w.store != "" && w.store != now })
+	h.prefWrites = append(h.prefWrites[:out:out], waiting...)
+}
+
+// resumePrefs writes what waited for a store to be adopted.
+func (h *Host) resumePrefs() {
+	if !h.prefsHeld {
+		return
+	}
+	h.prefsHeld = false
+	if len(h.prefWrites) > 0 {
+		h.writePref()
+	}
+}
+
+// writePref writes the first preference waiting, then the next, until none waits. One for the
+// adopted store alone goes out on that generation or not at all, and waits while there is none.
 func (h *Host) writePref() {
-	w := h.prefWrites[0]
+	w, gen := h.prefWrites[0], h.grants.gen
+	if w.store != "" && gen == 0 {
+		h.prefsHeld = true
+		return
+	}
 	do(h, func(ctx context.Context) error {
-		_, err := h.call(ctx, "preference.set", w[0], w[1])
+		if w.store != "" {
+			_, err := h.callAt(ctx, gen, "preference.set", w.name, w.value)
+			return err
+		}
+		_, err := h.call(ctx, "preference.set", w.name, w.value)
 		return err
 	}, func(err error) {
 		h.prefWrites = h.prefWrites[1:]
 		if err != nil {
 			h.failed(h.tr("autodoc.notice.prefs.save_the_preference"), err)
-			h.prefRefused(w[0], w[1])
+			h.prefRefused(w.name, w.value)
 		}
 		if len(h.prefWrites) > 0 {
 			h.writePref()
@@ -611,7 +663,7 @@ func (h *Host) writePref() {
 // of the name landed would show the one before it. A refusal for want of a connection waits for the
 // next one, whose list is read as it connects.
 func (h *Host) prefRefused(name, value string) {
-	if slices.ContainsFunc(h.prefWrites, func(w [2]string) bool { return w[0] == name }) {
+	if slices.ContainsFunc(h.prefWrites, func(w prefWrite) bool { return w.name == name }) {
 		return
 	}
 	if h.prefsSetMeanwhile[name] == value {

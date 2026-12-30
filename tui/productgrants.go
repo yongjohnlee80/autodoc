@@ -64,9 +64,6 @@ type productGrants struct {
 	revokeFailed map[grantKey]bool // a revoke of it failed, or its answer was lost
 }
 
-// errGrantAnswerLost is what a change is told when its connection went before its answer came.
-var errGrantAnswerLost = errors.New("the connection was lost before the backend answered")
-
 // errGrantReadLate is a read of the grants the daemon did not answer in time.
 var errGrantReadLate = errors.New("the backend did not answer in time")
 
@@ -361,9 +358,11 @@ func (h *Host) adoptGrants() {
 	if before != "" && before != g.store {
 		left, g.waiting = g.waiting, nil
 		g.revoking, g.revokeFailed = nil, nil
-		g.prefsRead = false // the refused starts are the other store's until this one's are in (loadPrefs)
+		g.prefsRead = false        // the refused starts are the other store's until this one's are in (loadPrefs)
+		h.plugins.launchServices() // each start not running is this store's to decide, once they are
 	}
 	h.recoverGrants()
+	h.resumePrefs()
 	if len(left) > 0 {
 		h.failed(h.tr("autodoc.notice.luagate.save_the_permission"), errGrantStoreMoved)
 	}
