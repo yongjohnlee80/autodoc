@@ -10,8 +10,10 @@ import (
 )
 
 // TestAFolderIsToldOfItsOwnChanges: in a project watched whole, and in one watched folder by folder, each
-// folder hears of what comes and goes in it, and of nothing beside or beneath it. One whose watch ended
-// hears nothing, the others go on; the project's end is the end of all.
+// folder hears of what comes and goes in it. In the first it hears of nothing beside or beneath it; a
+// watch of the system's own may say more (macOS tells of a new folder again as something is made in it),
+// and the folder is read once for nothing. One whose watch ended hears nothing, the others go on; the
+// project's end is the end of all.
 func TestAFolderIsToldOfItsOwnChanges(t *testing.T) {
 	for _, whole := range []bool{false, true} {
 		t.Run(map[bool]string{false: "folder by folder", true: "whole"}[whole], func(t *testing.T) {
@@ -55,9 +57,10 @@ func TestAFolderIsToldOfItsOwnChanges(t *testing.T) {
 				}
 				time.Sleep(2 * settle)
 				for rel, c := range told {
-					if len(c) != 0 {
-						t.Errorf("%s: %s heard of it too", what, rel)
-						<-c
+					for len(c) != 0 {
+						if <-c; whole {
+							t.Errorf("%s: %s heard of it too", what, rel)
+						}
 					}
 				}
 			}
@@ -79,8 +82,10 @@ func TestAFolderIsToldOfItsOwnChanges(t *testing.T) {
 			delete(told, "a")
 			mk(t, root, "a/again", "b/new")
 			hears("files in a, not watched now, and in b", "b")
-			for _, s := range over {
-				s.end()
+			if !whole { // a folder's own watch is ended by who has it; the project's ends every folder's
+				for _, s := range over {
+					s.end()
+				}
 			}
 			w.end()
 			for rel, c := range told {
