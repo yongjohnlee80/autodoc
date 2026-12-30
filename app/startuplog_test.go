@@ -23,7 +23,7 @@ func TestTheStartupLogIsThisRunsAndInTheStateFolder(t *testing.T) {
 	if got, err := startupLogPath(); err != nil || got != want {
 		t.Fatalf("startupLogPath = %q, %v; want %q", got, err, want)
 	}
-	f, err := openStartupLog()
+	f, err := openStartupLog("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,12 +31,22 @@ func TestTheStartupLogIsThisRunsAndInTheStateFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Close()
-	f, err = openStartupLog()
+	f, err = openStartupLog("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.Close()
 	if b, err := os.ReadFile(want); err != nil || strings.Contains(string(b), "last run") {
 		t.Errorf("the log after a new run: %q, %v; want it empty", b, err)
+	}
+
+	own := filepath.Join(t.TempDir(), "another program", "state")
+	f, err = openStartupLog(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if got := filepath.Join(own, startupLogName); f.Name() != got {
+		t.Errorf("another program's log is %q, want %q", f.Name(), got)
 	}
 }

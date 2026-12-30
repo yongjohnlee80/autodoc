@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"os"
 	"slices"
 	"strconv"
@@ -42,9 +43,11 @@ const titleBarMarker = "    // ---- the window's own title bar (the GUI's, tui.g
 const titleBarQML = `    TitleBar {
         id: titleBar
         Dock.edge: Tui.Top
-        title: "AutoDoc"
-    }
+        ` + titleBarTitle + `    }
 `
+
+// titleBarTitle is the title's line in titleBarQML, which another program's window replaces.
+const titleBarTitle = "title: \"AutoDoc\"\n"
 
 // withTitleBar is src with the window's own title bar written in when own is set: the GUI, with
 // tui.gui.titlebar on AutoDoc's own as the window opened. Otherwise src is as it is.
@@ -59,7 +62,11 @@ func withTitleBar(src []byte, own bool) []byte {
 // a terminal and in a window; and, running as a window, the GUI's relation views (relationmap.go)
 // and its own title bar when the window opened without the system's.
 func (h *Host) windowLayout(src []byte) []byte {
-	return withTitleBar(withCompare(withRelationViews(src, h.gui)), h.gui && h.titleBar)
+	src = withTitleBar(withCompare(withRelationViews(src, h.gui)), h.gui && h.titleBar)
+	if h.product != nil {
+		src = bytes.Replace(src, []byte(titleBarTitle), []byte("title: "+strconv.Quote(h.product.title())+"\n"), 1)
+	}
+	return src
 }
 
 // mirrorTitleBar writes v to the state directory's mirror, as mirrorRenderer does: for the next

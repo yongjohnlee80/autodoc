@@ -1759,6 +1759,10 @@
         <source>backend version mismatch</source>
         <translation>バックエンドのバージョン不一致</translation>
     </message>
+    <message id="autodoc.dialog.mismatch.not_now">
+        <source>&amp;Not Now</source>
+        <translation>後で(&amp;n)</translation>
+    </message>
     <message id="autodoc.dialog.mismatch.quit">
         <source>&amp;Quit</source>
         <translation>終了(&amp;q)</translation>
@@ -1766,6 +1770,10 @@
     <message id="autodoc.dialog.mismatch.restart_now">
         <source>&amp;Restart Now</source>
         <translation>今すぐ再起動(&amp;r)</translation>
+    </message>
+    <message id="autodoc.dialog.mismatch.retry">
+        <source>Re&amp;try</source>
+        <translation>再試行(&amp;t)</translation>
     </message>
     <message id="autodoc.dialog.newAnyFile.new_file">
         <source>new file</source>
@@ -4996,6 +5004,10 @@ WHAT A KEY NEEDS
         <source>zoom is at its smallest</source>
         <translation>ズームは最小です</translation>
     </message>
+    <message id="autodoc.notice.product.the_installed_autodoc_does_not_serve">
+        <source>restart: %1 needs AutoDoc protocol %2, which the installed autodoc %3 does not serve. Nothing was stopped: update AutoDoc first</source>
+        <translation>再起動: %1 には AutoDoc プロトコル %2 が必要ですが、インストール済みの autodoc %3 は対応していません。何も停止していません。先に AutoDoc を更新してください</translation>
+    </message>
     <message id="autodoc.notice.profiling.backend_refused">
         <source>the backend's profiling did not change</source>
         <translation>バックエンドのプロファイリングを変更できませんでした</translation>
@@ -6425,6 +6437,26 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.mindmap_gui.is_not_indexed_yet">
         <source>%1 is not indexed yet</source>
         <translation>%1 はまだインデックスされていません</translation>
+    </message>
+    <message id="autodoc.text.product.every_program_reconnects">
+        <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
+        <translation>このバックエンドを使うすべてのプログラムは切断され、自動で再接続します。古いバイナリから起動した AutoDoc のウィンドウは、閉じて起動し直す必要があります。先に作業を保存してください。</translation>
+    </message>
+    <message id="autodoc.text.product.needs_an_update">
+        <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
+        <translation>%1 は AutoDoc プロトコル %2 を使用しており、実行中のバックエンド autodoc %3 (プロトコル %4) が対応するものより古いです。このプログラムを更新してから、もう一度お試しください。</translation>
+    </message>
+    <message id="autodoc.text.product.needs_another_autodoc">
+        <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4), and the installed autodoc %5 does not serve it either. Update AutoDoc, then try again.</source>
+        <translation>%1 には AutoDoc プロトコル %2 が必要です。実行中のバックエンドは autodoc %3 (プロトコル %4) で、インストール済みの autodoc %5 も対応していません。AutoDoc を更新してから、もう一度お試しください。</translation>
+    </message>
+    <message id="autodoc.text.product.restart_now_starts_the_installed_one">
+        <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4). Restart Now stops it and starts the installed one, autodoc %5.</source>
+        <translation>%1 には AutoDoc プロトコル %2 が必要です。実行中のバックエンドは autodoc %3 (プロトコル %4) です。今すぐ再起動 でこれを停止し、インストール済みの autodoc %5 を起動します。</translation>
+    </message>
+    <message id="autodoc.text.product.the_backend_names_no_run">
+        <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4), which does not say which run it is, so it cannot be stopped from here. Restart it from AutoDoc, then try again.</source>
+        <translation>%1 には AutoDoc プロトコル %2 が必要です。実行中のバックエンドは autodoc %3 (プロトコル %4) ですが、どの実行かを示さないため、ここからは停止できません。AutoDoc から再起動してから、もう一度お試しください。</translation>
     </message>
     <message id="autodoc.text.rendered_tui.kind_diagram_not_drawn_in_the_terminal">
         <source>%1 diagram: not drawn in the terminal (Raw shows its source)</source>

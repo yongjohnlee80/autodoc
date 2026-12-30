@@ -22,7 +22,8 @@ import (
 
 // THE INSTALLED AUTODOC, RUN. The stand-in is this test binary, started with installedStandInEnv
 // naming a folder that scripts it: it records the arguments it was given, then prints the folder's
-// stdout and stderr and exits with its exit, or hangs when the folder says so.
+// stdout and stderr and exits with its exit, or hangs when the folder says so. A file named for the
+// mode asked for (stdout--ensure, exit--restart: modeOf) is read in place of the plain one.
 
 const installedStandInEnv = "AUTODOC_TEST_INSTALLED"
 
@@ -60,17 +61,41 @@ func standInAutodoc(dir string) int {
 	if _, err := os.Stat(filepath.Join(dir, "hang")); err == nil {
 		time.Sleep(time.Hour) // until its context ends it
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "stdout")); err == nil {
-		_, _ = os.Stdout.Write(b)
+	mode := modeOf(os.Args[1:])
+	if _, err := os.Stat(filepath.Join(dir, "wait"+mode)); err == nil { // until the cell has done what this run is said to do
+		for i := 0; i < 1500; i++ {
+			if _, err := os.Stat(filepath.Join(dir, "go"+mode)); err == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "stderr")); err == nil {
-		_, _ = os.Stderr.Write(b)
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join(dir, name+mode))
+		if err != nil {
+			b, _ = os.ReadFile(filepath.Join(dir, name))
+		}
+		return b
 	}
-	code := 0
-	if b, err := os.ReadFile(filepath.Join(dir, "exit")); err == nil {
-		code, _ = strconv.Atoi(strings.TrimSpace(string(b)))
-	}
+	_, _ = os.Stdout.Write(read("stdout"))
+	_, _ = os.Stderr.Write(read("stderr"))
+	code, _ := strconv.Atoi(strings.TrimSpace(string(read("exit")))) // none: 0
 	return code
+}
+
+// modeOf is what a run of the installed autodoc is asked for: its first flag after --config's, or
+// the one after --print-daemon.
+func modeOf(args []string) string {
+	if len(args) > 1 && args[0] == "--config" {
+		args = args[2:]
+	}
+	if len(args) > 1 && args[0] == "--print-daemon" {
+		args = args[1:]
+	}
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
 }
 
 // scriptedAutodoc is an installed autodoc that is the stand-in, scripted by files, and its folder.

@@ -23,7 +23,11 @@ import (
 // window has its first frame, with quit, which ends the UI as a quit does.
 func runGUI(ctx context.Context, o tui.LaunchOptions, drawn func(quit func()), owned []owner) error {
 	if proctree.ReleaseConsoleIfAlone() { // on Windows, a Start menu launch's console window goes
-		keepStartupErrors()
+		dir := "" // AutoDoc's own
+		if o.Product != nil {
+			dir = o.Product.StateDir
+		}
+		keepStartupErrors(dir)
 	}
 	configureGUIPreferences()
 	gui.Main(func() error {
@@ -93,8 +97,8 @@ func (f *firstFrame) told(err error, diff []tuicore.CellUpdate) error {
 // two go together: a window without the system's frame and without AutoDoc's bar would have no
 // title bar at all.
 func windowFor(o tui.LaunchOptions) (tui.LaunchOptions, []gui.Option) {
-	opts := append([]gui.Option{gui.WithTitle("AutoDoc")}, rendererOptions(tui.GUIRendererFile(o.ConfigPath))...)
-	if o.TitleBar = ownsTitleBar(tui.GUITitleBarFile(o.ConfigPath)); o.TitleBar {
+	opts := append([]gui.Option{gui.WithTitle(o.Title())}, rendererOptions(o.RendererFile())...)
+	if o.TitleBar = ownsTitleBar(o.TitleBarFile()); o.TitleBar {
 		opts = append(opts, gui.WithDecorations(false))
 	}
 	return o, opts
@@ -111,10 +115,10 @@ func rendererOptions(path string) []gui.Option {
 }
 
 // keepStartupErrors gives a program that has just given up its console somewhere to say why it
-// failed: from here its standard error is the startup log. With no log to be had, there is nowhere
+// failed: from here its standard error is the startup log in dir (openStartupLog). With no log to be had, there is nowhere
 // left to report that, so it goes on: the GUI may still start.
-func keepStartupErrors() {
-	if f, err := openStartupLog(); err == nil {
+func keepStartupErrors(dir string) {
+	if f, err := openStartupLog(dir); err == nil {
 		proctree.SetStderr(f) // held open to the process's end: its last words are the point
 	}
 }

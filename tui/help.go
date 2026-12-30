@@ -396,9 +396,9 @@ type AboutInfo struct {
 	Plugins   string // the plugins folder
 }
 
-// aboutHeadline is "AutoDoc <version> (<date>)", the date left out when there is none.
+// aboutHeadline is "AutoDoc <version> (<date>)", with another program's title for one, the date left out when there is none.
 func (h *Host) aboutHeadline() string {
-	s := "AutoDoc " + h.aboutInfo.Version
+	s := h.product.title() + " " + h.aboutInfo.Version
 	if h.aboutInfo.BuildDate != "" {
 		s += " (" + h.aboutInfo.BuildDate + ")"
 	}

@@ -286,7 +286,9 @@ func (h *Host) attachTabViewMenus() {
 			SetMenu(build func(i int) []widgetcore.MenuItemModel)
 		})
 		if !ok {
-			h.keep(fmt.Errorf("main.qml declares no TabView with id: %s", m.view))
+			if h.product == nil { // another program's layout has the views it wants
+				h.keep(fmt.Errorf("main.qml declares no TabView with id: %s", m.view))
+			}
 			continue
 		}
 		window := m.window

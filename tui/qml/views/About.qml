@@ -8,7 +8,7 @@ Dialog {
     closeOnQ: true
     maxWidthPercent: 80
     maxHeightPercent: 80
-    title: qsTrId("autodoc.view.about.about_autodoc")
+    title: App.isProduct ? App.productTitle : qsTrId("autodoc.view.about.about_autodoc")
     dim: true
     Flex {
         Text { text: App.aboutCustom ? App.aboutText : App.aboutHeadline; wrapMode: Tui.WordWrap }

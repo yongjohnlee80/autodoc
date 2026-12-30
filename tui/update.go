@@ -111,6 +111,9 @@ func (h *Host) relaunch() {
 // another file than the record's bin gets no Update; when either can't be read, the record decides,
 // as before.
 func (h *Host) canUpdate() bool {
+	if h.product != nil {
+		return false // another program is updated its own way
+	}
 	r, ok := h.scriptRecord()
 	if !ok {
 		return false

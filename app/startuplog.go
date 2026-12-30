@@ -21,11 +21,15 @@ func startupLogPath() (string, error) {
 	return filepath.Join(dir, "autodoc", startupLogName), nil
 }
 
-// openStartupLog creates the log afresh for this run, private to the user, and its folder.
-func openStartupLog() (*os.File, error) {
-	path, err := startupLogPath()
-	if err != nil {
-		return nil, err
+// openStartupLog creates the log afresh for this run, private to the user, and its folder: dir, or
+// with none AutoDoc's own (startupLogPath).
+func openStartupLog(dir string) (*os.File, error) {
+	path := filepath.Join(dir, startupLogName)
+	if dir == "" {
+		var err error
+		if path, err = startupLogPath(); err != nil {
+			return nil, err
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err

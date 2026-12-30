@@ -46,7 +46,7 @@ func (h *Host) assembleFeatures(fs ...feature.Feature) error {
 func (h *Host) features() []feature.Feature {
 	h.asker = feature.NewAsker(core{h})
 	h.asker.OnIdle = func() { h.p.Post(h.askLuaGrants) } // a Lua grant waiting for the card (luagate.go)
-	fs := []feature.Feature{pageFind{h}, legacy{h}, h.terminals, h.agents, h.crew, h.crewInbox, h.asker, h.noticeLog, h.recent, h.tiles, h.explorer, h.outline, h.rel, h.ai, h.plugins, system.NewStartup(core{h}, h.startupSeams(), h.aboutInfo.Version, h.canUpdate), todos.New(core{h}), h.luaFeature()}
+	fs := []feature.Feature{pageFind{h}, legacy{h}, h.terminals, h.agents, h.crew, h.crewInbox, h.asker, h.noticeLog, h.recent, h.tiles, h.explorer, h.outline, h.rel, h.ai, h.plugins, system.NewStartup(core{h}, h.startupSeams(), h.releaseVersion(), h.canUpdate), todos.New(core{h}), h.luaFeature()}
 	fs = append(fs, newRegistryBrowse(h))                                                                                             // Plugins › Browse the registry… (registrybrowse.go)
 	fs = append(fs, h.cands)                                                                                                          // the installs' candidates, and Audit… (candidate.go)
 	fs = append(fs, newCellNotePage(h))                                                                                               // a note's Rendered view on a terminal (notepage.go)
@@ -60,6 +60,16 @@ func (h *Host) features() []feature.Feature {
 	fs = append(fs, h.moreFeatures...)
 	// the preferences every feature declares, read over their defaults until the store's arrive;
 	// their choosers are one feature of their own
+	if h.product != nil {
+		for i, f := range fs {
+			if h.notAProducts(f) {
+				fs[i] = leftOut{f}
+			}
+		}
+		if h.product.Features != nil {
+			fs = append(fs, h.product.Features(core{h})...)
+		}
+	}
 	h.prefRows = nil
 	for _, f := range fs {
 		if p, ok := f.(feature.Prefs); ok {

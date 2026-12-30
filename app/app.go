@@ -432,11 +432,15 @@ func configFrom(flag string, env procenv.Env) string {
 	return env.Get(EnvConfig)
 }
 
-// uiMode is --ui and --gui. SIGTERM and SIGHUP (the terminal gone): the program ends and keeps
-// unsaved work for the next start. Not SIGINT: the terminal's own keys (ctrl-c among them) are the
-// TUI's.
+// uiSignals is ctx until SIGTERM or SIGHUP (the terminal gone): the UI ends and keeps unsaved work
+// for the next start. Not SIGINT: the terminal's own keys (ctrl-c among them) are the TUI's.
+func uiSignals(ctx context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGHUP)
+}
+
+// uiMode is --ui and --gui.
 func uiMode(ctx context.Context, configPath, dev, ws string, gui bool, b build, stderr io.Writer, debug *debugFlag, profile *profileFlag) int {
-	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGHUP)
+	ctx, stop := uiSignals(ctx)
 	defer stop()
 	if err := runUI(ctx, configPath, dev, ws, gui, b, debug, profile); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(stderr, "autodoc:", err)
