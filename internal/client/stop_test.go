@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,12 +27,51 @@ type runDaemon struct {
 	stopped   chan struct{}
 	shutdowns atomic.Int32
 	hellos    atomic.Int32
-	cancel    context.CancelFunc
+	// opened and closed count the connections it accepted and the ones that have ended since: a
+	// connection a client gave up and did not close stays open here
+	opened, closed atomic.Int32
+	cancel         context.CancelFunc
 }
+
+// countedListener counts the connections it accepts, and each one's end, for its daemon.
+type countedListener struct {
+	net.Listener
+	d *runDaemon
+}
+
+func (l countedListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	l.d.opened.Add(1)
+	return &countedConn{Conn: c, d: l.d}, nil
+}
+
+type countedConn struct {
+	net.Conn
+	d    *runDaemon
+	once sync.Once
+}
+
+func (c *countedConn) Close() error {
+	c.once.Do(func() { c.d.closed.Add(1) })
+	return c.Conn.Close()
+}
+
+// open is how many of the connections it accepted have not ended.
+func (d *runDaemon) open() int32 { return d.opened.Load() - d.closed.Load() }
 
 // startRun serves sock as a daemon of protocol proto that is the run instance: a probe is answered
 // whatever it declares, a hello is admitted at proto alone, and sys.shutdown, admitted, stops it.
 func startRun(t *testing.T, sock string, proto int64, instance string) *runDaemon {
+	t.Helper()
+	return startRunSaying(t, sock, proto, proto, instance, nil)
+}
+
+// startRunSaying is startRun for a daemon that serves from protocol low to proto, admitting a hello
+// anywhere in that range, and whose hello says more beside (its store, say).
+func startRunSaying(t *testing.T, sock string, low, proto int64, instance string, more map[string]any) *runDaemon {
 	t.Helper()
 	ln, err := ipc.Listen(sock, func(error) {})
 	if err != nil {
@@ -38,22 +79,26 @@ func startRun(t *testing.T, sock string, proto int64, instance string) *runDaemo
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &runDaemon{stopped: make(chan struct{}), cancel: cancel}
-	srv := golibrpc.New(msgpackrpc.New(nil), golibrpc.WithListener(ln))
+	srv := golibrpc.New(msgpackrpc.New(nil), golibrpc.WithListener(countedListener{Listener: ln, d: d}))
 	srv.Handle("sys.hello", func(_ context.Context, req *golibrpc.Request) (any, error) {
-		reply := map[string]any{"protocol": proto, "version": fmt.Sprintf("v-p%d", proto), "pid": int64(os.Getpid())}
+		reply := map[string]any{"protocol": proto, "min_protocol": low, "version": fmt.Sprintf("v-p%d", proto), "pid": int64(os.Getpid())}
 		if instance != "" {
 			reply["instance"] = instance
 		}
+		for k, v := range more {
+			reply[k] = v
+		}
 		m, _ := req.Params[0].(map[string]any)
-		p, declared := m["protocol"]
-		if !declared {
+		declared, said := m["protocol"].(int64)
+		if !said {
 			return reply, nil
 		}
 		d.hellos.Add(1)
-		if p != proto {
-			return nil, &golibrpc.Error{Code: rpc.CodeProtocolMismatch, Message: fmt.Sprintf("protocol mismatch: client %v, server %d", p, proto)}
+		if declared < low || declared > proto {
+			return nil, &golibrpc.Error{Code: rpc.CodeProtocolMismatch, Message: fmt.Sprintf("protocol mismatch: client %d, server %d", declared, proto)}
 		}
 		req.Session.SetValue("hello", true)
+		reply["server_protocol"], reply["protocol"] = proto, declared // the session's, and the daemon's own
 		return reply, nil
 	})
 	srv.Handle("sys.shutdown", func(_ context.Context, req *golibrpc.Request) (any, error) {
