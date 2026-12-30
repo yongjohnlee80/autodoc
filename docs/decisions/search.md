@@ -179,11 +179,15 @@ its hello describes it (`address`, `store_id`, `engine`, `schema`, `instance`, `
 it reaches. It finds the daemon as `--print-endpoint` does, and takes the same `--ensure`. With
 `--restart --instance ID --serves P` it is the same restart for such a program: nothing is
 stopped unless the daemon holding the store is still run `ID` (exit 2), and unless this build,
-the one that would start, serves protocol `P` (exit 3). That second check is made by the run that
-stops the daemon, so a binary replaced since the caller last looked is the one checked.
+the one that would start, serves protocol `P` (exit 3). The second check is not made of a file:
+the path may hold another build a moment later. The daemon that will serve is started first, as
+`--serve --standby P`. It says that it serves `P`, and waits with no socket or store taken; then
+the old one is stopped, and that same process is told to serve. One that is never ready stops
+nothing, and one that is never told ends without serving.
 
 In the code: `internal/client/handoff.go`, `internal/client/client.go`, `tui/registrations.go`,
-`tui/restart.go`, `tui/launch.go`, `app/endpoint.go`, `app/restart.go`
+`tui/restart.go`, `tui/launch.go`, `app/endpoint.go`, `app/restart.go`, `app/standby.go`,
+`internal/client/standby.go`
 
 ## Per-chunker versions
 
