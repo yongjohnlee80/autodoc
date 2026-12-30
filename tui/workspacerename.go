@@ -27,6 +27,9 @@ func (h *Host) workspaceRenamed(from, to string) {
 	delete(h.wsNames, to) // it is a workspace's name again
 	shown := false
 	for _, b := range h.buffers {
+		if b.saved != nil && b.saved.ref.WS == from {
+			b.saved.ref.WS = to
+		}
 		if !b.file.open || b.file.ws != from {
 			continue
 		}

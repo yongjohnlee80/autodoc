@@ -107,6 +107,7 @@ func (h *Host) showWorkspaceRows(list []wsInfo) {
 	h.managed.Reset(list)
 	h.showManagerDetail()
 	h.reg.Listed()
+	h.tellBuffers(nil) // a workspace whose folder is another gives its files other paths
 }
 
 // workspaceLabel is a workspace's name, with its state when it is not ready.
