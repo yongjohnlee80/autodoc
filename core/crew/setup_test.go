@@ -733,6 +733,31 @@ func TestSetupForCodexOnAHostWithNoAgentServer(t *testing.T) {
 	}
 }
 
+// TestSetupForCodexAsksTheProgramItIsTold: with no server of its own, the Codex asked whether it
+// takes --no-daemon is the one its host says the command runs, and not another of the name on PATH;
+// a host's own --program goes before it, and with neither it is the one on PATH.
+func TestSetupForCodexAsksTheProgramItIsTold(t *testing.T) {
+	newer, older := codexOnPath(t, codexNewerHelp), codexOnPath(t, codexOlderHelp)
+	in := func(dir string) string { return filepath.Join(dir, "codex"+exeSuffix) }
+	for name, c := range map[string]struct {
+		program, path string
+		command       []string
+		want          []string
+	}{
+		"told the newer, the older on PATH":  {"", older, []string{in(newer), "--model", "x"}, []string{crew.CodexNoDaemon}},
+		"told the older, the newer on PATH":  {"", newer, []string{in(older)}, []string{}},
+		"a --program goes before":            {in(newer), older, []string{in(older)}, []string{crew.CodexNoDaemon}},
+		"told nothing: the one on PATH":      {"", newer, nil, []string{crew.CodexNoDaemon}},
+		"told the name: the one on PATH too": {"", newer, []string{"codex"}, []string{crew.CodexNoDaemon}},
+	} {
+		s, err := crew.SetupFor(crew.SetupInput{Kind: crew.KindCodex, Host: crew.HostWindow, Program: c.program, Command: c.command,
+			Env: map[string]string{"PATH": c.path}, Dir: t.TempDir(), AgentDir: t.TempDir(), NoAgentServer: true}, "")
+		if err != nil || !slices.Equal(s.Argv, c.want) {
+			t.Errorf("%s: %q %v; want %q", name, s.Argv, err, c.want)
+		}
+	}
+}
+
 // The --help lines of a Codex that takes --no-daemon, and of one before it.
 const (
 	codexNewerHelp = "      --no-daemon   Run without the shared background server"

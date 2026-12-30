@@ -12,21 +12,23 @@ import (
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 )
 
-// rigCLIs puts a stand-in for OpenCode on the rig's PATH. Under PowerShell the window finds an
-// OpenCode's program there before its setup is asked anything (agents' boundCommand), and a rig
-// with none would have every OpenCode start refused, as a machine without OpenCode has. The
+// rigCLIs puts stand-ins for OpenCode and Codex on the rig's PATH. Under PowerShell the window finds
+// the program of either there before its setup is asked anything (agents' boundCommand), and a rig
+// with none would have every such start refused, as a machine without the CLI has. A
 // stand-in is a batch file that is never run: the rig's setup is its own, and its tabs' processes
 // are fakes.
 func rigCLIs(t *testing.T, s *seams) {
 	t.Helper()
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "opencode.cmd"), []byte("@exit /b 0\r\n"), 0o700); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"opencode.cmd", "codex.cmd"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("@exit /b 0\r\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	s.env = s.env.With("PATH=" + bin + string(os.PathListSeparator) + s.env.Get("PATH"))
 }
 
-// toldProgram is what the window tells a setup for an OpenCode command whose program is the bare
+// toldProgram is what the window tells a setup for an OpenCode's or a Codex's command whose program is the bare
 // name: under PowerShell, the path of the file the line is bound to, which is what the terminal
 // starts (the rig's stand-in, rigCLIs).
 func toldProgram(a *agents.Agents, name string) string {

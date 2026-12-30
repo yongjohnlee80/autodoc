@@ -400,7 +400,9 @@ func claudeSetup(in SetupInput, cache string, s *Setup) error {
 // (cliHasFlag), and has no step, since no server holds its thread to find, so it isn't woken,
 // and the setup says so; a Codex before the flag keeps the registration step, as it always had (it
 // has no shared daemon to keep off). One whose Codex can't be read (not found, failing, or slow) is
-// refused: either way of starting it could be wrong.
+// refused: either way of starting it could be wrong. The Codex asked is the one the host says the
+// agent's command runs (in.Command), when it says: a window on Windows names there the one file its
+// line starts.
 func codexSetup(in SetupInput, _ string, s *Setup) error {
 	program := in.Program
 	if program == "" {
@@ -418,14 +420,18 @@ func codexSetup(in SetupInput, _ string, s *Setup) error {
 		if len(in.Servers) > 0 {
 			s.Notices = append(s.Notices, "Codex's crew MCP server needs "+needs+": its mail stays the CLI's")
 		}
-		has, err := cliHasFlag(program, "--no-daemon", in.Env, in.Dir)
+		asked := program
+		if in.Program == "" && len(in.Command) > 0 {
+			asked = in.Command[0]
+		}
+		has, err := cliHasFlag(asked, CodexNoDaemon, in.Env, in.Dir)
 		if err != nil {
 			// unknown is neither: a start without the flag would run in the shared daemon, and one
 			// with it would fail on a Codex before it
 			return fmt.Errorf("crew: can't tell whether Codex takes --no-daemon, which keeps an agent with no server of its own off Codex's shared daemon (%w): %s", err, remedy)
 		}
 		if has {
-			s.Argv = append(s.Argv, "--no-daemon")
+			s.Argv = append(s.Argv, CodexNoDaemon)
 			s.Notices = append(s.Notices, why+", so crew mail can't wake it: it reads its mail when asked")
 			return nil
 		}
@@ -539,6 +545,9 @@ var cliProbeTimeout = 5 * time.Second
 // killed, for a child still holding its output: short, so a run never takes much past
 // cliProbeTimeout.
 const cliProbeWaitDelay = time.Second
+
+// CodexNoDaemon keeps a Codex with no app-server of its own off the user's shared one.
+const CodexNoDaemon = "--no-daemon"
 
 // CodexServerSocket is a Codex agent's own app-server socket, in its folder (Codex makes it a link
 // to the socket it binds in its own socket folder, CodexSocketDirs).
