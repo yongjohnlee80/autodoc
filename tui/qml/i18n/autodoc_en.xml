@@ -4863,6 +4863,14 @@ WHAT A KEY NEEDS
         <source>a Lua handler failed: %1</source>
         <translation>a Lua handler failed: %1</translation>
     </message>
+    <message id="autodoc.notice.luagate.read_the_permissions">
+        <source>read the permissions</source>
+        <translation>read the permissions</translation>
+    </message>
+    <message id="autodoc.notice.luagate.save_the_permission">
+        <source>save the permission</source>
+        <translation>save the permission</translation>
+    </message>
     <message id="autodoc.notice.luahost.a_lua_callback_failed">
         <source>a Lua callback failed: %1</source>
         <translation>a Lua callback failed: %1</translation>

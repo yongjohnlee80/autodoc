@@ -24,7 +24,16 @@ type luaAsk struct {
 	caps   []string
 }
 
-// luaGrants is script.Grants over the preference.
+// grantKeeper is where the user's answers about grants are kept, when it is not the lua.grants
+// preference: the Host sets it for another program's window (productgrants.go), whose grants are
+// the daemon's. What is kept is read from prefs.luaGrants either way.
+type grantKeeper struct {
+	// changeGrants gives holder caps, or takes them back, and tells then, which may be nil, once it
+	// is kept or has failed. nil: the preference keeps them.
+	changeGrants func(holder string, caps []string, on bool, then func(err error))
+}
+
+// luaGrants is script.Grants over the grants kept.
 type luaGrants struct{ h *Host }
 
 func (g luaGrants) Granted(script, capability string) bool {
@@ -83,15 +92,34 @@ func (h *Host) askLuaGrants() {
 			Title: h.trf("autodoc.question.luagate.let_use", who, strings.Join(open, ", ")),
 			Text:  luaGrantText(h.trf, open),
 			Yes:   h.tr("autodoc.question.luagate.allow"), No: h.tr("autodoc.question.luagate.not_now"),
-			OnYes:    func() { h.grantLua(a.script, open); h.grantAnswered(a.script, open, true); next() },
-			OnCancel: func() { h.grantAnswered(a.script, open, false); next() },
+			OnYes:    func() { h.allowLua(a.script, open, next) },
+			OnCancel: func() { h.grantAnswered(a.script, open, grantRefused); next() },
 		})
 		return
 	}
 }
 
-// grantLua remembers that script may use caps.
-func (h *Host) grantLua(script string, caps []string) {
+// allowLua is the card's Allow: script is told once its grant is kept, from what holds then (a
+// revoke of one of caps made since refuses it), and next asks the next card.
+func (h *Host) allowLua(script string, caps []string, next func()) {
+	h.grantLua(script, caps, func(err error) {
+		how := grantAllowed
+		if err != nil {
+			how = grantUnsaved
+		} else if slices.ContainsFunc(caps, func(c string) bool { return !h.prefs.luaGrants[script][c] }) {
+			how = grantRefused
+		}
+		h.grantAnswered(script, caps, how)
+		next()
+	})
+}
+
+// grantLua remembers that script may use caps, and tells then once it is kept.
+func (h *Host) grantLua(script string, caps []string, then func(err error)) {
+	if h.changeGrants != nil {
+		h.changeGrants(script, caps, true, then)
+		return
+	}
 	all := map[string]map[string]bool{}
 	for s, g := range h.prefs.luaGrants {
 		all[s] = maps.Clone(g)
@@ -104,12 +132,17 @@ func (h *Host) grantLua(script string, caps []string) {
 	}
 	b, _ := json.Marshal(all)
 	h.setPref(prefLuaGrants, string(b), func(p *prefs) { p.luaGrants = all })
+	then(nil)
 }
 
 // revokeLua takes caps back from script (docs/decisions/contract.md#a-grant-can-be-taken-back): its
 // next call needing one is refused and asks again, as a first one does. A holder left with none is
 // dropped from the preference.
 func (h *Host) revokeLua(script string, caps []string) {
+	if h.changeGrants != nil {
+		h.changeGrants(script, caps, false, nil)
+		return
+	}
 	all := map[string]map[string]bool{}
 	for s, g := range h.prefs.luaGrants {
 		all[s] = maps.Clone(g)
@@ -144,22 +177,36 @@ func luaGrantText(trf func(string, ...any) string, caps []string) string {
 
 var _ script.Grants = luaGrants{}
 
+// grantOutcome is how a request for a grant ended.
+type grantOutcome int
+
+const (
+	grantRefused grantOutcome = iota // the user's No, or a revoke since
+	grantAllowed
+	grantUnsaved // the user allowed it and it could not be kept: not used, and not the user's No
+)
+
 // grantAnswered tells the requester the user's answer: an agent (agent:<codename>), by the crew,
 // as the user's own mail, so it retries the refused call, or stops, instead of retrying blind
 // (crew.grantAnswered); a window with no crew scope says nothing, and the refusal it gave says so
 // too (editorVerb). A gated Lua script or package (plugin:<name> for a plugin's) hears the grant
 // event, its own handlers only (luaevents.go), so it can resume what the refusal stopped.
-func (h *Host) grantAnswered(requester string, caps []string, allowed bool) {
+func (h *Host) grantAnswered(requester string, caps []string, how grantOutcome) {
+	allowed := how == grantAllowed
 	if h.onGrantAnswered != nil {
 		h.onGrantAnswered(requester, caps, allowed)
 	}
 	if codename, ok := strings.CutPrefix(requester, "agent:"); ok {
-		if h.crew != nil {
+		if h.crew != nil && how != grantUnsaved { // the crew's mail says allowed or not: neither is so
 			h.crew.GrantAnswered(codename, caps, allowed)
 		}
 		return
 	}
-	h.emitLuaFor(requester, "grant", map[string]any{"capabilities": caps, "allowed": allowed})
+	event := map[string]any{"capabilities": caps, "allowed": allowed}
+	if how == grantUnsaved {
+		event["failed"] = true
+	}
+	h.emitLuaFor(requester, "grant", event)
 }
 
 // crewHeld is the window's crew scope, when it holds one.

@@ -347,6 +347,10 @@ type Host struct {
 	// answers have been read
 	luaAsks                 []luaAsk
 	luaAsking, luaPrefsRead bool
+	// product is the program this window is, when it is not AutoDoc, and grants its grants
+	product     *Product
+	grants      productGrants
+	grantKeeper // where the answers about grants are kept (luagate.go)
 	// launchWaiting are the plugins whose start with AutoDoc waits for the answers given to be
 	// read, launchAsking those asked now (pluginlaunch.go)
 	launchWaiting []launchAsk
@@ -414,6 +418,8 @@ type Host struct {
 
 // Options are what New needs from the program around it.
 type Options struct {
+	// Product runs the host as another program than AutoDoc (product.go); nil is AutoDoc.
+	Product *Product
 	// Backend is the one the App runs on (Launch's): under --gui the window's (golib gui.Backend),
 	// whose streams the GUI's live views draw through (globemap_gui.go). nil in a test of its own.
 	Backend tuicore.Backend
@@ -524,7 +530,7 @@ func New(session *Session, opt Options) (*Host, error) {
 
 func newHost(session *Session, opt Options) *Host {
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Host{session: session, seams: defaultSeams, ctx: ctx, cancel: cancel, about: opt.About, aboutInfo: opt.AboutInfo, dev: opt.Dev,
+	h := &Host{product: opt.Product, session: session, seams: defaultSeams, ctx: ctx, cancel: cancel, about: opt.About, aboutInfo: opt.AboutInfo, dev: opt.Dev,
 		ws: opt.Workspace, remember: opt.Remember, installed: opt.Installed, installRecord: opt.InstallRecord, profiler: opt.Profiler, ownTables: opt.Registrations, recoveryDir: opt.RecoveryDir, rendererFile: opt.RendererFile, titleBarFile: opt.TitleBarFile, titleBar: opt.TitleBar, crashDir: opt.CrashDir, luaDir: opt.LuaDir, editorDir: opt.EditorDir,
 		awaitExit:       awaitExit,
 		browser:         openDefaultApp,
@@ -549,6 +555,9 @@ func newHost(session *Session, opt Options) *Host {
 		panelOpen:       map[string]bool{},
 		workspaces:      feature.NewRows(tuidecl.NewListModel("key", "label"), workspaceRowOf),
 		managed:         feature.NewRows(tuidecl.NewListModel("key", "name", "state", "root"), managedRowOf),
+	}
+	if h.product != nil {
+		h.changeGrants = h.changeProductGrants
 	}
 	if opt.seams != nil {
 		h.seams = *opt.seams // a copy: nothing the caller changes later reaches this program

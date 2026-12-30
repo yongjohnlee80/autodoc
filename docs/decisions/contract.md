@@ -223,7 +223,15 @@ grant, and `product_grant_rev`, the count of the changes made. AutoDoc's own sta
 - **Every change logs `grants.changed`** with the program's name and the caller's token, so another
   window of that program reads its grants again.
 
-In the code: `core/store/grants.go`, `rpc/grants.go`
+A window of such a program keeps a copy of its grants. A grant holds once the daemon has answered
+that it is stored, and whoever asked is told then: a grant that could not be saved is not used, and
+is not told as the user's no. A revoke holds from the click, before the daemon answers, and one that
+could not be saved keeps holding in that window until the user allows it again, or a read shows the
+grant gone. Changes go out one at a time, in order, each once: after a failure or a new connection
+nothing more is sent until the grants have been read again, since the daemon may have stored what
+the answer was lost for, and another window may have changed it since.
+
+In the code: `core/store/grants.go`, `rpc/grants.go`, `tui/productgrants.go`
 
 ## A gated script's files stay in the workspace
 

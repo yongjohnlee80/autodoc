@@ -452,9 +452,8 @@ func (h *Host) loadPrefs() {
 		feature.ReadRows(&p, values, h.prefRows) // the features' own rows too
 		h.applyPrefs(p)
 		h.startOnce()
-		h.luaPrefsRead = true
-		h.askLuaGrants()   // a gated script's question waits for the answers already given
-		h.decideLaunches() // so does a plugin's start with AutoDoc (pluginlaunch.go)
+		h.grants.prefsRead = true
+		h.answersRead()
 		if migrated {
 			// The row setter persists even when the projected value already matches.
 			core{h}.SetPref(agents.PrefAgentDefaultCodename, p.Value(agents.PrefAgentDefaultCodename))
@@ -465,6 +464,9 @@ func (h *Host) loadPrefs() {
 func (h *Host) applyPrefs(p prefs) {
 	if h.reg != nil {
 		p.panelDefs = h.panelSpecs()
+	}
+	if h.product != nil { // a product's preferences hold no grants, and must not take them away
+		p.luaGrants = h.effectiveGrants()
 	}
 	h.prefs = p
 	st := prefState(p)

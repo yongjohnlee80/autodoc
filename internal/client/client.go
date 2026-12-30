@@ -692,6 +692,31 @@ func (s *Session) Call(ctx context.Context, method string, params ...any) (any, 
 	if cli == nil {
 		return nil, errNotConnected
 	}
+	return s.callOn(ctx, cli, s.apart[method], method, params...)
+}
+
+// ErrGenerationMoved is a call not made: the session is no longer at the generation it was for.
+var ErrGenerationMoved = errors.New("client: the session has connected again since")
+
+// CallAt is Call on the connection of generation gen, or nothing: the client is taken with the
+// check, under the session's one lock, and the call is made on that client. A worker that runs
+// after a reconnect sends the replacement nothing. It is always the primary's: the polling
+// connection (Apart) is dialed for the generation there is, not for gen.
+func (s *Session) CallAt(ctx context.Context, gen uint64, method string, params ...any) (any, error) {
+	s.mu.Lock()
+	cli, same := s.client, s.gen == gen
+	s.mu.Unlock()
+	switch {
+	case !same:
+		return nil, ErrGenerationMoved
+	case cli == nil:
+		return nil, errNotConnected
+	}
+	return s.callOn(ctx, cli, false, method, params...)
+}
+
+// callOn makes a call on cli, or on the polling connection when apart, between the tests' seams.
+func (s *Session) callOn(ctx context.Context, cli *golibrpc.Client, apart bool, method string, params ...any) (any, error) {
 	if s.beforeCall != nil {
 		s.beforeCall(method, params)
 	}
@@ -702,7 +727,7 @@ func (s *Session) Call(ctx context.Context, method string, params ...any) (any, 
 	}
 	var res any
 	var err error
-	if s.apart[method] {
+	if apart {
 		res, err = s.callApart(ctx, method, params...)
 	} else {
 		res, err = cli.Call(ctx, method, params...)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1920,7 +1921,7 @@ func otherDaemon(t *testing.T, sock string, proto int64) (stopped chan struct{})
 // otherDaemonAs is otherDaemon as the run instance; "" is a daemon whose hello names none.
 func otherDaemonAs(t *testing.T, sock string, proto int64, instance string) *otherRun {
 	t.Helper()
-	ln, err := ipc.Listen(sock, func(error) {})
+	ln, err := listenAgain(sock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2488,5 +2489,20 @@ func TestASearchWaitingOnEmbeddingSaysWhenItFinishes(t *testing.T) {
 	}), onLoop(r, func() bool { return r.h.searchWaitToast })
 	if said != 1 || waiting {
 		t.Errorf("after the embedding finished: said %d times, still waiting %v; want said once, not waiting", said, waiting)
+	}
+}
+
+// listenAgain is ipc.Listen for a cell that binds the address of a daemon it has just ended. A
+// process another cell is starting holds copies of this one's sockets until it runs its program,
+// so an ended daemon's address can still be a live listener's for a moment.
+func listenAgain(sock string) (net.Listener, error) {
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		ln, err := ipc.Listen(sock, func(error) {})
+		if err == nil {
+			return ln, nil
+		}
+		if !errors.Is(err, ipc.ErrInUse) || time.Now().After(deadline) {
+			return nil, err
+		}
 	}
 }

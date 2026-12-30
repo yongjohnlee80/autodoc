@@ -42,6 +42,10 @@ type seams struct {
 	// plugin.close to its exit before SIGTERM (grace), SIGTERM to its exit before SIGKILL (termGrace).
 	pluginHandshake, pluginGrace, pluginTermGrace time.Duration
 
+	// grantReadRetry is the wait before a product window asks for its grants again, after the read
+	// everything waits for failed (productgrants.go).
+	grantReadRetry time.Duration
+
 	// serverReady bounds the wait for a started agent server's socket; a server not listening by
 	// then is stopped, and the CLI isn't started. Read off the loop, by the agent's start.
 	serverReady time.Duration
@@ -168,6 +172,7 @@ var defaultSeams = seams{
 	pluginGrace:     2 * time.Second,
 	pluginTermGrace: 1 * time.Second,
 	serverReady:     10 * time.Second,
+	grantReadRetry:  time.Second,
 	terminalCardArm: 400 * time.Millisecond,
 	registry: registrySource{url: regindex.PagesURL + "index.json", cacheDir: func() (string, error) {
 		d, err := os.UserCacheDir()
