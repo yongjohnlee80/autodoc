@@ -63,33 +63,52 @@ func (h *Host) decideLaunches() {
 	}
 	waiting := h.launchWaiting
 	h.launchWaiting = nil
-	declined := launchDeclinedOf(h.prefs.Value(prefPluginLaunchDeclined))
 	for _, a := range waiting {
-		switch {
-		case h.prefs.luaGrants[launchHolder(a.name)][launchCapability]:
+		switch allowed, refused := launchAnswered(h.prefs, a.name); {
+		case allowed:
 			a.start()
-		case slices.Contains(declined, a.name):
-		default:
+		case !refused:
 			h.askLaunch(a)
 		}
 	}
 }
 
+// launchAnswered is the answer p has for name's start with AutoDoc: allowed, refused, or neither.
+func launchAnswered(p prefs, name string) (allowed, refused bool) {
+	return p.luaGrants[launchHolder(name)][launchCapability],
+		slices.Contains(launchDeclinedOf(p.Value(prefPluginLaunchDeclined)), name)
+}
+
 // askLaunch asks whether a's plugin starts with AutoDoc: Yes grants it and starts it, No remembers
-// the refusal; neither ends with the card closed another way.
+// the refusal; neither ends with the card closed another way. The card may be free only later, or
+// answered later still: a question whose answers are no longer known, or were given meanwhile, is
+// not shown but decided again, and an answer about another store than the one there now is none, so
+// that one's own answers decide.
 func (h *Host) askLaunch(a launchAsk) {
 	if h.launchAsking == nil {
 		h.launchAsking = map[string]bool{}
 	}
 	h.launchAsking[a.name] = true
 	done := func() { delete(h.launchAsking, a.name) }
-	asked := h.grantsAsked()
+	asked, moved := h.grantsAsked(), false
+	again := func() { done(); h.launchConsent(a.name, a.title, a.start) }
 	h.asker.AskWhenFree(feature.Question{
 		Title: h.trf("autodoc.question.pluginlaunch.start_the_plugin_with_autodoc", a.title),
 		Text:  h.trf("autodoc.question.pluginlaunch.it_is_a_program_of_its_own", a.name),
 		Yes:   h.tr("autodoc.question.pluginlaunch.yes_start_it"),
 		No:    h.tr("autodoc.question.pluginlaunch.no_not_with_autodoc"),
+		Still: func() bool {
+			if allowed, refused := launchAnswered(h.prefs, a.name); h.luaPrefsRead && asked == h.grantsAsked() && !allowed && !refused {
+				return true
+			}
+			again()
+			return false
+		},
 		OnYes: func() {
+			if asked != h.grantsAsked() {
+				again()
+				return
+			}
 			// the plugin starts from the grant as it is kept, never beside the question
 			h.grantLua(launchHolder(a.name), []string{launchCapability}, asked, func(err error) {
 				done()
@@ -98,8 +117,18 @@ func (h *Host) askLaunch(a launchAsk) {
 				}
 			})
 		},
-		OnNo:     func() { h.declineLaunch(a.name) },
-		OnCancel: done,
+		OnNo: func() {
+			if moved = asked != h.grantsAsked(); !moved {
+				h.declineLaunch(a.name)
+			}
+		},
+		OnCancel: func() {
+			if moved {
+				again()
+				return
+			}
+			done()
+		},
 	})
 }
 
