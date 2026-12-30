@@ -356,7 +356,11 @@ func TestAFolderThatCannotBeRead(t *testing.T) {
 	sub := filepath.Join(root, "sub")
 	tr.open(root)
 	l.until(t, "the root", func() bool { return len(tr.rows(root)) == 1 })
-	tr.read[root].watch.end() // so that the tree does not learn of it first
+	// The tree is not to learn of it first: the root's watch ends, and is no longer the tree's, which would
+	// read the root again at its end.
+	w := tr.read[root].watch
+	tr.read[root].watch = nil
+	w.end()
 	if err := os.RemoveAll(sub); err != nil {
 		t.Fatal(err)
 	}
