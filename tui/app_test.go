@@ -127,6 +127,8 @@ type daemonOpts struct {
 	// storeAt, when set, is where the daemon's store is: the path a config names, so a client bound
 	// to that config's store finds its daemon serving it (a real daemon's store_id). "" is a temp one.
 	storeAt string
+	// grants are in its store before it serves: the stand-in's (productgrants_test.go), by holder
+	grants map[string][]string
 	// crew, when set, is served too: the crew.* verbs, on its own store (tui/crew/crewbridges_test.go)
 	crew *crew.Manager
 	// modules are served too: a cell's own verbs (crewinboxview_tui_test.go)
@@ -192,6 +194,11 @@ func startDaemonWith(t *testing.T, sock string, workspaces map[string][]string, 
 			t.Errorf("the test daemon's store did not close: %v", err)
 		}
 	})
+	for holder, caps := range o.grants {
+		if _, err := db.SetGrants(context.Background(), standInName, holder, caps, true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// a daemon says the store it serves (store_id), as a real one does: a client bound to a config's
 	// store refuses one from protocol 13 on that says none (endpoint.CheckStore)
 	storeID, err := store.Identity(storePath)

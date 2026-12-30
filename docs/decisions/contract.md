@@ -234,12 +234,14 @@ the answer was lost for, and another window may have changed it since.
 A decision is about the store it was made over. When the window reaches a daemon of another store,
 the changes that waited are not made there, whoever made them is told so, and a Yes on a question
 opened over the first store grants nothing. A No on a plugin's start is refused to the first store
-alone too: the second's own answers decide, and the question is asked again when it has none. When another window's change is told and the read that
-follows fails, the window's copy may hold what was taken back: nothing is granted and no question is
-asked until a read answers, and the read is asked again until one does. A read not answered in five
-seconds has failed, so a daemon that hangs is trusted no longer than that. A question that waited
-behind another is looked at again when its turn comes: it is not shown while the answers are not
-known, nor when it has been answered meanwhile.
+alone too, one still waiting to be stored included: it is neither shown over the second's list nor
+sent to it. The second's own answers decide each start again, and the question is asked when it has
+none. When another window's change is told and the read that follows fails, the window's copy may
+hold what was taken back: nothing is granted and no question is asked until a read answers, and the
+read is asked again until one does. A read not answered in five seconds has failed, so a daemon that
+hangs is trusted no longer than that. A question that waited behind another is looked at again when
+its turn comes: it is not shown while the answers are not known, nor when it has been answered
+meanwhile.
 
 In the code: `core/store/grants.go`, `rpc/grants.go`, `tui/productgrants.go`
 
