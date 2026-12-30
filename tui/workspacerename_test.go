@@ -117,6 +117,25 @@ func anotherClient(t *testing.T, sock string) *Session {
 	return s
 }
 
+// stillSaves types in the page, the file p beneath root, and saves it, once what was asked again is over
+// (a reload replaces what is typed under it): what is on disk is what is in the page.
+func stillSaves(t *testing.T, r *running, root, p string) {
+	t.Helper()
+	r.waitWithin(t, "what is typed after it saved", daemonWait, func() bool {
+		now := onLoop(r, func() string {
+			if !strings.Contains(r.h.core.Value(), "9") {
+				_, _ = r.h.core.Insert(r.h.core.Cursor(), "9")
+			}
+			if r.h.file.dirty && !r.h.active.saving {
+				r.h.save()
+			}
+			return r.h.core.Value()
+		})
+		b, _ := os.ReadFile(filepath.Join(root, p))
+		return string(b) == now && strings.Contains(now, "9")
+	})
+}
+
 // TestWhatIsUnderWayFollowsARename: a request that names the workspace is held, on its way out or on its
 // way back, while the workspace is renamed. It is asked again by the new name, with no failure told of.
 // Whatever it was, the file is still open after it, of the workspace under its new name, and the next
@@ -196,20 +215,7 @@ func TestWhatIsUnderWayFollowsARename(t *testing.T) {
 						return f.open && f.path == "a.md" && f.ws == "ka2" && !r.h.active.saving && r.h.core.Value() == c.text
 					})
 				})
-				// typed on, and saved, once what was asked again is over (a reload replaces what is typed under it)
-				r.waitWithin(t, "what is typed after it saved", daemonWait, func() bool {
-					now := onLoop(r, func() string {
-						if !strings.Contains(r.h.core.Value(), "9") {
-							_, _ = r.h.core.Insert(r.h.core.Cursor(), "9")
-						}
-						if r.h.file.dirty && !r.h.active.saving {
-							r.h.save()
-						}
-						return r.h.core.Value()
-					})
-					b, _ := os.ReadFile(filepath.Join(ka, "a.md"))
-					return string(b) == now && strings.Contains(now, "9")
-				})
+				stillSaves(t, r, ka, "a.md")
 				if n := r.said("no such workspace"); n != 0 {
 					t.Errorf("a failure was told of %d times: the name was only another", n)
 				}
@@ -218,6 +224,117 @@ func TestWhatIsUnderWayFollowsARename(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestWhatIsUnderWayIsNotAnothersAnswer: a request goes out by the name ka while ka is renamed kb and
+// another workspace, with files at the same paths, has the name ka. That one answers it. Before the
+// answer comes back it is gone, and kb is ka again. The name is the one that was asked by, and still
+// the answer is not used: it is asked again, the page is of its own file, and the other's is as it was.
+func TestWhatIsUnderWayIsNotAnothersAnswer(t *testing.T) {
+	typed := func(r *running) { _, _ = r.h.core.Insert(r.h.core.Cursor(), "0") }
+	for _, c := range []struct {
+		name, verb string
+		first      bool // a.md is open before
+		begin      func(r *running)
+		path, text string // the page after it
+	}{
+		{"an open", "doc.read", false, func(r *running) { core{r.h}.OpenRef("ka", "a.md") }, "a.md", "mine\n"},
+		{"a reload", "doc.read", true, func(r *running) { r.h.load("ka", "a.md", nil) }, "a.md", "mine\n"},
+		{"the check of a reconnect", "doc.read", true, func(r *running) { r.h.recheckBuffer(r.h.active) }, "a.md", "mine\n"},
+		{"the check of a change on disk", "doc.read", true, func(r *running) { r.h.diskCheck(r.h.active) }, "a.md", "mine\n"},
+		{"a conflict's reload", "doc.read", true, func(r *running) { r.h.reloadShown() }, "a.md", "mine\n"},
+		{"a conflict's compare", "doc.read", true, func(r *running) { r.h.compare() }, "a.md", "mine\n"},
+		{"a conflict's overwrite", "doc.read", true, func(r *running) {
+			typed(r)
+			r.h.file.saveAuth = userAuthority() // as the save that met the conflict left it
+			r.h.overwrite()
+		}, "a.md", "0mine\n"},
+		{"a save", "doc.write", true, func(r *running) { typed(r); r.h.save() }, "a.md", "0mine\n"},
+		{"a link followed", "graph.resolve", true, func(r *running) { r.h.goToLink(cursorLink{raw: "[[b]]", dest: "b", wiki: true}) }, "b.md", "linked\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			mine, theirs := fileDir(t, "a.md", "mine\n", "b.md", "linked\n"), fileDir(t, "a.md", "theirs\n")
+			d := startManaged(t, map[string]string{"ka": mine})
+			g, out, back := &held{}, make(chan struct{}, 64), make(chan struct{}, 64)
+			sess := NewSession(d.sock, nil)
+			sess.SetBeforeCall(func(method string, _ []any) {
+				if method == c.verb {
+					out <- struct{}{}
+				}
+				g.wait(method, nil)
+			})
+			sess.SetAfterCall(func(method string) {
+				if method == c.verb {
+					back <- struct{}{}
+				}
+				g.wait("answer of "+method, nil)
+			})
+			reached := func(at chan struct{}, what string) {
+				t.Helper()
+				select {
+				case <-at:
+				case <-time.After(daemonWait):
+					t.Fatal(what)
+				}
+			}
+			r := runTUI(t, sess, Options{Workspace: "ka"})
+			r.waitWithin(t, "ka entered", daemonWait, func() bool {
+				return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && len(r.h.files.Paths) > 0 })
+			})
+			if c.first {
+				onLoop(r, func() bool { core{r.h}.OpenRef("ka", "a.md"); return true })
+				r.waitFile(t, "a.md")
+			}
+			other := anotherClient(t, d.sock)
+			call := func(verb string, params ...any) {
+				t.Helper()
+				if _, err := other.Call(context.Background(), verb, params...); err != nil {
+					t.Fatalf("%s %v: %v", verb, params, err)
+				}
+			}
+			for _, at := range []chan struct{}{out, back} {
+				for len(at) > 0 {
+					<-at
+				}
+			}
+			g.shut("sys.events") // the window hears of it all at once, before the answer
+			g.shut(c.verb)
+			onLoop(r, func() bool { c.begin(r); return true })
+			reached(out, "the request was never made")
+			call("workspace.rename", "ka", "kb")
+			call("workspace.add", "ka", theirs)
+			r.waitWithin(t, "the other ka served", daemonWait, func() bool {
+				res, err := other.Call(context.Background(), "doc.read", "ka", "a.md")
+				b, _ := feature.AsMap(res)["content"].([]byte)
+				return err == nil && string(b) == "theirs\n"
+			})
+			g.shut("answer of " + c.verb)
+			g.open(c.verb)
+			reached(back, "the request was never answered")
+			call("workspace.remove", "ka")
+			call("workspace.rename", "kb", "ka")
+			g.open("sys.events")
+			r.waitWithin(t, "both renames heard of", daemonWait, func() bool {
+				return onLoop(r, func() bool { return len(r.h.wsRenames) == 2 && r.h.ws == "ka" })
+			})
+			for len(out) > 0 {
+				<-out
+			}
+			g.open("answer of " + c.verb)
+			reached(out, "it was not asked again")
+			r.waitWithin(t, "its own file", daemonWait, func() bool {
+				return onLoop(r, func() bool {
+					f := r.h.file
+					return f.open && f.path == c.path && f.ws == "ka" && !r.h.active.saving && r.h.core.Value() == c.text
+				})
+			})
+			stillSaves(t, r, mine, c.path)
+			if b, _ := os.ReadFile(filepath.Join(theirs, "a.md")); string(b) != "theirs\n" {
+				t.Errorf("the other workspace's file holds %q", b)
+			}
+		})
 	}
 }
 
@@ -340,16 +457,26 @@ func TestANameLeadsToTheWorkspaceThatHadIt(t *testing.T) {
 		h.workspaceRenamed("b", "d") // the other one
 		listed("c", "d")
 		check("a, with the other b renamed", h.wsNow("a"), "c")
-		check("held from the start", early(), "c")
-		check("held from between", middle(), "c")
-		check("held on the other b", late(), "d")
+		check("held from the start", early.now(), "c")
+		check("held from between", middle.now(), "c")
+		check("held on the other b", late.now(), "d")
 		h.workspaceRenamed("c", "a")
 		listed("a", "d")
 		check("a, back again", h.wsNow("a"), "a")
 		check("c, back to a", h.wsNow("c"), "a")
-		check("held, and back again", early(), "a")
+		check("held, and back again", early.now(), "a")
+		since := h.wsHeld("a")
+		h.workspaceRenamed("d", "e")
+		for what, c := range map[string]struct {
+			w    wsHold
+			want bool
+		}{"held, and back again": {early, true}, "held on the other b": {late, true}, "held since": {since, false}} {
+			if c.w.renamed() != c.want {
+				t.Errorf("%s: renamed is %v", what, !c.want)
+			}
+		}
 		check("z, never renamed", h.wsNow("z"), "z")
-		check("no workspace", h.wsHeld("")(), "")
+		check("no workspace", h.wsHeld("").now(), "")
 		return true
 	})
 }

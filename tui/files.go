@@ -286,9 +286,9 @@ func (h *Host) openRefWith(ref feature.FileRef, remember bool, proceed func(), l
 	// an HTML file asks how to open it before anything else: entering its workspace closes the
 	// file open now, which Cancel must leave as it is
 	if kind.RawText(ref.Path) && !(h.file.open && h.file.ws == ref.WS && h.file.path == ref.Path) {
-		now := h.wsHeld(ref.WS)
+		held := h.wsHeld(ref.WS)
 		h.askHowToOpen(ref.Path, func(raw bool) {
-			ref.WS = now()
+			ref.WS = held.now()
 			h.openRefAs(ref, remember, proceed, &raw, land, newBuffer)
 		})
 		return
@@ -333,11 +333,11 @@ func (h *Host) openRefAs(ref feature.FileRef, remember bool, proceed func(), raw
 			// an HTML file open one way, asked for the other: its one buffer is read again that way,
 			// which replaces its text, so unsaved changes are asked about first. The new way is set
 			// before it is shown, so its page is never switched on (or off) the old way first.
-			now := h.wsHeld(ref.WS)
+			held := h.wsHeld(ref.WS)
 			h.guard(b, h.askBefore("reopen"), func() {
 				b.file.raw = *raw
 				h.activate(b)
-				h.loadInto(b, now(), ref.Path, nil, *raw, land)
+				h.loadInto(b, held.now(), ref.Path, nil, *raw, land)
 			})
 			return
 		}
@@ -377,8 +377,8 @@ func (h *Host) load(ws, p string, prev *editor.JumpPos) { h.loadTo(ws, p, prev, 
 func (h *Host) loadTo(ws, p string, prev *editor.JumpPos, land *landing) {
 	again := h.file.open && h.file.ws == ws && h.file.path == p
 	if !again && kind.RawText(p) {
-		now := h.wsHeld(ws)
-		h.askHowToOpen(p, func(raw bool) { h.loadAs(now(), p, prev, raw, land) })
+		held := h.wsHeld(ws)
+		h.askHowToOpen(p, func(raw bool) { h.loadAs(held.now(), p, prev, raw, land) })
 		return
 	}
 	h.loadAs(ws, p, prev, again && h.file.raw, land)
@@ -441,7 +441,7 @@ func (h *Host) loadAs(ws, p string, prev *editor.JumpPos, raw bool, land *landin
 // a switch of buffer or workspace meanwhile does not drop it.
 func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw bool, land *landing) {
 	tk := h.bufferTicket(b, true)
-	sess, gen, now := h.session.Gen(), b.file.gen, h.wsHeld(ws)
+	sess, gen, held := h.session.Gen(), b.file.gen, h.wsHeld(ws)
 	again, read := b.file.open && b.file.ws == ws && b.file.path == p, b.file.version
 	type answer struct {
 		content, version string
@@ -469,8 +469,8 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 			}
 			return
 		}
-		if to := now(); to != ws { // renamed while it was read
-			h.loadInto(b, to, p, prev, raw, land)
+		if held.renamed() { // while it was read
+			h.loadInto(b, held.now(), p, prev, raw, land)
 			return
 		}
 		if again && b.file.version != read {
@@ -693,7 +693,7 @@ func (h *Host) recheckFile() {
 // anew. A save that lands while it reads moves b's version on, and the read, older, is dropped.
 func (h *Host) recheckBuffer(b *openBuffer) {
 	tk, ws, p, read, raw := h.bufferTicket(b, false), b.file.ws, b.file.path, b.file.version, b.file.raw
-	now := h.wsHeld(ws)
+	held := h.wsHeld(ws)
 	abs := h.pathOnDisk(ws, p)
 	hint := h.todoMoveOf(abs)
 	// where it went, a sentence each, as every language says them
@@ -721,7 +721,7 @@ func (h *Host) recheckBuffer(b *openBuffer) {
 		if !tk.Current() || !b.file.open || b.file.version != read {
 			return
 		}
-		if now() != ws { // renamed while it was read: that it is not there under the old name says nothing
+		if held.renamed() { // while it was read: that it is not there under the old name says nothing
 			h.recheckBuffer(b)
 			return
 		}
@@ -879,7 +879,7 @@ func (h *Host) write(b *openBuffer, content, want string, after func()) {
 // dropped, never re-aimed at the new one.
 func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after func()) {
 	tk, ws, p, raw := h.bufferTicket(b, false), b.file.ws, b.file.path, b.file.raw
-	sess, gen, now := h.session.Gen(), b.file.gen, h.wsHeld(ws)
+	sess, gen, held := h.session.Gen(), b.file.gen, h.wsHeld(ws)
 	if err := who.check("save " + p); err != nil {
 		h.failed(h.trf("autodoc.notice.files.save", p), err)
 		return
@@ -950,8 +950,8 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 			}
 			return
 		}
-		if !committed && now() != ws {
-			// renamed while it was written: refused by the old name, or by another workspace that has it.
+		if !committed && held.renamed() {
+			// while it was written: refused by the old name, or by another workspace that has it.
 			// Once this one is settled it is written again, the same text over the same version.
 			h.p.Post(func() {
 				if tk.Current() {
@@ -979,7 +979,7 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 			h.syncBuffers()
 			h.notify(h.trf("autodoc.notice.files.saved", p))
 			if !newer {
-				h.reloadOnSave(now(), p) // the user's own script: loaded again at once
+				h.reloadOnSave(held.now(), p) // the user's own script: loaded again at once
 			}
 			if !newer {
 				h.emitLua("save", h.bufferInfo(b))
@@ -1073,12 +1073,12 @@ func (h *Host) conflict(answer string) {
 // unsaved edits and all: the conflict dialog's Reload.
 func (h *Host) reloadShown() {
 	b := h.active
-	tk, now := h.bufferTicket(b, false), h.wsHeld(b.file.ws)
+	tk, held := h.bufferTicket(b, false), h.wsHeld(b.file.ws)
 	snap := diskSnap{ws: b.file.ws, path: b.file.path, raw: b.file.raw}
 	do(h, func(ctx context.Context) diskRead { return readDisk(ctx, h, snap) }, func(r diskRead) {
 		switch {
-		case !tk.Current(), b.file.path != snap.path, b.file.ws != now():
-		case now() != snap.ws: // renamed while it was read
+		case !tk.Current(), b.file.path != snap.path, b.file.ws != held.now():
+		case held.renamed(): // while it was read
 			if b == h.active {
 				h.reloadShown()
 			}
@@ -1100,7 +1100,7 @@ func (h *Host) overwrite() {
 	who := b.file.saveAuth // the save the conflict stopped: Overwrite goes on as it acted
 	b.file.saveAuth = authority{}
 	tk, ws, p, raw := h.bufferTicket(b, false), b.file.ws, b.file.path, b.file.raw
-	now := h.wsHeld(ws)
+	held := h.wsHeld(ws)
 	type answer struct {
 		version string
 		gone    bool
@@ -1119,7 +1119,7 @@ func (h *Host) overwrite() {
 		if !tk.Current() {
 			return
 		}
-		if now() != ws { // renamed while it was read
+		if held.renamed() { // while it was read
 			if b == h.active {
 				b.file.saveAuth = who
 				h.overwrite()

@@ -1,6 +1,10 @@
 package tui
 
-import "github.com/yongjohnlee80/autodoc/tui/feature"
+import (
+	"slices"
+
+	"github.com/yongjohnlee80/autodoc/tui/feature"
+)
 
 // A WORKSPACE UNDER ANOTHER NAME. The daemon takes a workspace by its name and knows none it had
 // before, while a buffer, the jump list and the recent files name each file by it. So a rename, this
@@ -53,12 +57,24 @@ func (h *Host) wsNow(name string) string {
 // wsRename is one rename this run heard of.
 type wsRename struct{ from, to string }
 
-// wsHeld is for work that names the workspace ws and ends later, a request or a question. It answers the
-// name that same workspace has when it is asked, whoever has the old one by then. Where it is not ws, a
-// request's answer is not to be used: it was asked by a name that was no workspace's, or another's.
-func (h *Host) wsHeld(ws string) func() string {
-	from := len(h.wsRenames)
-	return func() string { return h.wsSince(from, ws) }
+// wsHold is what work that names a workspace and ends later, a request or a question, is held against.
+type wsHold struct {
+	h    *Host
+	from int    // the renames heard of before it began
+	ws   string // the workspace's name then
+}
+
+// wsHeld begins work that names the workspace ws.
+func (h *Host) wsHeld(ws string) wsHold { return wsHold{h, len(h.wsRenames), ws} }
+
+// now is the name that same workspace has by now, whoever has the old one.
+func (w wsHold) now() string { return w.h.wsSince(w.from, w.ws) }
+
+// renamed reports whether the workspace was renamed since, even if it has its old name back. A request's
+// answer is not to be used then: it was asked by a name that, when the daemon took it, may have been no
+// workspace's, or another's.
+func (w wsHold) renamed() bool {
+	return slices.ContainsFunc(w.h.wsRenames[w.from:], func(r wsRename) bool { return r.from == w.ws })
 }
 
 // wsSince is the name that the workspace called ws after the first from renames has now.
