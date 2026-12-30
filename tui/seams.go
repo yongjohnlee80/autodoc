@@ -135,8 +135,8 @@ type seams struct {
 	graphFiles func(relations.AbsoluteFiles) relations.AbsoluteFiles
 
 	// surfaceSinkOf is where a plugin run's frames go; nil is the window's stream
-	// (pluginsurface_gui_linux.go), or none in a terminal. A cell sets its own, so the host's whole
-	// surface path runs without a window.
+	// (pluginsurface_gui.go), or none in a terminal. A cell sets its own, so the host's whole surface
+	// path runs without a window.
 	//lint:ignore U1000 only Linux's surface channel reads it (pluginsurface_linux.go)
 	surfaceSinkOf func(*plugins) (surfaceSink, any, bool)
 
