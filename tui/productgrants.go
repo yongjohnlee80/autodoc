@@ -159,7 +159,7 @@ func (h *Host) pumpGrants() {
 		}
 		g.out = nil
 		if a.Err() != nil {
-			h.grantFailed(*w, a.Err())
+			h.grantFailed(gen, *w, a.Err())
 		} else {
 			kept := h.takeGrants(gen, a.Value)
 			h.settleRevoke(*w, false)
@@ -177,13 +177,34 @@ func (h *Host) pumpGrants() {
 
 // grantFailed is a change the daemon refused, or whose answer did not come. It is not sent again:
 // the daemon may have stored it, and another window may have changed the same grant since. The
-// recovery opens first, so a change made from inside what follows waits for it.
-func (h *Host) grantFailed(w grantChange, err error) {
+// recovery opens first, so a change made from inside what follows waits for it. A call that failed
+// with its connection may be told of here before the watch tells of the connection (dropGrants): that
+// is an answer lost all the same, and nothing is decided from the copy until the next one is read.
+func (h *Host) grantFailed(gen uint64, w grantChange, err error) {
+	told := err
+	if h.connectionEnded(gen) {
+		told, h.luaPrefsRead = errGrantAnswerLost, false
+	}
 	h.settleRevoke(w, true)
 	h.recoverGrants()
 	h.showGrants()
 	h.failed(h.tr("autodoc.notice.luagate.save_the_permission"), err)
-	w.told(err)
+	w.told(told)
+}
+
+// connectionEnded is whether the connection of generation gen is gone. A client is done before any
+// of its calls fails for that, so a call's own failure is never told of too early to see it.
+func (h *Host) connectionEnded(gen uint64) bool {
+	done := h.session.Done()
+	if done == nil || h.session.Gen() != gen {
+		return true
+	}
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 // settleRevoke takes a revoke's own count off revoking. One that failed leaves its capabilities in

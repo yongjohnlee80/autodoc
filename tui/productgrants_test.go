@@ -745,6 +745,56 @@ func TestARefusedStartWaitsForItsOwnStore(t *testing.T) {
 	}
 }
 
+// TestAYesThatFailsWithItsConnectionIsDecidedByTheNext: the call that stores a Yes fails with its
+// connection, and the window hears of the call first. The same store comes back, and has the grant:
+// the plugin starts, with no card. A daemon that refuses the grant, its connection as it was, ends the
+// question: it is not asked again and again.
+func TestAYesThatFailsWithItsConnectionIsDecidedByTheNext(t *testing.T) {
+	for _, gone := range []bool{true, false} {
+		t.Run(map[bool]string{true: "its connection ended", false: "refused"}[gone], func(t *testing.T) {
+			t.Parallel()
+			d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+			sess, g := NewSession(d.sock, nil), &held{}
+			sess.SetBeforeCall(g.wait)
+			r := runProduct(t, sess)
+			started := 0 // the loop's
+			onLoop(r, func() bool { r.h.launchConsent("p", "P", func() { started++ }); return true })
+			r.waitWithin(t, "the card", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.asker.Pending }) })
+			g.shut("grants.set")
+			defer g.open("grants.set")
+			onLoop(r, func() bool { r.h.asker.Accepted(); r.h.asker.Closed(); return true })
+			r.waitWithin(t, "the Yes on its way", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.grants.out != nil }) })
+			if gone { // the daemon stored it, and its answer went with the connection
+				if _, err := d.db.SetGrants(context.Background(), standInName, launchHolder("p"), []string{launchCapability}, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			onLoop(r, func() bool { // the call's failure, before anything the watch posts
+				if gone {
+					sess.Close()
+				}
+				w := *r.h.grants.out
+				r.h.grants.out = nil
+				r.h.grantFailed(r.h.grants.gen, w, errors.New("the call failed"))
+				if gone {
+					r.h.start() // the watch's part: it leaves a session that was closed on purpose alone
+				}
+				return true
+			})
+			if gone {
+				r.waitWithin(t, "the start the store allows", daemonWait, func() bool { return onLoop(r, func() bool { return started == 1 }) })
+			} else {
+				r.waitWithin(t, "the read after the failure", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.grants.recovery == 0 }) })
+			}
+			if onLoop(r, func() bool {
+				return r.h.asker.Pending || r.h.launchAsking["p"] || len(r.h.launchWaiting) > 0 || !gone && started > 0
+			}) {
+				t.Error("asked again, or started without a grant")
+			}
+		})
+	}
+}
+
 // launchPlugins is o with pl, the cell's own plugins, in place of the program's folder.
 func launchPlugins(o Options, pl Plugins) Options { o.Plugins = pl; return o }
 
