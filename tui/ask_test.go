@@ -291,6 +291,51 @@ func TestAQuestionAskedWhenFreeWaitsAndYields(t *testing.T) {
 	}
 }
 
+// TestAWaitingQuestionIsLookedAtAgainWhenItsTurnComes: Still is asked as the card frees, and again
+// after another question displaced it. False drops the question, none of its callbacks run, and the
+// next one is asked; a question Still itself asks takes the card, and those behind it wait.
+func TestAWaitingQuestionIsLookedAtAgainWhenItsTurnComes(t *testing.T) {
+	a := feature.NewAsker(newScripted("kb"))
+	still := map[string]bool{}
+	var ran []string
+	q := func(name string) feature.Question {
+		say := func(how string) func() { return func() { ran = append(ran, name+how) } }
+		return feature.Question{Title: name, OnYes: say(":yes"), OnNo: say(":no"), OnCancel: say(":cancel"), Still: func() bool { return still[name] }}
+	}
+	at := func(want string) {
+		t.Helper()
+		if got := a.Current.Title; got != want || a.Pending != (want != "") {
+			t.Fatalf("shown %q (pending %v), want %q", got, a.Pending, want)
+		}
+	}
+	answer := func() { a.Accepted(); a.Closed() }
+	still["one"], still["two"], still["three"] = true, true, true
+	a.Ask(feature.Question{Title: "user"})
+	a.AskWhenFree(q("one"))
+	a.AskWhenFree(q("two"))
+	a.AskWhenFree(q("three"))
+	still["one"] = false
+	answer()
+	at("two") // one was dropped
+	a.Ask(feature.Question{Title: "other"})
+	still["two"] = false
+	answer()
+	at("three") // two was displaced, and is not asked again
+	asks := q("asks")
+	asks.Still = func() bool { a.AskWhenFree(feature.Question{Title: "asked instead"}); return false }
+	a.AskWhenFree(asks)
+	a.AskWhenFree(feature.Question{Title: "behind"})
+	answer()
+	at("behind")
+	answer()
+	at("asked instead")
+	answer()
+	at("")
+	if want := []string{"three:yes"}; !slices.Equal(ran, want) {
+		t.Errorf("callbacks %v, want %v", ran, want)
+	}
+}
+
 // TestAQuestionAskedWhenFreeOfAStoppedHostIsCancelledAtOnce: once the host has stopped, a question
 // asked to wait for a free card is neither shown nor kept waiting: its OnCancel runs at once, and
 // once only, and its OnYes never; one without an OnCancel is dropped as quietly.

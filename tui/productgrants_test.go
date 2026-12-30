@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -403,6 +404,126 @@ func TestAPluginStartsFromTheStoredGrant(t *testing.T) {
 	r.waitWithin(t, "the plugin's start", daemonWait, func() bool { return onLoop(r, func() bool { return started == 1 }) })
 	if !stored(t, d, launchHolder("p"), launchCapability) {
 		t.Error("the plugin started and the daemon has no grant for it")
+	}
+}
+
+// TestALaunchQuestionWaitsForGrantsThatAreKnown: a plugin's start is asked about while another card
+// is open. Another window then allows it, and the read that follows fails. As the card frees, the
+// question is not shown: nothing is known of the grants. When a read answers, the plugin starts from
+// the grant and is not asked about; one that was not allowed is asked about then.
+func TestALaunchQuestionWaitsForGrantsThatAreKnown(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+	sess := NewSession(d.sock, nil)
+	var fail atomic.Bool
+	sess.SetCallError(func(method string) error {
+		if method == "grants.list" && fail.Load() {
+			return errors.New("not now")
+		}
+		return nil
+	})
+	r := runProduct(t, sess)
+	var started []string // the loop's
+	onLoop(r, func() bool {
+		r.h.asker.Ask(feature.Question{Title: "something else?"})
+		for _, name := range []string{"allowed", "open"} {
+			r.h.launchConsent(name, name, func() { started = append(started, name) })
+		}
+		return true
+	})
+	if _, err := d.db.SetGrants(context.Background(), standInName, launchHolder("allowed"), []string{launchCapability}, true); err != nil {
+		t.Fatal(err)
+	}
+	fail.Store(true)
+	onLoop(r, func() bool { r.h.loadGrants(); return true })
+	r.waitWithin(t, "the failed read", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.grants.stale }) })
+	if onLoop(r, func() bool { r.h.asker.Rejected(); r.h.asker.Closed(); return r.h.asker.Pending }) {
+		t.Fatal("a plugin's start is asked about over grants that are not known")
+	}
+	fail.Store(false)
+	r.waitWithin(t, "the start that was allowed", daemonWait, func() bool { return onLoop(r, func() bool { return len(started) > 0 }) })
+	r.waitWithin(t, "the other's question", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.asker.Pending && r.h.launchAsking["open"] })
+	})
+	onLoop(r, func() bool { r.h.asker.Accepted(); r.h.asker.Closed(); return true })
+	r.waitWithin(t, "the other's start", daemonWait, func() bool { return onLoop(r, func() bool { return len(started) > 1 }) })
+	if got := onLoop(r, func() []string { return started }); !reflect.DeepEqual(got, []string{"allowed", "open"}) {
+		t.Errorf("started %q, want each once", got)
+	}
+}
+
+// TestAnAnswerAboutOneStoresLaunchIsNoneAboutAnothers: a plugin's start is asked about over store A,
+// and the session reaches a daemon of store B with the card still open. No is not kept in B, and Yes
+// starts nothing: B has no answer of its own, so its question is asked, and that answer is B's.
+// Where B has refused the plugin already, neither asks again.
+func TestAnAnswerAboutOneStoresLaunchIsNoneAboutAnothers(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		yes, refused bool
+	}{{"No", false, false}, {"Yes", true, false}, {"Yes, refused there", true, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			sock := restartSock(t)
+			notes := map[string][]string{"kb": {"a.md", "a\n"}}
+			a := startDaemonWith(t, sock, notes, daemonOpts{version: "vA"})
+			sess, g := NewSession(sock, nil), &held{}
+			sess.SetBeforeCall(g.wait)
+			r := runProduct(t, sess)
+			started := 0 // the loop's
+			onLoop(r, func() bool { r.h.launchConsent("p", "P", func() { started++ }); return true })
+			r.waitWithin(t, "the card over A", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.asker.Pending }) })
+			g.shut("preference.list")
+			a.stop()
+			opts := daemonOpts{version: "vB", prefs: maps.Clone(testPrefs)}
+			if c.refused {
+				opts.prefs[prefPluginLaunchDeclined] = `["p"]`
+			}
+			b := startDaemonWith(t, sock, notes, opts)
+			r.waitWithin(t, "B's grants", daemonWait, func() bool {
+				return onLoop(r, func() bool { return r.h.session.Version() == "vB" && r.h.grants.read })
+			})
+			if onLoop(r, func() bool { return r.h.luaPrefsRead }) {
+				t.Error("the starts refused in A stand for B's, whose preferences are not in")
+			}
+			g.open("preference.list")
+			r.waitWithin(t, "B's preferences", daemonWait, func() bool {
+				return onLoop(r, func() bool { return r.h.session.Version() == "vB" && r.h.luaPrefsRead })
+			})
+			answer := func() {
+				onLoop(r, func() bool {
+					if c.yes {
+						r.h.asker.Accepted()
+					} else {
+						r.h.asker.Rejected()
+					}
+					r.h.asker.Closed()
+					return true
+				})
+			}
+			answer()
+			if onLoop(r, func() bool { return started != 0 || r.h.grants.out != nil || len(r.h.grants.waiting) > 0 }) {
+				t.Error("a Yes over A started the plugin, or is on its way to B")
+			}
+			if got := onLoop(r, func() string { return r.h.prefs.Value(prefPluginLaunchDeclined) }); !c.refused && got != "[]" && got != "" {
+				t.Errorf("a No over A is B's: %s", got)
+			}
+			if asks := onLoop(r, func() bool { return r.h.asker.Pending && r.h.launchAsking["p"] }); asks == c.refused {
+				t.Fatalf("asked again about B: %v, with B's own refusal %v", asks, c.refused)
+			}
+			if c.refused {
+				return
+			}
+			answer()
+			r.waitWithin(t, "B's own answer", daemonWait, func() bool {
+				if c.yes {
+					return onLoop(r, func() bool { return started == 1 })
+				}
+				return launchPref(t, b, prefPluginLaunchDeclined) == `["p"]`
+			})
+			if stored(t, b, launchHolder("p"), launchCapability) != c.yes {
+				t.Errorf("B's grant after a %s of its own is wrong", c.name)
+			}
+		})
 	}
 }
 
