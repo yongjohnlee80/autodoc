@@ -71,3 +71,6 @@
 ./tui/system
 ./tui/todos
 ./core/paths
+./core/store
+./rpc
+./internal/client
