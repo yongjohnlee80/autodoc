@@ -258,6 +258,7 @@ type Host struct {
 	// waits out (restart.go)
 	restartFrom string
 	restartPID  int64
+	restarting  bool   // a product's restart is under way: the installed autodoc has not answered
 	restartTo   string // the run a product's restart brought up, as the installed autodoc named it
 	// the daemon each open question about a restart was asked about: Yes stops that run or none
 	// (restartTarget). The mismatch dialog's, and the registrations dialog's.

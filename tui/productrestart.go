@@ -96,6 +96,9 @@ func (h *Host) retryMismatch() {
 func (h *Host) startProductRestart() {
 	var t restartTarget
 	switch old := h.session.Stale(); {
+	case h.restarting:
+		h.notify(h.tr("autodoc.notice.product.a_restart_is_under_way"))
+		return
 	case h.connecting:
 		h.notify(h.tr("autodoc.notice.restart.restart_not_connected_to_a_backend"))
 		return
@@ -136,14 +139,17 @@ func (h *Host) startProductRestart() {
 // a restart is told of only once that answer names the daemon that serves and the window is on that
 // one, whichever comes first (restartSeen). accepted is what restartAccepted was: a restart that was
 // not made takes its mark back. A window left with no connection by then connects again here, so a
-// refusal it shows is asked about afresh, with the mark as it is now.
+// refusal it shows is asked about afresh, with the mark as it is now. One restart is under way at a
+// time (restarting): two would each give back the mark the other had set.
 func (h *Host) restartProduct(t restartTarget, accepted bool) {
+	h.restarting = true
 	h.restartFrom, h.restartTo = "", ""
 	h.notify(h.tr("autodoc.notice.restart.asking_the_backend_to_stop"))
 	inst := h.product.installed()
 	do(h, func(ctx context.Context) feature.AnswerOf[client.Found] {
 		return feature.Answered(inst.restart(ctx, t.instance))
 	}, func(a feature.AnswerOf[client.Found]) {
+		h.restarting = false
 		err := a.Err()
 		if err != nil {
 			h.restartAccepted = accepted

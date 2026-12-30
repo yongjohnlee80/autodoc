@@ -39,6 +39,9 @@ var errNotInstalled = errors.New("autodoc is not installed there")
 // that would start, does not serve this program's protocol.
 var errCannotServe = errors.New("the installed autodoc does not serve this program's protocol")
 
+// errNotRestarted is a restart after which the run that was to be stopped still serves.
+var errNotRestarted = errors.New("the backend asked about still serves: it was not restarted")
+
 // --print-daemon's exits that are answers and not failures of the run (app's print-daemon mode).
 const (
 	exitInstanceChanged = 2 // another run holds the store: nothing was stopped
@@ -124,7 +127,8 @@ func (a installedAutodoc) daemon(ctx context.Context) (client.Found, error) {
 // is the run instance stops, and the installed build starts in its place, when that build serves
 // this program's protocol. It answers the daemon that serves afterwards. An empty instance is an
 // error before any run: a restart stops a named run or nothing. client.ErrInstanceChanged (another
-// run holds the store by now) and errCannotServe: nothing was stopped.
+// run holds the store by now) and errCannotServe: nothing was stopped. An answer that names the run
+// that was to be stopped, or none, is no restart, whatever the exit said (errNotRestarted).
 func (a installedAutodoc) restart(ctx context.Context, instance string) (client.Found, error) {
 	if instance == "" {
 		return client.Found{}, errors.New("a restart names the backend's run, and none was given")
@@ -133,7 +137,11 @@ func (a installedAutodoc) restart(ctx context.Context, instance string) (client.
 	var failed *runError
 	switch {
 	case err == nil:
-		return foundOf(out)
+		found, err := foundOf(out)
+		if err == nil && (found.Instance == "" || found.Instance == instance) {
+			return client.Found{}, errNotRestarted
+		}
+		return found, err
 	case errors.As(err, &failed) && failed.code == exitInstanceChanged:
 		return client.Found{}, fmt.Errorf("%w (%s)", client.ErrInstanceChanged, failed.text)
 	case errors.As(err, &failed) && failed.code == exitCannotServe:

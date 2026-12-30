@@ -5008,6 +5008,10 @@ O QUE UMA TECLA PRECISA
         <source>zoom is at its smallest</source>
         <translation>o zoom está no mínimo</translation>
     </message>
+    <message id="autodoc.notice.product.a_restart_is_under_way">
+        <source>restart: one is under way already</source>
+        <translation>reiniciar: já há um reinício em andamento</translation>
+    </message>
     <message id="autodoc.notice.product.the_installed_autodoc_does_not_serve">
         <source>restart: %1 needs AutoDoc protocol %2, which the installed autodoc %3 does not serve. Nothing was stopped: update AutoDoc first</source>
         <translation>reiniciar: %1 precisa do protocolo %2 do AutoDoc, que o autodoc %3 instalado não oferece. Nada foi parado: atualize o AutoDoc primeiro</translation>
