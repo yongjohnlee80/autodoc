@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 
 	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
 	"github.com/yongjohnlee80/golib/server/rpc/msgpackrpc"
@@ -12,7 +14,6 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
-	"github.com/yongjohnlee80/autodoc/rpc"
 )
 
 // restartClientName is the name a restart's hello gives: not the TUI's, which a daemon admits only
@@ -26,6 +27,9 @@ const restartExitWait = client.RestartWait
 type restarter struct {
 	spawn    func() (string, error)
 	waitGone func(ctx context.Context, pid int64) bool
+	// standBy, when set, starts the daemon that will serve and answers once it is ready, before
+	// anything is stopped; it serves when the old one has gone. nil: spawn starts one then
+	standBy func(ctx context.Context) (*client.Standby, error)
 	// instance, when not "", is the one run this restart stops: a holder that is another run is
 	// left as it is (client.ErrInstanceChanged). "" stops the run the restart's own probe found.
 	instance string
@@ -79,7 +83,14 @@ func (r restarter) restart(ctx context.Context, e *endpoint.Endpoints) (string, 
 	if err != nil {
 		return "", endpoint.Paths{}, err
 	}
-	session := client.NewSession(p.Socket, r.spawn).UseHandoffs(p.StateDir).ForPaths(p)
+	var next *client.Standby
+	spawn := func() (string, error) {
+		if next != nil {
+			return next.Release()
+		}
+		return r.spawn()
+	}
+	session := client.NewSession(p.Socket, spawn).UseHandoffs(p.StateDir).ForPaths(p)
 	defer session.Close()
 
 	addr := endpoint.HolderOf(ctx, p)
@@ -98,6 +109,12 @@ func (r restarter) restart(ctx context.Context, e *endpoint.Endpoints) (string, 
 		}
 		if run == "" {
 			return "", p, fmt.Errorf("restart: autodoc %s at %s does not say which run it is, so it cannot be stopped by name", info.Version, addr)
+		}
+		if r.standBy != nil {
+			if next, err = r.standBy(ctx); err != nil {
+				return "", p, fmt.Errorf("restart: nothing was stopped: %w", err)
+			}
+			defer next.Abandon() // whatever ends this restart before the release ends it too
 		}
 		// until this build answers, another client only dials; a handoff that cannot be written
 		// fails open, as the TUI's does
@@ -122,14 +139,14 @@ func (r restarter) restart(ctx context.Context, e *endpoint.Endpoints) (string, 
 
 // runRestartDaemon is --print-daemon --restart --instance ID --serves P: the restart another
 // program asks for, of the run it asked its user about, and only into a build that serves it.
-// Nothing is stopped unless this build, the one that starts next, serves protocol serves
-// (errNotServed), and nothing unless the daemon holding the store is still the run instance
-// (client.ErrInstanceChanged). The check of serves is made here, in the run that stops, so a binary
-// replaced since the caller last looked is the one that is checked. It prints the daemon that
-// answers afterwards, as --print-daemon does.
+// Nothing is stopped unless the daemon holding the store is still the run instance
+// (client.ErrInstanceChanged), and nothing unless the daemon that serves next is already running
+// and has said it serves protocol serves (errNotServed; client.StandByServe). That very process is
+// the one told to serve once the old one has gone, so a binary replaced at any moment changes
+// nothing. It prints the daemon that answers afterwards, as --print-daemon does.
 func runRestartDaemon(ctx context.Context, configPath, instance string, serves int64, out io.Writer) error {
-	if serves < rpc.MinProtocol || serves > rpc.Protocol {
-		return fmt.Errorf("%w: it serves %d to %d, and %d was asked for", errNotServed, rpc.MinProtocol, rpc.Protocol, serves)
+	if err := checkServes(serves); err != nil {
+		return err
 	}
 	e, err := endpoint.Load(configPath)
 	if err != nil {
@@ -138,6 +155,7 @@ func runRestartDaemon(ctx context.Context, configPath, instance string, serves i
 	r := restarter{
 		spawn:    func() (string, error) { return spawnFor(e) },
 		waitGone: func(ctx context.Context, pid int64) bool { return client.WaitGone(ctx, pid, restartExitWait) },
+		standBy:  func(ctx context.Context) (*client.Standby, error) { return standByFor(ctx, e, serves) },
 		instance: instance,
 	}
 	addr, p, err := r.restart(ctx, e)
@@ -154,6 +172,29 @@ func spawnFor(e *endpoint.Endpoints) (string, error) {
 		return "", err
 	}
 	return client.SpawnServe(e.ConfigPath, dir)
+}
+
+// standByFor starts e's next daemon, the build at this one's path, standing by for protocol serves.
+func standByFor(ctx context.Context, e *endpoint.Endpoints, serves int64) (*client.Standby, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return standByAs(ctx, exe, e, serves)
+}
+
+// standByAs is standByFor with the build at exe.
+func standByAs(ctx context.Context, exe string, e *endpoint.Endpoints, serves int64) (*client.Standby, error) {
+	dir, err := e.StateDir()
+	if err != nil {
+		return nil, err
+	}
+	s, err := client.StandByServe(ctx, exe, e.ConfigPath, dir, serves)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == client.ExitNotServed {
+		return nil, fmt.Errorf("%w (%w)", errNotServed, err)
+	}
+	return s, err
 }
 
 // stopDaemon asks the daemon at addr to shut down while it is the run instance, over a connection

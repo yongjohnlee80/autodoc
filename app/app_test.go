@@ -125,6 +125,9 @@ func TestMainReturnsItsExitCodes(t *testing.T) {
 		{[]string{"--config", bad, "--print-daemon", "--ensure", "--serves", "55"}, 1, "", "--instance and --serves go with --print-daemon --restart"},
 		{[]string{"--instance", "x"}, 2, "", "--instance and --serves go with --print-daemon --restart"},
 		{[]string{"--print-endpoint", "--serves", "55"}, 2, "", "--instance and --serves go with --print-daemon --restart"},
+		{[]string{"--print-daemon", "--standby", "55"}, 2, "", "--standby is for --serve"},
+		// a daemon standing by reads no config before it is told to serve: only the protocol is checked
+		{[]string{"--config", bad, "--serve", "--standby", "1"}, 3, "", "this build does not serve that protocol"},
 		// the protocol is checked before the config is read or anything is stopped
 		{[]string{"--config", bad, "--print-daemon", "--restart", "--instance", "x", "--serves", "1"}, 3, "", "this build does not serve that protocol"},
 		{[]string{"--export", "html", "--output", filepath.Join(t.TempDir(), "x.html"), filepath.Join(t.TempDir(), "missing.md")}, 1, "", "autodoc:"},

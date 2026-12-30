@@ -33,26 +33,14 @@ func serveEnv(environ []string) []string {
 }
 
 func SpawnServe(configPath, stateDir string) (string, error) {
-	if err := os.MkdirAll(stateDir, 0o700); err != nil {
-		return "", err
-	}
-	logPath := filepath.Join(stateDir, "serve.log")
-	f, err := openServeLog(logPath)
-	if err != nil {
-		return "", err
-	}
 	exe, err := os.Executable()
 	if err != nil {
-		_ = f.Close()
 		return "", err
 	}
-	args := []string{"--serve"}
-	if configPath != "" {
-		args = append(args, "--config", configPath)
+	cmd, f, logPath, err := serveCmd(exe, configPath, stateDir)
+	if err != nil {
+		return "", err
 	}
-	cmd := exec.Command(exe, args...)
-	cmd.Env = serveEnv(os.Environ())
-	cmd.Stdout, cmd.Stderr = f, f
 	if err := proctree.StartDetached(cmd); err != nil {
 		_ = f.Close()
 		return "", err
@@ -62,6 +50,26 @@ func SpawnServe(configPath, stateDir string) (string, error) {
 		_ = f.Close()
 	}()
 	return logPath, nil
+}
+
+// serveCmd is exe's `--serve` with more arguments after it, ready to start: its output appended to
+// serve.log in stateDir (made when it is not there), which is f, closed by the caller.
+func serveCmd(exe, configPath, stateDir string, more ...string) (cmd *exec.Cmd, f *os.File, logPath string, err error) {
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		return nil, nil, "", err
+	}
+	logPath = filepath.Join(stateDir, "serve.log")
+	if f, err = openServeLog(logPath); err != nil {
+		return nil, nil, "", err
+	}
+	args := []string{"--serve"}
+	if configPath != "" {
+		args = append(args, "--config", configPath)
+	}
+	cmd = exec.Command(exe, append(args, more...)...)
+	cmd.Env = serveEnv(os.Environ())
+	cmd.Stdout, cmd.Stderr = f, f
+	return cmd, f, logPath, nil
 }
 
 // openServeLog opens the daemon's log at path to append to it, private to this user on every OS
