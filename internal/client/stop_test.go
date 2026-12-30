@@ -73,7 +73,7 @@ func startRun(t *testing.T, sock string, proto int64, instance string) *runDaemo
 // anywhere in that range, and whose hello says more beside (its store, say).
 func startRunSaying(t *testing.T, sock string, low, proto int64, instance string, more map[string]any) *runDaemon {
 	t.Helper()
-	ln, err := ipc.Listen(sock, func(error) {})
+	ln, err := listenAgain(sock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,5 +361,20 @@ func TestASessionWithNoConnectionNamesNoRun(t *testing.T) {
 	}
 	if n := a.shutdowns.Load(); n != 0 || !a.runs() {
 		t.Errorf("the daemon was sent %d shutdowns (serving: %v), want none", n, a.runs())
+	}
+}
+
+// listenAgain is ipc.Listen for a cell that binds the address of a daemon it has just ended. A
+// process another cell is starting holds copies of this one's sockets until it runs its program,
+// so an ended daemon's address can still be a live listener's for a moment.
+func listenAgain(sock string) (net.Listener, error) {
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		ln, err := ipc.Listen(sock, func(error) {})
+		if err == nil {
+			return ln, nil
+		}
+		if !errors.Is(err, ipc.ErrInUse) || time.Now().After(deadline) {
+			return nil, err
+		}
 	}
 }

@@ -12,8 +12,8 @@ func TestAGrantAnswerWithoutACrewScopeMailsNothing(t *testing.T) {
 	if _, _, ok := h.crewHeld(); ok {
 		t.Fatal("a host with no crew host holds a scope")
 	}
-	h.grantAnswered("agent:one", []string{"editor.write"}, true) // must not panic, nor send
-	h.grantAnswered("plugin:x", []string{"editor.write"}, true)  // a plugin hears nothing yet
+	h.grantAnswered("agent:one", []string{"editor.write"}, grantAllowed) // must not panic, nor send
+	h.grantAnswered("plugin:x", []string{"editor.write"}, grantAllowed)  // a plugin hears nothing yet
 }
 
 // A retry of an agent's grant request while its card is open asks nothing more: the card, once

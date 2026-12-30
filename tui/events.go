@@ -85,6 +85,9 @@ func (h *Host) pollEvents(gen uint64) {
 		case errors.Is(a.err, errEventsExpired):
 			h.evCursor = a.cursor
 			h.loadWorkspaces()
+			if h.product != nil { // a grants.changed may be among the events missed
+				h.loadGrants()
+			}
 		case errors.Is(a.err, errNoEventLog):
 			return // a server that keeps no event log: nothing to follow
 		case a.err != nil:
@@ -135,13 +138,17 @@ var backendChanges = map[string]string{
 func (h *Host) applyEvents(events []peerEvent) {
 	self := h.session.Client()
 	var notices []string
-	relist, recheck, reranked := false, false, false
+	relist, recheck, reranked, regrant := false, false, false, false
 	for _, e := range events {
 		if e.client == self && self != "" {
 			continue // this TUI's own change: it already knows
 		}
 		if h.reg.Event(e.kind, e.workspace, e.detail) {
 			continue // a feature's own kind: the feature tells of it
+		}
+		if e.kind == "grants.changed" { // some program's: this window's own are read again
+			regrant = regrant || h.product != nil && e.detail == h.product.Name
+			continue
 		}
 		by := h.tr("autodoc.notice.events.by_another_client")
 		if e.client == "" {
@@ -193,6 +200,9 @@ func (h *Host) applyEvents(events []peerEvent) {
 	}
 	if reranked {
 		h.loadStageRanker(true)
+	}
+	if regrant {
+		h.loadGrants()
 	}
 	if relist {
 		h.loadWorkspaces()

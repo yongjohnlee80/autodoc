@@ -89,9 +89,13 @@ func (h *Host) askLaunch(a launchAsk) {
 		Yes:   h.tr("autodoc.question.pluginlaunch.yes_start_it"),
 		No:    h.tr("autodoc.question.pluginlaunch.no_not_with_autodoc"),
 		OnYes: func() {
-			done()
-			h.grantLua(launchHolder(a.name), []string{launchCapability})
-			a.start()
+			// the plugin starts from the grant as it is kept, never beside the question
+			h.grantLua(launchHolder(a.name), []string{launchCapability}, func(err error) {
+				done()
+				if err == nil && h.prefs.luaGrants[launchHolder(a.name)][launchCapability] {
+					a.start()
+				}
+			})
 		},
 		OnNo:     func() { h.declineLaunch(a.name) },
 		OnCancel: done,

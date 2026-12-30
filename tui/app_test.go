@@ -94,8 +94,10 @@ func startDaemonOn(t *testing.T, sock string, workspaces map[string][]string) *d
 // store starts with, nil for the tests' own (the status line shown, which most tests read); emb
 // serves embedding providers.
 type daemonOpts struct {
-	hold  *scanHold
-	prefs map[string]string
+	// events keeps the event log, so a window hears another's changes
+	events bool
+	hold   *scanHold
+	prefs  map[string]string
 	// newUser leaves the menu bar and the status line to their defaults (shown, v0.3.3); without it
 	// the store hides the menu bar and the status line unless prefs names them, as the cells were
 	// written against
@@ -306,6 +308,9 @@ func startDaemonWith(t *testing.T, sock string, workspaces map[string][]string, 
 	opts := []rpc.Option{rpc.WithListener(ln), rpc.WithStoreID(storeID), rpc.WithPreferences(db), rpc.WithRegistrations(o.reg), rpc.WithDisks(diskVolumes(t, docOpts...))}
 	if o.emb != nil {
 		opts = append(opts, rpc.WithEmbeddings(o.emb))
+	}
+	if o.events {
+		opts = append(opts, rpc.WithEvents(db))
 	}
 	version := o.version
 	if version == "" {
