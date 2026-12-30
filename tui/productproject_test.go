@@ -1,0 +1,390 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/yongjohnlee80/autodoc/tui/feature"
+	"github.com/yongjohnlee80/autodoc/tui/todos"
+)
+
+// ANOTHER PROGRAM'S PROJECT AND ITS KB. The program is the stand-in (product_test.go), with a record
+// of its own that the cells move: which folder is its project, and which KB was chosen for it.
+
+// projectRecord is the stand-in's record: a project folder, and the KB chosen for each.
+type projectRecord struct {
+	mu      sync.Mutex
+	root    string
+	chosen  map[string]string // by project folder
+	told    []string          // KBChosen's and KBRenamed's calls, in order
+	refuses error             // what either answers
+}
+
+func (p *projectRecord) of(t *testing.T) *Product {
+	t.Helper()
+	out := standInProduct(t)
+	out.Project = func() string { p.mu.Lock(); defer p.mu.Unlock(); return p.root }
+	out.KB = func() string { p.mu.Lock(); defer p.mu.Unlock(); return p.chosen[p.root] }
+	out.KBChosen = func(name string) error {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.told = append(p.told, "chosen "+name)
+		if p.refuses == nil {
+			p.chosen[p.root] = name
+		}
+		return p.refuses
+	}
+	out.KBRenamed = func(from, to string) error {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.told = append(p.told, "renamed "+from+" "+to)
+		if p.refuses == nil && p.chosen[p.root] == from {
+			p.chosen[p.root] = to
+		}
+		return p.refuses
+	}
+	return out
+}
+
+func (p *projectRecord) calls() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.told)
+}
+
+func (p *projectRecord) set(change func()) { p.mu.Lock(); defer p.mu.Unlock(); change() }
+
+// twoKBs are the notes of a daemon with two KBs, the same relative path in both.
+func twoKBs() map[string][]string {
+	return map[string][]string{"ka": {"same.md", "of ka\n"}, "kb": {"same.md", "of kb\n", "only.md", "only kb\n"}}
+}
+
+func runProject(t *testing.T, d *daemon, p *Product) *running {
+	t.Helper()
+	r := runTUI(t, NewSession(d.sock, nil).As(p.Name).NoOlder(), productOptions(Options{}, p))
+	r.waitWithin(t, "a KB entered", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.entered && len(r.h.files.Paths) > 0 }) })
+	return r
+}
+
+// said is how many notifications kept hold text.
+func (r *running) said(text string) int {
+	return onLoop(r, func() int {
+		n := 0
+		for _, x := range r.h.noticeLog.Items {
+			if strings.Contains(x.Text, text) {
+				n++
+			}
+		}
+		return n
+	})
+}
+
+func (r *running) kbInUse() string { return onLoop(r, func() string { return r.h.ws }) }
+
+// TestTheKBAWindowStartsOn: the project's own choice is entered with no word; with none, the KB used
+// last, else the first ready one, and that is said once, by name, with the record left as it was. A
+// reconnect says nothing again.
+func TestTheKBAWindowStartsOn(t *testing.T) {
+	d := startDaemon(t, twoKBs())
+	for _, c := range []struct {
+		name, chosen, last, enters string
+		says                       string // "" is nothing said
+	}{
+		{"its own choice", "kb", "ka", "kb", ""},
+		{"none chosen, one used last", "", "kb", "kb", "the KB in use is kb: none is chosen"},
+		{"none chosen, none used", "", "", "ka", "the KB in use is ka: none is chosen"},
+		{"a choice that is gone", "gone", "", "ka", "the KB in use is ka: gone, chosen for this project, is not ready"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			rec := &projectRecord{root: t.TempDir(), chosen: map[string]string{}}
+			if c.chosen != "" {
+				rec.chosen[rec.root] = c.chosen
+			}
+			p := rec.of(t)
+			if c.last != "" {
+				if err := os.WriteFile(lastWorkspace(p.StateDir), []byte(c.last+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := runProject(t, d, p)
+			if got := r.kbInUse(); got != c.enters {
+				t.Fatalf("started on %q, want %q", got, c.enters)
+			}
+			onLoop(r, func() bool { r.h.start(); return true })
+			r.waitWithin(t, "the connection again, and its workspaces", daemonWait, func() bool {
+				return onLoop(r, func() bool { return r.h.connected && r.h.entered && r.h.wsListing == 0 })
+			})
+			if c.says != "" && r.said(c.says) != 1 || c.says == "" && r.said("the KB in use is") != 0 {
+				t.Errorf("said %d times %q, and %d times that a KB is in use", r.said(c.says), c.says, r.said("the KB in use is"))
+			}
+			if got := rec.calls(); len(got) != 0 {
+				t.Errorf("the record was told %q with nothing picked", got)
+			}
+		})
+	}
+}
+
+// TestPickingAKBIsTheProjectsChoice: the picker's row is entered at once and the program told; the
+// row already in use is told too, with no second enter; an answer the record could not keep is said,
+// and the switch stands.
+func TestPickingAKBIsTheProjectsChoice(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, twoKBs())
+	rec := &projectRecord{root: t.TempDir(), chosen: map[string]string{}}
+	r := runProject(t, d, rec.of(t))
+	pick := func(name string) uint64 {
+		return onLoop(r, func() uint64 {
+			i := slices.IndexFunc(r.h.workspaces.All(), func(w wsInfo) bool { return w.name == name })
+			before := r.h.epoch
+			r.h.useWorkspace(i)
+			return uint64(r.h.epoch - before)
+		})
+	}
+	if n := pick("ka"); n != 0 { // the fallback it started on
+		t.Errorf("picking the KB in use entered it %d times", n)
+	}
+	rec.set(func() { rec.refuses = errors.New("the disk is full") })
+	if n := pick("kb"); n != 1 || r.kbInUse() != "kb" {
+		t.Errorf("entered %d times, on %q", n, r.kbInUse())
+	}
+	r.waitKept(t, "the disk is full")
+	rec.set(func() { rec.refuses = nil })
+	pick("kb")
+	if got, want := rec.calls(), []string{"chosen ka", "chosen kb", "chosen kb"}; !slices.Equal(got, want) {
+		t.Errorf("the program was told %q, want %q", got, want)
+	}
+}
+
+// TestAProjectMoves: the program shows another folder, with no restart. A relative open, the next
+// terminal and the status line follow; what was asked for the project before is stale, and stays so
+// after a move back; the workspace's own work is not. The new project's KB is entered, or, not
+// ready, the one in use stays and that is said.
+func TestAProjectMoves(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, twoKBs())
+	a, b := t.TempDir(), t.TempDir()
+	rec := &projectRecord{root: a, chosen: map[string]string{a: "ka", b: "kb"}}
+	r := runProject(t, d, rec.of(t))
+	var use error
+	move := func(to string) {
+		onLoop(r, func() bool {
+			rec.set(func() { rec.root = to })
+			core{r.h}.ProjectMoved()
+			if kb := r.h.product.KB(); kb != "" {
+				use = core{r.h}.UseWorkspace(kb)
+			}
+			return true
+		})
+	}
+	tickets := onLoop(r, func() [2]feature.Ticket {
+		return [2]feature.Ticket{core{r.h}.Ticket(nil, feature.TicketProject), core{r.h}.Ticket(nil, feature.TicketSession)}
+	})
+	move(b)
+	if use != nil || r.kbInUse() != "kb" {
+		t.Errorf("moved to b: %v, on the KB %q", use, r.kbInUse())
+	}
+	at := onLoop(r, func() [3]string {
+		p, err := r.h.resolveOpenPath("x/y.go")
+		if err != nil {
+			p = err.Error()
+		}
+		return [3]string{p, r.h.terminals.folder(), r.h.whereNow()}
+	})
+	if want := [3]string{filepath.Join(b, "x", "y.go"), b, filepath.Base(b) + " · kb"}; at != want {
+		t.Errorf("a relative open, a terminal and the status line are at %q, want %q", at, want)
+	}
+	move(a)
+	if onLoop(r, func() bool { return tickets[0].Current() || !tickets[1].Current() }) {
+		t.Error("work asked for the first project counts after a move back, or the connection's does not")
+	}
+	rec.set(func() { rec.chosen[b] = "gone" })
+	move(b)
+	if !errors.Is(use, errWorkspaceNotReady) || r.kbInUse() != "ka" {
+		t.Errorf("a KB that is not ready: %v, on %q", use, r.kbInUse())
+	}
+	r.waitKept(t, "the KB in use is ka: gone, chosen for this project, is not ready")
+	if got := rec.calls(); len(got) != 0 {
+		t.Errorf("a move told the record %q", got)
+	}
+}
+
+// TestAProjectsOwnFileNeedsNoWorkspace: a file under the project that no workspace holds opens with
+// no badge, toast or question; one elsewhere has them, as in AutoDoc's window.
+func TestAProjectsOwnFileNeedsNoWorkspace(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, twoKBs())
+	root, away := t.TempDir(), t.TempDir()
+	for _, dir := range []string{root, away} {
+		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := &projectRecord{root: root, chosen: map[string]string{root: "ka"}}
+	r := runProject(t, d, rec.of(t))
+	for _, c := range []struct {
+		dir string
+		own bool
+	}{{root, true}, {away, false}} {
+		abs := filepath.Join(c.dir, "main.go")
+		onLoop(r, func() bool { r.h.openAbsolute(abs); return true })
+		r.waitWithin(t, abs, daemonWait, func() bool { return onLoop(r, func() bool { return r.h.file.open && r.h.file.path == abs }) })
+		badge := strings.Contains(onLoop(r, func() string { return r.h.file.title(r.h.tr, r.h.inProject(r.h.file.path)) }), "no workspace")
+		if toast := r.said("is in no workspace") > 0; badge == c.own || toast == c.own {
+			t.Errorf("%s: a badge %v, a toast %v; the project's own file has neither, another both", abs, badge, toast)
+		}
+	}
+}
+
+// TestOpeningAFileIsNoChoiceOfKB: a file of the other KB opens, and saves, in its own workspace, and
+// the KB in use stays: with one relative path in both, each is its own.
+func TestOpeningAFileIsNoChoiceOfKB(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, twoKBs())
+	rec := &projectRecord{root: t.TempDir(), chosen: map[string]string{}}
+	rec.chosen[rec.root] = "ka"
+	r := runProject(t, d, rec.of(t))
+	for ws, text := range map[string]string{"kb": "of kb\n", "ka": "of ka\n"} {
+		onLoop(r, func() bool { core{r.h}.OpenRef(ws, "same.md"); return true })
+		r.waitWithin(t, ws+"'s file", daemonWait, func() bool {
+			return onLoop(r, func() bool { return r.h.file.open && r.h.file.ws == ws && r.h.core.Value() == text })
+		})
+		if got := r.kbInUse(); got != "ka" {
+			t.Fatalf("opening %s's file changed the KB to %q", ws, got)
+		}
+	}
+	onLoop(r, func() bool { core{r.h}.OpenRef("kb", "same.md"); return true })
+	r.waitWithin(t, "kb's file again", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.file.ws == "kb" }) })
+	onLoop(r, func() bool { r.h.core.SetValue("changed\n"); r.h.save(); return true })
+	r.waitWithin(t, "the save", daemonWait, func() bool { return d.read(t, "kb", "same.md") == "changed\n" })
+	if got := d.read(t, "ka", "same.md"); got != "of ka\n" {
+		t.Errorf("ka's file of the same path is %q", got)
+	}
+}
+
+// TestTheTasksPanelIsTheKBs: in the window itself, the tasks panel, open, shows the store of the KB in
+// use, and the next one's when another KB is picked, though the first is still listed.
+func TestTheTasksPanelIsTheKBs(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, twoKBs())
+	rec := &projectRecord{root: t.TempDir(), chosen: map[string]string{}}
+	rec.chosen[rec.root] = "ka"
+	r := runProject(t, d, rec.of(t))
+	tasks := onLoop(r, func() *todos.Todos {
+		for _, f := range r.h.reg.Features {
+			if x, ok := f.(*todos.Todos); ok {
+				return x
+			}
+		}
+		return nil
+	})
+	r.command(t, "todos")
+	shows := func(kb string) {
+		t.Helper()
+		r.waitWithin(t, kb+"'s store", daemonWait, func() bool {
+			return onLoop(r, func() bool { s := tasks.Snapshot(); return s.HasStore && s.Store == kb })
+		})
+	}
+	shows("ka")
+	onLoop(r, func() bool {
+		r.h.useWorkspace(slices.IndexFunc(r.h.workspaces.All(), func(w wsInfo) bool { return w.name == "kb" }))
+		return true
+	})
+	shows("kb")
+}
+
+// TestAKBThatGoes: the window moved from project a, on ka, to b, on kb, and kb is served no more. ka,
+// the only one left, is entered and said, since it is not b's choice, though it was a's. With none
+// left no KB is in use: the status line names the project still, and an open file of the project's is
+// checked against the disk as the window connects again.
+func TestAKBThatGoes(t *testing.T) {
+	t.Parallel()
+	var gone sync.Map
+	d := startDaemonWith(t, "", twoKBs(), daemonOpts{gone: func(name string) bool { _, ok := gone.Load(name); return ok }})
+	a, b := t.TempDir(), t.TempDir()
+	rec := &projectRecord{root: a, chosen: map[string]string{a: "ka", b: "kb"}}
+	r := runProject(t, d, rec.of(t))
+	onLoop(r, func() bool {
+		rec.set(func() { rec.root = b })
+		core{r.h}.ProjectMoved()
+		return core{r.h}.UseWorkspace("kb") == nil
+	})
+	goes := func(name string) {
+		gone.Store(name, true)
+		onLoop(r, func() bool { r.h.loadWorkspaces(); return true })
+	}
+	goes("kb")
+	r.waitKept(t, "the KB in use is ka: kb, chosen for this project, is not ready")
+	if got := r.kbInUse(); got != "ka" {
+		t.Errorf("the KB in use is %q", got)
+	}
+	abs := filepath.Join(b, "main.go")
+	if err := os.WriteFile(abs, []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	onLoop(r, func() bool { r.h.openAbsolute(abs); return true })
+	r.waitWithin(t, "the project's file", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.file.open && r.h.file.path == abs }) })
+	goes("ka")
+	r.waitWithin(t, "no KB in use", daemonWait, func() bool { return r.kbInUse() == "" })
+	if got, want := onLoop(r, r.h.whereNow), filepath.Base(b)+" · no KB"; got != want {
+		t.Errorf("the status line says %q, want %q", got, want)
+	}
+	// a change the window's own watch is not told of: it asks only as it connects
+	onLoop(r, func() bool { r.h.unwatchFile(r.h.active); return true })
+	if err := os.WriteFile(abs, []byte("two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	onLoop(r, func() bool { r.h.start(); return true })
+	r.waitWithin(t, "the file read again", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.core.Value() == "two\n" }) })
+}
+
+// TestARenamedKBStaysTheProjects: the KB in use is renamed in this window, then by another client,
+// the daemon serving it under the new name each time. It stays in use, through the listings that
+// follow, and the program is told each time, once.
+func TestARenamedKBStaysTheProjects(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kb": fileDir(t, "b.md", "b\n")})
+	rec := &projectRecord{root: t.TempDir(), chosen: map[string]string{}}
+	rec.chosen[rec.root] = "ka"
+	p := rec.of(t)
+	r := runTUI(t, NewSession(d.sock, nil).As(p.Name).NoOlder(), productOptions(Options{}, p))
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 })
+	})
+	other := NewSession(d.sock, nil)
+	if err := other.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	rename := func(from, to string, tell func()) {
+		t.Helper()
+		onLoop(r, func() bool { // on the loop, so no listing of this window's falls between the two
+			if _, err := other.Call(context.Background(), "workspace.rename", from, to); err != nil {
+				t.Error(err)
+			}
+			tell()
+			r.h.loadWorkspaces()
+			return true
+		})
+		r.waitWithin(t, "the listing after it", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.wsListing == 0 }) })
+		if got := r.kbInUse(); got != to {
+			t.Errorf("%s renamed %s, the KB in use is %q", from, to, got)
+		}
+	}
+	rename("ka", "ka2", func() { r.h.saved("ka", map[string]any{"name": "ka2"}) })
+	rename("ka2", "ka3", func() {
+		r.h.applyEvents([]peerEvent{{seq: 1, kind: "workspace.renamed", workspace: "ka2", client: "another", detail: "ka3"}})
+	})
+	if got, want := rec.calls(), []string{"renamed ka ka2", "renamed ka2 ka3"}; !slices.Equal(got, want) {
+		t.Errorf("the program was told %q, want %q", got, want)
+	}
+	if r.said("the KB in use is") != 0 {
+		t.Error("a renamed KB is said to be another than the project's")
+	}
+}

@@ -150,8 +150,11 @@ type Host struct {
 	prefsLoading                   int
 	prefsSetMeanwhile              map[string]string
 	prefsReread                    bool
-	connected                      bool // to the daemon: the status line shows while not (prefs.go)
-	connecting                     bool // a Connect is out: one at a time (session.go)
+	connected                      bool   // to the daemon: the status line shows while not (prefs.go)
+	connecting                     bool   // a Connect is out: one at a time (session.go)
+	projectGen                     uint64 // one more each time another program's project moves (productproject.go)
+	kbSaid                         saidKB
+	rechecked                      uint64 // the connection whose open files were checked with no workspace entered
 	mismatchOpen, mismatchRecovery bool
 	installedNow                   installedBuild // another program's installed autodoc, as last asked (productrestart.go)
 	// the registrations (registrations.go): this binary's, the daemon's, and the kinds a file is
@@ -595,6 +598,9 @@ func newHost(session *Session, opt Options) *Host {
 		return h.p.ReloadWithSources(src, sources)
 	}
 	h.terminals = newTerminals(unboundPanelHost(core{h}))
+	if opt.Product != nil {
+		h.terminals.folder = h.folder
+	}
 	h.terminals.startLua = h.startLuaShell
 	h.terminals.shellSpawn = h.shellSpawnSeam
 	h.agents = agents.NewAgents(unboundPanelHost(core{h}), &h.seams, opt.AgentDir, opt.ConfigPath)

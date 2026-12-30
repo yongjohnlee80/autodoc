@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -127,6 +128,8 @@ type daemonOpts struct {
 	// storeAt, when set, is where the daemon's store is: the path a config names, so a client bound
 	// to that config's store finds its daemon serving it (a real daemon's store_id). "" is a temp one.
 	storeAt string
+	// gone, when set, is asked of each workspace: one it answers true for is served no more
+	gone func(name string) bool
 	// grants are in its store before it serves: the stand-in's (productgrants_test.go), by holder
 	grants map[string][]string
 	// crew, when set, is served too: the crew.* verbs, on its own store (tui/crew/crewbridges_test.go)
@@ -328,6 +331,9 @@ func startDaemonWith(t *testing.T, sock string, workspaces map[string][]string, 
 		nr := &notReadyWorkspaces{Workspaces: set}
 		nr.left.Store(o.notReady)
 		set = nr
+	}
+	if o.gone != nil {
+		set = goneWorkspaces{set, o.gone}
 	}
 	d.todoDisk = todotest.NewDisk()
 	roots := todotest.Roots{}
@@ -1275,6 +1281,23 @@ func TestOnePollAfterSwitches(t *testing.T) {
 	if n := polls.Load(); n > 4 {
 		t.Errorf("%d status polls in 3.2 s after two switches: more than one poll loop", n)
 	}
+}
+
+// goneWorkspaces is a set some of whose workspaces go while it is served (daemonOpts.gone).
+type goneWorkspaces struct {
+	rpc.Workspaces
+	gone func(name string) bool
+}
+
+func (g goneWorkspaces) List() []rpc.Workspace {
+	return slices.DeleteFunc(slices.Clone(g.Workspaces.List()), func(w rpc.Workspace) bool { return g.gone(w.Name()) })
+}
+
+func (g goneWorkspaces) Get(name string) (rpc.Workspace, bool) {
+	if g.gone(name) {
+		return nil, false
+	}
+	return g.Workspaces.Get(name)
 }
 
 // notReadyWorkspaces answers its first lookups with a workspace that cannot serve yet.

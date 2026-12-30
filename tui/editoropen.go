@@ -29,7 +29,10 @@ func (h *Host) resolveOpenPath(p string) (string, error) {
 	case filepath.IsAbs(p):
 		return filepath.Clean(p), nil
 	}
-	root := h.rootOf(h.ws)
+	root := h.folder()
+	if root == "" && h.product != nil {
+		return "", fmt.Errorf("open: no project is open to find %s in: give its absolute path", p)
+	}
 	if root == "" {
 		return "", fmt.Errorf("open: no workspace is in use to find %s in: give its absolute path", p)
 	}

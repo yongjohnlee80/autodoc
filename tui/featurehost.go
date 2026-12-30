@@ -46,7 +46,11 @@ func (h *Host) assembleFeatures(fs ...feature.Feature) error {
 func (h *Host) features() []feature.Feature {
 	h.asker = feature.NewAsker(core{h})
 	h.asker.OnIdle = func() { h.p.Post(h.askLuaGrants) } // a Lua grant waiting for the card (luagate.go)
-	fs := []feature.Feature{pageFind{h}, legacy{h}, h.terminals, h.agents, h.crew, h.crewInbox, h.asker, h.noticeLog, h.recent, h.tiles, h.explorer, h.outline, h.rel, h.ai, h.plugins, system.NewStartup(core{h}, h.startupSeams(), h.releaseVersion(), h.canUpdate), todos.New(core{h}), h.luaFeature()}
+	tasks := todos.New(core{h})
+	if h.product != nil {
+		tasks.FollowKB()
+	}
+	fs := []feature.Feature{pageFind{h}, legacy{h}, h.terminals, h.agents, h.crew, h.crewInbox, h.asker, h.noticeLog, h.recent, h.tiles, h.explorer, h.outline, h.rel, h.ai, h.plugins, system.NewStartup(core{h}, h.startupSeams(), h.releaseVersion(), h.canUpdate), tasks, h.luaFeature()}
 	fs = append(fs, newRegistryBrowse(h))                                                                                             // Plugins › Browse the registry… (registrybrowse.go)
 	fs = append(fs, h.cands)                                                                                                          // the installs' candidates, and Audit… (candidate.go)
 	fs = append(fs, newCellNotePage(h))                                                                                               // a note's Rendered view on a terminal (notepage.go)
@@ -277,7 +281,7 @@ func (h *Host) ticket(seq *uint64, scope feature.TicketScope) feature.Ticket {
 	}
 	// the page is a buffer and its generation: buffers count their generations alike, so the same
 	// number in another buffer is another page
-	gen, epoch, file, page := h.session.Gen(), h.epoch, h.file.gen, h.active
+	gen, epoch, file, page, project := h.session.Gen(), h.epoch, h.file.gen, h.active, h.projectGen
 	return feature.NewTicket(func() bool {
 		if scope == feature.TicketLocal {
 			return seq == nil || *seq == n
@@ -288,6 +292,8 @@ func (h *Host) ticket(seq *uint64, scope feature.TicketScope) feature.Ticket {
 		switch scope {
 		case feature.TicketSession:
 			return true
+		case feature.TicketProject:
+			return !h.ticketMoved(scope, project)
 		case feature.TicketWorkspace:
 			return h.epoch == epoch
 		}

@@ -920,10 +920,11 @@ func (h *Host) saved(name string, c map[string]any) {
 		if h.ws == name {
 			// the same workspace under another name: the open file stays open
 			h.ws = to
-			h.setWhere(fmt.Sprintf("autodoc %s · %s", h.session.Version(), to))
+			h.setWhere(h.whereNow())
 			if h.remember != nil {
 				h.remember(to)
 			}
+			h.kbRenamed(name, to)
 		}
 		h.workspaceRenamed(name, to)
 	}

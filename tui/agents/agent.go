@@ -455,8 +455,8 @@ func wordTexts(words []usershell.Word) []string {
 // kind's own CLI (PowerShell's call operator before it aside). Then the CLI a probe finds, in the
 // profile's env and the agent's folder, is the one /bin/sh runs, and an argument added at the
 // line's end is one of its own (withCommandArgs). PowerShell finds a program another way than a
-// probe does, so there an OpenCode's line is first bound to one file, which is what the setup is
-// told (boundCommand).
+// probe does, so there an OpenCode's or a Codex's line is first bound to one file, which is what the
+// setup is told (boundCommand).
 //
 // Any other line tells none. A NAME=value or a launcher before the program (env, exec, mise exec)
 // can make the shell run another CLI than a probe would find; a wrapper's words tell nothing of
@@ -480,9 +480,14 @@ func (p AgentProfile) setupCommand(command string) (words, notices []string, err
 	return nil, notices, err
 }
 
+// askedFlag is, for each kind whose setup asks the program it is told whether it takes a flag, that
+// flag: its answer holds for the one file asked, so that file is what must start (boundCommand).
+var askedFlag = map[string]string{crew.KindOpenCode: crew.OpenCodeStandalone, crew.KindCodex: crew.CodexNoDaemon}
+
 // boundCommand is the command line a crew start runs, and the words its setup is told, when the
 // setup's answer depends on which program is started: an OpenCode's setup asks the program itself
-// whether it takes --standalone (crew's cliHelp), finding it as the OS finds a program, while the
+// whether it takes --standalone, and a Codex's with no server of its own whether it takes
+// --no-daemon (crew's cliHelp), finding it as the OS finds a program, while the
 // terminal hands the line to a shell that may find another. /bin/sh finds the same one. PowerShell
 // takes a script of its own before a program (opencode.ps1 before opencode.cmd, as npm installs
 // them), so there the line is bound (usershell.Shell.Bind): the program is found once, as the OS
@@ -494,16 +499,17 @@ func (p AgentProfile) setupCommand(command string) (words, notices []string, err
 // line is "" for the command as written: another kind, a command the setup is told no words of,
 // or a shell that needs no binding.
 func boundCommand(shellEnv procenv.Env, agentEnv []string, dir, filled, kind string, command []string) (line string, told []string, err error) {
-	if kind != crew.KindOpenCode || len(command) == 0 {
+	flag := askedFlag[kind]
+	if flag == "" || len(command) == 0 {
 		return "", command, nil
 	}
 	bound, program, err := usershell.Commands(shellEnv).Bind(filled, procenv.Env(agentEnv), dir)
 	switch {
 	case errors.Is(err, usershell.ErrScript):
 		return "", nil, fmt.Errorf("its command would start a PowerShell script, which can't be asked whether it takes %s nor be given it as a program is: %w. "+
-			"Name the program itself by its full path (& 'C:\\…\\opencode.cmd'), or take that script off the agent's PATH", crew.OpenCodeStandalone, err)
+			"Name the program itself by its full path (& 'C:\\…\\%s.cmd'), or take that script off the agent's PATH", flag, err, kind)
 	case err != nil:
-		return "", nil, fmt.Errorf("its command names no one program to ask whether it takes %s: %w", crew.OpenCodeStandalone, err)
+		return "", nil, fmt.Errorf("its command names no one program to ask whether it takes %s: %w", flag, err)
 	}
 	if program == "" {
 		return "", command, nil

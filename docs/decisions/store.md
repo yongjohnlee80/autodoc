@@ -36,7 +36,9 @@ database and schema. On PostgreSQL:
   `store`, script 000036) on a pool of its own, so a renew never waits for the writer's one
   connection. A lease another process holds is `ErrBusy`, naming the holder: one process serves a
   store, as on SQLite. Every write transaction confirms the lease as its first statement and holds
-  it until the write ends, and the store renews it every third of its length. The lease is the one
+  it until the write ends, and the store renews it every third of its length. A renew that fails is tried again a thirtieth
+  of it later, so a database that stalls through two of them does not cost the store its lease; every
+  write would then be refused until AutoDoc is started again. The lease is the one
   the server's tenants hold ([server decisions](server.md#a-tenant-per-source-one-writer-each)).
 - **The key is a file the location names,** since there is no store file to keep it beside.
 - **What only a SQLite file has is refused,** `ErrNotSQLite`: the quick and whole checks, the

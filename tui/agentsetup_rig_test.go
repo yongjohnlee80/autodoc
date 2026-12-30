@@ -27,6 +27,9 @@ import (
 // file beside itself, so nothing has to reach it through the environment the agent is started in.
 
 func init() {
+	if os.Getenv(argvPrinterEnv) == "1" {
+		return // asked to print its arguments, under whatever name (TestMain)
+	}
 	switch strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") {
 	case "claude":
 		os.Exit(fakeClaudeMain())

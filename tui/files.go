@@ -134,10 +134,11 @@ func (n openedFile) outside() bool { return n.open && n.ws == "" }
 // title is the file's name as the page and the status line show it, its badges in tr's language
 // (h.tr): a derived document's carries its read-only badge, an outside file's that it is in no
 // workspace.
-func (n openedFile) title(tr func(string) string) string {
+// Its caller says whether the file is the project's own, which needs no workspace (productproject.go).
+func (n openedFile) title(tr func(string) string, own bool) string {
 	trf := func(id, arg string) string { return feature.Fill(tr(id), arg) }
 	badges := []string{}
-	if n.outside() {
+	if n.outside() && !own {
 		badges = append(badges, tr("autodoc.text.files.no_workspace"))
 	}
 	if n.open && n.derived != "" {
@@ -321,7 +322,7 @@ func (h *Host) openRefAs(ref feature.FileRef, remember bool, proceed func(), raw
 	// nothing is asked: the buffer left keeps its unsaved edits (buffers.go)
 	prev := leaving()
 	goAhead()
-	if ref.WS != "" && ref.WS != h.ws {
+	if ref.WS != "" && ref.WS != h.ws && h.product == nil { // in another program, to open a file is no choice of KB
 		h.enter(ref.WS) // entering closes no buffer
 	}
 	if b := h.bufferOf(ref); b != nil {
@@ -496,7 +497,7 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 			h.land(land, feature.FileRef{WS: ws, Path: p}, a.content)
 		}
 		h.say(h.trf("autodoc.notice.files.opened", p))
-		if ws == "" {
+		if ws == "" && !h.inProject(p) {
 			h.notify(h.trf("autodoc.notice.files.it_is_in_no_workspace_no_search_links_backlinks", p))
 		}
 		h.focusEditor()
@@ -794,7 +795,7 @@ func (h *Host) setDirty(v bool) {
 		mark = " [+]"
 	}
 	if h.file.open || v {
-		h.set("App.statusCenter", h.file.title(h.tr)+mark)
+		h.set("App.statusCenter", h.file.title(h.tr, h.inProject(h.file.path))+mark)
 	} else {
 		h.set("App.statusCenter", "")
 	}

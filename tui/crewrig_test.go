@@ -41,9 +41,9 @@ func crewAgentsOn(t *testing.T, profiles string, noServer bool) (*agents.Agents,
 		s = &seams{}
 		*s = defaultSeams
 	}
-	if strings.Contains(profiles, "opencode") {
-		// a rig with an OpenCode profile has OpenCode on its PATH, where the window, on Windows, finds
-		// its program before its setup is asked; a rig without one keeps the PATH its cell set
+	if strings.Contains(profiles, "opencode") || strings.Contains(profiles, "codex") {
+		// a rig with an OpenCode's or a Codex's profile has the CLI on its PATH, where the window, on
+		// Windows, finds its program before its setup is asked; a rig without keeps the PATH its cell set
 		rigCLIs(t, s)
 	}
 	agentDir := agentsFolder(t)         // on Windows an agent's process works in it, and its removal waits for the process to exit

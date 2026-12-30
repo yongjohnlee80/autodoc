@@ -161,7 +161,11 @@ func (t *Todos) assignTo(e feature.AgentEntry) {
 	if e.Peer != nil {
 		name = peerLabel(e)
 	}
-	t.c.Set("App.todoAssignTitle", t.c.Trf("autodoc.text.todos_assign.assign_to", name))
+	title := t.c.Trf("autodoc.text.todos_assign.assign_to", name)
+	if t.follows { // a write names where it goes
+		title = t.c.Trf("autodoc.text.todos_assign.assign_to_of", name, t.assigning.store.title())
+	}
+	t.c.Set("App.todoAssignTitle", title)
 	t.c.Set("App.todoAssignText", "\x00") // moved away first, so an empty field twice still empties it
 	t.c.Set("App.todoAssignText", "")
 	t.c.Open("todoAssign")
