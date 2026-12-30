@@ -54,6 +54,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/core/derived"
 	"github.com/yongjohnlee80/autodoc/core/registrations"
+	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 )
 
@@ -182,8 +183,11 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 	exportTheme := fs.String("theme", "light", "--export html: light, dark, sepia, retro or mono")
 	exportBase := fs.String("base", "", "--export html: the directory relative links are read from, written as file: URLs (default the source's directory)")
 	fs.Bool("print-endpoint", false, "print the daemon's endpoint as one line, unix<TAB><socket>: the config's, or the one serving its store")
-	ensure := fs.Bool("ensure", false, "--print-endpoint: start the daemon first when nothing answers")
-	restart := fs.Bool("restart", false, "--print-endpoint: stop the daemon serving this store and start this build in its place")
+	fs.Bool("print-daemon", false, "print the daemon serving this config's store as one JSON object, as its hello describes it: {address, store_id, engine, schema, instance, pid, version, protocol, min_protocol}; exit 1 when none answers")
+	ensure := fs.Bool("ensure", false, "--print-endpoint and --print-daemon: start the daemon first when nothing answers")
+	restart := fs.Bool("restart", false, "--print-endpoint and --print-daemon: stop the daemon serving this store and start this build in its place")
+	instance := fs.String("instance", "", "--print-daemon --restart: stop the daemon only while it is this run, its hello's instance; exit 2, with nothing stopped, when another run holds the store")
+	serves := fs.Int64("serves", 0, "--print-daemon --restart: stop nothing unless this build serves this protocol; exit 3, with nothing stopped, when it does not")
 	fs.Bool("check-workspaces", false, "report every workspace whose root holds AutoDoc's own config, state or data folder, or lies inside one, as the daemon serving the store lists them; JSON out, exit 1 when one does, 2 when no daemon serves the store")
 	fs.Bool("check-store", false, "check the store: SQLite's integrity_check and foreign_key_check, and every sealed secret opened with its key; JSON out, exit 1 on a problem. The daemon serving it checks it when one runs")
 	fs.Bool("compact", false, "with the daemon stopped: reclaim unused models' vectors and rewrite the store (VACUUM), after a free-space check")
@@ -294,6 +298,28 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 			}
 			return 0
 		}},
+		{flag: "print-daemon", oneOf: []string{"ensure", "restart"}, run: func(string) int {
+			var err error
+			switch {
+			case *restart && (*instance == "" || *serves == 0):
+				err = errors.New("--print-daemon --restart needs --instance and --serves")
+			case !*restart && (*instance != "" || *serves != 0):
+				err = errors.New("--instance and --serves go with --print-daemon --restart")
+			case *restart:
+				err = runRestartDaemon(ctx, *configPath, *instance, *serves, stdout)
+			default:
+				err = runPrintDaemon(ctx, *configPath, *ensure, stdout)
+			}
+			switch {
+			case err == nil:
+				return 0
+			case errors.Is(err, client.ErrInstanceChanged):
+				return failed(err, 2) // another run holds the store: nothing was stopped
+			case errors.Is(err, errNotServed):
+				return failed(err, 3) // this build does not serve the protocol: nothing was stopped
+			}
+			return failed(err, 1)
+		}},
 		{flag: "serve", run: func(string) int {
 			level, err := logLevelFlag(*logLevel)
 			if err != nil {
@@ -362,7 +388,8 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 	}
 	companions := []companion{
 		{flags: []string{"from"}, modes: []string{"new-theme"}},
-		{flags: []string{"ensure", "restart"}, modes: []string{"print-endpoint"}, says: "--ensure and --restart go with --print-endpoint"},
+		{flags: []string{"ensure", "restart"}, modes: []string{"print-endpoint", "print-daemon"}, says: "--ensure and --restart go with --print-endpoint or --print-daemon"},
+		{flags: []string{"instance", "serves"}, modes: []string{"print-daemon"}, says: "--instance and --serves go with --print-daemon --restart"},
 		{flags: []string{"base", "output", "theme"}, modes: []string{"export"}},
 		{flags: []string{"format"}, modes: []string{"contracts"}},
 		{flags: []string{"dev"}, modes: []string{"ui", "gui"}},

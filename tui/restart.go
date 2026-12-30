@@ -2,16 +2,47 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
+// restartTarget is the daemon a restart's question was asked about: Yes stops that run, or
+// nothing. A question keeps its target from when it is shown, so a daemon that took the place of
+// the one shown, while the question was open, is never the one stopped.
+type restartTarget struct {
+	instance string // its hello's instance. No restart is offered of a daemon that says none
+	gen      uint64 // Session.Gen() when asked, for the connected daemon; 0 for a Stale() one
+	version  string // what the question called running
+	pid      int64  // its process: what is waited on once it is asked to stop
+}
+
+// connectedTarget is the connected daemon, as a question about it shows it.
+func (h *Host) connectedTarget() restartTarget {
+	return restartTarget{instance: h.session.Instance(), gen: h.session.Gen(), version: h.session.Version(), pid: h.session.PID()}
+}
+
+// staleTarget is old, the older daemon that refused this build's protocol.
+func staleTarget(old *client.OlderServer) restartTarget {
+	return restartTarget{instance: old.Instance, version: old.Version, pid: old.PID}
+}
+
+// canRestart is whether this program can bring a backend back once one is stopped: it starts
+// daemons itself.
+func (h *Host) canRestart() bool { return h.session.CanSpawn() }
+
 func (h *Host) showMismatch(mismatch *MismatchError) {
-	canRestart := mismatch.Server < mismatch.Client && h.session.CanSpawn()
-	var message string
 	old := h.session.Stale()
+	h.mismatchTarget = restartTarget{}
+	if old != nil {
+		h.mismatchTarget = staleTarget(old) // what Restart Now stops is what this question shows
+	}
+	// a daemon that does not say which run it is cannot be named, and a restart stops a named run
+	// or nothing: none is offered
+	canRestart := mismatch.Server < mismatch.Client && h.canRestart() && (old == nil || old.Instance != "")
+	var message string
 	switch {
 	case canRestart && h.restartAccepted && old != nil:
 		// an older backend answered again after a restart this TUI asked for: something else starts
@@ -42,7 +73,7 @@ func (h *Host) closeMismatch() {
 }
 
 func (h *Host) restartMismatch() {
-	if !h.session.CanSpawn() {
+	if !h.canRestart() {
 		return
 	}
 	if h.session.Stale() == nil && !h.connected {
@@ -51,12 +82,12 @@ func (h *Host) restartMismatch() {
 		h.start()
 		return
 	}
-	if h.session.Stale() == nil {
-		return
+	if h.session.Stale() == nil || h.mismatchTarget.instance == "" {
+		return // none to stop, or one the dialog offered no restart of: it names no run
 	}
 	h.closeMismatch()
 	h.mismatchRecovery = true
-	h.restartConfirmed()
+	h.restartConfirmed(h.mismatchTarget)
 }
 
 func (h *Host) quitMismatch() {
@@ -71,19 +102,27 @@ func (h *Host) quitMismatch() {
 // restartWait bounds waiting for the old daemon to exit before the new one is started.
 const restartWait = client.RestartWait
 
-// startRestart asks first, saying which version runs and which one a restart starts.
+// startRestart asks first, saying which version runs and which one a restart starts. The question
+// keeps the daemon it is asked about (restartTarget).
 func (h *Host) startRestart() {
-	if !h.session.CanSpawn() {
+	if !h.canRestart() {
 		h.notify(h.tr("autodoc.notice.restart.restart_this_tui_starts_no_daemon_so_nothing_wou"))
 		return
 	}
-	running := h.session.Version()
+	var t restartTarget
 	if old := h.session.Stale(); old != nil && !h.connected {
-		running = old.Version // older than this TUI, refusing its protocol
+		t = staleTarget(old) // older than this TUI, refusing its protocol
 	} else if h.session.PID() == 0 || !h.connected {
 		h.notify(h.tr("autodoc.notice.restart.restart_not_connected_to_a_backend"))
 		return
+	} else {
+		t = h.connectedTarget()
 	}
+	if t.instance == "" {
+		h.notify(h.tr("autodoc.notice.restart.restart_this_backend_does_not_say_which_run_it_is"))
+		return
+	}
+	running := t.version
 	do(h, func(context.Context) feature.AnswerOf[string] {
 		if h.installed == nil {
 			return feature.Answered("", nil)
@@ -107,32 +146,42 @@ func (h *Host) startRestart() {
 		default:
 			q = h.trf("autodoc.text.restart.restart_the_backend_autodoc_it_stops_and_starts_as", running, installed)
 		}
-		h.ask(feature.Question{Title: h.tr("autodoc.question.restart.restart_the_backend"), Text: q, OnYes: h.restartConfirmed})
+		h.ask(feature.Question{Title: h.tr("autodoc.question.restart.restart_the_backend"), Text: q, OnYes: func() { h.restartConfirmed(t) }})
 	})
 }
 
-// restartConfirmed stops the daemon; the connection's end brings the reconnect (watch), which
-// waits for the old process to go and then starts the installed one. An older daemon, which
-// refused this TUI's protocol, is stopped over a connection of its own protocol; there is no
-// connection to end, so the wait and the start follow here.
-func (h *Host) restartConfirmed() {
+// restartConfirmed stops t, the daemon its question was asked about; the connection's end brings
+// the reconnect (watch), which waits for the old process to go and then starts the installed one.
+// An older daemon, which refused this TUI's protocol, is stopped over a connection of its own
+// protocol; there is no connection to end, so the wait and the start follow here. Either way the
+// shutdown goes out only on a connection that is t's run's (Session.Shutdown, Session.StopStale):
+// with another daemon there by now, nothing is stopped (restartMissed).
+func (h *Host) restartConfirmed(t restartTarget) {
+	accepted := h.restartAccepted
 	h.restartAccepted = true
 	// until this TUI's daemon answers, another client only dials, so the build that serves next is
 	// this one (handoff.go); a handoff that cannot be written fails open, as before
 	if err := h.session.WriteHandoff(); err != nil {
 		h.failed(h.tr("autodoc.notice.restart.restart_the_handoff_to_the_other_clients_was_not"), err)
 	}
-	if old := h.session.Stale(); old != nil && !h.connected {
-		h.notify(h.trf("autodoc.notice.restart.asking_the_older_backend_autodoc_to_stop", old.Version))
+	if t.gen == 0 { // an older daemon, never connected to
+		h.notify(h.trf("autodoc.notice.restart.asking_the_older_backend_autodoc_to_stop", t.version))
 		do(h, func(ctx context.Context) error {
-			if err := h.session.StopStale(ctx); err != nil {
+			if err := h.session.StopStale(ctx, t.instance); err != nil {
 				return err
 			}
-			if !h.awaitExit(ctx, old.PID) {
-				return fmt.Errorf("the older backend (pid %d) has not stopped after %s", old.PID, restartWait)
+			if !h.awaitExit(ctx, t.pid) {
+				return fmt.Errorf("the older backend (pid %d) has not stopped after %s", t.pid, restartWait)
 			}
 			return nil
 		}, func(err error) {
+			if errors.Is(err, client.ErrInstanceChanged) {
+				h.restartMissed(accepted)
+				// from the start again: what answers now may admit this TUI, or be asked about in
+				// its own turn
+				h.start()
+				return
+			}
 			if err != nil {
 				h.session.RemoveHandoff()
 				h.relaunchAfterRestart = false
@@ -144,26 +193,42 @@ func (h *Host) restartConfirmed() {
 				}
 				return
 			}
-			h.restartFrom = old.Version
+			h.restartFrom = t.version
 			h.session.ForgetStale() // it has stopped: a retry starts the installed one, not stops this again
 			h.start()
 		})
 		return
 	}
-	pid, from, gen := h.session.PID(), h.session.Version(), h.session.Gen()
-	h.restartPID, h.restartFrom = pid, from
+	h.restartPID, h.restartFrom = t.pid, t.version
 	h.notify(h.tr("autodoc.notice.restart.asking_the_backend_to_stop"))
 	do(h, func(ctx context.Context) error {
-		_, err := h.call(ctx, "sys.shutdown")
-		return err
+		return h.session.Shutdown(ctx, t.gen, t.instance)
 	}, func(err error) {
-		if err != nil && gen == h.session.Gen() {
+		switch {
+		case errors.Is(err, client.ErrInstanceChanged):
+			h.restartPID, h.restartFrom = 0, ""
+			h.restartMissed(accepted)
+		case err != nil && t.gen == h.session.Gen():
 			h.session.RemoveHandoff()
 			h.restartPID, h.restartFrom = 0, ""
 			h.relaunchAfterRestart = false
 			h.failed(h.tr("autodoc.notice.restart.restart_refused"), err)
 		}
 	})
+}
+
+// restartMissed is a restart whose daemon was another by the time it was to be stopped: nothing
+// was asked of the one there now. The handoff written for the restart goes, and so does the mark
+// that a restart was made (accepted is what it was before), so a later mismatch is still offered
+// one. An update's restart goes on to the UI alone: the backend it was to stop is gone already.
+func (h *Host) restartMissed(accepted bool) {
+	h.session.RemoveHandoff()
+	h.restartAccepted = accepted
+	if h.relaunchAfterRestart {
+		h.relaunch()
+		return
+	}
+	h.notify(h.tr("autodoc.notice.restart.restart_the_backend_is_another_by_now_nothing_was"))
 }
 
 // awaitExit is the Host's wait for a stopped daemon: until its process has gone, restartWait at most.

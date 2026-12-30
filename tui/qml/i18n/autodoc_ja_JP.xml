@@ -5200,9 +5200,17 @@ WHAT A KEY NEEDS
         <source>restart refused</source>
         <translation>再起動が拒否されました</translation>
     </message>
+    <message id="autodoc.notice.restart.restart_the_backend_is_another_by_now_nothing_was">
+        <source>restart: the backend is another by now, so nothing was stopped</source>
+        <translation>再起動: バックエンドが別のものに替わっていたため、何も停止しませんでした</translation>
+    </message>
     <message id="autodoc.notice.restart.restart_the_handoff_to_the_other_clients_was_not">
         <source>restart: the handoff to the other clients was not written</source>
         <translation>再起動: 他のクライアントへの引き継ぎ情報を書き込めませんでした</translation>
+    </message>
+    <message id="autodoc.notice.restart.restart_this_backend_does_not_say_which_run_it_is">
+        <source>restart: this backend does not say which run it is, so it cannot be stopped from here</source>
+        <translation>再起動: このバックエンドはどの実行かを示さないため、ここからは停止できません</translation>
     </message>
     <message id="autodoc.notice.restart.restart_this_tui_starts_no_daemon_so_nothing_wou">
         <source>restart: this TUI starts no daemon, so nothing would bring one back</source>

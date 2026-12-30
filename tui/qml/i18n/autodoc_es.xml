@@ -5205,9 +5205,17 @@ LO QUE NECESITA UNA TECLA
         <source>restart refused</source>
         <translation>reinicio rechazado</translation>
     </message>
+    <message id="autodoc.notice.restart.restart_the_backend_is_another_by_now_nothing_was">
+        <source>restart: the backend is another by now, so nothing was stopped</source>
+        <translation>reiniciar: el backend ya es otro, así que no se detuvo nada</translation>
+    </message>
     <message id="autodoc.notice.restart.restart_the_handoff_to_the_other_clients_was_not">
         <source>restart: the handoff to the other clients was not written</source>
         <translation>reiniciar: no se escribió el traspaso a los demás clientes</translation>
+    </message>
+    <message id="autodoc.notice.restart.restart_this_backend_does_not_say_which_run_it_is">
+        <source>restart: this backend does not say which run it is, so it cannot be stopped from here</source>
+        <translation>reiniciar: este backend no indica qué ejecución es, así que no se puede detener desde aquí</translation>
     </message>
     <message id="autodoc.notice.restart.restart_this_tui_starts_no_daemon_so_nothing_wou">
         <source>restart: this TUI starts no daemon, so nothing would bring one back</source>

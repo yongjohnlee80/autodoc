@@ -5189,9 +5189,17 @@ WHAT A KEY NEEDS
         <source>restart refused</source>
         <translation>重启被拒绝</translation>
     </message>
+    <message id="autodoc.notice.restart.restart_the_backend_is_another_by_now_nothing_was">
+        <source>restart: the backend is another by now, so nothing was stopped</source>
+        <translation>重启：后端此时已是另一个，因此没有停止任何进程</translation>
+    </message>
     <message id="autodoc.notice.restart.restart_the_handoff_to_the_other_clients_was_not">
         <source>restart: the handoff to the other clients was not written</source>
         <translation>重启：未能写入给其他客户端的交接信息</translation>
+    </message>
+    <message id="autodoc.notice.restart.restart_this_backend_does_not_say_which_run_it_is">
+        <source>restart: this backend does not say which run it is, so it cannot be stopped from here</source>
+        <translation>重启：此后端未说明自己是哪一次运行，无法从这里停止</translation>
     </message>
     <message id="autodoc.notice.restart.restart_this_tui_starts_no_daemon_so_nothing_wou">
         <source>restart: this TUI starts no daemon, so nothing would bring one back</source>

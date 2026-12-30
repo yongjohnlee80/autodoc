@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/store"
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/rpc"
 )
 
 // configSharing writes a config with its own socket and state directory over the store in data.
@@ -215,5 +217,129 @@ func TestModesResolveOnlyTheirPaths(t *testing.T) {
 	}
 	if err := runPrintEndpoint(context.Background(), cfg, true, &out); err == nil {
 		t.Error("--print-endpoint --ensure started a daemon with no state directory to log in")
+	}
+}
+
+// THE DAEMON, DESCRIBED (--print-daemon): what another program needs to dial the daemon serving
+// this config's store and know it for the one it was told about.
+
+// printedDaemon runs --print-daemon and reads its one line.
+func printedDaemon(t *testing.T, cfg string, ensure bool) daemonJSON {
+	t.Helper()
+	var out bytes.Buffer
+	if err := runPrintDaemon(context.Background(), cfg, ensure, &out); err != nil {
+		t.Fatalf("--print-daemon: %v", err)
+	}
+	if n := strings.Count(out.String(), "\n"); n != 1 || !strings.HasSuffix(out.String(), "\n") {
+		t.Fatalf("--print-daemon printed %q, want one line", out.String())
+	}
+	var d daemonJSON
+	dec := json.NewDecoder(&out)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&d); err != nil {
+		t.Fatalf("--print-daemon printed %q: %v", out.String(), err)
+	}
+	return d
+}
+
+// TestPrintDaemonDescribesTheStoresDaemon: the line is the daemon as its own hello describes it,
+// at the address it answers on, for a config whose path holds a space, and for a second config of
+// the same store whose own socket nothing listens on.
+func TestPrintDaemonDescribesTheStoresDaemon(t *testing.T) {
+	dir := short(t)
+	a, b := ipc.ScratchAddr(dir, "a.sock"), ipc.ScratchAddr(dir, "b.sock")
+	state, data := filepath.Join(dir, "state"), filepath.Join(dir, "data")
+	spaced := filepath.Join(t.TempDir(), "a folder", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(spaced), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := fmt.Sprintf("[server]\nsocket = %q\nstate_dir = %q\ndata_dir = %q\n[follow]\npoll_interval = \"50ms\"\n", a, state, data)
+	if err := os.WriteFile(spaced, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	start(t, spaced, a)
+	info, err := rpc.Probe(context.Background(), ipc.Network, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := daemonJSON{Address: a, StoreID: info.StoreID, Engine: info.Engine, Schema: info.Schema, Instance: info.Instance,
+		PID: info.PID, Version: info.Version, Protocol: rpc.Protocol, MinProtocol: rpc.MinProtocol}
+	if info.Instance == "" || info.StoreID == "" || info.PID == 0 {
+		t.Fatalf("the daemon's own hello names no run, store or process: %+v", info)
+	}
+	if got := printedDaemon(t, spaced, false); got != want {
+		t.Errorf("--print-daemon = %+v, want %+v", got, want)
+	}
+	if got := printedDaemon(t, configSharing(t, b, state, data), false); got != want {
+		t.Errorf("--print-daemon for the store's second config = %+v, want the first daemon %+v", got, want)
+	}
+}
+
+// TestPrintDaemonWithNoDaemonPrintsNothing: with nothing serving the store there is no daemon to
+// describe: the mode fails, saying so, and prints no line a caller could take for one. A daemon
+// serving another store on the socket is refused as --print-endpoint refuses it.
+func TestPrintDaemonWithNoDaemonPrintsNothing(t *testing.T) {
+	dir := short(t)
+	sock := ipc.ScratchAddr(dir, "s.sock")
+	cfg := configSharing(t, sock, filepath.Join(dir, "state"), filepath.Join(dir, "data"))
+	var out bytes.Buffer
+	err := runPrintDaemon(context.Background(), cfg, false, &out)
+	if err == nil || !strings.Contains(err.Error(), "no daemon serves this store") || out.Len() != 0 {
+		t.Errorf("--print-daemon with nothing serving: %q, %v; want nothing printed and the reason", out.String(), err)
+	}
+	start(t, configSharing(t, sock, filepath.Join(dir, "state-other"), filepath.Join(dir, "data-other")), sock)
+	var mismatch *client.StoreMismatchError
+	if err := runPrintDaemon(context.Background(), cfg, false, &out); !errors.As(err, &mismatch) || out.Len() != 0 {
+		t.Errorf("--print-daemon over another store's daemon: %q, %v; want nothing printed and a store mismatch", out.String(), err)
+	}
+}
+
+// TestPrintDaemonThroughTheBinary: the mode as a program runs it. --ensure starts the daemon on a
+// fresh machine and prints it; a restart that names another run exits 2 and one into a protocol
+// this build does not serve exits 3, each leaving the daemon the run it was; a restart that names
+// the daemon's own run replaces it, and the line printed is the new run's.
+func TestPrintDaemonThroughTheBinary(t *testing.T) {
+	home := t.TempDir()
+	run := short(t)
+	env := []string{"XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_STATE_HOME=" + filepath.Join(home, "state"),
+		"XDG_DATA_HOME=" + filepath.Join(home, "data"), "XDG_RUNTIME_DIR=" + run}
+	sock := ipc.ScratchAddr(run, "autodoc.sock")
+	described := func(out string) daemonJSON {
+		t.Helper()
+		var d daemonJSON
+		if err := json.Unmarshal([]byte(out), &d); err != nil {
+			t.Fatalf("printed %q: %v", out, err)
+		}
+		return d
+	}
+	code, out := runMain(t, env, "--print-daemon", "--ensure")
+	if code != 0 {
+		t.Fatalf("--print-daemon --ensure: exit %d, %q", code, out)
+	}
+	t.Cleanup(func() { runMain(t, env, "--call", "sys.shutdown") })
+	first := described(out)
+	if first.Address != sock || first.Instance == "" || first.Protocol != rpc.Protocol || first.MinProtocol != rpc.MinProtocol {
+		t.Fatalf("--print-daemon --ensure printed %+v, want the daemon at %s", first, sock)
+	}
+	if code, out := runMain(t, env, "--print-daemon"); code != 0 || described(out) != first {
+		t.Errorf("--print-daemon after --ensure: exit %d, %q; want the same daemon %+v", code, out, first)
+	}
+	proto := fmt.Sprint(rpc.Protocol)
+	if code, out := runMain(t, env, "--print-daemon", "--restart", "--instance", "a-run-that-is-gone", "--serves", proto); code != 2 || !strings.Contains(out, "not the run asked about") {
+		t.Errorf("a restart that names another run: exit %d, %q; want 2 and the reason", code, out)
+	}
+	if code, out := runMain(t, env, "--print-daemon", "--restart", "--instance", first.Instance, "--serves", fmt.Sprint(rpc.Protocol+1)); code != 3 || !strings.Contains(out, "does not serve") {
+		t.Errorf("a restart into a protocol this build does not serve: exit %d, %q; want 3 and the reason", code, out)
+	}
+	if code, out := runMain(t, env, "--print-daemon"); code != 0 || described(out) != first {
+		t.Fatalf("after two restarts that were refused: exit %d, %q; want the first daemon %+v still", code, out, first)
+	}
+	code, out = runMain(t, env, "--print-daemon", "--restart", "--instance", first.Instance, "--serves", proto)
+	if code != 0 {
+		t.Fatalf("a restart that names the daemon's run: exit %d, %q", code, out)
+	}
+	second := described(out)
+	if second.Instance == "" || second.Instance == first.Instance || second.Address != sock || second.StoreID != first.StoreID {
+		t.Errorf("the restart printed %+v, want another run of the same store at %s (was %+v)", second, sock, first)
 	}
 }

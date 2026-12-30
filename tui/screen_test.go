@@ -1899,18 +1899,39 @@ func seedUnusedModel(t *testing.T, db *store.Store, name, fp string, n int) {
 	}
 }
 
+// otherRun is a daemon otherDaemonAs started: stopped closes once it has stopped, shutdowns counts
+// every sys.shutdown it was sent, and end stops it as a kill would, with none asked of it.
+type otherRun struct {
+	stopped   chan struct{}
+	shutdowns atomic.Int32
+	end       func()
+}
+
+// otherRuns numbers the runs otherDaemon starts: each is a run of its own, as a real daemon is.
+var otherRuns atomic.Int64
+
 // otherDaemon is a daemon of protocol proto at sock: its hello refuses any other, admits proto, and
-// answers a probe with its number; sys.shutdown, admitted, stops it.
+// answers a probe with its number and its run; sys.shutdown, admitted, stops it.
 func otherDaemon(t *testing.T, sock string, proto int64) (stopped chan struct{}) {
+	t.Helper()
+	return otherDaemonAs(t, sock, proto, fmt.Sprintf("run-%d", otherRuns.Add(1))).stopped
+}
+
+// otherDaemonAs is otherDaemon as the run instance; "" is a daemon whose hello names none.
+func otherDaemonAs(t *testing.T, sock string, proto int64, instance string) *otherRun {
 	t.Helper()
 	ln, err := ipc.Listen(sock, func(error) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	d := &otherRun{stopped: make(chan struct{})}
 	srv := golibrpc.New(msgpackrpc.New(nil), golibrpc.WithListener(ln))
 	srv.Handle("sys.hello", func(_ context.Context, req *golibrpc.Request) (any, error) {
 		reply := map[string]any{"protocol": proto, "version": fmt.Sprintf("v-p%d", proto), "pid": int64(os.Getpid())}
+		if instance != "" {
+			reply["instance"] = instance
+		}
 		m, _ := req.Params[0].(map[string]any)
 		switch p, declared := m["protocol"]; {
 		case !declared:
@@ -1922,16 +1943,17 @@ func otherDaemon(t *testing.T, sock string, proto int64) (stopped chan struct{})
 		return reply, nil
 	})
 	srv.Handle("sys.shutdown", func(_ context.Context, req *golibrpc.Request) (any, error) {
+		d.shutdowns.Add(1)
 		if ok, _ := req.Session.Value("hello").(bool); !ok {
 			return nil, &golibrpc.Error{Code: rpc.CodeHandshakeRequired, Message: "handshake required"}
 		}
 		go cancel()
 		return nil, nil
 	})
-	stopped = make(chan struct{})
-	go func() { _ = srv.Run(ctx); close(stopped) }()
-	t.Cleanup(func() { cancel(); <-stopped })
-	return stopped
+	go func() { _ = srv.Run(ctx); close(d.stopped) }()
+	d.end = func() { cancel(); <-d.stopped }
+	t.Cleanup(d.end)
+	return d
 }
 
 // TestRestartReplacesAnOlderBackend: a daemon of an older protocol refuses this TUI's hello; the

@@ -41,7 +41,7 @@ func (h *Host) start() {
 				// in its dialog, with the reason, and Restart Now tries the start again
 				// (docs/decisions/search.md#protocol-mismatch-recovery)
 				h.set("App.mismatchQuestion", h.trf("autodoc.text.session.the_installed_backend_did_not_start_restart_now", feature.WireMessage(err)))
-				h.set("App.canRestartMismatch", h.session.CanSpawn())
+				h.set("App.canRestartMismatch", h.canRestart())
 				if !h.mismatchOpen {
 					h.open("mismatch")
 					h.mismatchOpen = true

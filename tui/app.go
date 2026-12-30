@@ -254,6 +254,9 @@ type Host struct {
 	// waits out (restart.go)
 	restartFrom string
 	restartPID  int64
+	// the daemon each open question about a restart was asked about: Yes stops that run or none
+	// (restartTarget). The mismatch dialog's, and the registrations dialog's.
+	mismatchTarget, registrationTarget restartTarget
 	// About's Update (update.go): the record's reader (tests stand in for install.Current), a
 	// restart under way that relaunches once the new backend answers, and a quit that relaunches
 	installRecord        func() (install.Record, bool, error)

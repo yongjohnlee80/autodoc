@@ -65,6 +65,7 @@ func (h *Host) compareRegistrations() {
 		h.notifyOngoing(toastConnection, h.trf("autodoc.notice.registrations.the_backend_that_answered_after_the_restart_auto", h.session.Version(), h.session.PID(), lacks))
 	case theirs.StrictSubsetOf(own) && !h.registrationOffered:
 		h.registrationOffered = true
+		h.registrationTarget = h.connectedTarget() // what Restart stops is the backend this question names
 		h.set("App.registrationQuestion", h.trf("autodoc.text.registrations.this_backend_autodoc_lacks_which_this_build_read", h.session.Version(), lacks))
 		h.set("App.canRestartRegistrations", h.session.CanSpawn())
 		h.open("registrations")
@@ -76,12 +77,12 @@ func (h *Host) compareRegistrations() {
 	}
 }
 
-// restartForRegistrations is the registration dialog's Restart: the daemon stops over this
-// connection, and the reconnect starts this build in its place.
+// restartForRegistrations is the registration dialog's Restart: the daemon the dialog named stops
+// over this connection, and the reconnect starts this build in its place.
 func (h *Host) restartForRegistrations() {
 	h.closeDialog("registrations")
 	h.registrationRestart = true
-	h.restartConfirmed()
+	h.restartConfirmed(h.registrationTarget)
 }
 
 // holdLabel is how the hit list marks a hit of a document the daemon holds
