@@ -121,6 +121,13 @@ the code ever disagree, the code is right and the page is fixed.
 - [One frontmatter schema](crew.md#one-frontmatter-schema)
 - [Migrating a KB to the layout](crew.md#migrating-a-kb-to-the-layout)
 
+## [AutoCode](autocode.md)
+
+- [A module of its own](autocode.md#a-module-of-its-own)
+- [Its layout is AutoDoc's, and more](autocode.md#its-layout-is-autodocs-and-more)
+- [A project is a folder](autocode.md#a-project-is-a-folder)
+- [The tree shows the disk](autocode.md#the-tree-shows-the-disk)
+
 ## [The architecture and client contract](contract.md)
 
 - [One binary, modes as flags](contract.md#one-binary-modes-as-flags)

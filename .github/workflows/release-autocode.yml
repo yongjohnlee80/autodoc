@@ -1,0 +1,121 @@
+# A pushed autocode/v* tag builds AutoCode for each platform and attaches the archives, with
+# checksums, to that tag's GitHub release. AutoDoc's own releases are release.yml's.
+name: release autocode
+
+on:
+  push:
+    tags: ["autocode/v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  # release.yml's builds without its server rows: on Linux the unsuffixed archive is the window's and
+  # "-tui" the static terminal one; macOS with cgo, on a Mac, for FSEvents; Windows without.
+  build:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - { goos: linux,  goarch: amd64, runner: ubuntu-24.04,     cgo: "0", tags: "",    suffix: "-tui" }
+          - { goos: linux,  goarch: arm64, runner: ubuntu-24.04,     cgo: "0", tags: "",    suffix: "-tui" }
+          - { goos: linux,  goarch: amd64, runner: ubuntu-24.04,     cgo: "1", tags: "gui", suffix: "" }
+          - { goos: linux,  goarch: arm64, runner: ubuntu-24.04-arm, cgo: "1", tags: "gui", suffix: "" }
+          - { goos: darwin, goarch: amd64, runner: macos-latest,     cgo: "1", tags: "gui", suffix: "" }
+          - { goos: darwin, goarch: arm64, runner: macos-latest,     cgo: "1", tags: "gui", suffix: "" }
+          - { goos: windows, goarch: amd64, runner: ubuntu-24.04,    cgo: "0", tags: "gui", suffix: "" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: autocode/go.mod
+          cache-dependency-path: autocode/go.sum
+          cache: true
+      - name: the window system's libraries (Linux GUI)
+        if: matrix.goos == 'linux' && matrix.tags == 'gui'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev \
+            libgles2-mesa-dev libegl1-mesa-dev libxcursor-dev libxfixes-dev libvulkan-dev
+      - name: build
+        working-directory: autocode
+        env:
+          GOWORK: "off" # on the AutoDoc go.mod requires, as anyone who builds the tag has it
+          CGO_ENABLED: ${{ matrix.cgo }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#autocode/}"
+          OUT="autocode-${VERSION}-${GOOS}-${GOARCH}${{ matrix.suffix }}"
+          EXE=""; if [ "${GOOS}" = windows ]; then EXE=".exe"; fi
+          # -s -w: no symbol table or DWARF; stack traces keep their function
+          # names. -trimpath keeps the runner's paths out of the binary.
+          go build -tags "${{ matrix.tags }}" -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.buildDate=$(date -u +%F)" -o "${OUT}${EXE}" ./cmd/autocode
+          if [ "${GOOS}" = windows ]; then ARCHIVE="${OUT}.zip"; zip -q "${ARCHIVE}" "${OUT}${EXE}"
+          else ARCHIVE="${OUT}.tar.gz"; tar czf "${ARCHIVE}" "${OUT}"; fi
+          shasum -a 256 "${ARCHIVE}" > "${ARCHIVE}.sha256" # on Ubuntu and macOS alike
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.suffix }}
+          path: |
+            autocode/*.tar.gz
+            autocode/*.tar.gz.sha256
+            autocode/*.zip
+            autocode/*.zip.sha256
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          merge-multiple: true
+          path: dist
+      # Create when absent, upload either way: `gh release create` fails when
+      # the release already exists (notes written by hand, a re-run, a retry),
+      # and the binaries are the part a consumer cannot rebuild themselves.
+      # --clobber makes a re-run idempotent.
+      - name: publish the release and attach the artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "release ${GITHUB_REF_NAME} already exists; keeping its notes"
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              --title "AutoCode ${GITHUB_REF_NAME#autocode/}" \
+              --latest=false \
+              --generate-notes
+          fi
+          gh release upload "${GITHUB_REF_NAME}" \
+            dist/*.tar.gz dist/*.zip dist/*.sha256 \
+            --clobber
+
+      # An upload of a glob that matched nothing, or a partial upload, exits 0,
+      # so the count is asserted: an archive and a checksum per platform built.
+      - name: verify every artifact reached the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          want=$(ls -1 dist/*.tar.gz dist/*.zip dist/*.sha256 | wc -l)
+          got=$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets | length')
+          echo "artifacts built: ${want}; assets on the release: ${got}"
+          if [ "${got}" -lt "${want}" ]; then
+            echo "::error::${got} assets on ${GITHUB_REF_NAME} but ${want} were built; the release is incomplete"
+            exit 1
+          fi
+
+      # AutoDoc's installers and its own look for an update ask GitHub for the latest release.
+      - name: the latest release is still AutoDoc's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          echo "the latest release is ${latest}"
+          case "${latest}" in
+            autocode/*) echo "::error::${latest} is marked the latest release, which must be AutoDoc's"; exit 1 ;;
+          esac
