@@ -920,7 +920,7 @@ func (h *Host) saved(name string, c map[string]any) {
 		if h.ws == name {
 			// the same workspace under another name: the open file stays open
 			h.ws = to
-			h.setWhere(h.whereNow())
+			h.showWhere("")
 			if h.remember != nil {
 				h.remember(to)
 			}

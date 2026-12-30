@@ -82,7 +82,7 @@ func (h *Host) loadWorkspaces() {
 			h.resetFiles()
 			if h.product != nil {
 				h.reg.NoWorkspace()
-				h.setWhere(h.whereNow())
+				h.showWhere("")
 				if gen := h.session.Gen(); h.rechecked != gen { // no workspace to enter, whose enter checks them
 					h.rechecked = gen
 					h.recheckFile()
@@ -189,7 +189,7 @@ func (h *Host) enter(name string) {
 	if h.remember != nil {
 		h.remember(name)
 	}
-	h.setWhere(h.whereNow())
+	h.showWhere("")
 	switch {
 	case again:
 		h.recheckFile() // a new connection: every open buffer is checked against the disk

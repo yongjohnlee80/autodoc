@@ -11,7 +11,7 @@ import (
 // start connects, then lists the workspaces. It runs on the loop, once the program runs.
 func (h *Host) start() {
 	h.setConnected(false)
-	h.setWhere(h.whereAs("connecting"))
+	h.showWhere("connecting")
 	h.notifyOngoing(toastConnection, h.trf("autodoc.notice.session.connecting_to", h.session.Address()))
 	connect := h.session.Connect
 	if h.product != nil {
@@ -26,21 +26,21 @@ func (h *Host) start() {
 			h.installedNow = refused.installed
 		}
 		if err != nil {
-			h.setWhere(h.whereAs("disconnected"))
+			h.showWhere("disconnected")
 			// the status line has room for the reason; About has room for the paths
 			var ce *ConnectError
 			var me *MismatchError
 			switch {
 			case errors.As(err, &me) && me.Server < me.Client:
-				h.setWhere(h.whereAs("older backend"))
+				h.showWhere("older backend")
 				h.notifyOngoing(toastConnection, h.trf("autodoc.notice.session.the_backend_is_autodoc_protocol_older_than_this", me.Version, me.Server, me.Client))
 				h.showMismatch(me)
 			case errors.As(err, &me) && h.product != nil:
-				h.setWhere(h.whereAs("newer backend"))
+				h.showWhere("newer backend")
 				h.notifyOngoing(toastConnection, h.trf("autodoc.text.product.needs_an_update", h.product.Title, me.Client, me.Version, me.Server))
 				h.showMismatch(me)
 			case errors.As(err, &me):
-				h.setWhere(h.whereAs("newer backend"))
+				h.showWhere("newer backend")
 				h.notifyOngoing(toastConnection, h.trf("autodoc.notice.session.this_tui_protocol_is_older_than_the_backend_auto", me.Client, me.Version, me.Server))
 				h.showMismatch(me)
 			case errors.As(err, &ce):
@@ -117,7 +117,7 @@ func (h *Host) watch() {
 			return
 		}
 		h.epoch++
-		h.setWhere(h.whereAs("disconnected"))
+		h.showWhere("disconnected")
 		if pid := h.restartPID; pid != 0 {
 			// a restart: the old daemon lets go of its workspaces after its socket, so the new one
 			// starts once the old process is gone, or it would find them busy

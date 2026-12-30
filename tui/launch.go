@@ -217,7 +217,7 @@ func launchProduct(ctx context.Context, o LaunchOptions) error {
 		defer cancel()
 		return p.installed().version(ctx)
 	}
-	opts.AboutInfo = AboutInfo{Version: o.Version, BuildDate: o.BuildDate, Plugins: filepath.Join(p.ConfigDir, "plugins")}
+	opts.AboutInfo = AboutInfo{Version: o.Version, BuildDate: o.BuildDate, Config: p.ConfigDir, Plugins: filepath.Join(p.ConfigDir, "plugins")}
 	host, err := New(productSession(p), productOptions(opts, p))
 	if err != nil {
 		return err

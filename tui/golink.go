@@ -110,7 +110,7 @@ func (h *Host) goToLink(l cursorLink) {
 		return
 	}
 	ws, from, tk := h.file.ws, h.file.path, h.ticket(nil, feature.TicketFile)
-	now := h.wsHeld(ws)
+	held := h.wsHeld(ws)
 	do(h, func(ctx context.Context) feature.AnswerOf[map[string]any] {
 		res, err := h.call(ctx, "graph.resolve", ws, from, l.raw)
 		return feature.Answered(feature.AsMap(res), err)
@@ -118,7 +118,7 @@ func (h *Host) goToLink(l cursorLink) {
 		if !tk.Current() {
 			return // another file opened, or another daemon, since: the link was the old file's
 		}
-		if now() != ws { // renamed while it was resolved
+		if held.renamed() { // while it was resolved
 			if !who.gated() { // a script's own is over: it acts for the workspace it began in
 				h.goToLink(l)
 			}

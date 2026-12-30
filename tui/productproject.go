@@ -42,6 +42,16 @@ func (h *Host) folder() string {
 	return h.rootOf(h.ws)
 }
 
+// showWhere puts the place on the status line in state, "" while connected.
+func (h *Host) showWhere(state string) {
+	h.whereState = state
+	if state == "" {
+		h.setWhere(h.whereNow())
+		return
+	}
+	h.setWhere(h.whereAs(state))
+}
+
 // whereNow is the status line's place while connected: AutoDoc's version and the workspace in use,
 // or another program's project and the KB in use.
 func (h *Host) whereNow() string {
@@ -126,8 +136,9 @@ func (h *Host) kbRenamed(from, to string) {
 func (c core) ProjectMoved() {
 	h := c.h
 	h.projectGen++
-	h.setWhere(h.whereNow())
+	h.showWhere(h.whereState) // connected or not, as it is now
 	h.showTitle()
+	h.setDirty(h.file.dirty) // the status line's middle: a file is of this project, or of none, by the folder
 	h.p.Post(h.sayKB)
 }
 
