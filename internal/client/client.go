@@ -164,7 +164,8 @@ func (f Found) is(hello map[string]any) bool {
 // UseFinder has find name the daemon at each Connect, in place of an address and a spawn: a
 // program that runs on another program's daemon asks that program where it is, and never starts,
 // resolves or restarts one by rules of its own. Connect then takes only the daemon find named
-// (connectFound). Such a session starts no daemon (CanSpawn is false) and keeps no handoffs.
+// (connectFound). Such a session starts no daemon (CanSpawn is false) and keeps no handoffs,
+// whatever spawn or state directory it was given.
 func (s *Session) UseFinder(find func(ctx context.Context) (Found, error)) *Session {
 	s.find = find
 	return s
@@ -260,11 +261,15 @@ func (s *Session) UseHandoffs(stateDir string) *Session {
 	return s
 }
 
+// keepsHandoffs is whether this session reads and writes restart handoffs: with a finder they are
+// the finder's program's, whatever UseHandoffs was told.
+func (s *Session) keepsHandoffs() bool { return s.stateDir != "" && s.find == nil }
+
 // WriteHandoff announces that this process is restarting the daemon: until the handoff's deadline,
 // another client's Connect only dials, so the daemon this one spawns is the one that serves. A
 // session without a state directory writes none.
 func (s *Session) WriteHandoff() error {
-	if s.stateDir == "" {
+	if !s.keepsHandoffs() {
 		return nil
 	}
 	return writeHandoff(s.stateDir, s.address(), s.self, time.Now())
@@ -272,7 +277,7 @@ func (s *Session) WriteHandoff() error {
 
 // RemoveHandoff removes this process's handoff, once its daemon answers or its restart failed.
 func (s *Session) RemoveHandoff() {
-	if s.stateDir != "" {
+	if s.keepsHandoffs() {
 		removeHandoff(s.stateDir, s.address(), s.self)
 	}
 }
@@ -283,7 +288,7 @@ func (s *Session) RemoveHandoff() {
 // every handoff counts as lapsed, so a deadline stretched by a clock step, a reused pid or one
 // handoff after another never holds a Connect for longer.
 func (s *Session) heldBack(since time.Time) bool {
-	if s.stateDir == "" || !since.IsZero() && time.Since(since) >= s.handoffCap {
+	if !s.keepsHandoffs() || !since.IsZero() && time.Since(since) >= s.handoffCap {
 		return false
 	}
 	h, ok := readHandoff(s.stateDir, s.address())
@@ -497,6 +502,8 @@ func (s *Session) helloFound(ctx context.Context, cli *golibrpc.Client, f Found)
 		_ = cli.Close() // a refused hello spends its connection: the probe is a new one
 		info, perr := s.probe(ctx)
 		switch {
+		case errors.Is(perr, ipc.ErrOtherUser):
+			return false, nil, perr // as for the first dial: no wait makes the socket this user's
 		case perr != nil:
 			return false, fmt.Errorf("hello: protocol mismatch, and the probe failed: %w", perr), nil
 		case info.Instance != "" && info.Instance == f.Instance:
@@ -732,7 +739,7 @@ func (s *Session) Instance() string {
 
 // CanSpawn is whether this session starts a daemon when none answers: what a restart needs to
 // bring one back.
-func (s *Session) CanSpawn() bool { return s.spawn != nil }
+func (s *Session) CanSpawn() bool { return s.spawn != nil && s.find == nil }
 
 // Client is this connection's client token, as its hello said: the events this TUI caused carry it.
 func (s *Session) Client() string {
