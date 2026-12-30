@@ -1081,10 +1081,12 @@ func (h *Host) conflict(answer string) {
 func (h *Host) reloadShown() {
 	b := h.active
 	tk, held := h.bufferTicket(b, false), h.wsHeld(b.file.ws)
-	snap := diskSnap{ws: b.file.ws, path: b.file.path, raw: b.file.raw}
+	snap := diskSnap{ws: b.file.ws, path: b.file.path, raw: b.file.raw, version: b.file.version, saves: b.saves}
 	do(h, func(ctx context.Context) diskRead { return readDisk(ctx, h, snap) }, func(r diskRead) {
 		switch {
 		case !tk.Current(), b.file.path != snap.path, b.file.ws != held.now():
+		case b.saves != snap.saves, b.file.version != snap.version:
+			h.diskSoon(b) // saved meanwhile: what was read may be older, and the save has settled the conflict or asked again
 		case held.renamed(): // while it was read
 			if b == h.active {
 				h.reloadShown()

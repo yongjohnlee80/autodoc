@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -238,30 +239,35 @@ func TestWhatIsUnderWayIsNotAnothersAnswer(t *testing.T) {
 		first      bool // a.md is open before
 		begin      func(r *running)
 		path, text string // the page after it
+		says       string // and what it asks
 	}{
-		{"an open", "doc.read", false, func(r *running) { core{r.h}.OpenRef("ka", "a.md") }, "a.md", "mine\n"},
-		{"a reload", "doc.read", true, func(r *running) { r.h.load("ka", "a.md", nil) }, "a.md", "mine\n"},
-		{"the check of a reconnect", "doc.read", true, func(r *running) { r.h.recheckBuffer(r.h.active) }, "a.md", "mine\n"},
-		{"the check of a change on disk", "doc.read", true, func(r *running) { r.h.diskCheck(r.h.active) }, "a.md", "mine\n"},
-		{"a conflict's reload", "doc.read", true, func(r *running) { r.h.reloadShown() }, "a.md", "mine\n"},
-		{"a conflict's compare", "doc.read", true, func(r *running) { r.h.compare() }, "a.md", "mine\n"},
+		{"an open", "doc.read", false, func(r *running) { core{r.h}.OpenRef("ka", "a.md") }, "a.md", "mine\n", ""},
+		{"a reload", "doc.read", true, func(r *running) { r.h.load("ka", "a.md", nil) }, "a.md", "mine\n", ""},
+		{"the check of a reconnect", "doc.read", true, func(r *running) { r.h.recheckBuffer(r.h.active) }, "a.md", "mine\n", ""},
+		{"the check of a change on disk", "doc.read", true, func(r *running) { r.h.diskCheck(r.h.active) }, "a.md", "mine\n", ""},
+		{"a conflict's reload", "doc.read", true, func(r *running) { r.h.reloadShown() }, "a.md", "mine\n", ""},
+		{"a conflict's compare", "doc.read", true, func(r *running) { r.h.compare() }, "a.md", "mine\n", "Nothing to merge"},
 		{"a conflict's overwrite", "doc.read", true, func(r *running) {
 			typed(r)
 			r.h.file.saveAuth = userAuthority() // as the save that met the conflict left it
 			r.h.overwrite()
-		}, "a.md", "0mine\n"},
-		{"a save", "doc.write", true, func(r *running) { typed(r); r.h.save() }, "a.md", "0mine\n"},
-		{"a link followed", "graph.resolve", true, func(r *running) { r.h.goToLink(cursorLink{raw: "[[b]]", dest: "b", wiki: true}) }, "b.md", "linked\n"},
+		}, "a.md", "0mine\n", ""},
+		{"a save", "doc.write", true, func(r *running) { typed(r); r.h.save() }, "a.md", "0mine\n", ""},
+		{"a link followed", "graph.resolve", true, func(r *running) { r.h.goToLink(cursorLink{raw: "[[b]]", dest: "b", wiki: true}) }, "b.md", "linked\n", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			mine, theirs := fileDir(t, "a.md", "mine\n", "b.md", "linked\n"), fileDir(t, "a.md", "theirs\n")
 			d := startManaged(t, map[string]string{"ka": mine})
-			g, out, back := &held{}, make(chan struct{}, 64), make(chan struct{}, 64)
+			g, out, back, polls := &held{}, make(chan struct{}, 64), make(chan struct{}, 64), make(chan struct{}, 1)
+			var polling atomic.Bool
 			sess := NewSession(d.sock, nil)
 			sess.SetBeforeCall(func(method string, _ []any) {
 				if method == c.verb {
 					out <- struct{}{}
+				}
+				if method == "sys.events" && polling.CompareAndSwap(true, false) {
+					polls <- struct{}{}
 				}
 				g.wait(method, nil)
 			})
@@ -299,7 +305,11 @@ func TestWhatIsUnderWayIsNotAnothersAnswer(t *testing.T) {
 					<-at
 				}
 			}
-			g.shut("sys.events") // the window hears of it all at once, before the answer
+			// the window hears of it all at once, before the answer: from here a poll waits at the gate, and
+			// one is out at a time, so none is under way
+			g.shut("sys.events")
+			polling.Store(true)
+			reached(polls, "the window never asked for the events")
 			g.shut(c.verb)
 			onLoop(r, func() bool { c.begin(r); return true })
 			reached(out, "the request was never made")
@@ -330,12 +340,63 @@ func TestWhatIsUnderWayIsNotAnothersAnswer(t *testing.T) {
 					return f.open && f.path == c.path && f.ws == "ka" && !r.h.active.saving && r.h.core.Value() == c.text
 				})
 			})
+			if c.says != "" {
+				r.s.WaitForText(t, c.says)
+			}
 			stillSaves(t, r, mine, c.path)
 			if b, _ := os.ReadFile(filepath.Join(theirs, "a.md")); string(b) != "theirs\n" {
 				t.Errorf("the other workspace's file holds %q", b)
 			}
 		})
 	}
+}
+
+// TestAConflictsReloadIsNoOlderThanASave: a reload's read of the disk is out while the page is typed in
+// and saved. What it brings back is older than the save: the page keeps its text, and the next save of
+// it lands with no conflict.
+func TestAConflictsReloadIsNoOlderThanASave(t *testing.T) {
+	t.Parallel()
+	root := fileDir(t, "a.md", "a\n")
+	d := startManaged(t, map[string]string{"ka": root})
+	g, back := &held{}, make(chan struct{}, 64)
+	sess := NewSession(d.sock, nil)
+	sess.SetAfterCall(func(method string) {
+		if method == "doc.read" {
+			back <- struct{}{}
+		}
+		g.wait(method, nil)
+	})
+	r := runTUI(t, sess, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && len(r.h.files.Paths) > 0 })
+	})
+	onLoop(r, func() bool { core{r.h}.OpenRef("ka", "a.md"); return true })
+	r.waitFile(t, "a.md")
+	for len(back) > 0 {
+		<-back
+	}
+	saves := func(text, want string) {
+		t.Helper()
+		onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), text); r.h.save(); return true })
+		r.waitWithin(t, want+" saved", daemonWait, func() bool {
+			b, _ := os.ReadFile(filepath.Join(root, "a.md"))
+			return string(b) == want && onLoop(r, func() bool { return !r.h.active.saving && !r.h.file.dirty })
+		})
+	}
+	g.shut("doc.read")
+	onLoop(r, func() bool { r.h.reloadShown(); return true })
+	select {
+	case <-back:
+	case <-time.After(daemonWait):
+		t.Fatal("the reload never read the file")
+	}
+	saves("1", "1a\n")
+	checks := onLoop(r, func() uint64 { return r.h.active.diskGen })
+	g.open("doc.read")
+	r.waitWithin(t, "the reload's answer", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.active.diskGen != checks || r.h.core.Value() != "1a\n" })
+	})
+	saves("2", "12a\n")
 }
 
 // TestAQuestionAnsweredAfterARename: how to open an HTML file is asked, its workspace is renamed and
