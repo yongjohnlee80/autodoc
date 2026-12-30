@@ -339,6 +339,41 @@ func TestRestartByInstanceReplacesTheRunItNames(t *testing.T) {
 	}
 }
 
+// TestARestartWhoseProbeFailedIsNotTheRunItWasToStop: the restart's first probe fails though the run
+// named serves, and the connect after it finds that run. It was sent no shutdown, so the restart is an
+// error that says so, and names no daemon as the one that serves next.
+func TestARestartWhoseProbeFailedIsNotTheRunItWasToStop(t *testing.T) {
+	dir := short(t)
+	sock := ipc.ScratchAddr(dir, "s.sock")
+	cfgPath := configSharing(t, sock, filepath.Join(dir, "state"), filepath.Join(dir, "data"))
+	start(t, cfgPath, sock)
+	before, err := rpc.Probe(context.Background(), ipc.Network, sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := endpoint.Load(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := restarter{
+		spawn:    func() (string, error) { t.Error("started a daemon beside the one that serves"); return "", nil },
+		waitGone: func(context.Context, int64) bool { t.Error("waited on a daemon that was not stopped"); return true },
+		probe: func(context.Context, string, endpoint.Paths) (rpc.ProbeInfo, error) {
+			return rpc.ProbeInfo{}, errors.New("no answer in time")
+		},
+		serves:   rpc.Protocol,
+		instance: before.Instance,
+	}
+	var out bytes.Buffer
+	if err := r.restartServing(context.Background(), e, &out); !errors.Is(err, errStillServes) || out.Len() != 0 {
+		t.Errorf("a restart that stopped nothing: %v, printing %q; want errStillServes and nothing printed", err, out.String())
+	}
+	after, err := rpc.Probe(context.Background(), ipc.Network, sock)
+	if err != nil || after.Instance != before.Instance {
+		t.Errorf("the run named after it: %+v (%v), want it serving still", after, err)
+	}
+}
+
 // TestARestartByInstanceWithNothingServingStarts: the run named is gone and nothing took its
 // place: there is nothing to stop, and the restart is a start.
 func TestARestartByInstanceWithNothingServingStarts(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/rpc"
 )
 
 // restartClientName is the name a restart's hello gives: not the TUI's, which a daemon admits only
@@ -38,7 +39,12 @@ type restarter struct {
 	// instance, when not "", is the one run this restart stops: a holder that is another run is
 	// left as it is (client.ErrInstanceChanged). "" stops the run the restart's own probe found.
 	instance string
+	// probe asks the daemon at addr who it is, before anything else; nil is endpoint.ProbePaths
+	probe func(ctx context.Context, addr string, p endpoint.Paths) (rpc.ProbeInfo, error)
 }
+
+// errStillServes is a restart of a named run that the same run answers afterwards: it was not stopped.
+var errStillServes = errors.New("restart: the backend asked about was not stopped, and still serves")
 
 // errNotServed is a restart refused before anything was stopped: this build, the one that would
 // start, does not serve the protocol the caller needs.
@@ -102,7 +108,11 @@ func (r restarter) restart(ctx context.Context, e *endpoint.Endpoints) (string, 
 	}
 
 	addr := endpoint.HolderOf(ctx, p)
-	info, perr := endpoint.ProbePaths(ctx, addr, p)
+	probe := r.probe
+	if probe == nil {
+		probe = endpoint.ProbePaths
+	}
+	info, perr := probe(ctx, addr, p)
 	var mismatch *client.StoreMismatchError
 	if errors.As(perr, &mismatch) {
 		return "", p, perr
@@ -172,7 +182,8 @@ func runRestartDaemon(ctx context.Context, configPath, instance string, serves i
 
 // restartServing is restart, then prints the daemon that answers, which must serve r.serves. It is
 // checked on the very daemon printed, whichever process that is: another client's may have
-// answered first. One that does not serve it is an error of its own, not errNotServed, which says
+// answered first. The run that was to be stopped is no answer: with r.instance set it is
+// errStillServes. One that does not serve the protocol is an error of its own, not errNotServed, which says
 // that nothing was stopped.
 func (r restarter) restartServing(ctx context.Context, e *endpoint.Endpoints, out io.Writer) error {
 	addr, p, err := r.restart(ctx, e)
@@ -182,6 +193,10 @@ func (r restarter) restartServing(ctx context.Context, e *endpoint.Endpoints, ou
 	info, err := probeDaemon(ctx, addr, p)
 	if err != nil {
 		return err
+	}
+	// the first probe may have failed on a daemon that was there all along, which was then not stopped
+	if r.instance != "" && info.Instance == r.instance {
+		return fmt.Errorf("%w (autodoc %s, pid %d)", errStillServes, info.Version, info.PID)
 	}
 	if r.serves < info.MinProtocol || r.serves > info.Protocol {
 		return fmt.Errorf("restart: the old backend was stopped, and autodoc %s (pid %d) answers in its place, serving protocols %d to %d and not %d",

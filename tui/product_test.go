@@ -321,6 +321,59 @@ func TestARestartIsToldOfOnlyOnceItWasMade(t *testing.T) {
 	}
 }
 
+// TestARestartThatNamesTheSameRunWasNotMade: the installed autodoc exits well and names the run that
+// was to be stopped, which serves on. That is told of as a failure, never as a restart, and the mark
+// goes back.
+func TestARestartThatNamesTheSameRunWasNotMade(t *testing.T) {
+	t.Parallel()
+	sock := restartSock(t)
+	startDaemonWith(t, sock, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{version: "v1"})
+	g := newProductRig(t, "v2")
+	g.finds(t, sock) // what --restart prints too
+	r := g.run(t)
+	r.ready(t)
+	onLoop(r, func() bool { r.h.restartConfirmed(r.h.connectedTarget()); return true })
+	r.waitKept(t, "the backend asked about still serves")
+	if r.kept("backend restarted") || onLoop(r, func() bool { return r.h.restartAccepted || r.h.restarting || !r.h.connected }) {
+		t.Error("told of as a restart, or its mark stays, or the connection went")
+	}
+}
+
+// TestOneRestartIsMadeAtATime: a restart is confirmed twice, and asked for again from the menu, while
+// the installed autodoc is at the first. It is run once. It fails, and an older backend that answers
+// by then is offered a restart: no second one kept the first's mark.
+func TestOneRestartIsMadeAtATime(t *testing.T) {
+	t.Parallel()
+	sock, other := restartSock(t), restartSock(t)
+	a := startDaemonWith(t, sock, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{version: "v1"})
+	g := newProductRig(t, "v2")
+	g.finds(t, sock)
+	r := g.run(t)
+	r.ready(t)
+	g.says(t, "wait--restart", "")
+	g.says(t, "exit--restart", "1")
+	onLoop(r, func() bool {
+		target := r.h.connectedTarget() // two questions about it were open
+		r.h.restartConfirmed(target)
+		r.h.restartConfirmed(target)
+		r.h.startRestart()
+		return true
+	})
+	r.waitWithin(t, "the installed autodoc's restart", daemonWait, func() bool { return len(g.restarts(t)) == 1 })
+	r.waitKept(t, "restart: one is under way already")
+	otherDaemonAs(t, other, rpc.Protocol-1, "run-old")
+	g.names(t, printedDaemon{Address: other, Instance: "run-old"})
+	g.says(t, "go--restart", "")
+	r.waitKept(t, "autodoc exited with 1")
+	a.stop()
+	if _, offered := r.refused(t); !offered {
+		t.Error("the backend there now is offered no restart, though none was made")
+	}
+	if n := len(g.restarts(t)); n != 1 {
+		t.Errorf("the installed autodoc was run for %d restarts, want one", n)
+	}
+}
+
 // TestARefusalShownDuringARestartIsAskedAgain: the backend the window was on goes while the installed
 // autodoc is at a restart, and an older one answers. The dialog offers no restart then, as one is
 // under way. The restart fails, and the dialog is about the backend there, with one offered.
