@@ -294,16 +294,19 @@ func TestPrintDaemonWithNoDaemonPrintsNothing(t *testing.T) {
 	}
 }
 
-// TestPrintDaemonThroughTheBinary: the mode as a program runs it. --ensure starts the daemon on a
-// fresh machine and prints it; a restart that names another run exits 2 and one into a protocol
+// TestPrintDaemonThroughTheBinary: the mode as a program runs it. --ensure starts the daemon and
+// prints it; a restart that names another run exits 2 and one into a protocol
 // this build does not serve exits 3, each leaving the daemon the run it was; a restart that names
 // the daemon's own run replaces it, and the line printed is the new run's.
 func TestPrintDaemonThroughTheBinary(t *testing.T) {
-	home := t.TempDir()
-	run := short(t)
-	env := []string{"XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_STATE_HOME=" + filepath.Join(home, "state"),
-		"XDG_DATA_HOME=" + filepath.Join(home, "data"), "XDG_RUNTIME_DIR=" + run}
-	sock := ipc.ScratchAddr(run, "autodoc.sock")
+	dir := short(t)
+	// a socket of its own, not the user's default: on Windows that is one pipe for every home
+	sock := ipc.ScratchAddr(dir, "s.sock")
+	cfg := configSharing(t, sock, filepath.Join(dir, "state"), filepath.Join(dir, "data"))
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		return runMain(t, nil, append([]string{"--config", cfg}, args...)...)
+	}
 	described := func(out string) daemonJSON {
 		t.Helper()
 		var d daemonJSON
@@ -312,29 +315,29 @@ func TestPrintDaemonThroughTheBinary(t *testing.T) {
 		}
 		return d
 	}
-	code, out := runMain(t, env, "--print-daemon", "--ensure")
+	code, out := run("--print-daemon", "--ensure")
 	if code != 0 {
 		t.Fatalf("--print-daemon --ensure: exit %d, %q", code, out)
 	}
-	t.Cleanup(func() { runMain(t, env, "--call", "sys.shutdown") })
+	t.Cleanup(func() { run("--call", "sys.shutdown") })
 	first := described(out)
 	if first.Address != sock || first.Instance == "" || first.Protocol != rpc.Protocol || first.MinProtocol != rpc.MinProtocol {
 		t.Fatalf("--print-daemon --ensure printed %+v, want the daemon at %s", first, sock)
 	}
-	if code, out := runMain(t, env, "--print-daemon"); code != 0 || described(out) != first {
+	if code, out := run("--print-daemon"); code != 0 || described(out) != first {
 		t.Errorf("--print-daemon after --ensure: exit %d, %q; want the same daemon %+v", code, out, first)
 	}
 	proto := fmt.Sprint(rpc.Protocol)
-	if code, out := runMain(t, env, "--print-daemon", "--restart", "--instance", "a-run-that-is-gone", "--serves", proto); code != 2 || !strings.Contains(out, "not the run asked about") {
+	if code, out := run("--print-daemon", "--restart", "--instance", "a-run-that-is-gone", "--serves", proto); code != 2 || !strings.Contains(out, "not the run asked about") {
 		t.Errorf("a restart that names another run: exit %d, %q; want 2 and the reason", code, out)
 	}
-	if code, out := runMain(t, env, "--print-daemon", "--restart", "--instance", first.Instance, "--serves", fmt.Sprint(rpc.Protocol+1)); code != 3 || !strings.Contains(out, "does not serve") {
+	if code, out := run("--print-daemon", "--restart", "--instance", first.Instance, "--serves", fmt.Sprint(rpc.Protocol+1)); code != 3 || !strings.Contains(out, "does not serve") {
 		t.Errorf("a restart into a protocol this build does not serve: exit %d, %q; want 3 and the reason", code, out)
 	}
-	if code, out := runMain(t, env, "--print-daemon"); code != 0 || described(out) != first {
+	if code, out := run("--print-daemon"); code != 0 || described(out) != first {
 		t.Fatalf("after two restarts that were refused: exit %d, %q; want the first daemon %+v still", code, out, first)
 	}
-	code, out = runMain(t, env, "--print-daemon", "--restart", "--instance", first.Instance, "--serves", proto)
+	code, out = run("--print-daemon", "--restart", "--instance", first.Instance, "--serves", proto)
 	if code != 0 {
 		t.Fatalf("a restart that names the daemon's run: exit %d, %q", code, out)
 	}

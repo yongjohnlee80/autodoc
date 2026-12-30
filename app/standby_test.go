@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/rpc"
@@ -281,5 +282,100 @@ func TestStandByWaitsForTheWord(t *testing.T) {
 	cancel()
 	if err := standBy(cancelled, rpc.Protocol, held, io.Discard); !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancelled wait: %v, want the cancellation", err)
+	}
+}
+
+// badStandbyEnv makes this test binary a next daemon that never gets ready: "held" starts a child
+// that keeps its stdout and ends itself, and "babbles" writes a line without an end.
+const badStandbyEnv = "AUTODOC_TEST_BAD_STANDBY"
+
+// heldFor is how long the child of "held" keeps the pipe: longer than its cell allows.
+const heldFor = 25 * time.Second
+
+func badStandby(how string) {
+	switch how {
+	case "held":
+		cmd := exec.Command(os.Args[0])
+		cmd.Env = append(os.Environ(), badStandbyEnv+"=child")
+		cmd.Stdout = os.Stdout
+		_ = cmd.Start()
+	case "child":
+		time.Sleep(heldFor)
+	case "babbles":
+		for {
+			if _, err := os.Stdout.WriteString("not ready "); err != nil {
+				break
+			}
+		}
+	}
+	os.Exit(1)
+}
+
+// TestAWaitForReadyEndsAtItsDeadline: the next daemon has ended, and a process it started keeps its
+// stdout open, so the pipe never ends. The wait ends at its deadline all the same. One that writes
+// and never ends its line is refused at once.
+func TestAWaitForReadyEndsAtItsDeadline(t *testing.T) {
+	dir := short(t)
+	cfgPath := configSharing(t, ipc.ScratchAddr(dir, "s.sock"), filepath.Join(dir, "state"), filepath.Join(dir, "data"))
+	e := loadEndpoints(t, cfgPath)
+	for how, deadline := range map[string]time.Duration{"held": 2 * time.Second, "babbles": 60 * time.Second} {
+		t.Run(how, func(t *testing.T) {
+			t.Setenv(badStandbyEnv, how)
+			ctx, cancel := context.WithTimeout(context.Background(), deadline)
+			defer cancel()
+			began := time.Now()
+			s, err := standByFor(ctx, e, rpc.Protocol)
+			if err == nil {
+				s.Abandon()
+				t.Fatal("a daemon that never said ready is standing by")
+			}
+			if took := time.Since(began); took > heldFor/2 {
+				t.Errorf("the wait took %s, want it ended by its deadline or by the line's bound", took)
+			}
+			if how == "held" && !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("the wait ended with %v, want its deadline", err)
+			}
+		})
+	}
+}
+
+// TestTheDaemonThatAnswersMustServeWhatWasAsked: after the stop, the daemon that answers is not
+// this build's: it speaks one protocol older and no other, as another client's may. Asked for that
+// protocol, the restart prints it, whatever this build speaks itself. Asked for this build's, it
+// fails, naming what answers, prints nothing, and does not say that nothing was stopped.
+func TestTheDaemonThatAnswersMustServeWhatWasAsked(t *testing.T) {
+	for name, serves := range map[string]int64{"it serves": rpc.Protocol - 1, "it does not": rpc.Protocol} {
+		t.Run(name, func(t *testing.T) {
+			dir := short(t)
+			sock := ipc.ScratchAddr(dir, "s.sock")
+			cfgPath := configSharing(t, sock, filepath.Join(dir, "state"), filepath.Join(dir, "data"))
+			old := start(t, cfgPath, sock)
+			ctx := standbyCtx(t)
+			before, err := rpc.Probe(ctx, ipc.Network, sock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := restarter{
+				spawn: noSpawn(t),
+				waitGone: func(ctx context.Context, pid int64) bool {
+					gone := stoppedDaemon(old)(ctx, pid)
+					olderDaemon(t, sock, filepath.Join(dir, "data", config.StoreName), rpc.Protocol-1)
+					return gone
+				},
+				serves:   serves,
+				instance: before.Instance,
+			}
+			var out bytes.Buffer
+			err = r.restartServing(ctx, loadEndpoints(t, cfgPath), &out)
+			if serves == rpc.Protocol-1 {
+				if err != nil || !strings.Contains(out.String(), olderRun) {
+					t.Errorf("a daemon that serves protocol %d: %q, %v; want it printed", serves, out.String(), err)
+				}
+				return
+			}
+			if err == nil || errors.Is(err, errNotServed) || !strings.Contains(err.Error(), "the old backend was stopped") || out.Len() != 0 {
+				t.Errorf("a daemon that does not serve protocol %d: %q, %v; want nothing printed and what happened", serves, out.String(), err)
+			}
+		})
 	}
 }

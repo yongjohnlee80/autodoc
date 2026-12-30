@@ -32,6 +32,9 @@ const ExitNotServed = 3
 // standbyWait bounds how long a daemon started to stand by may take to say it is ready.
 const standbyWait = 15 * time.Second
 
+// maxReadyLine bounds the line read from a daemon started to stand by.
+const maxReadyLine = 64
+
 // Standby is a daemon that has said it is ready and waits to be told to serve. It ends without
 // serving when it is abandoned, and when the process that started it ends.
 type Standby struct {
@@ -67,15 +70,31 @@ func StandByServe(ctx context.Context, exe, configPath, stateDir string, serves 
 	}
 	ctx, cancel := context.WithTimeout(ctx, standbyWait)
 	defer cancel()
-	kept := context.AfterFunc(ctx, func() { _ = cmd.Process.Kill() }) // ends the read below too
-	line, rerr := bufio.NewReader(out).ReadString('\n')
-	if rerr == nil && line == StandbyReady+"\n" && kept() {
+	kept := context.AfterFunc(ctx, func() { _ = cmd.Process.Kill() })
+	// Read apart: the pipe can outlive the process, held by one it started, so neither its end nor
+	// the kill is sure to end the read. The line is bounded: ready is all there is to say.
+	type said struct {
+		line string
+		err  error
+	}
+	heard := make(chan said, 1)
+	go func() {
+		line, err := bufio.NewReader(io.LimitReader(out, maxReadyLine)).ReadString('\n')
+		heard <- said{line, err}
+	}()
+	var got said
+	select {
+	case got = <-heard:
+	case <-ctx.Done():
+		got.err = ctx.Err()
+	}
+	if got.err == nil && got.line == StandbyReady+"\n" && kept() {
 		s := &Standby{cmd: cmd, in: in, logPath: logPath, ended: make(chan struct{})}
 		go func() { _ = cmd.Wait(); close(s.ended) }()
 		return s, nil
 	}
-	if rerr == nil {
-		_ = cmd.Process.Kill() // it said something else; one whose stdout ended is ending by itself
+	if got.line != "" {
+		_ = cmd.Process.Kill() // it said something else; one that said nothing is ending by itself
 	}
 	werr := cmd.Wait()
 	kept()

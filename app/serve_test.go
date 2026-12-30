@@ -619,6 +619,9 @@ const windowQuitsEnv = "AUTODOC_TEST_WINDOW_QUITS"
 func TestMain(m *testing.M) {
 	// no late waker probes the host's tools (mise, codex) in a test; a test that wants one sets it
 	lateWakers = nil
+	if how := os.Getenv(badStandbyEnv); how != "" {
+		badStandby(how) // a next daemon that never gets ready (standby_test.go)
+	}
 	if os.Getenv("AUTODOC_TEST_MAIN") == "1" {
 		// with the arguments the spawn gave: --serve --config <file>; or a cell's (runWindow)
 		o := testOptions
