@@ -24,6 +24,7 @@ import (
 // terminals owns shell startup and keyboard restoration. The host contributes
 // only its PanelHost services; none of this state is shared between programs.
 type terminals struct {
+	folder  func() string // where a shell starts; nil is the folder of the workspace in use
 	c       feature.PanelHost
 	restore bool
 	// startLua is a Lua shell's program (Host.startLuaShell, luashell.go); nil: no Lua shells
@@ -416,7 +417,9 @@ func liveShell(panel feature.TerminalPanel, prefer terminal.TerminalTabID) termi
 // to start says so, in its tab and in a notice.
 func (t *terminals) newShell() {
 	root := ""
-	if ws, ok := t.c.ActiveWorkspace(); ok {
+	if t.folder != nil {
+		root = t.folder()
+	} else if ws, ok := t.c.ActiveWorkspace(); ok {
 		root = ws.Root
 	}
 	config := t.inOwnEnv(feature.TerminalConfig{Dir: termDir(t.c.Env(), root)})

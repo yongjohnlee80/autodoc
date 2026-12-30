@@ -84,6 +84,7 @@ type todoStore struct {
 	alias    string // the user's label; "" shows the name
 	ws       string // the workspace it is the store of, or ""
 	path     string // the store directory, once known
+	pinned   bool   // the user's own pick over the KB's, in another program's panel (todos_follow.go)
 	released bool   // todos.release gave it back: the daemon only reads it, so no write is offered
 }
 
@@ -174,6 +175,11 @@ type Todos struct {
 	// rootsSeq is the latest listing of the stores asked for, readSeq the latest read of a tab and
 	// monthSeq of a month: an older answer is dropped; a write's answer never is
 	rootsSeq, readSeq, monthSeq uint64
+	// follows is that the panel follows the KB in use, kb the one followed, "" for none, and pinned the
+	// store kept over it, nil for none (todos_follow.go). adding is that the new task's line is open
+	follows, adding bool
+	kb              string
+	pinned          *todoStore
 	// gen is the store's generation, one more each time another is shown: a read asked of an
 	// older store is dropped, its rows not this one's
 	gen      uint64
@@ -206,7 +212,11 @@ type Todos struct {
 func New(c feature.Core) *Todos {
 	t := &Todos{c: c, detail: true, malformed: map[string]int{}, storeIndex: -2,
 		storeRows: feature.NewRows(tuidecl.NewListModel("key", "label"), func(_ int, s *todoStore) feature.RowOf {
-			return feature.RowOf{"key": s.id, "label": s.title()}
+			label := s.title()
+			if s.pinned {
+				label = c.Trf("autodoc.text.todos.pinned", label)
+			}
+			return feature.RowOf{"key": s.id, "label": label}
 		}),
 		months: feature.NewRows(tuidecl.NewListModel("key", "month", "count"), func(_ int, m map[string]any) feature.RowOf {
 			return feature.RowOf{"key": feature.Str(m, "month"), "month": feature.Str(m, "month"), "count": fmt.Sprint(m["files"])}
@@ -238,7 +248,7 @@ func (t *Todos) State() map[string]any {
 		"App.todoDetailShown": true, "App.todoTab": 0,
 		"App.todoStores": t.storeRows.Model(), "App.todoStoreIndex": -1, "App.todoHasStore": false,
 		"App.todoMonths": t.months.Model(), "App.todoMonthIndex": -1,
-		"App.todoFolder": "", "App.todoLabelText": "",
+		"App.todoFolder": "", "App.todoLabelText": "", "App.todoNewTitle": "",
 		"App.todoReadOnly": false, "App.todoActAdd": false,
 		"App.todoActStatus": false, "App.todoActAssign": false, "App.todoActRemove": false,
 		"App.todoStatusRows": t.statusPick.List.Model(), "App.todoStatusField": "", "App.todoStatusList": "statuses",
@@ -467,9 +477,6 @@ func (t *Todos) Event(_, workspace, detail string) {
 	}
 }
 
-// Entered: the workspace entered is the first store listed, the next time the stores are.
-func (t *Todos) Entered(string) {}
-
 func rootOf(at any) string {
 	if m, ok := at.(map[string]any); ok {
 		r, _ := m["root"].(string)
@@ -608,11 +615,19 @@ func (t *Todos) show(stores []*todoStore) {
 		}
 	}
 	t.want, t.wantDir = "", ""
-	if i < 0 && t.cur != nil {
+	if t.follows {
+		if i >= 0 {
+			t.pin(stores[i]) // loaded or made by the user
+		} else {
+			i = t.followRow(stores)
+		}
+		t.markPinned()
+	}
+	if i < 0 && t.cur != nil && !t.follows {
 		cur := t.cur
 		i = slices.IndexFunc(stores, func(s *todoStore) bool { return s.same(cur) })
 	}
-	if i < 0 && len(stores) > 0 && !wanted { // the first only when no store was asked for
+	if i < 0 && len(stores) > 0 && !wanted && !t.follows { // the first only when no store was asked for
 		i = 0
 	}
 	t.selectStore(i)
@@ -652,6 +667,8 @@ func (t *Todos) storeChosen(i int) {
 		return
 	}
 	t.selectStore(i) // the dropdown shows it already: its source follows
+	t.pin(t.stores[i])
+	t.markPinned()
 	if t.cur == t.stores[i] {
 		return
 	}
@@ -1078,12 +1095,17 @@ func (t *Todos) add() {
 		return
 	}
 	if !t.readOnly(t.cur) {
+		t.adding = true
+		if t.follows && t.cur != nil { // a write names where it goes
+			t.c.Set("App.todoNewTitle", t.c.Trf("autodoc.text.todos.new_task_in", t.cur.title()))
+		}
 		t.c.Open("todoNew")
 	}
 }
 
 // addTitle adds the task titled: it is open, so the Open tab shows, the cursor on it.
 func (t *Todos) addTitle(title string) {
+	t.adding = false
 	t.c.Close("todoNew")
 	s := t.cur
 	if s == nil || strings.TrimSpace(title) == "" {

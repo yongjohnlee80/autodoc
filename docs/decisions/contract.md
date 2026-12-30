@@ -267,7 +267,26 @@ daemon and never a daemon itself.
   the program. The rest is the program's choice. A dialog of AutoDoc's it leaves out is never opened,
   the ones of a first run included.
 
-In the code: `app/product.go`, `tui/product.go`, `tui/productrestart.go`, `tui/installed.go`
+Such a program may show a project, a folder that no workspace need hold, beside a KB: the workspace in
+use. The program says which folder and which KB was chosen for it, and the window asks at each use, so
+the program can move to another project while it runs.
+
+- **The user picks the KB in the workspace picker**, at once, and the program is told, so that it can
+  remember the choice for the project. The window starts on that choice, or else on the KB used last,
+  or on the first that is ready. A KB that is not the project's choice is said once, by name.
+- **To open a file is no choice of KB.** A file of another workspace opens, and is saved, in its own,
+  and the KB in use stays.
+- **The project's folder is where work starts**: a relative `:open`, a new terminal, a file dialog. A
+  file in it that no workspace holds is the project's own, and is opened with no word about that. The
+  status line names the project and the KB at all times.
+- **A move makes the old project's work stale.** What was asked for it is dropped, also after a move
+  back. Open files and terminals stay as they are, and so does what belongs to the connection.
+- **Todos shows the KB's store**, and none with no KB. A line open for a write closes as the KB
+  changes, and names its store, so a task never lands in the KB before. A store picked over the KB's
+  is pinned: it stays, marked, until the KB's is picked or it is gone.
+
+In the code: `app/product.go`, `tui/product.go`, `tui/productrestart.go`, `tui/productproject.go`,
+`tui/todos/todos_follow.go`, `tui/installed.go`
 
 ## A gated script's files stay in the workspace
 

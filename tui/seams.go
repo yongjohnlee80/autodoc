@@ -53,6 +53,11 @@ type seams struct {
 	// (productrestart.go). NOTE: deadline: a refusal is shown once it has passed.
 	installedAsk time.Duration
 
+	// productRestart is how long a product's restart through the installed autodoc may take
+	// (productrestart.go). Its own steps are bounded, under a minute together, but for the old
+	// daemon's answer to the stop. NOTE: deadline: no other restart can be asked for meanwhile.
+	productRestart time.Duration
+
 	// serverReady bounds the wait for a started agent server's socket; a server not listening by
 	// then is stopped, and the CLI isn't started. Read off the loop, by the agent's start.
 	serverReady time.Duration
@@ -182,6 +187,7 @@ var defaultSeams = seams{
 	grantReadRetry:  time.Second,
 	grantReadWait:   5 * time.Second,
 	installedAsk:    installedAsk,
+	productRestart:  2 * time.Minute,
 	terminalCardArm: 400 * time.Millisecond,
 	registry: registrySource{url: regindex.PagesURL + "index.json", cacheDir: func() (string, error) {
 		d, err := os.UserCacheDir()
