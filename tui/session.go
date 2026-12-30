@@ -13,6 +13,9 @@ func (h *Host) start() {
 	h.setConnected(false)
 	h.setWhere("autodoc [connecting]")
 	h.notifyOngoing(toastConnection, h.trf("autodoc.notice.session.connecting_to", h.session.Address()))
+	if h.product != nil {
+		h.dropGrants()
+	}
 	do(h, h.session.Connect, func(err error) {
 		if err != nil {
 			h.setWhere("autodoc [disconnected]")
@@ -65,6 +68,9 @@ func (h *Host) start() {
 		h.checkRegistrations()
 		h.entered = false // a new connection enters its workspace again, as the first did
 		h.loadPrefs()
+		if h.product != nil {
+			h.adoptGrants()
+		}
 		h.loadStageRanker(false)
 		h.loadWorkspaces()
 		h.followEvents()
@@ -113,24 +119,47 @@ func (h *Host) watch() {
 
 // call calls the daemon from a worker, with the connection there is now.
 func (h *Host) call(ctx context.Context, method string, params ...any) (any, error) {
-	if a, ok := authorityOf(ctx); ok { // work a gated script started carries its bounds (authority.go)
-		if err := a.check(method); err != nil {
-			return nil, err
-		}
-		if a.gated() {
-			var err error
-			if params, err = h.boundedParams(a, method, params); err != nil {
-				return nil, err
-			}
-			if before := h.seams.beforeSend; before != nil {
-				before()
-			}
-			if err := a.stillIn(); err != nil { // checked as it is sent: the TUI may have left since
-				return nil, err
-			}
-		}
+	params, err := h.bounded(ctx, method, params)
+	if err != nil {
+		return nil, err
 	}
 	return h.session.Call(ctx, method, params...)
+}
+
+// callAt is call on the connection of generation gen, or client.ErrGenerationMoved with nothing
+// sent (client.Session.CallAt).
+func (h *Host) callAt(ctx context.Context, gen uint64, method string, params ...any) (any, error) {
+	params, err := h.bounded(ctx, method, params)
+	if err != nil {
+		return nil, err
+	}
+	return h.session.CallAt(ctx, gen, method, params...)
+}
+
+// bounded is a call's params as they may be sent: work a gated script started carries its bounds
+// (authority.go), and a call outside them is an error.
+func (h *Host) bounded(ctx context.Context, method string, params []any) ([]any, error) {
+	a, ok := authorityOf(ctx)
+	if !ok {
+		return params, nil
+	}
+	if err := a.check(method); err != nil {
+		return nil, err
+	}
+	if !a.gated() {
+		return params, nil
+	}
+	params, err := h.boundedParams(a, method, params)
+	if err != nil {
+		return nil, err
+	}
+	if before := h.seams.beforeSend; before != nil {
+		before()
+	}
+	if err := a.stillIn(); err != nil { // checked as it is sent: the TUI may have left since
+		return nil, err
+	}
+	return params, nil
 }
 
 // failed shows a failed call on the status line.
