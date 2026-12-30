@@ -236,6 +236,35 @@ func TestAWatchedFolderCanBeDeleted(t *testing.T) {
 	}
 }
 
+// TestAFolderAboveAnOpenOneIsRenamed: with folders two levels down open in the tree, the one above them is
+// renamed by another program, and what is in it goes on being followed under the new name.
+func TestAFolderAboveAnOpenOneIsRenamed(t *testing.T) {
+	root := real(t)
+	mk(t, root, "top/mid/deep/in")
+	tr, l, _ := newTree(t, root)
+	tr.open(root)
+	l.until(t, "the root", func() bool { return len(tr.rows(root)) == 1 })
+	open := func(at string) {
+		for _, p := range []string{at, filepath.Join(at, "mid"), filepath.Join(at, "mid", "deep")} {
+			tr.open(p)
+			l.until(t, p, func() bool { return len(tr.rows(p)) == 1 })
+		}
+	}
+	open(filepath.Join(root, "top"))
+	if err := os.Rename(filepath.Join(root, "top"), filepath.Join(root, "other")); err != nil {
+		t.Fatalf("a folder with others open beneath it: %v", err)
+	}
+	l.until(t, "the new name", func() bool { return slices.Equal(tr.rows(root), []string{"other/"}) })
+	open(filepath.Join(root, "other"))
+	mk(t, root, "other/mid/deep/late")
+	l.until(t, "a change under it", func() bool {
+		return slices.Equal(tr.rows(filepath.Join(root, "other", "mid", "deep")), []string{"in", "late"})
+	})
+	if len(l.Failures) != 0 {
+		t.Errorf("said to have failed: %q", l.Failures)
+	}
+}
+
 // TestALateAnswerOfAnotherProject: the window moves from a to b, and back, while a folder of a is read.
 // Nothing of what was asked before a move is shown after it.
 func TestALateAnswerOfAnotherProject(t *testing.T) {
@@ -305,9 +334,6 @@ func TestAFolderPutInAnothersPlace(t *testing.T) {
 	l.until(t, "the folder", func() bool { return slices.Equal(tr.rows(sub), []string{"old"}) })
 	next := filepath.Join(root, "next")
 	mk(t, root, "next/new")
-	if runtime.GOOS == "windows" {
-		t.Skip("a folder that is watched is not moved there")
-	}
 	if err := os.Rename(sub, filepath.Join(root, "away")); err != nil {
 		t.Fatal(err)
 	}

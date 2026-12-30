@@ -29,6 +29,7 @@ type Tree struct {
 	cur   *project.Current
 	model *tuidecl.TreeListModel
 	read  map[string]*folder // the folders read and still in the tree, by path
+	disk  *watcher           // of the project shown; nil with none
 }
 
 // folder is a folder the tree has read.
@@ -82,8 +83,13 @@ func (t *Tree) Started() {
 	}
 }
 
-// Stopped ends every watch.
-func (t *Tree) Stopped() { t.forget("") }
+// Stopped ends every watch: the program's end, and the project's.
+func (t *Tree) Stopped() {
+	t.forget("")
+	if t.disk != nil {
+		t.disk.end()
+	}
+}
 
 // Leaving never refuses: the tree has nothing to lose.
 func (t *Tree) Leaving(project.Project) error { return nil }
@@ -111,9 +117,11 @@ func (t *Tree) show() {
 
 // root starts again from the project's folder, with nothing read.
 func (t *Tree) root() {
-	t.forget("")
+	t.Stopped()
+	t.disk = nil
 	var rows []tuidecl.TreeRow
 	if r := t.cur.Root(); r != "" {
+		t.disk = newWatcher(r, oneWatch)
 		rows = []tuidecl.TreeRow{row(entry{path: r, dir: true})}
 	}
 	t.model.SetChildren(nil, rows)
@@ -138,7 +146,7 @@ func (t *Tree) load(path string) {
 	// the disk is this machine's, so a new connection to the daemon makes no reading stale, and a move of
 	// the project drops f itself
 	tk := t.c.Ticket(&f.seq, feature.TicketLocal)
-	watching, again := f.watch != nil, f.read
+	watching, again, disk := f.watch != nil, f.read, t.disk
 	type answer struct {
 		entries []entry
 		watch   *watch
@@ -147,9 +155,9 @@ func (t *Tree) load(path string) {
 	t.c.Go(func(ctx context.Context) any {
 		var a answer
 		if !watching { // first, so that no change falls between the reading and the watch
-			a.watch = watchFolder(ctx, path)
+			a.watch = disk.folder(ctx, path)
 		}
-		a.entries, a.err = list(path)
+		a.entries, a.err = list(disk.root, path)
 		return a
 	}, func(v any) {
 		a := v.(answer)
@@ -242,9 +250,25 @@ func (t *Tree) activated(ix tuidecl.Index) error {
 	return nil
 }
 
+// readDir is what the folder at path under root holds. It is opened beneath root's: on Windows a folder
+// opened by its own path cannot be deleted while it is read. A link that leads out of root is not
+// followed so, and is opened by its path.
+func readDir(root, path string) ([]fs.DirEntry, error) {
+	if rel, err := filepath.Rel(root, path); err == nil {
+		if r, err := os.OpenRoot(root); err == nil {
+			defer r.Close()
+			if d, err := r.Open(rel); err == nil {
+				defer d.Close()
+				return d.ReadDir(-1)
+			}
+		}
+	}
+	return os.ReadDir(path)
+}
+
 // list is what the folder at path holds, folders first and each by name, case aside; .git is left out.
-func list(path string) ([]entry, error) {
-	es, err := os.ReadDir(path)
+func list(root, path string) ([]entry, error) {
+	es, err := readDir(root, path)
 	if err != nil {
 		return nil, err
 	}

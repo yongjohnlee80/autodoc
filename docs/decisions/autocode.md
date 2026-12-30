@@ -52,4 +52,10 @@ The tree reads the project's folder from the disk, not from an index. A folder i
 first opened, off the loop, and the folders that were read are watched for what comes and goes. A
 folder opened under another stays open as the one above it is read again. Only `.git` is left out.
 
+**The tree is in no one's way.** Windows lets a folder be neither deleted nor renamed while certain
+handles to it, or to anything beneath it, are open. So there the project is watched whole, by one watch
+on its folder, and every folder is read beneath a handle on the project's: another program can delete
+or rename any folder in it, open in the tree or not. Linux has no watch of a whole tree but one for each
+folder in it, so there, and on macOS, each folder that was read has a watch of its own.
+
 In the code: `autocode/tree`
