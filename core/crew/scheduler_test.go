@@ -832,17 +832,6 @@ func (r *wakeRig) entry(codename string) crew.Entry {
 	return crew.Entry{}
 }
 
-// reachabilityChanges counts the human feed's reachability changes for session.
-func (r *wakeRig) reachabilityChanges(session string) int {
-	n := 0
-	for _, c := range r.mem.Inbox() {
-		if c.Kind == crew.ChangeReachability && c.Ref == session {
-			n++
-		}
-	}
-	return n
-}
-
 // TestATimeoutCountsTowardFive: a failure that may pass (a dial cut off by its deadline) counts once
 // and backs off: still reachable, why saying when the next try is; the fifth makes the session
 // unreachable, why naming that failure.

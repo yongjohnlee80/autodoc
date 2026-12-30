@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"testing"
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
@@ -300,12 +299,4 @@ func (c *identityHost) drainPosts() {
 			f()
 		}
 	}
-}
-
-func modelAgents(t *testing.T) (*agents.Agents, *identityHost) {
-	t.Helper()
-	c := newIdentityHost(`[{"name":"One","command":"one","codename":"one"},{"name":"Two","command":"two","codename":"two"}]`)
-	c.ws = wsInfo{name: "kb", root: t.TempDir()}
-	a := testAgents(c, t.TempDir(), "")
-	return a, c
 }

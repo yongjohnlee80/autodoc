@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/yongjohnlee80/golib/errs"
@@ -106,77 +105,15 @@ type BridgeKilled struct {
 
 // helperProc is one process found by the scan, before it is joined to the crew's rows.
 type helperProc struct {
-	pid, ppid, pgid int
-	ref             string // ProcRef
-	started         int64  // Unix seconds
-	argv            []string
-	kind            string
-	session         string // a bridge's --session
-	socket          string // a Codex server's --listen socket
-	agyProc         string // an agy bridge's language server (AUTODOC_AGY_PROC), "" when unread
-	context         string // a Codex server's session context file (AUTODOC_CREW_CONTEXT), "" when unread
-	statStart       string // its start time as /proc/<pid>/stat gives it, as ref holds it
-}
-
-// helperOf is the helper argv is, by its shape alone: ok is false for any other process. A bridge
-// is only its foreground process (the launcher without --foreground detaches it and ends).
-func helperOf(argv []string) (kind, session, socket string, ok bool) {
-	if len(argv) >= 2 && (base(argv[0]) == "node" || base(argv[0]) == "bun") && base(argv[1]) == "codex" {
-		argv = argv[1:] // Codex's npm launcher runs the CLI under node
-	}
-	if len(argv) < 3 {
-		return "", "", "", false
-	}
-	if argv[1] == "crew" && argv[2] == "bridge" {
-		rest := argv[3:]
-		session := flagValue(rest, "--session")
-		if session == "" || !hasArg(rest, "--foreground") {
-			return "", "", "", false
-		}
-		switch {
-		case hasArg(rest, "--agy"):
-			return BridgeAgy, session, "", true
-		case hasArg(rest, "--codex"):
-			return BridgeCodexPrompt, session, "", true
-		}
-		return "", "", "", false
-	}
-	if base(argv[0]) != "codex" || argv[1] != "app-server" {
-		return "", "", "", false
-	}
-	rest := argv[2:]
-	if hasArg(rest, "--managed-daemon") || rest[0] == "daemon" {
-		return BridgeCodexShared, "", "", true
-	}
-	listen := flagValue(rest, "--listen")
-	if path, ok := strings.CutPrefix(listen, "unix://"); ok && filepath.Base(path) == CodexServerSocket {
-		return BridgeCodexServer, "", path, true
-	}
-	return "", "", "", false
-}
-
-func base(s string) string { return s[strings.LastIndexByte(s, '/')+1:] }
-
-func hasArg(args []string, a string) bool {
-	for _, x := range args {
-		if x == a {
-			return true
-		}
-	}
-	return false
-}
-
-// flagValue is the value after flag in args ("--flag v" or "--flag=v"), "" when absent.
-func flagValue(args []string, flag string) string {
-	for i, a := range args {
-		if a == flag && i+1 < len(args) {
-			return args[i+1]
-		}
-		if v, ok := strings.CutPrefix(a, flag+"="); ok {
-			return v
-		}
-	}
-	return ""
+	pid, ppid int
+	ref       string // ProcRef
+	started   int64  // Unix seconds
+	argv      []string
+	kind      string
+	session   string // a bridge's --session
+	socket    string // a Codex server's --listen socket
+	agyProc   string // an agy bridge's language server (AUTODOC_AGY_PROC), "" when unread
+	context   string // a Codex server's session context file (AUTODOC_CREW_CONTEXT), "" when unread
 }
 
 // Bridges is crew.bridges: every crew helper process of the daemon's user on this machine, joined to
