@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -805,4 +806,21 @@ func pluginIDs(rec map[int]retiredID) int {
 		}
 	}
 	return n
+}
+
+// What follows is declared here because only the surface channel uses it, and the channel is
+// Linux's: in a file every system compiles, nothing on the others would read it.
+
+func (g surfaceGeometry) pixels() (int, int) {
+	return int(math.Ceil(float64(g.W * g.Scale))), int(math.Ceil(float64(g.H * g.Scale)))
+}
+
+// newCellSurfaceSink is a terminal's sink, where the card's picture can be shown: the sink, and its
+// pictures, which the card's view reports.
+func (pl *plugins) newCellSurfaceSink() (surfaceSink, any, bool) {
+	if !pl.c.TerminalPictures() {
+		return nil, nil, false
+	}
+	pics := newCellPictures(pl.c.Post)
+	return newCellSink(pics), pics, true
 }

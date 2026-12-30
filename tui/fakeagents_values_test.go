@@ -9,5 +9,3 @@ const (
 	defaultAgentEdge = "bottom"
 	serverPidFile    = ".autodoc-server.pid"
 )
-
-var agentEdges = []string{"bottom", "top", "left", "right", "center"}

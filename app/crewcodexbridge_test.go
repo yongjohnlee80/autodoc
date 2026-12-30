@@ -187,8 +187,9 @@ func TestACodexBridgeLookThatFailsSaysNothing(t *testing.T) {
 // raised, nothing said alive, and never taken for gone, so the bridge goes on looking (the mutant:
 // the bound skipped).
 func TestTheCodexBridgeNeverDialsAServerOutsideCodexsSocketFolder(t *testing.T) {
-	sockets, agent, elsewhere := t.TempDir(), t.TempDir(), t.TempDir()
-	withCodexSocketRoots(t, sockets)
+	sockets := t.TempDir()
+	withCodexSocketRoots(t, sockets) // skips on Windows: the folders below are made after it
+	agent, elsewhere := t.TempDir(), t.TempDir()
 	outside := filepath.Join(elsewhere, "evil")
 	if err := os.WriteFile(outside, nil, 0o600); err != nil {
 		t.Fatal(err)

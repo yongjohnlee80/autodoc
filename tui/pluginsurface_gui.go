@@ -3,53 +3,16 @@
 package tui
 
 import (
-	"time"
-
 	"github.com/yongjohnlee80/autodoc/plugin"
 	"github.com/yongjohnlee80/gio/op/extimage"
 	"github.com/yongjohnlee80/golib/gui"
 	tuicore "github.com/yongjohnlee80/golib/tui"
 )
 
-// A PIXEL SURFACE IN THE WINDOW: the sink is the window's gui.Stream, and the card's view is a native
-// view over its own cells that draws it (DrawStream), tells the owner the geometry it was painted at,
-// and reports the plugin's caret to the window's IME (gui.CaretView) and its pointer shape
-// (gui.PointerShapeView).
-
-type streamSink struct{ st *gui.Stream }
-
-func (s streamSink) Push(f *extimage.Frame) surfaceReceipt { return streamReceipt{s.st.Push(f)} }
-func (s streamSink) Close()                                { s.st.Close() }
-
-type streamReceipt struct{ r *gui.Receipt }
-
-func (r streamReceipt) Done() <-chan struct{}       { return r.r.Done() }
-func (r streamReceipt) Result() (string, time.Time) { return outcomeName(r.r.Outcome()), r.r.When() }
-
-func outcomeName(o gui.Outcome) string {
-	switch o {
-	case gui.Drawn:
-		return "drawn"
-	case gui.Superseded:
-		return "superseded"
-	case gui.NotShown:
-		return "not_shown"
-	case gui.Unsupported:
-		return "unsupported"
-	}
-	return "closed"
-}
-
-// newSurfaceSink is a stream of the window, when there is one: the sink, and the stream its view
-// draws.
-func (pl *plugins) newSurfaceSink() (surfaceSink, any, bool) {
-	b, ok := pl.c.SurfaceBackend().(*gui.Backend)
-	if !ok { // a GUI build run as a terminal (--ui): its pictures, where it shows them
-		return pl.newCellSurfaceSink()
-	}
-	st := b.NewStream()
-	return streamSink{st}, st, true
-}
+// A PIXEL SURFACE IN THE WINDOW: the sink is the window's gui.Stream (pluginsurface_gui_linux.go), and
+// the card's view is a native view over its own cells that draws it (DrawStream), tells the owner the
+// geometry it was painted at, and reports the plugin's caret to the window's IME (gui.CaretView) and
+// its pointer shape (gui.PointerShapeView).
 
 // surfaceKinds are the frame kinds the window's caps draw that a plugin may send, as plugin.surface
 // names them: memory frames, and DMA-BUFs of the LINEAR modifier, the one a registration is
