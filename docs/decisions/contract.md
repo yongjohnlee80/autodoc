@@ -266,6 +266,9 @@ daemon and never a daemon itself.
   card a yes-or-no question is asked in; and `mismatch`, the dialog that says why a daemon refuses
   the program. The rest is the program's choice. A dialog of AutoDoc's it leaves out is never opened,
   the ones of a first run included.
+- **A program can take AutoDoc's layout and add to it** (`tui.MainQML`), so that what it shows is
+  always what the AutoDoc it was built with can do. Its own text comes with it, in as many languages as
+  it has (`Product.Translations`).
 
 Such a program may show a project, a folder that no workspace need hold, beside a KB: the workspace in
 use. The program says which folder and which KB was chosen for it, and the window asks at each use, so

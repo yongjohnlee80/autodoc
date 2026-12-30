@@ -208,7 +208,7 @@ func (h *Host) languageState() map[string]any {
 	return map[string]any{
 		"App.diagramTitle": h.tr("autodoc.text.state.mermaid_preview"),
 		"App.aboutText":    h.aboutTextNow(),
-		"App.aboutLog":     h.trf("autodoc.text.help.log", h.aboutInfo.Log),
+		"App.aboutLog":     h.aboutLog(),
 	}
 }
 

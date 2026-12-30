@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,6 +45,9 @@ type Product struct {
 	KBRenamed func(from, to string) error
 	// Features follow the host's own, made once the host can lend a Core.
 	Features func(feature.Core) []feature.Feature
+	// Translations holds the program's own text, one <Name>_<language>.xml for each language, as
+	// AutoDoc's qml/i18n holds its. It is read once. nil is a program with none.
+	Translations fs.FS
 
 	// env is what the installed autodoc runs in, for the cells; nil is this process's
 	env []string
@@ -65,6 +69,15 @@ func (p *Product) valid() error {
 		}
 	}
 	return nil
+}
+
+// MainQML is AutoDoc's own layout, for another program that adds to it (LaunchOptions.Layout), in the
+// theme AutoDoc starts in: a window's (window), or a terminal's. The bytes are the caller's.
+func MainQML(window bool) []byte {
+	if window {
+		return themeImport.ReplaceAll(layout, []byte("import autodoc.theme."+defaultGUITheme+" "+moduleVersion))
+	}
+	return slices.Clone(layout)
 }
 
 // productDialogs are the dialogs another program's layout must declare beside the page: the one a
