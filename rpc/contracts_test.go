@@ -27,7 +27,7 @@ func (localAddr) String() string  { return "a local peer" }
 // clientSession is a session after a hello as client.
 func clientSession(client string) *golibrpc.Session {
 	sess := &golibrpc.Session{}
-	sess.SetValue(sessClient, client)
+	sess.SetValue(sessIdent, ident{client: client})
 	return sess
 }
 
@@ -88,8 +88,8 @@ func TestEventsAreUnchanged(t *testing.T) {
 	ok := func(context.Context, *golibrpc.Request) (any, error) { return nil, nil }
 	for name, v := range s.verbs {
 		before, logged := eventsBefore[name]
-		if name == "workspace.configure" {
-			continue
+		if name == "workspace.configure" || name == "grants.set" {
+			continue // each has a case of its own below: its events are made, not read from its params
 		}
 		if v.module().Logs() != logged {
 			t.Errorf("%s: logs %v, logged %v", name, v.module().Logs(), logged)
@@ -126,6 +126,32 @@ func TestEventsAreUnchanged(t *testing.T) {
 		{Kind: "workspace.databases", Workspace: "docs", Client: "test#1"}}
 	if got := ev.all()[n:]; !reflect.DeepEqual(got, want) {
 		t.Errorf("workspace.configure logged %+v, want %+v", got, want)
+	}
+	// grants.set: its event's detail is the program the session said hello as, which no param
+	// carries. logged hands its Events the request's ident; with no name in it there is no event.
+	set := s.verbs["grants.set"]
+	named := &golibrpc.Session{}
+	named.SetValue(sessIdent, ident{name: "standin", client: "test#1"})
+	n = len(ev.all())
+	params = []any{"plugin:notes", []any{"net"}, true}
+	if _, err := s.logged(set.module(), ok)(context.Background(), &golibrpc.Request{Method: "grants.set", Params: params, Session: named}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := ev.all()[n:], []store.Event{{Kind: "grants.changed", Detail: "standin", Client: "test#1"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("grants.set logged %+v, want %+v", got, want)
+	}
+	for _, sess := range []*golibrpc.Session{clientSession("test#1"), func() *golibrpc.Session {
+		own := &golibrpc.Session{}
+		own.SetValue(sessIdent, ident{name: "autodoc-tui", client: "test#1"})
+		return own
+	}()} {
+		n = len(ev.all())
+		if _, err := s.logged(set.module(), ok)(context.Background(), &golibrpc.Request{Method: "grants.set", Params: params, Session: sess}); err != nil {
+			t.Fatal(err)
+		}
+		if got := ev.all()[n:]; len(got) != 0 {
+			t.Errorf("grants.set in a session with no program of its own logged %+v, want nothing", got)
+		}
 	}
 }
 
@@ -178,7 +204,7 @@ func TestALogThatFailsDoesNotFailTheVerb(t *testing.T) {
 	if out != "done" || err != nil {
 		t.Errorf("a verb whose event failed: %v, %v", out, err)
 	}
-	if c := clientOf(nil); c != "" {
-		t.Errorf("no session's client is %q", c)
+	if id := identOf(nil); id != (ident{}) {
+		t.Errorf("no session's ident is %+v", id)
 	}
 }

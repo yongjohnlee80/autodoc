@@ -3,13 +3,17 @@ package deployments_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/yongjohnlee80/golib/dao"
 	"github.com/yongjohnlee80/golib/dao/deploy"
@@ -900,5 +904,148 @@ func TestTheTodoAssignByScript(t *testing.T) {
 		if got, err := first(db, q); err != nil || got != "1" {
 			t.Fatalf("%s after the revert: %s, %v; want the row kept", q, got, err)
 		}
+	}
+}
+
+// before is the script tree of a build made before script n: the tree with n and every script
+// after it left out, on every engine, so the set it leaves is dense.
+func before(t *testing.T, n int) fs.FS {
+	t.Helper()
+	out := fstest.MapFS{}
+	left := 0
+	err := fs.WalkDir(deployments.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		var number int
+		if _, err := fmt.Sscanf(path.Base(p), "%06d_", &number); err != nil {
+			return fmt.Errorf("%s: no script number: %w", p, err)
+		}
+		if number >= n {
+			left++
+			return nil
+		}
+		b, err := fs.ReadFile(deployments.FS(), p)
+		if err != nil {
+			return err
+		}
+		out[p] = &fstest.MapFile{Data: b}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left < 2*len(deployments.Engines) {
+		t.Fatalf("%d files of script %06d and after it, want at least an update and a revert on each engine", left, n)
+	}
+	return out
+}
+
+// 000038 is the grants of a program that is not AutoDoc (docs/decisions/contract.md): one row a
+// grant, and one row a program for the count of the changes made to its grants. It applies to a
+// store as the build before it left it, and keeps what was there. The revert drops the two tables
+// and nothing else, and leaves a store the build before it opens.
+func TestTheProductGrantsScript(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, "file:"+filepath.Join(t.TempDir(), "store.db")+"?_pragma=foreign_keys(1)", sqlite.MaxOpenConns(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	older := deploy.New(before(t, 38))
+	if _, err := older.Apply(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, db, "INSERT INTO workspace(id, name, root, created_at, updated_at) VALUES (1, 'a', '/a', 0, 0)")
+	if _, err := first(db, "SELECT count(*) FROM product_grant"); err == nil {
+		t.Fatal("the build before 000038 made product_grant")
+	}
+	st, err := deployments.Runner().Apply(ctx, db)
+	if err != nil || len(st.Pending) == 0 || st.Pending[0] != "000038_update_product_grants.sql" {
+		t.Fatalf("this build on the older store applied %v, %v; want 000038 first", st.Pending, err)
+	}
+	if got, err := first(db, "SELECT name FROM workspace"); err != nil || got != "a" {
+		t.Fatalf("the workspace after 000038: %q, %v; want it kept", got, err)
+	}
+	exec(t, db, "INSERT INTO product_grant(product, holder, capability) VALUES ('p', 'plugin:n', 'net'), ('p', 'plugin:n', 'exec'), ('q', 'plugin:n', 'net')")
+	if _, err := db.ExecContext(ctx, "INSERT INTO product_grant(product, holder, capability) VALUES ('p', 'plugin:n', 'net')"); err == nil {
+		t.Fatal("one grant had two rows")
+	}
+	exec(t, db, "INSERT INTO product_grant_rev(product, rev) VALUES ('p', 2)")
+	if _, err := db.ExecContext(ctx, "INSERT INTO product_grant_rev(product, rev) VALUES ('p', 3)"); err == nil {
+		t.Fatal("one program had two counts")
+	}
+	revertDownTo(t, db, 38)
+	for _, q := range []string{"SELECT count(*) FROM product_grant", "SELECT count(*) FROM product_grant_rev"} {
+		if _, err := first(db, q); err == nil {
+			t.Fatalf("the revert left %s", q)
+		}
+	}
+	if got, err := first(db, "SELECT name FROM workspace"); err != nil || got != "a" {
+		t.Fatalf("the workspace after the revert: %q, %v; want it kept", got, err)
+	}
+	if st, err := older.Apply(ctx, db); err != nil || len(st.Pending) != 0 {
+		t.Fatalf("the build before 000038 on the reverted store: applied %v, %v; want it opened with nothing to do", st.Pending, err)
+	}
+}
+
+// A build made before 000038 is refused a store that has it, on each engine, before it changes
+// anything: the ledger and the grants are as they were. This build, run on the store again, has
+// nothing to apply and finds the grants.
+func TestABuildBefore000038IsRefusedAStoreThatHasIt(t *testing.T) {
+	ctx := context.Background()
+	for _, eng := range deployments.Engines {
+		t.Run(eng, func(t *testing.T) {
+			var db dao.DataConn
+			if eng == dao.DialectPostgres {
+				pg, err := postgres.Open(ctx, pgtest.ScratchURL(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = pg.Close() })
+				if _, err := deployments.Runner().Apply(ctx, pg); err != nil {
+					t.Fatal(err)
+				}
+				db = pg
+			} else {
+				db = open(t)
+			}
+			exec(t, db, "INSERT INTO product_grant(product, holder, capability) VALUES ('standin', 'plugin:notes', 'net')")
+			exec(t, db, "INSERT INTO product_grant_rev(product, rev) VALUES ('standin', 1)")
+			state := func() string {
+				var out []string
+				for _, q := range []string{
+					"SELECT count(*) FROM " + deploy.DefaultLedger,
+					"SELECT holder || ' ' || capability FROM product_grant WHERE product = 'standin'",
+					"SELECT count(*) FROM product_grant",
+					"SELECT rev FROM product_grant_rev WHERE product = 'standin'",
+				} {
+					got, err := first(db, q)
+					if err != nil {
+						t.Fatalf("%s: %v", q, err)
+					}
+					out = append(out, got)
+				}
+				return strings.Join(out, " | ")
+			}
+			was := state()
+			if !strings.HasSuffix(was, " | plugin:notes net | 1 | 1") {
+				t.Fatalf("the store before the older build: %s", was)
+			}
+			_, err := deploy.New(before(t, 38)).Apply(ctx, db)
+			if !errors.Is(err, deploy.ErrDowngrade) || !strings.Contains(err.Error(), "000038_update_product_grants.sql") {
+				t.Fatalf("a build before 000038 on this store = %v; want it refused as a downgrade, naming the script", err)
+			}
+			if got := state(); got != was {
+				t.Errorf("after the refusal the store has %s; want it as it was, %s", got, was)
+			}
+			st, err := deployments.Runner().Apply(ctx, db)
+			if err != nil || len(st.Pending) != 0 {
+				t.Fatalf("this build on the store again applied %v, %v; want nothing to do", st.Pending, err)
+			}
+			if got := state(); got != was {
+				t.Errorf("after this build ran again the store has %s; want it as it was, %s", got, was)
+			}
+		})
 	}
 }

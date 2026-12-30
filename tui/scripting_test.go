@@ -83,6 +83,29 @@ end }
 	}
 }
 
+// TestTheGrantsVerbsHaveNoLuaBinding: grants.list and grants.set are the protocol's own (audience
+// internal). No script has a function for either, and autodoc.call refuses each before any call:
+// a program's grants are kept from every script, its own included.
+func TestTheGrantsVerbsHaveNoLuaBinding(t *testing.T) {
+	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+	r := attached(t, d)
+	r.waitNamespaces(t)
+	r.luaLoad(t, `
+autodoc.command{ name = "grants", run = function(ed)
+  local ns = autodoc.grants
+  autodoc.notify("bound: " .. tostring(ns and ns.list) .. " " .. tostring(ns and ns.set))
+  autodoc.call("grants.list", {}, function(res, err) autodoc.notify("list: " .. tostring(res) .. " " .. err) end)
+  autodoc.call("grants.set", {"plugin:notes", {"net"}, true}, function(res, err) autodoc.notify("set: " .. tostring(res) .. " " .. err) end)
+end }
+`)
+	if err := r.luaRun("grants"); err != nil {
+		t.Fatal(err)
+	}
+	r.waitNotice(t, "bound: nil nil")
+	r.waitNotice(t, "list: nil grants.list is the protocol's own (audience internal): scripts cannot call it")
+	r.waitNotice(t, "set: nil grants.set is the protocol's own (audience internal): scripts cannot call it")
+}
+
 // TestScriptCallErrorsReachTheCallback: an internal verb is refused before any call and has no
 // namespace function; the daemon's errors and an unknown verb reach cb as "<code> <message>"; with
 // no callback a failure is a notification; a callback that raises is one too.

@@ -2,7 +2,7 @@
 -- go generate ./rpc (internal/contractsgen). Do not edit; autodoc --contracts prints the same.
 -- autodoc.contract binds them as functions; the plugin and the binary ship from one commit.
 return {
-  protocol = 55,
+  protocol = 56,
   min_protocol = 12,
   verbs = {
     ["crew.access"] = {
@@ -425,6 +425,22 @@ return {
       },
       result = "{version}",
       doc = "file.write on an HTML file's own bytes; in a workspace, its doc.write_raw.",
+    },
+    ["grants.list"] = {
+      since = 56, scope = "global", audience = "internal",
+      params = {},
+      result = "{rev, holders: {holder: {capability: true}}}",
+      doc = "The grants of the program this session said hello as, and the count of the changes made to them.",
+    },
+    ["grants.set"] = {
+      since = 56, scope = "global", audience = "internal",
+      params = {
+        { name = "holder", type = "string" },
+        { name = "capabilities", type = "[]string" },
+        { name = "on", type = "bool" }
+      },
+      result = "{rev, holders: {holder: {capability: true}}}",
+      doc = "Gives a holder capabilities, or takes them back, in the grants of the program this session said hello as. Answers the grants after the change.",
     },
     ["graph.backlinks"] = {
       since = 1, scope = "workspace", audience = "agent",
