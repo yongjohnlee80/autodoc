@@ -212,7 +212,11 @@ func launchProduct(ctx context.Context, o LaunchOptions) error {
 		return err
 	}
 	opts := o.options(backend)
-	opts.Workspace, opts.Installed = o.Workspace, p.installed().version
+	opts.Workspace, opts.Installed = o.Workspace, func() (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, installedAsk)
+		defer cancel()
+		return p.installed().version(ctx)
+	}
 	opts.AboutInfo = AboutInfo{Version: o.Version, BuildDate: o.BuildDate, Plugins: filepath.Join(p.ConfigDir, "plugins")}
 	host, err := New(productSession(p), productOptions(opts, p))
 	if err != nil {
@@ -295,13 +299,16 @@ func InstalledVersion() (string, error) {
 }
 
 // versionOf is what the autodoc at exe says its version is.
-func versionOf(exe string, env ...string) (string, error) {
-	cmd := exec.Command(exe, "--version")
-	cmd.Env = env // none: this process's
-	out, err := cmd.Output()
+func versionOf(exe string) (string, error) {
+	out, err := exec.Command(exe, "--version").Output()
 	if err != nil {
 		return "", err
 	}
+	return versionSaid(out)
+}
+
+// versionSaid reads what --version printed.
+func versionSaid(out []byte) (string, error) {
 	v, ok := strings.CutPrefix(strings.TrimSpace(string(out)), "autodoc ")
 	if !ok {
 		return "", fmt.Errorf("autodoc --version said %q", out)

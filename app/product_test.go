@@ -107,6 +107,11 @@ func TestAnotherProgramRunsTheUI(t *testing.T) {
 		t.Errorf("a layout without the mismatch dialog: %d, %q", code, said.String())
 	}
 	said.Reset()
+	plain := []byte(strings.Replace(productLayout, "    Confirm { id: confirm }\n", "    Text { id: confirm; text: \"no dialog\" }\n", 1))
+	if code := RunProduct(context.Background(), tui.LaunchOptions{Product: p, Layout: plain, Backend: tuicore.NewTestBackend(100, 30)}, false, &said); code != 1 || !strings.Contains(said.String(), "no dialog with id: confirm") {
+		t.Errorf("a layout whose confirm is no dialog: %d, %q", code, said.String())
+	}
+	said.Reset()
 	bad := *p
 	bad.ConfigDir = "config"
 	if code := RunProduct(context.Background(), tui.LaunchOptions{Product: &bad, Backend: backend}, false, &said); code != 1 || !strings.HasPrefix(said.String(), "standin: ConfigDir") {
