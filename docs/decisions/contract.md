@@ -231,6 +231,13 @@ grant gone. Changes go out one at a time, in order, each once: after a failure o
 nothing more is sent until the grants have been read again, since the daemon may have stored what
 the answer was lost for, and another window may have changed it since.
 
+A decision is about the store it was made over. When the window reaches a daemon of another store,
+the changes that waited are not made there, whoever made them is told so, and a Yes on a question
+opened over the first store grants nothing. When another window's change is told and the read that
+follows fails, the window's copy may hold what was taken back: nothing is granted and no question is
+asked until a read answers, and the read is asked again until one does. A read not answered in five
+seconds has failed, so a daemon that hangs is trusted no longer than that.
+
 In the code: `core/store/grants.go`, `rpc/grants.go`, `tui/productgrants.go`
 
 ## A gated script's files stay in the workspace

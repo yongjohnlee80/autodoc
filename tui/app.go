@@ -557,7 +557,7 @@ func newHost(session *Session, opt Options) *Host {
 		managed:         feature.NewRows(tuidecl.NewListModel("key", "name", "state", "root"), managedRowOf),
 	}
 	if h.product != nil {
-		h.changeGrants = h.changeProductGrants
+		h.changeGrants, h.grantsOf = h.changeProductGrants, func() string { return h.grants.store }
 	}
 	if opt.seams != nil {
 		h.seams = *opt.seams // a copy: nothing the caller changes later reaches this program

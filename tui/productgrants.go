@@ -43,9 +43,22 @@ type productGrants struct {
 	waiting []grantChange // never sent, in the order made
 	out     *grantChange  // the one change out to the daemon; nil for none
 
-	recovery uint64 // not 0: nothing is sent until the read asked under this number answers
-	reads    uint64 // the last number given to a recovery
-	shown    uint64 // the last recovery whose failed read was shown
+	// store is the store the copy, the changes and the marks are of: the last adopted
+	// connection's. A decision about one store's grants is never carried to another's
+	store string
+
+	recovery   uint64 // not 0: nothing is sent until the read asked under this number answers
+	recoveries uint64 // the last number given to a recovery
+	shown      uint64 // the last recovery whose failed read was shown
+
+	reads uint64 // the last number given to a read of any kind
+	// need is not 0 while a change by another window has been told and not yet read: any read of
+	// that number or later meets it. since is the first read asked for it: later changes raise
+	// need, never since, so a backend that hangs is not trusted longer for being told of more.
+	// stale is that a read from since on failed, so the copy may hold what was taken back: nothing
+	// is granted until need is met
+	need, since uint64
+	stale       bool
 
 	revoking     map[grantKey]int  // revokes of it waiting or out; lowered by that revoke's own answer
 	revokeFailed map[grantKey]bool // a revoke of it failed, or its answer was lost
@@ -54,20 +67,23 @@ type productGrants struct {
 // errGrantAnswerLost is what a change is told when its connection went before its answer came.
 var errGrantAnswerLost = errors.New("the connection was lost before the backend answered")
 
+// errGrantReadLate is a read of the grants the daemon did not answer in time.
+var errGrantReadLate = errors.New("the backend did not answer in time")
+
 // granted is whether holder may use capability now: the daemon's copy less what the user is taking
 // back. The copy is empty from dropGrants until the adopted generation's first read is kept, so
 // everything is refused meanwhile. The checks read it from prefs.luaGrants, which showGrants and
 // applyPrefs set from it at every change.
 func (h *Host) granted(holder, capability string) bool {
 	k := grantKey{holder, capability}
-	return h.grants.copy[holder][capability] && h.grants.revoking[k] == 0 && !h.grants.revokeFailed[k]
+	return !h.grants.stale && h.grants.copy[holder][capability] && h.grants.revoking[k] == 0 && !h.grants.revokeFailed[k]
 }
 
 // answersRead is run each time the preferences are read, and at a connection's first read of a
 // product's grants: once all that the user answered before is known, the questions that waited for
 // it are asked and the plugins' starts decided.
 func (h *Host) answersRead() {
-	if h.product != nil && !(h.grants.prefsRead && h.grants.read) {
+	if h.product != nil && !(h.grants.prefsRead && h.grants.read && !h.grants.stale) {
 		return
 	}
 	h.luaPrefsRead = true
@@ -197,14 +213,24 @@ func (h *Host) settleRevoke(w grantChange, failed bool) {
 // recoverGrants opens a recovery: nothing is sent until a read asked for it, on the adopted
 // generation, has answered. One already open is replaced, so only the newest read closes it.
 func (h *Host) recoverGrants() {
-	h.grants.reads++
-	h.grants.recovery = h.grants.reads
+	h.grants.recoveries++
+	h.grants.recovery = h.grants.recoveries
 	h.readGrants(h.grants.recovery)
 }
 
 // loadGrants is a plain read: at a grants.changed event of this program, and when the event cursor
-// expired. It updates the copy under the order of rev and has no part in a recovery.
-func (h *Host) loadGrants() { h.readGrants(0) }
+// expired. It updates the copy under the order of rev and has no part in a recovery. The event is
+// told once, so the read is owed until one that was asked after it has answered.
+func (h *Host) loadGrants() {
+	if h.grants.gen == 0 {
+		return // the next connection starts with a read
+	}
+	h.grants.need = h.grants.reads + 1
+	if h.grants.since == 0 {
+		h.grants.since = h.grants.need
+	}
+	h.readGrants(0)
+}
 
 // readGrants asks grants.list on the adopted generation and takes its answer as any is. Asked for
 // recovery n, and n still the one open, it closes the recovery and runs the pump. With no
@@ -215,37 +241,70 @@ func (h *Host) readGrants(n uint64) {
 	if gen == 0 {
 		return
 	}
-	do(h, func(ctx context.Context) feature.AnswerOf[store.Grants] {
-		res, err := h.callAt(ctx, gen, "grants.list")
+	g.reads++
+	seq := g.reads
+	// The copy is trusted while the read is on its way, so the read has an end of its own: one the
+	// daemon neither answers nor refuses in seams.grantReadWait has failed, and is dropped.
+	ended := false
+	read, drop := context.WithCancel(h.ctx)
+	h.after(h.seams.grantReadWait, func() {
+		if !ended && g.gen == gen {
+			ended = true
+			drop()
+			h.grantReadFailed(gen, n, seq, errGrantReadLate)
+		}
+	})
+	do(h, func(context.Context) feature.AnswerOf[store.Grants] {
+		res, err := h.callAt(read, gen, "grants.list")
 		return grantsAnswer(res, err)
 	}, func(a feature.AnswerOf[store.Grants]) {
-		if g.gen != gen {
+		drop()
+		if ended || g.gen != gen {
 			return
 		}
+		ended = true
 		if a.Err() != nil {
-			h.grantReadFailed(gen, n, a.Err())
+			h.grantReadFailed(gen, n, seq, a.Err())
 			return
 		}
 		h.takeGrants(gen, a.Value)
-		h.showGrants()
-		first := !g.read
+		again := !g.read
 		g.read = true
+		if g.need != 0 && seq >= g.need {
+			again = again || g.stale
+			g.need, g.since, g.stale = 0, 0, false
+		}
+		h.showGrants()
 		if n != 0 && n == g.recovery {
 			g.recovery = 0
 			h.pumpGrants()
 		}
-		if first {
+		if again {
 			h.answersRead()
 		}
 	})
 }
 
-// grantReadFailed shows a recovery's failed read once, and asks it again after
-// seams.grantReadRetry while that recovery is still the one open. A plain read that fails is left:
-// the next event or connection reads again.
-func (h *Host) grantReadFailed(gen, n uint64, err error) {
+// grantReadFailed is read seq, asked for recovery n or for none, that failed. While what it was
+// asked for is still owed it is asked again after seams.grantReadRetry: a recovery's while that one
+// is open, shown once; and one owed for another window's change, with nothing granted meanwhile and
+// the questions waiting, since what was taken back is not known.
+func (h *Host) grantReadFailed(gen, n, seq uint64, err error) {
 	g := &h.grants
-	if n == 0 || n != g.recovery {
+	if g.need != 0 && seq >= g.since && !g.stale {
+		g.stale, h.luaPrefsRead = true, false
+		h.showGrants()
+		h.failed(h.tr("autodoc.notice.luagate.read_the_permissions"), err)
+	}
+	if n == 0 {
+		h.after(h.seams.grantReadRetry, func() {
+			if g.gen == gen && g.need != 0 && seq == g.reads { // no other read was asked since
+				h.readGrants(0)
+			}
+		})
+		return
+	}
+	if n != g.recovery {
 		return
 	}
 	if g.shown != n {
@@ -278,7 +337,7 @@ func (h *Host) takeGrants(gen uint64, a store.Grants) bool {
 // changes waiting stay: they were never sent.
 func (h *Host) dropGrants() {
 	g := &h.grants
-	g.gen, g.read, g.recovery, g.copy, g.rev = 0, false, 0, nil, 0
+	g.gen, g.read, g.recovery, g.copy, g.rev, g.need, g.since, g.stale = 0, false, 0, nil, 0, 0, 0, false
 	h.luaPrefsRead = false // the questions wait for the next connection's first read
 	w := g.out
 	g.out = nil
@@ -292,10 +351,24 @@ func (h *Host) dropGrants() {
 }
 
 // adoptGrants takes the generation of the Connect that succeeded, on the loop, in its callback, and
-// asks its first read; the changes waiting go when that is kept.
+// asks its first read; the changes waiting go when that is kept. They were decided about the store
+// before: with another one there now they are told so and not made, and the marks go with them.
 func (h *Host) adoptGrants() {
-	h.grants.gen = h.session.Gen()
+	g := &h.grants
+	before := g.store
+	g.gen, g.store = h.session.Gen(), h.session.StoreID()
+	var left []grantChange
+	if before != "" && before != g.store {
+		left, g.waiting = g.waiting, nil
+		g.revoking, g.revokeFailed = nil, nil
+	}
 	h.recoverGrants()
+	if len(left) > 0 {
+		h.failed(h.tr("autodoc.notice.luagate.save_the_permission"), errGrantStoreMoved)
+	}
+	for _, w := range left {
+		w.told(errGrantStoreMoved)
+	}
 }
 
 // grantsAnswer is grants.list's or grants.set's answer, {rev, holders: {holder: {capability: true}}}.
