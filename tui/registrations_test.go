@@ -250,6 +250,12 @@ func TestHeldHitsAreMarked(t *testing.T) {
 // fails, and says so.
 func refusingDaemon(t *testing.T, sock string) {
 	t.Helper()
+	refusingDaemonAs(t, sock, "run-refusing")
+}
+
+// refusingDaemonAs is refusingDaemon as the run instance; "" is a daemon whose hello names none.
+func refusingDaemonAs(t *testing.T, sock, instance string) {
+	t.Helper()
 	ln, err := ipc.Listen(sock, func(error) {})
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +263,11 @@ func refusingDaemon(t *testing.T, sock string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	srv := golibrpc.New(msgpackrpc.New(nil), golibrpc.WithListener(ln))
 	srv.Handle("sys.hello", func(context.Context, *golibrpc.Request) (any, error) {
-		return map[string]any{"protocol": rpc.Protocol, "version": "v-refusing", "pid": int64(os.Getpid()), "instance": "run-refusing"}, nil
+		hello := map[string]any{"protocol": rpc.Protocol, "version": "v-refusing", "pid": int64(os.Getpid())}
+		if instance != "" {
+			hello["instance"] = instance
+		}
+		return hello, nil
 	})
 	srv.Handle("sys.capabilities", func(context.Context, *golibrpc.Request) (any, error) {
 		return map[string]any{"registrations": rpc.RegistrationsMap(registrations.Tables{})}, nil

@@ -203,3 +203,83 @@ func TestABackendThatNamesNoRunIsOfferedNoRestart(t *testing.T) {
 	default:
 	}
 }
+
+// TestARegistrationsRestartThatMissedOffersTheNextBackend: the registrations dialog is about one
+// backend, which is replaced by another that lacks the same registrations while the dialog is open.
+// Restart Now stops nothing. No restart was made, so none is reported, and the backend there now is
+// offered one in its own turn: that one stops it and starts this build.
+func TestARegistrationsRestartThatMissedOffersTheNextBackend(t *testing.T) {
+	t.Parallel()
+	sock := restartSock(t)
+	first := startDaemonWith(t, sock, kbNotes, daemonOpts{version: "v1"})
+	var spawns atomic.Int32
+	var second atomic.Pointer[daemon]
+	sess := NewSession(sock, func() (string, error) {
+		switch spawns.Add(1) {
+		case 1:
+			second.Store(startDaemonWith(t, sock, kbNotes, daemonOpts{version: "v2"}))
+		case 2:
+			startDaemonWith(t, sock, kbNotes, daemonOpts{version: "v-pro", reg: proTables})
+		default:
+			return "", errors.New("spawned already")
+		}
+		return "", nil
+	})
+	r := runTUI(t, sess, Options{Registrations: proTables})
+	r.s.WaitFor(t, "the offer about the first backend", func(sc string) bool {
+		return strings.Contains(sc, regQuestion) && strings.Contains(flat(sc), "This backend, autodoc v1, lacks")
+	})
+	first.stop()
+	r.waitWithin(t, "the connection to the second backend", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.connected && r.h.session.Version() == "v2" })
+	})
+	r.h.p.Post(r.h.restartForRegistrations)
+	r.waitKept(t, "restart: the backend is another by now, so nothing was stopped")
+	r.waitWithin(t, "the offer about the second backend", daemonWait, func() bool {
+		return strings.Contains(r.s.String(), regQuestion) && strings.Contains(flat(r.s.String()), "This backend, autodoc v2, lacks")
+	})
+	d := second.Load()
+	select {
+	case <-d.stopped:
+		t.Fatal("the second backend was stopped by a restart asked of the first")
+	default:
+	}
+	if onLoop(r, func() bool { return r.h.registrationRestart }) {
+		t.Error("a restart that stopped nothing counts as one made")
+	}
+	onLoop(r, func() bool {
+		r.h.awaitExit = func(ctx context.Context, _ int64) bool {
+			select {
+			case <-d.stopped:
+				return true
+			case <-ctx.Done():
+				return false
+			}
+		}
+		return true
+	})
+	r.h.p.Post(r.h.restartForRegistrations)
+	r.waitWithin(t, "this build in the second backend's place", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.connected && r.h.session.Version() == "v-pro" })
+	})
+}
+
+// TestTheRegistrationsDialogOffersNoRestartOfANamelessBackend: a backend that lacks what this
+// build reads, and whose hello names no run: the dialog says what it lacks, with no Restart Now,
+// and a Restart that reaches the host all the same begins none.
+func TestTheRegistrationsDialogOffersNoRestartOfANamelessBackend(t *testing.T) {
+	t.Parallel()
+	sock := restartSock(t)
+	refusingDaemonAs(t, sock, "")
+	r := runTUI(t, NewSession(sock, func() (string, error) { return "", nil }), Options{Registrations: proTables})
+	// read from the dialog's own state: the start's About box may be drawn over it
+	r.waitWithin(t, "the dialog", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.registrationOffered })
+	})
+	if got := onLoop(r, func() string { can, _ := r.h.p.Tree().Source("App.canRestartRegistrations"); return can.Raw }); got != "false" {
+		t.Errorf("the dialog's Restart Now is offered (%q) of a backend that names no run", got)
+	}
+	if onLoop(r, func() bool { r.h.restartForRegistrations(); return r.h.registrationRestart || r.h.restartAccepted }) {
+		t.Error("a restart of a backend that names no run was begun")
+	}
+}

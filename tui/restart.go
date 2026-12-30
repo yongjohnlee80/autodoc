@@ -17,6 +17,8 @@ type restartTarget struct {
 	gen      uint64 // Session.Gen() when asked, for the connected daemon; 0 for a Stale() one
 	version  string // what the question called running
 	pid      int64  // its process: what is waited on once it is asked to stop
+	// registrations: asked by the registrations dialog, whose offer a miss gives back (restartMissed)
+	registrations bool
 }
 
 // connectedTarget is the connected daemon, as a question about it shows it.
@@ -176,7 +178,7 @@ func (h *Host) restartConfirmed(t restartTarget) {
 			return nil
 		}, func(err error) {
 			if errors.Is(err, client.ErrInstanceChanged) {
-				h.restartMissed(accepted)
+				h.restartMissed(t, accepted)
 				// from the start again: what answers now may admit this TUI, or be asked about in
 				// its own turn
 				h.start()
@@ -207,7 +209,7 @@ func (h *Host) restartConfirmed(t restartTarget) {
 		switch {
 		case errors.Is(err, client.ErrInstanceChanged):
 			h.restartPID, h.restartFrom = 0, ""
-			h.restartMissed(accepted)
+			h.restartMissed(t, accepted)
 		case err != nil && t.gen == h.session.Gen():
 			h.session.RemoveHandoff()
 			h.restartPID, h.restartFrom = 0, ""
@@ -220,10 +222,18 @@ func (h *Host) restartConfirmed(t restartTarget) {
 // restartMissed is a restart whose daemon was another by the time it was to be stopped: nothing
 // was asked of the one there now. The handoff written for the restart goes, and so does the mark
 // that a restart was made (accepted is what it was before), so a later mismatch is still offered
-// one. An update's restart goes on to the UI alone: the backend it was to stop is gone already.
-func (h *Host) restartMissed(accepted bool) {
+// one. The registrations dialog's restart was not made either, and its one offer a session was
+// about a backend that is gone: both are given back, and the backend there now is compared in its
+// own turn. An update's restart goes on to the UI alone: the backend it was to stop is gone already.
+func (h *Host) restartMissed(t restartTarget, accepted bool) {
 	h.session.RemoveHandoff()
 	h.restartAccepted = accepted
+	if t.registrations {
+		h.registrationRestart, h.registrationOffered = false, false
+		if h.connected { // between connections, the next one's own check compares
+			h.checkRegistrations()
+		}
+	}
 	if h.relaunchAfterRestart {
 		h.relaunch()
 		return
