@@ -374,6 +374,27 @@ func TestOneRestartIsMadeAtATime(t *testing.T) {
 	}
 }
 
+// TestARestartThatHangsEnds: the installed autodoc never ends a restart. It is ended in time, and told
+// of, and another restart can be asked for.
+func TestARestartThatHangsEnds(t *testing.T) {
+	sm := tune(t)
+	sm.productRestart = 2 * time.Second
+	sock := restartSock(t)
+	startDaemonWith(t, sock, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{version: "v1"})
+	g := newProductRig(t, "v2")
+	g.finds(t, sock)
+	g.says(t, "hang--restart", "")
+	r := g.run(t)
+	r.ready(t)
+	onLoop(r, func() bool { r.h.restartConfirmed(r.h.connectedTarget()); return true })
+	r.waitKept(t, "the installed autodoc did not finish in time")
+	if onLoop(r, func() bool { return r.h.restarting || r.h.restartAccepted || !r.h.connected }) {
+		t.Error("the restart is under way still, or its mark stays, or the connection went")
+	}
+	r.h.p.Post(r.h.startRestart)
+	r.s.WaitFor(t, "the question again", func(sc string) bool { return strings.Contains(flat(sc), "Restart the backend (autodoc v1)?") })
+}
+
 // TestARefusalShownDuringARestartIsAskedAgain: the backend the window was on goes while the installed
 // autodoc is at a restart, and an older one answers. The dialog offers no restart then, as one is
 // under way. The restart fails, and the dialog is about the backend there, with one offered.

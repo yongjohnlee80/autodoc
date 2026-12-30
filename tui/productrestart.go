@@ -133,6 +133,10 @@ func (h *Host) startProductRestart() {
 	})
 }
 
+// errRestartLate is a restart the installed autodoc did not end in time. Whether the backend was
+// stopped is not known: the window's connection, or its next one, shows.
+var errRestartLate = errors.New("the installed autodoc did not finish in time")
+
 // restartProduct is restartConfirmed for another program: the installed autodoc stops t and starts
 // in its place, or stops nothing. A connected window's reconnect is its watch's, as its connection
 // ends, and it may come before the installed autodoc has answered, to the same run or to another. So
@@ -145,9 +149,15 @@ func (h *Host) restartProduct(t restartTarget, accepted bool) {
 	h.restarting = true
 	h.restartFrom, h.restartTo = "", ""
 	h.notify(h.tr("autodoc.notice.restart.asking_the_backend_to_stop"))
-	inst := h.product.installed()
+	inst, wait := h.product.installed(), h.seams.productRestart
 	do(h, func(ctx context.Context) feature.AnswerOf[client.Found] {
-		return feature.Answered(inst.restart(ctx, t.instance))
+		ctx, cancel := context.WithTimeout(ctx, wait)
+		defer cancel()
+		found, err := inst.restart(ctx, t.instance)
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = errRestartLate
+		}
+		return feature.Answered(found, err)
 	}, func(a feature.AnswerOf[client.Found]) {
 		h.restarting = false
 		err := a.Err()
