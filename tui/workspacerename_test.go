@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -258,11 +259,15 @@ func TestWhatIsUnderWayIsNotAnothersAnswer(t *testing.T) {
 			t.Parallel()
 			mine, theirs := fileDir(t, "a.md", "mine\n", "b.md", "linked\n"), fileDir(t, "a.md", "theirs\n")
 			d := startManaged(t, map[string]string{"ka": mine})
-			g, out, back := &held{}, make(chan struct{}, 64), make(chan struct{}, 64)
+			g, out, back, polls := &held{}, make(chan struct{}, 64), make(chan struct{}, 64), make(chan struct{}, 1)
+			var polling atomic.Bool
 			sess := NewSession(d.sock, nil)
 			sess.SetBeforeCall(func(method string, _ []any) {
 				if method == c.verb {
 					out <- struct{}{}
+				}
+				if method == "sys.events" && polling.CompareAndSwap(true, false) {
+					polls <- struct{}{}
 				}
 				g.wait(method, nil)
 			})
@@ -300,7 +305,11 @@ func TestWhatIsUnderWayIsNotAnothersAnswer(t *testing.T) {
 					<-at
 				}
 			}
-			g.shut("sys.events") // the window hears of it all at once, before the answer
+			// the window hears of it all at once, before the answer: from here a poll waits at the gate, and
+			// one is out at a time, so none is under way
+			g.shut("sys.events")
+			polling.Store(true)
+			reached(polls, "the window never asked for the events")
 			g.shut(c.verb)
 			onLoop(r, func() bool { c.begin(r); return true })
 			reached(out, "the request was never made")
