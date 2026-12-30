@@ -5013,9 +5013,21 @@ LO QUE NECESITA UNA TECLA
         <source>restart: one is under way already</source>
         <translation>reiniciar: ya hay un reinicio en curso</translation>
     </message>
+    <message id="autodoc.notice.product.the_choice_of_kb_was_not_saved">
+        <source>the choice of %1 as the KB was not saved; pick it again to try again</source>
+        <translation>no se guardó la elección de %1 como KB; elígela de nuevo para reintentar</translation>
+    </message>
     <message id="autodoc.notice.product.the_installed_autodoc_does_not_serve">
         <source>restart: %1 needs AutoDoc protocol %2, which the installed autodoc %3 does not serve. Nothing was stopped: update AutoDoc first</source>
         <translation>reiniciar: %1 necesita el protocolo %2 de AutoDoc, que el autodoc %3 instalado no ofrece. No se detuvo nada: actualiza AutoDoc primero</translation>
+    </message>
+    <message id="autodoc.notice.product.the_kb_in_use_is_not_the_one_chosen">
+        <source>the KB in use is %1: %2, chosen for this project, is not ready. The workspace picker changes it</source>
+        <translation>la KB en uso es %1: %2, elegida para este proyecto, no está lista. El selector de espacios de trabajo la cambia</translation>
+    </message>
+    <message id="autodoc.notice.product.the_kb_in_use_none_chosen">
+        <source>the KB in use is %1: none is chosen for this project yet. The workspace picker changes it</source>
+        <translation>la KB en uso es %1: aún no se ha elegido ninguna para este proyecto. El selector de espacios de trabajo la cambia</translation>
     </message>
     <message id="autodoc.notice.profiling.backend_refused">
         <source>the backend's profiling did not change</source>
@@ -5540,6 +5552,10 @@ LO QUE NECESITA UNA TECLA
     <message id="autodoc.notice.todomove.save_refused">
         <source>%1 is not saved: its task moved or was removed, and writing it here would make a second file of the task</source>
         <translation>%1 no se guardó: su tarea se movió o se eliminó, y escribirlo aquí crearía un segundo archivo de la tarea</translation>
+    </message>
+    <message id="autodoc.notice.todos.the_pinned_store_is_not_listed">
+        <source>todos: the pinned store %1 is no longer listed, so the panel follows the KB again</source>
+        <translation>todos: el almacén fijado %1 ya no aparece en la lista, así que el panel vuelve a seguir la KB</translation>
     </message>
     <message id="autodoc.notice.todos.todos_a_new_store_in">
         <source>todos: a new store in %1</source>
@@ -6458,6 +6474,14 @@ En una pestaña nueva del terminal, en %2. Escriba ahí la contraseña: el agent
     <message id="autodoc.text.product.needs_another_autodoc">
         <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4), and the installed autodoc %5 does not serve it either. Update AutoDoc, then try again.</source>
         <translation>%1 necesita el protocolo %2 de AutoDoc. El backend en ejecución es autodoc %3 (protocolo %4), y el autodoc %5 instalado tampoco lo ofrece. Actualiza AutoDoc e inténtalo de nuevo.</translation>
+    </message>
+    <message id="autodoc.text.product.no_kb">
+        <source>no KB</source>
+        <translation>sin KB</translation>
+    </message>
+    <message id="autodoc.text.product.no_project">
+        <source>no project</source>
+        <translation>sin proyecto</translation>
     </message>
     <message id="autodoc.text.product.restart_now_starts_the_installed_one">
         <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4). Restart Now stops it and starts the installed one, autodoc %5.</source>
@@ -7621,13 +7645,25 @@ La última conexión falló:
         <source>⚠ %1 malformed files not listed: %2</source>
         <translation>⚠ %1 archivos mal formados no listados: %2</translation>
     </message>
+    <message id="autodoc.text.todos.new_task_in">
+        <source>new task in %1</source>
+        <translation>nueva tarea en %1</translation>
+    </message>
     <message id="autodoc.text.todos.open">
         <source>Open</source>
         <translation>Abiertas</translation>
     </message>
+    <message id="autodoc.text.todos.pinned">
+        <source>%1 (pinned)</source>
+        <translation>%1 (fijado)</translation>
+    </message>
     <message id="autodoc.text.todos_assign.assign_to">
         <source>assign to %1</source>
         <translation>asignar a %1</translation>
+    </message>
+    <message id="autodoc.text.todos_assign.assign_to_of">
+        <source>assign to %1, a task of %2</source>
+        <translation>asignar a %1 una tarea de %2</translation>
     </message>
     <message id="autodoc.text.todos_assign.codename_assignee_command">
         <source>- codename: %1

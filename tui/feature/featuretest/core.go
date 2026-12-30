@@ -19,6 +19,8 @@ import (
 // ScriptedCore answers a feature's daemon calls from a table and runs Go at once, recording what
 // the feature asked.
 type ScriptedCore struct {
+	Used        []string // the workspaces UseWorkspace entered
+	Project     int      // how often the project moved
 	WS          string
 	Answers     map[string]func(params []any) (any, error)
 	Calls       []string
@@ -139,6 +141,11 @@ func (s *ScriptedCore) View(id, method string, _ ...any) error {
 	s.Views = append(s.Views, id+"."+method)
 	return s.ViewErr
 }
+func (s *ScriptedCore) UseWorkspace(name string) error {
+	s.Used = append(s.Used, name)
+	return nil
+}
+func (s *ScriptedCore) ProjectMoved() { s.Project++ }
 func (s *ScriptedCore) Failed(what string, err error) {
 	s.Failures = append(s.Failures, what+": "+err.Error())
 }
@@ -151,7 +158,7 @@ func (s *ScriptedCore) Ticket(seq *uint64, scope feature.TicketScope) feature.Ti
 		*seq++
 		n = *seq
 	}
-	epoch, file := s.Epoch, s.File
+	epoch, file, project := s.Epoch, s.File, s.Project
 	return feature.NewTicket(func() bool {
 		if seq != nil && *seq != n {
 			return false
@@ -161,6 +168,8 @@ func (s *ScriptedCore) Ticket(seq *uint64, scope feature.TicketScope) feature.Ti
 			return true
 		case feature.TicketWorkspace:
 			return s.Epoch == epoch
+		case feature.TicketProject:
+			return s.Project == project
 		}
 		return s.Epoch == epoch && s.File == file
 	})

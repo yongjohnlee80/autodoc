@@ -58,6 +58,8 @@ type (
 	PrefSetSink interface{ PrefSet(name string) }
 	// Enterer hears each workspace entered, the one in use again included.
 	Enterer interface{ Entered(ws string) }
+	// NoWorkspaceSink hears, in another program's window, that no workspace is in use: none is ready.
+	NoWorkspaceSink interface{ NoWorkspace() }
 	// EventSink hears the daemon's events of the kinds it names (sys.events), on the loop.
 	EventSink interface {
 		Kinds() []string
@@ -293,6 +295,17 @@ func (r *Registry) Started() {
 }
 
 // entered tells the features that hear workspaces entered.
+func (r *Registry) NoWorkspace() {
+	if r == nil {
+		return
+	}
+	for _, f := range r.Features {
+		if n, ok := f.(NoWorkspaceSink); ok {
+			n.NoWorkspace()
+		}
+	}
+}
+
 func (r *Registry) Entered(ws string) {
 	if r == nil {
 		return // a host built without its options (tests)
@@ -378,6 +391,13 @@ type Core interface {
 	// OpenAbsolute opens the file at an absolute path: as its workspace's file when one indexes it,
 	// else outside every workspace.
 	OpenAbsolute(abs string)
+	// UseWorkspace enters the workspace name when it is listed and ready. It does nothing when it is
+	// the one in use, and answers an error, with no change, when it is not ready.
+	UseWorkspace(name string) error
+	// ProjectMoved is another program's word that its project is another folder now (tui.Product's
+	// Project): work asked for the one before is stale, and what shows the project follows. The
+	// program settles the KB next, on the same turn of the loop (UseWorkspace).
+	ProjectMoved()
 	// Say puts a message about the page or the view on the status line, until the next.
 	Say(msg string)
 	// SetPref sets one of the feature's preferences (its PrefSpec row names it), through the row
@@ -451,6 +471,7 @@ const (
 	TicketWorkspace                    // a reconnect, or a workspace switch
 	TicketFile                         // a reconnect, a workspace switch, or another file opened
 	TicketLocal                        // nothing but a newer one: work of the terminal's own, no answer
+	TicketProject                      // a reconnect, or another program's project moved (ProjectMoved)
 )
 
 // Ticket is one answer's claim to still matter.
