@@ -24,6 +24,9 @@ import (
 // --ui sets the config, the workspace and its version; another client can bring its own daemon,
 // layout and About text, and reuse the rest.
 type LaunchOptions struct {
+	// Product runs the UI as another program than AutoDoc (product.go): ConfigPath, Spawn, Installed
+	// and Plugins are then the program's to say, by it. nil is AutoDoc.
+	Product *Product
 	// ConfigPath is the config file; "" is the default (config.DefaultPath).
 	ConfigPath string
 	// GUI is set by --gui: the UI is in a window (Options.GUI).
@@ -107,6 +110,27 @@ func GUIRendererFile(configPath string) string {
 	return stateFile(configPath, guiRendererName)
 }
 
+// RendererFile is GUIRendererFile for o: a Product's is in its own state folder.
+func (o LaunchOptions) RendererFile() string {
+	if o.Product != nil {
+		return filepath.Join(o.Product.StateDir, guiRendererName)
+	}
+	return GUIRendererFile(o.ConfigPath)
+}
+
+// TitleBarFile is GUITitleBarFile for o, likewise.
+func (o LaunchOptions) TitleBarFile() string {
+	if o.Product != nil {
+		return filepath.Join(o.Product.StateDir, guiTitleBarName)
+	}
+	return GUITitleBarFile(o.ConfigPath)
+}
+
+// Title is the window's title.
+func (o LaunchOptions) Title() string {
+	return o.Product.title()
+}
+
 // stateFile is the file name in the state directory of the config at configPath; "" when the config
 // cannot be read.
 func stateFile(configPath, name string) string {
@@ -120,6 +144,9 @@ func stateFile(configPath, name string) string {
 // on its socket (starting one when nothing answers), opens the workspace asked for or the one last
 // entered, and runs on the terminal.
 func Launch(ctx context.Context, o LaunchOptions) error {
+	if o.Product != nil {
+		return launchProduct(ctx, o)
+	}
 	e, p, err := loadPaths(o.ConfigPath)
 	if err != nil {
 		return err
@@ -134,7 +161,7 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 		spawn = client.SpawnServe
 	}
 	session := NewSession(sock, func() (string, error) { return spawn(configPath, stateDir) }).UseHandoffs(stateDir).ForPaths(p)
-	workspace, last := o.Workspace, filepath.Join(stateDir, "last-workspace")
+	workspace, last := o.Workspace, lastWorkspace(stateDir)
 	if workspace != "" {
 		if err := checkWorkspace(ctx, session, workspace); err != nil {
 			return err
@@ -142,11 +169,9 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 	} else if b, err := os.ReadFile(last); err == nil {
 		workspace = strings.TrimSpace(string(b))
 	}
-	backend := o.Backend
-	if backend == nil {
-		if backend, err = term.Open(o.TermOptions...); err != nil {
-			return fmt.Errorf("cannot open the terminal: %w", err)
-		}
+	backend, err := o.open()
+	if err != nil {
+		return err
 	}
 	// the plugins sit beside the config ($XDG_CONFIG_HOME/autodoc/plugins), their logs in the state
 	// directory beside the daemon's
@@ -160,37 +185,70 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 	if installed == nil {
 		installed = InstalledVersion
 	}
+	opts := launchFolders(o.options(backend), filepath.Dir(configPath), stateDir)
+	opts.AboutInfo, opts.Workspace, opts.Installed, opts.Plugins, opts.ConfigPath = info, workspace, installed, plugins, configPath
+	// a convenience for the next start: nothing depends on it being written
+	opts.Remember = func(name string) { _ = os.WriteFile(last, []byte(name+"\n"), 0o600) }
+	host, err := New(session, opts)
+	if err != nil {
+		return err
+	}
+	return host.Run(ctx)
+}
+
+// launchProduct is Launch for o.Product. No config of AutoDoc's is read, and the daemon is not
+// called before the UI runs: a mismatch, or a workspace the daemon lacks, is said in the UI, where
+// a restart can be asked.
+func launchProduct(ctx context.Context, o LaunchOptions) error {
+	p := o.Product
+	if err := p.valid(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(p.StateDir, 0o700); err != nil {
+		return err
+	}
+	backend, err := o.open()
+	if err != nil {
+		return err
+	}
+	opts := o.options(backend)
+	opts.Workspace, opts.Installed = o.Workspace, p.installed().version
+	opts.AboutInfo = AboutInfo{Version: o.Version, BuildDate: o.BuildDate, Plugins: filepath.Join(p.ConfigDir, "plugins")}
+	host, err := New(productSession(p), productOptions(opts, p))
+	if err != nil {
+		return err
+	}
+	return host.Run(ctx)
+}
+
+// open is the backend to run on: the one given, else the terminal.
+func (o LaunchOptions) open() (tuicore.Backend, error) {
+	if o.Backend != nil {
+		return o.Backend, nil
+	}
+	b, err := term.Open(o.TermOptions...)
+	if err != nil {
+		return nil, fmt.Errorf("cannot open the terminal: %w", err)
+	}
+	return b, nil
+}
+
+// options are the host's that o gives as they are, on backend, whichever program runs.
+func (o LaunchOptions) options(backend tuicore.Backend) Options {
 	appOpts := []tuicore.AppOption{tuicore.WithBackend(backend)}
 	if o.DebugRecorder != nil {
 		appOpts = append(appOpts, tuicore.WithTrace(feature.TraceTo(o.DebugRecorder)))
 	}
-	host, err := New(session, Options{
-		Backend:   backend,
-		GUI:       o.GUI,
-		About:     o.About,
-		AboutInfo: info,
-		App:       appOpts,
-		Dev:       o.Dev,
-		Layout:    o.Layout,
-		Workspace: workspace,
-		// a convenience for the next start: nothing depends on it being written
-		Remember:      func(name string) { _ = os.WriteFile(last, []byte(name+"\n"), 0o600) },
-		Installed:     installed,
-		Profiler:      o.Profiler,
-		Plugins:       plugins,
-		Registrations: o.Registrations,
-		AgentDir:      filepath.Join(stateDir, "agent"),
-		RecoveryDir:   filepath.Join(stateDir, "recovery"),
-		RendererFile:  filepath.Join(stateDir, guiRendererName),
-		TitleBarFile:  filepath.Join(stateDir, guiTitleBarName),
-		TitleBar:      o.TitleBar,
-		CrashDir:      filepath.Join(stateDir, "crash"),
-		EditorDir:     filepath.Join(stateDir, "editor"),
-		// the user's Lua commands, beside the config as the plugins are
-		LuaDir:          filepath.Join(filepath.Dir(configPath), "lua"),
-		ConfigPath:      configPath,
-		ThemeDir:        filepath.Join(filepath.Dir(configPath), "themes"),
-		KeymapFile:      filepath.Join(filepath.Dir(configPath), "keymap.xml"),
+	return Options{
+		Backend:         backend,
+		GUI:             o.GUI,
+		About:           o.About,
+		App:             appOpts,
+		Dev:             o.Dev,
+		Layout:          o.Layout,
+		Profiler:        o.Profiler,
+		Registrations:   o.Registrations,
+		TitleBar:        o.TitleBar,
 		ProgramOptions:  o.ProgramOptions,
 		NoteFile:        o.NoteFile,
 		NoteTranslator:  o.NoteTranslator,
@@ -198,11 +256,7 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 		FontFamilies:    o.FontFamilies,
 		DefaultCellFont: o.DefaultCellFont,
 		Chart:           o.Chart,
-	})
-	if err != nil {
-		return err
 	}
-	return host.Run(ctx)
 }
 
 // checkWorkspace connects (starting the daemon when nothing answers) and refuses a workspace the
@@ -241,8 +295,10 @@ func InstalledVersion() (string, error) {
 }
 
 // versionOf is what the autodoc at exe says its version is.
-func versionOf(exe string) (string, error) {
-	out, err := exec.Command(exe, "--version").Output()
+func versionOf(exe string, env ...string) (string, error) {
+	cmd := exec.Command(exe, "--version")
+	cmd.Env = env // none: this process's
+	out, err := cmd.Output()
 	if err != nil {
 		return "", err
 	}

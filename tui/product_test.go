@@ -1,0 +1,350 @@
+package tui
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/rpc"
+	"github.com/yongjohnlee80/autodoc/tui/feature"
+)
+
+// ANOTHER PROGRAM ON THE INSTALLED AUTODOC'S DAEMON. The program is the stand-in of
+// productgrants_test.go, its installed autodoc installed_test.go's: each cell scripts what that
+// binary answers, and plays the daemons itself.
+
+// productRig is a program with a scripted installed autodoc.
+type productRig struct {
+	p   *Product
+	dir string // the installed autodoc's script
+}
+
+// newProductRig is one whose installed autodoc is version v and serves this build's protocol.
+func newProductRig(t *testing.T, v string) *productRig {
+	t.Helper()
+	inst, dir := scriptedAutodoc(t, "", nil)
+	g := &productRig{p: standInProduct(t), dir: dir}
+	g.p.Autodoc, g.p.env = inst.bin, inst.env
+	g.says(t, "stdout--version", "autodoc "+v+"\n")
+	g.serves(t, rpc.MinProtocol, rpc.Protocol)
+	return g
+}
+
+// says writes one file of the script. It is renamed into place, so a run never reads half of it.
+func (g *productRig) says(t *testing.T, name, text string) {
+	t.Helper()
+	part := filepath.Join(t.TempDir(), "part")
+	if err := os.WriteFile(part, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(part, filepath.Join(g.dir, name)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (g *productRig) serves(t *testing.T, oldest, newest int64) {
+	t.Helper()
+	g.says(t, "stdout--contracts", fmt.Sprintf(`{"min_protocol":%d,"protocol":%d}`, oldest, newest))
+}
+
+// finds has the installed autodoc name the daemon on sock, as its hello describes it.
+func (g *productRig) finds(t *testing.T, sock string) rpc.ProbeInfo {
+	t.Helper()
+	info, err := rpc.Probe(context.Background(), ipc.Network, sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.names(t, printedDaemon{Address: sock, StoreID: info.StoreID, Engine: info.Engine, Schema: info.Schema, Instance: info.Instance})
+	return info
+}
+
+// names has the installed autodoc name d.
+func (g *productRig) names(t *testing.T, d printedDaemon) {
+	t.Helper()
+	line, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.says(t, "stdout--ensure", string(line))
+	g.says(t, "stdout--restart", string(line))
+}
+
+// restarts are the runs that asked for a restart.
+func (g *productRig) restarts(t *testing.T) [][]string {
+	t.Helper()
+	return slices.DeleteFunc(ranWith(t, g.dir), func(argv []string) bool { return !slices.Contains(argv, "--restart") })
+}
+
+func (g *productRig) run(t *testing.T) *running {
+	t.Helper()
+	return runTUI(t, productSession(g.p), productOptions(Options{Installed: g.p.installed().version}, g.p))
+}
+
+// refused waits for the mismatch dialog, and answers what it says and whether it offers a restart.
+func (r *running) refused(t *testing.T) (string, bool) {
+	t.Helper()
+	r.waitWithin(t, "the mismatch dialog", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.mismatchOpen && !r.h.connecting }) })
+	return r.source("App.mismatchQuestion"), r.source("App.canRestartMismatch") == "true"
+}
+
+func restartRun(instance string) []string {
+	return []string{"--print-daemon", "--restart", "--instance", instance, "--serves", strconv.FormatInt(rpc.Protocol, 10)}
+}
+
+// TestAProductsRestartIsTheInstalledAutodocs: a daemon older than the program's protocol refuses it.
+// The dialog names what is needed, what runs and what is installed. Not Now leaves the daemon
+// running and the window open. System › Restart backend… asks again, and Yes has the installed
+// autodoc restart that run and no other: this program sends the daemon no shutdown itself. The
+// window is then on the daemon that serves.
+func TestAProductsRestartIsTheInstalledAutodocs(t *testing.T) {
+	t.Parallel()
+	sock := restartSock(t)
+	old := otherDaemonAs(t, sock, rpc.Protocol-1, "run-old")
+	g := newProductRig(t, "v2")
+	g.names(t, printedDaemon{Address: sock, Instance: "run-old"})
+	r := g.run(t)
+	said, offered := r.refused(t)
+	for _, want := range []string{"Stand-in needs AutoDoc protocol", fmt.Sprintf("autodoc v-p%d", rpc.Protocol-1), "autodoc v2", "Save your work first"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the dialog says %q, without %q", said, want)
+		}
+	}
+	if !offered {
+		t.Fatal("no restart is offered, though the installed autodoc serves this protocol")
+	}
+	r.s.WaitFor(t, "the dialog's answers", func(sc string) bool {
+		return strings.Contains(sc, "Not Now") && strings.Contains(sc, "Retry") && strings.Contains(sc, "Restart Now") && !strings.Contains(sc, "Quit")
+	})
+	r.keys(t, esc())
+	r.waitWithin(t, "Not Now", daemonWait, func() bool { return onLoop(r, func() bool { return !r.h.mismatchOpen }) })
+	if n := len(g.restarts(t)); n != 0 {
+		t.Fatalf("Not Now ran %d restarts", n)
+	}
+	r.h.p.Post(r.h.startRestart)
+	r.s.WaitFor(t, "the question", func(sc string) bool { return strings.Contains(flat(sc), "starts again as autodoc v2") })
+	g.says(t, "wait--restart", "") // until this cell has done what the installed autodoc would
+	r.keys(t, key('y'))
+	r.waitWithin(t, "the installed autodoc's restart", daemonWait, func() bool { return len(g.restarts(t)) == 1 })
+	if n := old.shutdowns.Load(); n != 0 {
+		t.Errorf("the program sent the daemon %d shutdowns itself", n)
+	}
+	old.end()
+	startDaemonWith(t, sock, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{version: "v2"})
+	g.finds(t, sock)
+	g.says(t, "go--restart", "")
+	r.s.WaitForText(t, fmt.Sprintf("backend restarted: autodoc v-p%d → v2", rpc.Protocol-1))
+	if got := g.restarts(t); len(got) != 1 || !slices.Equal(got[0], restartRun("run-old")) {
+		t.Errorf("the installed autodoc was run with %q, want one restart of the run shown", got)
+	}
+}
+
+// TestAProductIsOfferedNoRestartThatWouldNotHelp: the daemon is left running, and the dialog says
+// what to update, when the installed autodoc serves this protocol no more than the running one,
+// when its range cannot be read, when the daemon names no run, and when the daemon is the newer.
+// Retry looks for the daemon again: by then one that serves runs.
+func TestAProductIsOfferedNoRestartThatWouldNotHelp(t *testing.T) {
+	for _, c := range []struct {
+		name, instance string
+		proto          int64
+		script         func(t *testing.T, g *productRig)
+		says           string
+	}{
+		{"the installed one is as old", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "the installed autodoc v2 does not serve it either"},
+		{"its range cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1") }, "the installed autodoc v2 does not serve it either"},
+		{"the daemon names no run", "", rpc.Protocol - 1, nil, "does not say which run it is"},
+		{"the daemon is newer", "run-new", rpc.Protocol + 1, nil, "Update this program"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			sock := restartSock(t)
+			d := otherDaemonAs(t, sock, c.proto, c.instance)
+			g := newProductRig(t, "v2")
+			if c.script != nil {
+				c.script(t, g)
+			}
+			g.names(t, printedDaemon{Address: sock, Instance: c.instance})
+			r := g.run(t)
+			said, offered := r.refused(t)
+			if offered || !strings.Contains(said, c.says) {
+				t.Errorf("a restart offered: %v; the dialog says %q, want %q in it", offered, said, c.says)
+			}
+			onLoop(r, func() bool { r.h.restartMismatch(); return true }) // one that reaches the host all the same
+			d.end()
+			startDaemonWith(t, sock, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{version: "v-new"})
+			g.finds(t, sock)
+			r.h.p.Post(r.h.retryMismatch)
+			r.waitWithin(t, "the daemon that serves", daemonWait, func() bool {
+				return onLoop(r, func() bool { return r.h.connected && !r.h.mismatchOpen })
+			})
+			if n := d.shutdowns.Load(); n != 0 || len(g.restarts(t)) != 0 {
+				t.Errorf("%d shutdowns sent and %q run, want the daemon left alone", n, g.restarts(t))
+			}
+		})
+	}
+}
+
+// TestAProductsRestartThatStopsNothing: another run holds the store by now, or the installed build
+// was replaced by one that does not serve this program. Nothing was stopped, the user is told, and
+// the window asks for the daemon again: what it finds is said in its own turn, a restart offered
+// again when there is one to offer.
+func TestAProductsRestartThatStopsNothing(t *testing.T) {
+	for _, c := range []struct {
+		name, exit, told string
+		offered          bool
+	}{
+		{"another run", strconv.Itoa(exitInstanceChanged), "the backend is another by now, so nothing was stopped", true},
+		{"a build that does not serve", strconv.Itoa(exitCannotServe), "does not serve this program's protocol", false},
+		{"a start that failed", "1", "the new one did not start", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			sock := restartSock(t)
+			d := otherDaemonAs(t, sock, rpc.Protocol-1, "run-old")
+			g := newProductRig(t, "v2")
+			g.names(t, printedDaemon{Address: sock, Instance: "run-old"})
+			g.says(t, "exit--restart", c.exit)
+			g.says(t, "stderr--restart", "the new one did not start\n")
+			r := g.run(t)
+			if _, offered := r.refused(t); !offered {
+				t.Fatal("no restart offered at first")
+			}
+			if !c.offered {
+				g.serves(t, rpc.MinProtocol, rpc.Protocol-1) // replaced while the dialog was open
+			}
+			r.h.p.Post(r.h.restartMismatch)
+			r.waitKept(t, c.told)
+			if _, offered := r.refused(t); offered != c.offered {
+				t.Errorf("a restart offered afterwards: %v, want %v", offered, c.offered)
+			}
+			if n := d.shutdowns.Load(); n != 0 || len(g.restarts(t)) != 1 {
+				t.Errorf("%d shutdowns sent and %q run, want one restart that stopped nothing", n, g.restarts(t))
+			}
+		})
+	}
+}
+
+// TestAProductRestartsTheBackendItIsOn: System › Restart backend… of the connected daemon names the
+// version installed now and that run. The window reconnects to the daemon that took its place, told
+// to it by the installed autodoc, at another address here.
+func TestAProductRestartsTheBackendItIsOn(t *testing.T) {
+	t.Parallel()
+	notes := map[string][]string{"kb": {"a.md", "a\n"}}
+	first, second := restartSock(t), restartSock(t)
+	a := startDaemonWith(t, first, notes, daemonOpts{version: "v1"})
+	g := newProductRig(t, "v2")
+	was := g.finds(t, first)
+	r := g.run(t)
+	r.ready(t)
+	r.h.p.Post(r.h.startRestart)
+	r.s.WaitFor(t, "the question", func(sc string) bool {
+		return strings.Contains(flat(sc), "Restart the backend (autodoc v1)?") && strings.Contains(flat(sc), "as autodoc v2")
+	})
+	g.says(t, "wait--restart", "")
+	r.keys(t, key('y'))
+	r.waitWithin(t, "the installed autodoc's restart", daemonWait, func() bool { return len(g.restarts(t)) == 1 })
+	startDaemonWith(t, second, notes, daemonOpts{version: "v2"})
+	g.finds(t, second)
+	a.stop()
+	g.says(t, "go--restart", "")
+	r.waitWithin(t, "the daemon that took its place", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.connected && r.h.session.Version() == "v2" })
+	})
+	if got := g.restarts(t); !slices.Equal(got[0], restartRun(was.Instance)) {
+		t.Errorf("the installed autodoc was run with %q, want a restart of the run the window was on", got)
+	}
+	if got := r.source("App.aboutSocket"); got != second {
+		t.Errorf("About names the daemon at %q, want %q", got, second)
+	}
+}
+
+// ownFeature is a program's own feature, with a command.
+type ownFeature struct{ c feature.Core }
+
+func (ownFeature) Name() string          { return "standin-own" }
+func (ownFeature) State() map[string]any { return map[string]any{"App.standInSays": "here"} }
+func (ownFeature) Commands() map[string]feature.Command {
+	return map[string]feature.Command{"App.standInGo": feature.None(func() {})}
+}
+func (f ownFeature) Catalog() []feature.Entry {
+	return []feature.Entry{feature.Builtin("standin.go", "go", "App.standInGo()", func() { f.c.Notify("the program's own") })}
+}
+
+// TestAProductsWindowIsItsOwn: the program's feature is in, and AutoDoc's agents, their crew and
+// their inbox are out: no command of theirs is listed, and one a layout still names does nothing.
+// The program's folders hold what AutoDoc's do for AutoDoc, no update is looked for, and About is
+// the program's. AutoDoc's own window has none of this changed.
+func TestAProductsWindowIsItsOwn(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+	p := standInProduct(t)
+	p.Features = func(c feature.Core) []feature.Feature { return []feature.Feature{ownFeature{c}} }
+	theirs := []string{"agent.toggle", "agent.setup", "prefs.agent_profiles", "agent.bell"}
+	r := runTUI(t, NewSession(d.sock, nil).As(p.Name).NoOlder(), productOptions(Options{AboutInfo: AboutInfo{Version: "v9"}}, p))
+	r.ready(t)
+	listed := func(r *running, id string) bool {
+		return onLoop(r, func() bool { return r.h.reg.Catalog.Lookup(id) != nil })
+	}
+	if !listed(r, "standin.go") || r.source("App.standInSays") != "here" {
+		t.Error("the program's own feature is not in its window")
+	}
+	for _, id := range theirs {
+		if listed(r, id) {
+			t.Errorf("%s is listed in another program's window", id)
+		}
+	}
+	if err := onLoop(r, func() error { return r.h.reg.Handlers["App.toggleAgent"](nil) }); err != nil {
+		t.Errorf("a layout's App.toggleAgent(): %v", err)
+	}
+	if onLoop(r, func() bool { return r.h.panelOpen["agent"] || r.h.mismatchOpen }) || r.source("App.agentShown") != "false" {
+		t.Error("App.toggleAgent() opened the agents' panel")
+	}
+	h := r.h
+	if h.cfgDir != p.ConfigDir || h.graphUserFile != filepath.Join(p.ConfigDir, "graph.toml") || h.releaseVersion() != "" || h.canUpdate() {
+		t.Errorf("the protected folder %q, the graph file %q, the version to update %q", h.cfgDir, h.graphUserFile, h.releaseVersion())
+	}
+	if got := r.source("App.aboutHeadline"); got != "Stand-in v9" {
+		t.Errorf("About is headed %q", got)
+	}
+	r.waitWithin(t, "the workspace remembered in the program's own folder", daemonWait, func() bool {
+		b, _ := os.ReadFile(lastWorkspace(p.StateDir))
+		return strings.TrimSpace(string(b)) == "kb"
+	})
+
+	own := runTUI(t, NewSession(d.sock, nil), Options{AboutInfo: AboutInfo{Version: "v9"}})
+	own.ready(t)
+	for _, id := range theirs {
+		if !listed(own, id) {
+			t.Errorf("%s is not listed in AutoDoc's own window", id)
+		}
+	}
+	if got := own.source("App.aboutHeadline"); got != "AutoDoc v9" {
+		t.Errorf("AutoDoc's About is headed %q", got)
+	}
+}
+
+// TestAProductSaysWhoItIs: a program without a name or a title, one under AutoDoc's own names, and
+// one whose folders or whose autodoc are not absolute paths is refused before anything runs.
+func TestAProductSaysWhoItIs(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(*Product){
+		"no name": func(p *Product) { p.Name = "" }, "no title": func(p *Product) { p.Title = "" },
+		"AutoDoc's name": func(p *Product) { p.Name = rpc.TUIName }, "no autodoc": func(p *Product) { p.Autodoc = "" },
+		"a relative config folder": func(p *Product) { p.ConfigDir = "config" }, "a relative state folder": func(p *Product) { p.StateDir = "state" },
+	} {
+		p := standInProduct(t)
+		change(p)
+		if err := p.valid(); err == nil {
+			t.Errorf("%s: not refused", name)
+		}
+		if err := Launch(context.Background(), LaunchOptions{Product: p}); err == nil {
+			t.Errorf("%s: launched", name)
+		}
+	}
+}

@@ -35,6 +35,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -148,7 +149,9 @@ type Host struct {
 	prefsSetMeanwhile              map[string]string
 	prefsReread                    bool
 	connected                      bool // to the daemon: the status line shows while not (prefs.go)
+	connecting                     bool // a Connect is out: one at a time (session.go)
 	mismatchOpen, mismatchRecovery bool
+	installedNow                   installedBuild // another program's installed autodoc, as last asked (productrestart.go)
 	// the registrations (registrations.go): this binary's, the daemon's, and the kinds a file is
 	// read as, which are the daemon's; whether the restart was offered, a mismatch that cannot be
 	// offered noted, and a restart for them, or any restart, accepted, this session
@@ -600,7 +603,11 @@ func newHost(session *Session, opt Options) *Host {
 	h.crewInbox, h.inboxView = crew.NewInbox(core{h}, h.agents.RaiseSession, h.crew.TookJob)
 	h.agents.Inbox = h.crewInbox
 	h.grantsView = crew.NewGrantsView(core{h}) // one for the program: the registry is built again, the dialog is not
-	if opt.ConfigPath != "" {
+	if opt.Product != nil {
+		h.cfgDir = opt.Product.ConfigDir
+		h.graphUserFile = filepath.Join(h.cfgDir, "graph.toml")
+		h.seams.offerAgentSetup = false // it starts no agent yet
+	} else if opt.ConfigPath != "" {
 		h.graphUserFile = filepath.Join(filepath.Dir(opt.ConfigPath), "graph.toml")
 		// absolute: the daemon refuses a gated call whose protect is relative, rather than protect nothing
 		h.cfgDir = filepath.Dir(opt.ConfigPath)
@@ -629,6 +636,13 @@ func (h *Host) attach(p *tuidecl.Program) error {
 	var ok bool
 	if h.editor, ok = tuidecl.FindAs[editorWidget](p, "editor"); !ok {
 		return errors.New("main.qml declares no Editor with id: editor")
+	}
+	if h.product != nil {
+		for _, id := range productDialogs {
+			if !h.declares(id) {
+				return fmt.Errorf("main.qml declares no dialog with id: %s", id)
+			}
+		}
 	}
 	h.core = h.editor.Core()
 	h.active.buf = h.core.Buffer()     // buffer 1 is what the editor shows already
@@ -707,6 +721,7 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 	h.cat.Tr = h.trOr                                             // the command line's help in the UI's language (language.go)
 	h.cat.Gated = func() bool { return h.authorityNow().gated() } // a user-only entry is refused to a gated script's run (authority.go)
 	cmds, err := h.keys.Commands()
+	cmds = append(cmds, h.leftOutKeys(cmds)...)
 	if err != nil {
 		panic(err) // the registry's check refuses it first: a build that cannot start
 	}

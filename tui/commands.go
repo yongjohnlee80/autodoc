@@ -130,6 +130,7 @@ func (h *Host) commands() map[string]feature.Command {
 		"App.updateAutoDoc":           feature.None(h.updateAutoDoc),
 		"App.restartMismatch":         feature.None(h.restartMismatch),
 		"App.quitMismatch":            feature.None(h.quitMismatch),
+		"App.retryMismatch":           feature.None(h.retryMismatch),
 		"App.restartForRegistrations": feature.None(h.restartForRegistrations),
 
 		// the preferences

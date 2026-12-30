@@ -118,3 +118,20 @@ func TestTheWindowOpensAsTheTitleBarMirrorSays(t *testing.T) {
 		t.Fatalf("mirror %q: the launch asks for AutoDoc's bar %v, decorations on %v (chosen %v), title %q; want the bar, and a window titled AutoDoc that asks for no frame of the system's", tui.TitleBarOwn, bar, on, set, title)
 	}
 }
+
+// TestAnotherProgramsWindowIsTitledAndMirroredByItself: with a Product the window has its title, and
+// its title bar and renderer are read from the program's own state folder, never through a config.
+func TestAnotherProgramsWindowIsTitledAndMirroredByItself(t *testing.T) {
+	p := &tui.Product{Name: "standin", Title: "Stand-in", StateDir: t.TempDir()}
+	o := tui.LaunchOptions{Product: p, ConfigPath: filepath.Join(t.TempDir(), "absent.toml")}
+	if got := filepath.Dir(o.RendererFile()); got != p.StateDir {
+		t.Errorf("the renderer is read from %q, want %q", got, p.StateDir)
+	}
+	if err := os.WriteFile(o.TitleBarFile(), []byte(tui.TitleBarOwn+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, opts := windowFor(o)
+	if w := gui.ResolveOptions(opts...); !got.TitleBar || w.Title() != "Stand-in" {
+		t.Errorf("its own title bar %v, titled %q; want the mirror's bar and the program's title", got.TitleBar, w.Title())
+	}
+}

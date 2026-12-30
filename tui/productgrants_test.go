@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"os"
+	"path/filepath"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -20,10 +22,26 @@ import (
 // standInName is the program the cells run the UI as.
 const standInName = "standin"
 
+// standInProduct is a program that is not AutoDoc, with folders of its own.
+func standInProduct(t *testing.T) *Product {
+	t.Helper()
+	dir := t.TempDir()
+	p := &Product{Name: standInName, Title: "Stand-in", Autodoc: filepath.Join(dir, "autodoc"), ConfigDir: filepath.Join(dir, "config"), StateDir: filepath.Join(dir, "state")}
+	for _, d := range []string{p.ConfigDir, p.StateDir} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.valid(); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 // runProduct is runTUI as another program than AutoDoc, on d, with its grants read.
 func runProduct(t *testing.T, sess *Session) *running {
 	t.Helper()
-	r := runTUI(t, sess.As(standInName).NoOlder(), Options{Product: &Product{Name: standInName}})
+	r := runTUI(t, sess.As(standInName).NoOlder(), productOptions(Options{}, standInProduct(t)))
 	r.waitWithin(t, "the program's grants", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.luaPrefsRead }) })
 	return r
 }
@@ -306,7 +324,7 @@ func TestARequestWaitsForTheGrantsAlreadyGiven(t *testing.T) {
 	sess, g := NewSession(d.sock, nil), &held{}
 	sess.SetBeforeCall(g.wait)
 	g.shut("grants.list")
-	r := runTUI(t, sess.As(standInName).NoOlder(), Options{Product: &Product{Name: standInName}})
+	r := runTUI(t, sess.As(standInName).NoOlder(), productOptions(Options{}, standInProduct(t)))
 	for _, when := range []string{"at the start", "after a reconnect"} {
 		r.waitWithin(t, "the preferences, "+when, daemonWait, func() bool {
 			return onLoop(r, func() bool {
@@ -727,6 +745,9 @@ func TestARefusedStartWaitsForItsOwnStore(t *testing.T) {
 	}
 }
 
+// launchPlugins is o with pl, the cell's own plugins, in place of the program's folder.
+func launchPlugins(o Options, pl Plugins) Options { o.Plugins = pl; return o }
+
 // TestAnotherStoreDecidesTheStartsAgain: a plugin that starts with the program is refused over store
 // A, and that is stored. The daemon that comes next serves store B, which allows it: it starts,
 // though the program was not started again.
@@ -737,7 +758,7 @@ func TestAnotherStoreDecidesTheStartsAgain(t *testing.T) {
 	sock := restartSock(t)
 	notes := map[string][]string{"kb": {"a.md", "a\n"}}
 	a := startDaemonWith(t, sock, notes, daemonOpts{version: "vA"})
-	r := runTUI(t, NewSession(sock, nil).As(standInName).NoOlder(), Options{Product: &Product{Name: standInName}, Plugins: Plugins{Dir: dir, LogDir: t.TempDir(), Socket: sock}})
+	r := runTUI(t, NewSession(sock, nil).As(standInName).NoOlder(), launchPlugins(productOptions(Options{}, standInProduct(t)), Plugins{Dir: dir, LogDir: t.TempDir(), Socket: sock}))
 	stopPluginRunsAtTheEnd(t, r)
 	r.waitWithin(t, "the card over A", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.asker.Pending && r.h.launchAsking["atstart"] }) })
 	onLoop(r, func() bool { r.h.asker.Rejected(); r.h.asker.Closed(); return true })
@@ -751,7 +772,7 @@ func TestAnotherStoreDecidesTheStartsAgain(t *testing.T) {
 // copy, and a failed revoke's mark, stay. One of another generation is not kept either. A newer one
 // without the key ends the mark, so a later grant of it by any window holds.
 func TestAnAnswerOlderThanTheCopyEndsNothing(t *testing.T) {
-	h := newHost(NewSession("unused", nil), Options{Product: &Product{Name: standInName}})
+	h := newHost(NewSession("unused", nil), productOptions(Options{}, standInProduct(t)))
 	k := grantKey{"s", "a"}
 	with := func(rev int64, on bool) store.Grants {
 		out := store.Grants{Rev: rev, Holders: map[string]map[string]bool{}}

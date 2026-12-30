@@ -126,7 +126,7 @@ func golibVersion() string {
 // reportFatal is a panic golib would not contain, Run having returned it: its crash report, and a
 // note for the next start to say where it is.
 func (h *Host) reportFatal(pe *tuicore.PanicError) error {
-	name, value := panicSource(pe.Value, "AutoDoc")
+	name, value := panicSource(pe.Value, h.product.title())
 	path, err := h.writeCrash(crashReport{name: name, value: value, stack: pe.Stack, fatal: true})
 	if err != nil {
 		return fmt.Errorf("writing the crash report: %w", err)

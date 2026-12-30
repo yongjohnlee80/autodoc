@@ -245,6 +245,30 @@ meanwhile.
 
 In the code: `core/store/grants.go`, `rpc/grants.go`, `tui/productgrants.go`
 
+## Another program runs the UI
+
+A program that is not AutoDoc can run AutoDoc's UI, in a terminal or in a window, with a layout and
+features of its own (`app.RunProduct`, `tui.Product`). It is a client of the installed AutoDoc's
+daemon and never a daemon itself.
+
+- **The installed AutoDoc names the daemon.** The program is given that binary's path, and asks it
+  where the daemon is at every connect. It never reads AutoDoc's config, and holds to its own
+  protocol: a daemon that does not serve it is refused, not spoken to in an older one.
+- **Its files are its own.** Plugins, scripts, themes, the keymap and `graph.toml` are read from the
+  program's config folder, which a gated script may not write. What the UI keeps between runs goes
+  in its state folder. Both are absolute paths.
+- **AutoDoc's agents and their mail are left out.** Their keys and commands are not in the window.
+  What a layout may still name of them stays, and does nothing, so AutoDoc's own views can be used.
+- **No update is offered.** The look for a newer AutoDoc, and Update in About, are AutoDoc's.
+- **A build's chunkers and formats are not compared with the daemon's**: the daemon is the installed
+  AutoDoc's, and a restart would bring the same ones back.
+- **A layout must declare three things**: the page, an `Editor` with the id `editor`; `confirm`, the
+  card a yes-or-no question is asked in; and `mismatch`, the dialog that says why a daemon refuses
+  the program. The rest is the program's choice. A dialog of AutoDoc's it leaves out is never opened,
+  the ones of a first run included.
+
+In the code: `app/product.go`, `tui/product.go`, `tui/productrestart.go`, `tui/installed.go`
+
 ## A gated script's files stay in the workspace
 
 A gated script may use `file.*` and every other path verb, but only inside the workspace: reads

@@ -21,6 +21,8 @@ func (h *Host) state() map[string]any {
 		"App.statusCenter":       "",
 		"App.mismatchQuestion":   "",
 		"App.canRestartMismatch": false,
+		"App.isProduct":          h.product != nil, // another program than AutoDoc (product.go)
+		"App.productTitle":       h.product.title(),
 		// the registration restart's question (registrations.go)
 		"App.registrationQuestion":    "",
 		"App.canRestartRegistrations": false,
@@ -241,17 +243,27 @@ func (h *Host) setWhere(where string) {
 	h.set("App.statusLeft", mode+"  "+where)
 }
 
+// declares is whether the layout has a node with this id.
+func (h *Host) declares(id string) bool { _, ok := h.p.Find(id); return ok }
+
 // open opens a dialog the layout declares, by id.
 // Every dialog opened or closed here supersedes a manager dialog whose fresh read is still on its
 // way (withCurrent): the user has gone elsewhere, and the late answer must not pull them back.
+// Another program's layout has the dialogs it wants: one it leaves out is not opened (product.go).
 func (h *Host) open(id string) {
 	h.dialogSeq++
+	if h.product != nil && !h.declares(id) {
+		return
+	}
 	h.keep(h.p.Call(id, "open"))
 }
 
 // closeDialog closes a dialog the layout declares, by id.
 func (h *Host) closeDialog(id string) {
 	h.dialogSeq++
+	if h.product != nil && !h.declares(id) {
+		return
+	}
 	h.keep(h.p.Call(id, "close"))
 }
 

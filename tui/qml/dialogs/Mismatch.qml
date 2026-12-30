@@ -7,7 +7,8 @@ Dialog {
     dim: true
     Text { wrapMode: Tui.WordWrap; text: App.mismatchQuestion }
     DialogButtonBox {
-        Button { text: qsTrId("autodoc.dialog.mismatch.quit"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        Button { text: App.isProduct ? qsTrId("autodoc.dialog.mismatch.not_now") : qsTrId("autodoc.dialog.mismatch.quit"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        Button { text: qsTrId("autodoc.dialog.mismatch.retry"); visible: App.isProduct; DialogButtonBox.buttonRole: DialogButtonBox.ActionRole; onClicked: App.retryMismatch() }
         Button { text: qsTrId("autodoc.dialog.mismatch.restart_now"); visible: App.canRestartMismatch; DialogButtonBox.buttonRole: DialogButtonBox.ActionRole; onClicked: App.restartMismatch() }
     }
     onRejected: App.quitMismatch()

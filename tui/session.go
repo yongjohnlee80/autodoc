@@ -13,10 +13,18 @@ func (h *Host) start() {
 	h.setConnected(false)
 	h.setWhere("autodoc [connecting]")
 	h.notifyOngoing(toastConnection, h.trf("autodoc.notice.session.connecting_to", h.session.Address()))
+	connect := h.session.Connect
 	if h.product != nil {
 		h.dropGrants()
+		connect = h.connectProduct
 	}
-	do(h, h.session.Connect, func(err error) {
+	h.connecting = true
+	do(h, connect, func(err error) {
+		h.connecting = false
+		var refused *refusedError
+		if errors.As(err, &refused) {
+			h.installedNow = refused.installed
+		}
 		if err != nil {
 			h.setWhere("autodoc [disconnected]")
 			// the status line has room for the reason; About has room for the paths
@@ -26,6 +34,10 @@ func (h *Host) start() {
 			case errors.As(err, &me) && me.Server < me.Client:
 				h.setWhere("autodoc [older backend]")
 				h.notifyOngoing(toastConnection, h.trf("autodoc.notice.session.the_backend_is_autodoc_protocol_older_than_this", me.Version, me.Server, me.Client))
+				h.showMismatch(me)
+			case errors.As(err, &me) && h.product != nil:
+				h.setWhere("autodoc [newer backend]")
+				h.notifyOngoing(toastConnection, h.trf("autodoc.text.product.needs_an_update", h.product.Title, me.Client, me.Version, me.Server))
 				h.showMismatch(me)
 			case errors.As(err, &me):
 				h.setWhere("autodoc [newer backend]")
@@ -70,6 +82,7 @@ func (h *Host) start() {
 		h.dropOtherStoresPrefs()
 		h.loadPrefs()
 		if h.product != nil {
+			h.set("App.aboutSocket", h.session.Address()) // told at each connect, and not before
 			h.adoptGrants()
 		}
 		h.loadStageRanker(false)
