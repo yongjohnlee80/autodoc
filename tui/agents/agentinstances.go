@@ -349,7 +349,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 			a.refuse(panel, instance, err)
 			return instance, nil
 		}
-		// an OpenCode's setup asks the program whether it takes the flag: the program it is told
+		// an OpenCode's or a Codex's setup asks the program whether it takes a flag: the program it is told
 		// and the one the terminal starts are made the same file (boundCommand)
 		if instance.line, command, err = boundCommand(a.seams.Env(), agentEnviron(a.seams.Env(), instance), dir, filled, crewKind, command); err != nil {
 			a.c.Notify(a.c.Trf("autodoc.crew.did_not_start", p.Name, err.Error()))

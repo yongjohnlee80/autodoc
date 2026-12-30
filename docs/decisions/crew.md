@@ -1103,7 +1103,10 @@ is taken. A folder that holds the script alone, before any that holds a program,
 saying to name the program by its path: PowerShell would start a file that can be asked nothing and
 is handed its arguments another way. So does a command that names a `.ps1`, and a path from a
 drive's root or a drive's own current folder, which names no one file where the line is read. A
-path that names its file is started and asked as written. Such
+path that names its file is started and asked as written. A Codex's
+line is bound the same way, since its setup asks it for `--no-daemon` where it has no server of its
+own, which is every Codex on Windows; any other kind's setup asks its program nothing its start
+depends on, and its line runs as written. Such
 an OpenCode command starts only when it says `--standalone` or `--server` itself where the word is
 known to reach OpenCode: after the word named opencode and before a bare `--`, with nothing before
 that word but `NAME=value` words (the shell's own, or `env`'s), or `mise exec`, its tools and `--`.
