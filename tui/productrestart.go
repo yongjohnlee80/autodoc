@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/rpc"
@@ -21,15 +22,26 @@ type installedBuild struct {
 	serves  bool   // it serves this program's protocol. Not when its range could not be read
 }
 
-// build asks the installed autodoc its version and its range. It runs off the loop.
-func (a installedAutodoc) build(ctx context.Context) installedBuild {
-	b := installedBuild{version: "?"}
-	if v, err := a.version(); err == nil {
-		b.version = v
-	}
+// installedAsk bounds what the installed autodoc is asked about itself, which it answers with no
+// daemon. A refusal is shown once it has answered or this has passed: a binary that hangs must not
+// hide what the daemon has already said.
+const installedAsk = 5 * time.Second
+
+// build asks the installed autodoc its version and its range, both at once, for wait at most. It runs
+// off the loop. ctx ends the runs. What was not answered in time is not known: "?", and not served.
+func (a installedAutodoc) build(ctx context.Context, wait time.Duration) installedBuild {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	version := make(chan string, 1)
+	go func() {
+		v, err := a.version(ctx)
+		if err != nil {
+			v = "?"
+		}
+		version <- v
+	}()
 	oldest, newest, err := a.protocols(ctx)
-	b.serves = err == nil && oldest <= rpc.Protocol && rpc.Protocol <= newest
-	return b
+	return installedBuild{version: <-version, serves: err == nil && oldest <= rpc.Protocol && rpc.Protocol <= newest}
 }
 
 // refusedError is a daemon's refusal of this program's protocol, with the installed build as it was
@@ -46,7 +58,7 @@ func (h *Host) connectProduct(ctx context.Context) error {
 	err := h.session.Connect(ctx)
 	var me *MismatchError
 	if errors.As(err, &me) {
-		return &refusedError{MismatchError: me, installed: h.product.installed().build(ctx)}
+		return &refusedError{MismatchError: me, installed: h.product.installed().build(ctx, h.seams.installedAsk)}
 	}
 	return err
 }
@@ -99,9 +111,9 @@ func (h *Host) startProductRestart() {
 		h.notify(h.tr("autodoc.notice.restart.restart_this_backend_does_not_say_which_run_it_is"))
 		return
 	}
-	inst := h.product.installed()
+	inst, wait := h.product.installed(), h.seams.installedAsk
 	do(h, func(ctx context.Context) feature.AnswerOf[installedBuild] {
-		return feature.Answered(inst.build(ctx), nil)
+		return feature.Answered(inst.build(ctx, wait), nil)
 	}, func(a feature.AnswerOf[installedBuild]) {
 		if a.Err() != nil {
 			h.failed(h.tr("autodoc.notice.restart.restart"), a.Err())
@@ -120,21 +132,28 @@ func (h *Host) startProductRestart() {
 
 // restartProduct is restartConfirmed for another program: the installed autodoc stops t and starts
 // in its place, or stops nothing. A connected window's reconnect is its watch's, as its connection
-// ends; one that never connected starts again here. accepted is what restartAccepted was: a restart
-// that was not made takes its mark back, so the next refusal is offered one.
+// ends, and it may come before the installed autodoc has answered, to the same run or to another. So
+// a restart is told of only once that answer names the daemon that serves and the window is on that
+// one, whichever comes first (restartSeen). accepted is what restartAccepted was: a restart that was
+// not made takes its mark back. A window left with no connection by then connects again here, so a
+// refusal it shows is asked about afresh, with the mark as it is now.
 func (h *Host) restartProduct(t restartTarget, accepted bool) {
-	h.restartFrom = t.version
+	h.restartFrom, h.restartTo = "", ""
 	h.notify(h.tr("autodoc.notice.restart.asking_the_backend_to_stop"))
 	inst := h.product.installed()
-	do(h, func(ctx context.Context) error {
-		_, err := inst.restart(ctx, t.instance)
-		return err
-	}, func(err error) {
+	do(h, func(ctx context.Context) feature.AnswerOf[client.Found] {
+		return feature.Answered(inst.restart(ctx, t.instance))
+	}, func(a feature.AnswerOf[client.Found]) {
+		err := a.Err()
 		if err != nil {
-			h.restartFrom, h.restartAccepted = "", accepted
+			h.restartAccepted = accepted
 		}
 		switch {
 		case err == nil:
+			h.restartFrom, h.restartTo = t.version, a.Value.Instance
+			if h.connected {
+				h.restartSeen()
+			}
 		case errors.Is(err, client.ErrInstanceChanged):
 			h.restartMissed(t, accepted)
 		case errors.Is(err, errCannotServe):
@@ -143,8 +162,19 @@ func (h *Host) restartProduct(t restartTarget, accepted bool) {
 		default:
 			h.failed(h.tr("autodoc.notice.restart.restart"), err)
 		}
-		if t.gen == 0 && !h.connected && !h.connecting {
+		if !h.connected && !h.connecting {
 			h.start()
 		}
 	})
+}
+
+// restartSeen tells of a product's restart when the window is on the daemon it brought up. On
+// another, the restart waits for the next connection, or is never told of: this daemon is not its.
+func (h *Host) restartSeen() bool {
+	if h.restartFrom == "" || h.restartTo == "" || h.session.Instance() != h.restartTo {
+		return false
+	}
+	h.notifyDone(toastConnection, h.trf("autodoc.notice.session.backend_restarted_autodoc", h.restartFrom, h.session.Version()))
+	h.restartFrom, h.restartTo = "", ""
+	return true
 }

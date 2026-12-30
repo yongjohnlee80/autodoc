@@ -66,7 +66,11 @@ func (h *Host) start() {
 		}
 		h.closeMismatch()
 		h.mismatchRecovery = false
-		if h.restartFrom != "" {
+		if h.product != nil {
+			if !h.restartSeen() {
+				h.notifyDone(toastConnection, h.trf("autodoc.notice.session.connected_autodoc", h.session.Version()))
+			}
+		} else if h.restartFrom != "" {
 			h.notifyDone(toastConnection, h.trf("autodoc.notice.session.backend_restarted_autodoc", h.restartFrom, h.session.Version()))
 			h.restartFrom, h.restartPID = "", 0
 		} else {

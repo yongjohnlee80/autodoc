@@ -62,6 +62,9 @@ func standInAutodoc(dir string) int {
 		time.Sleep(time.Hour) // until its context ends it
 	}
 	mode := modeOf(os.Args[1:])
+	if _, err := os.Stat(filepath.Join(dir, "hang"+mode)); err == nil {
+		time.Sleep(time.Hour) // until its context ends it
+	}
 	if _, err := os.Stat(filepath.Join(dir, "wait"+mode)); err == nil { // until the cell has done what this run is said to do
 		for i := 0; i < 1500; i++ {
 			if _, err := os.Stat(filepath.Join(dir, "go"+mode)); err == nil {
@@ -357,7 +360,7 @@ func TestAnAutodocThatIsNotInstalledSaysSo(t *testing.T) {
 	if _, _, err := a.protocols(runCtx(t)); !errors.Is(err, errNotInstalled) {
 		t.Errorf("protocols() with no binary: %v, want that it is not installed", err)
 	}
-	if _, err := a.version(); err == nil {
+	if _, err := a.version(runCtx(t)); err == nil {
 		t.Error("version() with no binary answered one")
 	}
 }
