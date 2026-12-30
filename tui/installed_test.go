@@ -220,27 +220,33 @@ func TestTheInstalledAutodocsFailureIsItsOwnWords(t *testing.T) {
 // the store, and that build does not serve the protocol. After either, nothing was stopped. With
 // no run to name, the binary is not run at all.
 func TestARestartThroughTheInstalledAutodoc(t *testing.T) {
-	want := [][]string{{"--print-daemon", "--restart", "--instance", "run-a", "--serves", strconv.FormatInt(rpc.Protocol, 10)}}
+	want := [][]string{{"--print-daemon", "--restart", "--instance", "run-old", "--serves", strconv.FormatInt(rpc.Protocol, 10)}}
 	a, dir := scriptedAutodoc(t, "", map[string]string{"stdout": printedLine})
-	if got, err := a.restart(runCtx(t), "run-a"); err != nil || got != printedFound {
+	if got, err := a.restart(runCtx(t), "run-old"); err != nil || got != printedFound {
 		t.Fatalf("restart() = %+v, %v; want the daemon that serves afterwards", got, err)
 	}
 	if runs := ranWith(t, dir); !reflect.DeepEqual(runs, want) {
 		t.Errorf("the installed autodoc was run with %q, want %q", runs, want)
+	}
+	for _, answers := range []string{printedLine, strings.Replace(printedLine, `"instance":"run-a"`, `"instance":""`, 1)} {
+		a, _ := scriptedAutodoc(t, "", map[string]string{"stdout": answers})
+		if got, err := a.restart(runCtx(t), "run-a"); !errors.Is(err, errNotRestarted) || got != (client.Found{}) {
+			t.Errorf("restart() that printed %s for the run it was to stop = %+v, %v; want errNotRestarted", answers, got, err)
+		}
 	}
 	for _, c := range []struct {
 		exit string
 		is   error
 	}{{"2", client.ErrInstanceChanged}, {"3", errCannotServe}} {
 		a, _ := scriptedAutodoc(t, "", map[string]string{"exit": c.exit, "stderr": "autodoc: restart: why\n", "stdout": printedLine})
-		got, err := a.restart(runCtx(t), "run-a")
+		got, err := a.restart(runCtx(t), "run-old")
 		if !errors.Is(err, c.is) || !strings.Contains(err.Error(), "restart: why") || got != (client.Found{}) {
 			t.Errorf("restart() of a run that exited %s = %+v, %v; want %v with the binary's words", c.exit, got, err, c.is)
 		}
 	}
 	a, _ = scriptedAutodoc(t, "", map[string]string{"exit": "1", "stderr": "autodoc: restart: the old one has not stopped\n"})
 	var failed *runError
-	if _, err := a.restart(runCtx(t), "run-a"); !errors.As(err, &failed) || errors.Is(err, client.ErrInstanceChanged) || errors.Is(err, errCannotServe) {
+	if _, err := a.restart(runCtx(t), "run-old"); !errors.As(err, &failed) || errors.Is(err, client.ErrInstanceChanged) || errors.Is(err, errCannotServe) {
 		t.Errorf("restart() of a run that failed otherwise: %v, want its own failure", err)
 	}
 	a, dir = scriptedAutodoc(t, "", map[string]string{"stdout": printedLine})

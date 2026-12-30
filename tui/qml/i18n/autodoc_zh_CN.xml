@@ -4993,6 +4993,10 @@ WHAT A KEY NEEDS
         <source>zoom is at its smallest</source>
         <translation>缩放已是最小</translation>
     </message>
+    <message id="autodoc.notice.product.a_restart_is_under_way">
+        <source>restart: one is under way already</source>
+        <translation>重启：已有一个正在进行</translation>
+    </message>
     <message id="autodoc.notice.product.the_installed_autodoc_does_not_serve">
         <source>restart: %1 needs AutoDoc protocol %2, which the installed autodoc %3 does not serve. Nothing was stopped: update AutoDoc first</source>
         <translation>重启：%1 需要 AutoDoc 协议 %2，而已安装的 autodoc %3 不支持该协议。未停止任何程序：请先更新 AutoDoc</translation>

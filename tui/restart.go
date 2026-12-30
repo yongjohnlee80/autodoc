@@ -82,7 +82,7 @@ func (h *Host) closeMismatch() {
 }
 
 func (h *Host) restartMismatch() {
-	if !h.canRestart() {
+	if !h.canRestart() || h.restarting {
 		return
 	}
 	if h.session.Stale() == nil && !h.connected {
@@ -179,6 +179,10 @@ func (h *Host) restartQuestion(running, installed string) string {
 // shutdown goes out only on a connection that is t's run's (Session.Shutdown, Session.StopStale):
 // with another daemon there by now, nothing is stopped (restartMissed).
 func (h *Host) restartConfirmed(t restartTarget) {
+	if h.product != nil && h.restarting { // asked before the one under way was confirmed
+		h.notify(h.tr("autodoc.notice.product.a_restart_is_under_way"))
+		return
+	}
 	accepted := h.restartAccepted
 	h.restartAccepted = true
 	if h.product != nil {
