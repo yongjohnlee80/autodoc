@@ -391,8 +391,8 @@ const licence = "Licensed under Apache 2.0"
 type AboutInfo struct {
 	Version   string // the program's
 	BuildDate string // the day it was built, YYYY-MM-DD; "" for none
-	Config    string // the config file
-	Log       string // the daemon's log, when --ui started it
+	Config    string // the config file, or another program's config folder
+	Log       string // the daemon's log, when --ui started it; "" is not shown
 	Plugins   string // the plugins folder
 }
 
@@ -412,11 +412,23 @@ func (h *Host) aboutText() string {
 		return h.about
 	}
 	a := h.aboutInfo
+	log := h.aboutLog()
+	if log != "" {
+		log += "\n"
+	}
 	return h.aboutHeadline() + "\n\n" +
-		h.tr("autodoc.view.about.config") + a.Config + "\n" + h.trf("autodoc.text.help.log", a.Log) + "\n" +
+		h.tr("autodoc.view.about.config") + a.Config + "\n" + log +
 		h.tr("autodoc.view.about.plugins") + a.Plugins + "\n" +
 		h.tr("autodoc.view.about.daemon_socket") + h.session.Address() + "\n\n" +
 		h.tr("autodoc.view.about.author") + author + "\n" + licence
+}
+
+// aboutLog is About's line on the daemon's log; "" where there is none to name, as in another program.
+func (h *Host) aboutLog() string {
+	if h.aboutInfo.Log == "" {
+		return ""
+	}
+	return h.trf("autodoc.text.help.log", h.aboutInfo.Log)
 }
 
 // aboutTextNow is About's plain text, with the last connect's failure when there is one.
@@ -436,7 +448,7 @@ func (h *Host) aboutState() map[string]any {
 		"App.aboutCustom":    h.about != "",
 		"App.aboutHeadline":  h.aboutHeadline(),
 		"App.aboutConfig":    a.Config,
-		"App.aboutLog":       h.trf("autodoc.text.help.log", a.Log),
+		"App.aboutLog":       h.aboutLog(),
 		"App.aboutPlugins":   a.Plugins,
 		"App.aboutSocket":    h.session.Address(),
 		"App.aboutAuthor":    author,
