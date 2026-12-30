@@ -398,10 +398,12 @@ type Core interface {
 	// Project): work asked for the one before is stale, and what shows the project follows. The
 	// program settles the KB next, on the same turn of the loop (UseWorkspace).
 	ProjectMoved()
-	// BufferText is open buffer n's text now and its count of changes, for a reader that cannot wait
+	// BufferText is open buffer n's text and its count of changes, for a reader that cannot wait
 	// for the pause (a completion asked for mid-word). A change still waiting is told to the
-	// BufferWatchers first, so they have all heard that count; asked from inside one of them, it
-	// answers ahead of those still to hear. ok is false for a buffer that is gone.
+	// BufferWatchers first, and the answer is what they have all heard: an edit one of them makes as
+	// it hears is told later, and is not in it. Asked from inside one of them, it is the text as it
+	// is, ahead of those still to hear. ok is false for a buffer that is gone, closed by one of them
+	// as it heard included.
 	BufferText(n int) (text []byte, version uint64, ok bool)
 	// Say puts a message about the page or the view on the status line, until the next.
 	Say(msg string)

@@ -154,8 +154,9 @@ type Host struct {
 	connecting                     bool              // a Connect is out: one at a time (session.go)
 	published                      map[int]published // the buffers' watchers (bufferwatch.go)
 	telling, tellAgain             bool
-	tellsBuffers                   bool   // the program runs: the watchers are told from here on (attach)
-	projectGen                     uint64 // one more each time another program's project moves (productproject.go)
+	reading                        *bufferRead // the read that has them told now, if one has
+	tellsBuffers                   bool        // the program runs: the watchers are told from here on (attach)
+	projectGen                     uint64      // one more each time another program's project moves (productproject.go)
 	kbSaid                         saidKB
 	rechecked                      uint64 // the connection whose open files were checked with no workspace entered
 	mismatchOpen, mismatchRecovery bool

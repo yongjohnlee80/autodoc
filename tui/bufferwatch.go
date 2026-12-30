@@ -73,14 +73,17 @@ func renamed(p published, now feature.Buffer, open bool) bool {
 	return p.as != now || p.open != open
 }
 
+// tells is whether there is a watcher to tell, and the program runs (attach).
+func (h *Host) tells() bool { return h.tellsBuffers && len(h.reg.BufferWatchers()) > 0 }
+
 // tellBuffers tells the watchers what differs from what they were told. A buffer in its typing pause
 // waits for that pause, but for flush, whose change is told now. Reached from inside a watcher, it
 // runs once more when all have heard, never inside.
 func (h *Host) tellBuffers(flush *openBuffer) {
-	watchers := h.reg.BufferWatchers()
-	if len(watchers) == 0 || !h.tellsBuffers {
-		return // no text is read, and nothing kept, for no one; nor before the program runs (attach)
+	if !h.tells() {
+		return // no text is read, and nothing kept, for no one
 	}
+	watchers := h.reg.BufferWatchers()
 	if h.telling {
 		h.tellAgain = true
 		return
@@ -122,6 +125,7 @@ func (h *Host) tellOnce(watchers []feature.BufferWatcher, flush *openBuffer) {
 			b.waiting = false
 			h.published[b.n] = told
 			text := []byte(b.buf.Value())
+			h.reading.heard(b, text, at)
 			switch {
 			case !known:
 				tell(func(w feature.BufferWatcher) { w.BufferOpened(now, text, at) })
@@ -130,9 +134,17 @@ func (h *Host) tellOnce(watchers []feature.BufferWatcher, flush *openBuffer) {
 			default:
 				tell(func(w feature.BufferWatcher) { w.BufferChanged(now, text, at) })
 			}
-		} else if p.as != now { // its path is known now
-			p.as = now
-			h.published[b.n] = p
+		} else {
+			if p.as != now { // its path is known now
+				p.as = now
+				h.published[b.n] = p
+			}
+			if b == flush {
+				h.reading.heard(b, []byte(b.buf.Value()), at) // told before, and not changed since
+			}
+		}
+		if !slices.Contains(h.buffers, b) {
+			continue // closed by a watcher that heard the above: its Closed is all that is left to tell
 		}
 		if s := b.saved; s != nil && b.file.open && h.published[b.n].version == at { // a change still waiting is told first
 			b.saved = nil
@@ -172,14 +184,40 @@ func (b *openBuffer) savedBy() {
 	}
 }
 
-// BufferText is buffer n's text and count of changes now, a change still waiting told first; ok is
-// false for a buffer that is gone. From inside a watcher nothing is told: it is the text as it is, the
-// others may not have heard of it yet, and a change still in its pause is told after that pause.
+// bufferRead is a read of a buffer (Core.BufferText) while the watchers are told: the text they last
+// heard of it, and its count.
+type bufferRead struct {
+	b       *openBuffer
+	text    []byte
+	version uint64
+}
+
+// heard keeps text as what the watchers hear of b, when b is what is read.
+func (r *bufferRead) heard(b *openBuffer, text []byte, version uint64) {
+	if r != nil && r.b == b {
+		r.text, r.version = text, version
+	}
+}
+
+// BufferText is buffer n's text and count of changes, a change still waiting told first; ok is false
+// for a buffer that is gone, by a watcher that heard of that change too. An edit a watcher makes as it
+// hears is not in it: it is the text all have heard, and that edit is told after its own pause. From
+// inside a watcher nothing is told: it is the text as it is, the others may not have heard of it yet,
+// and a change still in its pause is told after that pause.
 func (c core) BufferText(n int) (text []byte, version uint64, ok bool) {
 	b := c.h.bufferNumbered(n)
 	if b == nil || b.buf == nil {
 		return nil, 0, false
 	}
+	if c.h.telling || !c.h.tells() {
+		return []byte(b.buf.Value()), b.buf.Changes(), true
+	}
+	r := &bufferRead{b: b}
+	c.h.reading = r
 	c.h.tellBuffers(b)
-	return []byte(b.buf.Value()), b.buf.Changes(), true
+	c.h.reading = nil
+	if !slices.Contains(c.h.buffers, b) {
+		return nil, 0, false
+	}
+	return slices.Clone(r.text), r.version, true // the watchers have r.text
 }

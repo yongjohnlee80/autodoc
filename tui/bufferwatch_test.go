@@ -647,6 +647,135 @@ func TestAWatcherReachesTheOthersBuffers(t *testing.T) {
 	}
 }
 
+// TestAReadIsWhatAllHaveHeard: a read from outside has a waiting change told, and a watcher that hears
+// it edits that same buffer, or closes it. The read is of what both have heard, at the version they
+// have, and the edit is told after its own pause; the closed buffer is gone. So it is when what the
+// watcher hears is another buffer's, and the one read has nothing waiting.
+func TestAReadIsWhatAllHaveHeard(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		hears  int // the buffer whose change the watcher answers
+		closes bool
+		heard  []string // by the time the read is over
+		after  []string
+	}{
+		{"edited", 2, false, []string{`changed 2 kb:b.md "2b\n"`}, []string{`changed 2 kb:b.md "2againb\n"`}},
+		{"closed", 2, true, []string{`changed 2 kb:b.md "2b\n"`, `closed 2 kb:b.md ""`}, nil},
+		{"edited at another's", 1, false, []string{`changed 1 kb:a.md "1a\n"`, `changed 2 kb:b.md "againb\n"`}, nil},
+		{"edited at a later one's", 3, false, []string{`changed 3 kb:c.md "3c\n"`}, []string{`changed 2 kb:b.md "againb\n"`}},
+		{"closed at another's", 3, true, []string{`changed 3 kb:c.md "3c\n"`, `closed 2 kb:b.md ""`}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n", "b.md", "b\n", "c.md", "c\n"}})
+			second := &secondWatcher{watcher{at: map[int]uint64{}}}
+			r, w := watched(t, NewSession(d.sock, nil), second)
+			for _, p := range []string{"a.md", "b.md", "c.md"} { // 1, 2 and 3
+				openIn(r, "kb", p)
+				r.waitFile(t, p)
+			}
+			w.take(r)
+			onLoop(r, func() bool {
+				second.heard = nil
+				edit := func(n int, text string) {
+					b := r.h.bufferNumbered(n)
+					_, _ = r.h.editorFor(b).Insert(r.h.editorFor(b).Cursor(), text)
+					if b != r.h.active {
+						r.h.bufferEdited(b)
+					}
+				}
+				w.on = func(what string, b feature.Buffer) {
+					if what != "changed" || b.N != c.hears {
+						return
+					}
+					w.on = nil
+					if c.closes {
+						r.h.dropBuffer(r.h.bufferNumbered(2))
+						return
+					}
+					edit(2, "again")
+				}
+				edit(c.hears, fmt.Sprint(c.hears))
+				r.h.bufferNumbered(c.hears).waiting = false // due in the read's own run, whichever it is
+				text, v, ok := core{r.h}.BufferText(2)
+				switch {
+				case ok == c.closes:
+					t.Errorf("ok is %v, closed %v", ok, c.closes)
+				case ok && (v != w.at[2] || v != second.at[2]):
+					t.Errorf("read at %d; the watchers have heard %d and %d", v, w.at[2], second.at[2])
+				case ok && c.hears == 2 && string(text) != "2b\n", ok && c.hears == 3 && string(text) != "b\n", ok && c.hears == 1 && string(text) != "againb\n":
+					t.Errorf("read %q", text)
+				case !ok && (text != nil || v != 0):
+					t.Errorf("a buffer that is gone has %q at %d", text, v)
+				}
+				if !slices.Equal(w.heard, c.heard) {
+					t.Errorf("heard %q, want %q", w.heard, c.heard)
+				}
+				w.heard = nil
+				if r.h.reading != nil {
+					t.Error("the read is kept")
+				}
+				return true
+			})
+			w.hears(t, r, "after the read", c.after...)
+			pausesOver(t, r)
+			if got := w.take(r); len(got) != 0 {
+				t.Errorf("heard after all was told: %q", got)
+			}
+			if got, want := second.take(r), append(slices.Clone(c.heard), c.after...); !slices.Equal(got, want) {
+				t.Errorf("the second watcher heard %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestAClosedBufferIsNotToldAsSaved: a write has landed and the change after it is told first. A watcher
+// closes the buffer as it hears that change, or as it hears of the file's new name: both hear the
+// close, and no save.
+func TestAClosedBufferIsNotToldAsSaved(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n", "b.md", "b\n"}})
+	second := &secondWatcher{watcher{at: map[int]uint64{}}}
+	r, w := watched(t, NewSession(d.sock, nil), second)
+	for _, p := range []string{"a.md", "b.md"} {
+		openIn(r, "kb", p)
+		r.waitFile(t, p)
+	}
+	w.take(r)
+	for _, c := range []struct {
+		n    int
+		what string
+		do   func(b *openBuffer)
+		want []string
+	}{
+		{1, "changed", func(b *openBuffer) {
+			_, _ = r.h.editorFor(b).Insert(r.h.editorFor(b).Cursor(), "1")
+		}, []string{`changed 1 kb:a.md "1a\n"`, `closed 1 kb:a.md ""`}},
+		{2, "renamed from kb:b.md,", func(b *openBuffer) { b.file.path = "n.md" }, []string{`renamed from kb:b.md, 2 kb:n.md "b\n"`, `closed 2 kb:n.md ""`}},
+	} {
+		onLoop(r, func() bool {
+			second.heard = nil
+			b := r.h.bufferNumbered(c.n)
+			w.on = func(what string, _ feature.Buffer) {
+				if what == c.what {
+					w.on = nil
+					r.h.dropBuffer(b)
+				}
+			}
+			c.do(b)
+			r.h.wrote(b, feature.FileRef{WS: b.file.ws, Path: b.file.path}, "written")
+			r.h.tellBuffers(b)
+			for who, got := range map[string][]string{"the one that closed it": w.heard, "the other": second.heard} {
+				if !slices.Equal(got[:min(2, len(got))], c.want) || slices.ContainsFunc(got, func(s string) bool { return strings.HasPrefix(s, "saved") }) {
+					t.Errorf("%s heard %q, want %q", who, got, c.want)
+				}
+			}
+			w.heard = nil
+			return true
+		})
+	}
+}
+
 // TestNoWatcherCostsNothing: with none, no pause is kept and nothing of a buffer is.
 func TestNoWatcherCostsNothing(t *testing.T) {
 	t.Parallel()
