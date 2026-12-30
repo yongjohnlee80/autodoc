@@ -257,7 +257,7 @@ func refusingDaemon(t *testing.T, sock string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	srv := golibrpc.New(msgpackrpc.New(nil), golibrpc.WithListener(ln))
 	srv.Handle("sys.hello", func(context.Context, *golibrpc.Request) (any, error) {
-		return map[string]any{"protocol": rpc.Protocol, "version": "v-refusing", "pid": int64(os.Getpid())}, nil
+		return map[string]any{"protocol": rpc.Protocol, "version": "v-refusing", "pid": int64(os.Getpid()), "instance": "run-refusing"}, nil
 	})
 	srv.Handle("sys.capabilities", func(context.Context, *golibrpc.Request) (any, error) {
 		return map[string]any{"registrations": rpc.RegistrationsMap(registrations.Tables{})}, nil
@@ -285,7 +285,7 @@ func TestARefusedRestartTakesItsHandoffBack(t *testing.T) {
 			}
 			r := runTUI(t, NewSession(sock, func() (string, error) { return "", nil }).UseHandoffs(dir), Options{})
 			r.waitWithin(t, "the connection's toast", daemonWait, func() bool { return strings.Contains(r.s.String(), "connected — autodoc v-refusing") })
-			r.h.p.Post(r.h.restartConfirmed)
+			r.h.p.Post(func() { r.h.restartConfirmed(r.h.connectedTarget()) })
 			if !writable {
 				r.waitKept(t, "restart: the handoff to the other clients was not written")
 			}

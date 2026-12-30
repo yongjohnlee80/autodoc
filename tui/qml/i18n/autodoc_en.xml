@@ -5475,9 +5475,17 @@ WHAT A KEY NEEDS
         <source>restart refused</source>
         <translation>restart refused</translation>
     </message>
+    <message id="autodoc.notice.restart.restart_the_backend_is_another_by_now_nothing_was">
+        <source>restart: the backend is another by now, so nothing was stopped</source>
+        <translation>restart: the backend is another by now, so nothing was stopped</translation>
+    </message>
     <message id="autodoc.notice.restart.restart_the_handoff_to_the_other_clients_was_not">
         <source>restart: the handoff to the other clients was not written</source>
         <translation>restart: the handoff to the other clients was not written</translation>
+    </message>
+    <message id="autodoc.notice.restart.restart_this_backend_does_not_say_which_run_it_is">
+        <source>restart: this backend does not say which run it is, so it cannot be stopped from here</source>
+        <translation>restart: this backend does not say which run it is, so it cannot be stopped from here</translation>
     </message>
     <message id="autodoc.notice.restart.restart_this_tui_starts_no_daemon_so_nothing_wou">
         <source>restart: this TUI starts no daemon, so nothing would bring one back</source>

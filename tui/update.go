@@ -71,26 +71,28 @@ func (h *Host) updateExited(script string, code int) {
 			h.notify(h.trf("autodoc.notice.update.autodoc_is_up_to_date", running))
 			return
 		}
+		t := h.connectedTarget() // the backend this question's Yes stops, when it is still the one connected
 		h.ask(feature.Question{
 			Title: h.tr("autodoc.question.update.restart_autodoc"),
 			Text:  h.trf("autodoc.text.update.autodoc_is_installed_restart_now", a.Value, running),
 			Yes:   h.tr("autodoc.question.update.restart_now"),
 			No:    h.tr("autodoc.question.update.later"),
-			OnYes: h.restartUpdated,
+			OnYes: func() { h.restartUpdated(t) },
 		})
 	})
 }
 
 // restartUpdated is the restart into the updated AutoDoc: the backend first, when this program
 // started it and is connected to it (the reconnect then relaunches, session.go), else this program
-// alone.
-func (h *Host) restartUpdated() {
+// alone. The backend stopped is t, the one connected when the question was asked; with another
+// there by now it is left running and this program alone restarts (restartMissed).
+func (h *Host) restartUpdated(t restartTarget) {
 	if !h.session.CanSpawn() || !h.connected || h.session.PID() == 0 {
 		h.relaunch()
 		return
 	}
 	h.relaunchAfterRestart = true
-	h.restartConfirmed()
+	h.restartConfirmed(t)
 }
 
 // relaunch quits, as Quit does (unsaved work asked about first), and has Run return ErrRelaunch.

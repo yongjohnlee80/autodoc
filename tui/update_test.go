@@ -169,7 +169,7 @@ func TestRestartNowWithNoBackendOfItsOwnRelaunchesTheUI(t *testing.T) {
 	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
 	r := runTUI(t, NewSession(d.sock, nil), Options{InstallRecord: scriptInstall("/u.sh")})
 	r.connected(t)
-	r.h.p.Post(r.h.restartUpdated)
+	r.h.p.Post(func() { r.h.restartUpdated(r.h.connectedTarget()) })
 	// the relaunch quits the loop: the flag is read off it
 	r.waitWithin(t, "the quit to relaunch", daemonWait, r.h.relaunching.Load)
 }
@@ -210,7 +210,7 @@ func TestRestartNowRestartsTheBackendThenRelaunches(t *testing.T) {
 	if r.h.relaunching.Load() {
 		t.Fatal("relaunching before Restart now")
 	}
-	r.h.p.Post(r.h.restartUpdated)
+	r.h.p.Post(func() { r.h.restartUpdated(r.h.connectedTarget()) })
 	r.s.WaitForText(t, "backend restarted: autodoc v1 → v2")
 	// the relaunch quits the loop: the flag is read off it
 	r.waitWithin(t, "the quit to relaunch", daemonWait, r.h.relaunching.Load)

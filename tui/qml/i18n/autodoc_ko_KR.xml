@@ -5196,9 +5196,17 @@ WHAT A KEY NEEDS
         <source>restart refused</source>
         <translation>다시 시작 거부됨</translation>
     </message>
+    <message id="autodoc.notice.restart.restart_the_backend_is_another_by_now_nothing_was">
+        <source>restart: the backend is another by now, so nothing was stopped</source>
+        <translation>다시 시작: 백엔드가 그사이 다른 것으로 바뀌어 아무것도 중지하지 않았습니다</translation>
+    </message>
     <message id="autodoc.notice.restart.restart_the_handoff_to_the_other_clients_was_not">
         <source>restart: the handoff to the other clients was not written</source>
         <translation>다시 시작: 다른 클라이언트에 넘길 정보를 쓰지 못했습니다</translation>
+    </message>
+    <message id="autodoc.notice.restart.restart_this_backend_does_not_say_which_run_it_is">
+        <source>restart: this backend does not say which run it is, so it cannot be stopped from here</source>
+        <translation>다시 시작: 이 백엔드는 자신이 어느 실행인지 알리지 않아 여기서 중지할 수 없습니다</translation>
     </message>
     <message id="autodoc.notice.restart.restart_this_tui_starts_no_daemon_so_nothing_wou">
         <source>restart: this TUI starts no daemon, so nothing would bring one back</source>
