@@ -139,8 +139,9 @@ type Host struct {
 
 	// the preferences (prefs.go), and the panels open now (panels.go)
 	prefs      prefs
-	prefWrites []prefWrite // the first being written, unless prefsHeld (prefs.go)
-	prefsHeld  bool        // the first is for one store, and none is adopted: adoptGrants writes it
+	wsNames    map[string]string // the names workspaces had in this run, each to the next (workspacerename.go)
+	prefWrites []prefWrite       // the first being written, unless prefsHeld (prefs.go)
+	prefsHeld  bool              // the first is for one store, and none is adopted: adoptGrants writes it
 	// prefsLoading counts the preference.lists in flight; prefsSetMeanwhile is what was stored since
 	// the first began, and what was still being written as it began, laid over each answer
 	// (loadPrefs); prefsReread reads the list once more after the last answers: the store refused a

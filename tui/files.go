@@ -294,6 +294,7 @@ func (h *Host) openRefWith(ref feature.FileRef, remember bool, proceed func(), l
 // openRefAs is openRef once an HTML file's way of opening is known: raw, or nil for a file that
 // is no question (load asks for one that is).
 func (h *Host) openRefAs(ref feature.FileRef, remember bool, proceed func(), raw *bool, land *landing, newBuffer bool) {
+	ref.WS = h.wsNow(ref.WS) // a place noted before its workspace was renamed (workspacerename.go)
 	open := func(prev *editor.JumpPos) {
 		if raw != nil {
 			h.loadAs(ref.WS, ref.Path, prev, *raw, land)

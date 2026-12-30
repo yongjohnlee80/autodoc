@@ -925,6 +925,7 @@ func (h *Host) saved(name string, c map[string]any) {
 				h.remember(to)
 			}
 		}
+		h.workspaceRenamed(name, to)
 	}
 	h.notify(h.trf("autodoc.notice.settings.saved", to, changed(core{h}, c)))
 	h.loadWorkspaces()

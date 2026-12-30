@@ -164,6 +164,7 @@ func (h *Host) applyEvents(events []peerEvent) {
 				h.ws = e.detail // the same root and index under its new name: nothing to reopen
 				h.setWhere(fmt.Sprintf("autodoc %s · %s", h.session.Version(), h.ws))
 			}
+			h.workspaceRenamed(e.workspace, e.detail)
 			notice = h.trf("autodoc.notice.events.workspace_was_renamed", e.workspace, e.detail, by)
 			relist = true
 		case "workspace.removed":
