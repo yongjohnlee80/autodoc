@@ -139,7 +139,8 @@ type Host struct {
 
 	// the preferences (prefs.go), and the panels open now (panels.go)
 	prefs      prefs
-	wsNames    map[string]string // the names workspaces had in this run, each to the next (workspacerename.go)
+	wsNames    map[string]string // the names workspaces had in this run, each to the one it has now (workspacerename.go)
+	wsRenames  []wsRename        // the renames, in order: what a request under way is held against (wsHeld)
 	prefWrites []prefWrite       // the first being written, unless prefsHeld (prefs.go)
 	prefsHeld  bool              // the first is for one store, and none is adopted: adoptGrants writes it
 	// prefsLoading counts the preference.lists in flight; prefsSetMeanwhile is what was stored since

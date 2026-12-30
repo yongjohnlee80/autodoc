@@ -14,8 +14,14 @@ func (h *Host) workspaceRenamed(from, to string) {
 	if from == to || to == "" {
 		return
 	}
+	h.wsRenames = append(h.wsRenames, wsRename{from, to})
 	if h.wsNames == nil {
 		h.wsNames = map[string]string{}
+	}
+	for was, now := range h.wsNames {
+		if now == from { // renamed before: every name it had leads to the one it has, never through another
+			h.wsNames[was] = to
+		}
 	}
 	h.wsNames[from] = to
 	delete(h.wsNames, to) // it is a workspace's name again
@@ -35,15 +41,32 @@ func (h *Host) workspaceRenamed(from, to string) {
 	h.syncBuffers()
 }
 
-// wsNow is the name the workspace once called name has now: name itself while one is listed by it,
-// or when none was renamed from it.
+// wsNow is the name the workspace once called name has now: name itself while one is listed by it, or
+// when none was renamed from it. It is for a place noted at no known time, a jump's or a recent file's.
 func (h *Host) wsNow(name string) string {
-	for range len(h.wsNames) + 1 {
-		to, renamed := h.wsNames[name]
-		if !renamed || h.rootOf(name) != "" {
-			return name
-		}
-		name = to
+	if to, renamed := h.wsNames[name]; renamed && h.rootOf(name) == "" {
+		return to
 	}
 	return name
+}
+
+// wsRename is one rename this run heard of.
+type wsRename struct{ from, to string }
+
+// wsHeld is for work that names the workspace ws and ends later, a request or a question. It answers the
+// name that same workspace has when it is asked, whoever has the old one by then. Where it is not ws, a
+// request's answer is not to be used: it was asked by a name that was no workspace's, or another's.
+func (h *Host) wsHeld(ws string) func() string {
+	from := len(h.wsRenames)
+	return func() string { return h.wsSince(from, ws) }
+}
+
+// wsSince is the name that the workspace called ws after the first from renames has now.
+func (h *Host) wsSince(from int, ws string) string {
+	for _, r := range h.wsRenames[from:] {
+		if r.from == ws {
+			ws = r.to
+		}
+	}
+	return ws
 }

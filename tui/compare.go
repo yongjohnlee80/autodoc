@@ -257,11 +257,15 @@ func (h *Host) putText(b *openBuffer, text string) error {
 // Otherwise the Compare dialog opens on the shown buffer.
 func (h *Host) compare() {
 	b := h.active
-	tk := h.bufferTicket(b, false)
+	tk, now := h.bufferTicket(b, false), h.wsHeld(b.file.ws)
 	snap := diskSnap{ws: b.file.ws, path: b.file.path, raw: b.file.raw}
 	do(h, func(ctx context.Context) diskRead { return readDisk(ctx, h, snap) }, func(r diskRead) {
 		switch {
-		case !tk.Current(), b.file.path != snap.path, b.file.ws != snap.ws:
+		case !tk.Current(), b.file.path != snap.path, b.file.ws != now():
+		case now() != snap.ws: // renamed while it was read
+			if b == h.active {
+				h.compare()
+			}
 		case r.missing:
 			h.markDisk(b, diskDeleted, "")
 		case r.err != nil:

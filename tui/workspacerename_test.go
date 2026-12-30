@@ -4,8 +4,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/yongjohnlee80/autodoc/core/derived"
+	"github.com/yongjohnlee80/autodoc/core/registrations"
+	serving "github.com/yongjohnlee80/autodoc/internal/daemon"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
@@ -88,30 +93,263 @@ func TestAnOpenFileFollowsItsRenamedWorkspace(t *testing.T) {
 	}
 }
 
-// TestARenamedWorkspacesOldNameMayBeAnothers: a name is followed only while no workspace has it, by
-// as many renames as there were, and back again.
-func TestARenamedWorkspacesOldNameMayBeAnothers(t *testing.T) {
-	h := newHost(NewSession("unused", nil), Options{})
-	listed := func(names ...string) {
-		var list []wsInfo
-		for _, n := range names {
-			list = append(list, wsInfo{name: n, root: "/" + n, state: "ready"})
+// renamedOn renames a workspace at the daemon, by another client, and has the window hear of it, in one
+// turn of its loop.
+func renamedOn(t *testing.T, r *running, other *Session, from, to string) {
+	t.Helper()
+	onLoop(r, func() bool {
+		if _, err := other.Call(context.Background(), "workspace.rename", from, to); err != nil {
+			t.Error(err)
 		}
-		h.workspaces.Reset(list)
+		r.h.applyEvents([]peerEvent{{seq: 1, kind: "workspace.renamed", workspace: from, client: "another", detail: to}})
+		return true
+	})
+}
+
+// anotherClient is a connection of its own to the daemon.
+func anotherClient(t *testing.T, sock string) *Session {
+	t.Helper()
+	s := NewSession(sock, nil)
+	if err := s.Connect(context.Background()); err != nil {
+		t.Fatal(err)
 	}
-	h.wsNames = map[string]string{"a": "b", "b": "c"}
-	listed("c")
-	if got := h.wsNow("a"); got != "c" {
-		t.Errorf("a, renamed twice, is %q now, want c", got)
+	t.Cleanup(s.Close)
+	return s
+}
+
+// TestWhatIsUnderWayFollowsARename: a request that names the workspace is held, on its way out or on its
+// way back, while the workspace is renamed. It is asked again by the new name, with no failure told of.
+// Whatever it was, the file is still open after it, of the workspace under its new name, and the next
+// save lands.
+func TestWhatIsUnderWayFollowsARename(t *testing.T) {
+	open := func(r *running, p string) { core{r.h}.OpenRef("ka", p) }
+	for _, c := range []struct {
+		name, verb string
+		first      bool // a.md is open before
+		begin      func(r *running)
+		text       string // what is in the page after it, and on disk after the save
+	}{
+		{"an open", "doc.read", false, func(r *running) { open(r, "a.md") }, "a\n"},
+		{"a reload", "doc.read", true, func(r *running) { r.h.load("ka", "a.md", nil) }, "a\n"},
+		{"the check of a reconnect", "doc.read", true, func(r *running) { r.h.recheckBuffer(r.h.active) }, "a\n"},
+		{"the check of a change on disk", "doc.read", true, func(r *running) { r.h.diskCheck(r.h.active) }, "a\n"},
+		{"a conflict's reload", "doc.read", true, func(r *running) { r.h.reloadShown() }, "a\n"},
+		{"a conflict's overwrite", "doc.read", true, func(r *running) {
+			_, _ = r.h.core.Insert(r.h.core.Cursor(), "0")
+			r.h.file.saveAuth = userAuthority() // as the save that met the conflict left it
+			r.h.overwrite()
+		}, "0a\n"},
+		{"a save", "doc.write", true, func(r *running) {
+			_, _ = r.h.core.Insert(r.h.core.Cursor(), "0")
+			r.h.save()
+		}, "0a\n"},
+	} {
+		for _, back := range []bool{false, true} {
+			t.Run(c.name+map[bool]string{false: ", on its way out", true: ", on its way back"}[back], func(t *testing.T) {
+				t.Parallel()
+				ka := fileDir(t, "a.md", "a\n")
+				d := startManaged(t, map[string]string{"ka": ka})
+				g, at := &held{}, make(chan struct{}, 64)
+				gate := func(method string) {
+					if method == c.verb {
+						at <- struct{}{}
+					}
+					g.wait(method, nil)
+				}
+				sess := NewSession(d.sock, nil)
+				if back {
+					sess.SetAfterCall(gate)
+				} else {
+					sess.SetBeforeCall(func(method string, _ []any) { gate(method) })
+				}
+				r := runTUI(t, sess, Options{Workspace: "ka"})
+				r.waitWithin(t, "ka entered", daemonWait, func() bool {
+					return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && len(r.h.files.Paths) > 0 })
+				})
+				if c.first {
+					onLoop(r, func() bool { open(r, "a.md"); return true })
+					r.waitFile(t, "a.md")
+				}
+				other := anotherClient(t, d.sock)
+				for len(at) > 0 {
+					<-at
+				}
+				g.shut(c.verb)
+				onLoop(r, func() bool { c.begin(r); return true })
+				select {
+				case <-at:
+				case <-time.After(daemonWait):
+					t.Fatal("the request was never made")
+				}
+				renamedOn(t, r, other, "ka", "ka2")
+				g.open(c.verb)
+				if c.verb == "doc.read" || !back { // a write that landed is not made again
+					select {
+					case <-at:
+					case <-time.After(daemonWait):
+						t.Fatal("it was not asked again, by the new name")
+					}
+				}
+				r.waitWithin(t, "the file under the new name", daemonWait, func() bool {
+					return onLoop(r, func() bool {
+						f := r.h.file
+						return f.open && f.path == "a.md" && f.ws == "ka2" && !r.h.active.saving && r.h.core.Value() == c.text
+					})
+				})
+				// typed on, and saved, once what was asked again is over (a reload replaces what is typed under it)
+				r.waitWithin(t, "what is typed after it saved", daemonWait, func() bool {
+					now := onLoop(r, func() string {
+						if !strings.Contains(r.h.core.Value(), "9") {
+							_, _ = r.h.core.Insert(r.h.core.Cursor(), "9")
+						}
+						if r.h.file.dirty && !r.h.active.saving {
+							r.h.save()
+						}
+						return r.h.core.Value()
+					})
+					b, _ := os.ReadFile(filepath.Join(ka, "a.md"))
+					return string(b) == now && strings.Contains(now, "9")
+				})
+				if n := r.said("no such workspace"); n != 0 {
+					t.Errorf("a failure was told of %d times: the name was only another", n)
+				}
+				if n := onLoop(r, func() int { return len(r.h.buffers) }); n != 1 {
+					t.Errorf("%d buffers are open, want the one", n)
+				}
+			})
+		}
 	}
-	listed("c", "a")
-	if got := h.wsNow("a"); got != "a" {
-		t.Errorf("a, another workspace's name by now, is read as %q", got)
+}
+
+// TestAQuestionAnsweredAfterARename: how to open an HTML file is asked, its workspace is renamed and
+// another takes its name, and then it is answered: the file is the first one's. So is it when the open
+// file is asked for the other way.
+func TestAQuestionAnsweredAfterARename(t *testing.T) {
+	t.Parallel()
+	mine, theirs := fileDir(t, "p.html", "<p>mine</p>\n"), fileDir(t, "p.html", "<p>theirs</p>\n")
+	reg, err := registrations.New(nil, registrations.Documents(derived.MaxContainer, derived.MaxText))
+	if err != nil {
+		t.Fatal(err)
 	}
-	h.wsNames = map[string]string{"a": "b", "b": "a"} // never so (workspaceRenamed), and no loop if it were
-	listed()
-	_ = h.wsNow("a")
-	if got := h.wsNow("z"); got != "z" {
-		t.Errorf("z, never renamed, is %q", got)
+	d := startManagedIncludes(t, map[string]string{"ka": mine}, []string{"**/*.html"}, serving.Options{Registrations: reg}, serving.Supplied{})
+	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 })
+	})
+	other := anotherClient(t, d.sock)
+	answered := func(from, to, how string, raw bool, begin func()) {
+		t.Helper()
+		onLoop(r, func() bool { begin(); return true })
+		if onLoop(r, func() bool { return r.h.htmlAsk == nil }) {
+			t.Fatal("nothing is asked")
+		}
+		renamedOn(t, r, other, from, to)
+		if _, err := other.Call(context.Background(), "workspace.add", from, theirs); err != nil {
+			t.Fatal(err)
+		}
+		onLoop(r, func() bool { r.h.loadWorkspaces(); return true })
+		r.waitWithin(t, "the other "+from, daemonWait, func() bool { return onLoop(r, func() bool { return r.h.rootOf(from) == theirs }) })
+		onLoop(r, func() bool { r.h.openHTMLAs(how); return true })
+		r.waitWithin(t, "p.html of "+to, daemonWait, func() bool {
+			return onLoop(r, func() bool {
+				return r.h.file.open && r.h.file.ws == to && r.h.file.raw == raw && strings.Contains(r.h.core.Value(), "mine")
+			})
+		})
 	}
+	answered("ka", "kb", "raw", true, func() { core{r.h}.OpenRef("ka", "p.html") })
+	if _, err := other.Call(context.Background(), "workspace.remove", "ka"); err != nil { // one root is one workspace's
+		t.Fatal(err)
+	}
+	onLoop(r, func() bool { r.h.activate(r.h.newBuffer()); return true }) // away from it: shown already, nothing is asked
+	answered("kb", "kc", "simplified", false, func() { core{r.h}.OpenRef("kb", "p.html") })
+}
+
+// TestANameBetweenMayBeAnothers: ka is renamed kb and then kc, and another workspace is made by the name
+// kb, with a file of the same path. A place noted in ka leads to kc's file, and what is typed there is
+// saved in kc; the other workspace's file is as it was. A place noted in kb is the workspace's of that name.
+func TestANameBetweenMayBeAnothers(t *testing.T) {
+	t.Parallel()
+	mine, theirs := fileDir(t, "same.md", "mine\n", "x.md", "x\n"), fileDir(t, "same.md", "theirs\n")
+	d := startManaged(t, map[string]string{"ka": mine})
+	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && len(r.h.files.Paths) > 0 })
+	})
+	other := anotherClient(t, d.sock)
+	renamedOn(t, r, other, "ka", "kb")
+	renamedOn(t, r, other, "kb", "kc")
+	if _, err := other.Call(context.Background(), "workspace.add", "kb", theirs); err != nil {
+		t.Fatal(err)
+	}
+	onLoop(r, func() bool { r.h.loadWorkspaces(); return true })
+	r.waitWithin(t, "the other kb listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.rootOf("kb") != "" && r.h.rootOf("kc") != "" })
+	})
+	shown := func(from, ws, text string) {
+		t.Helper()
+		onLoop(r, func() bool {
+			r.h.openRef(refOf(docKey(feature.FileRef{WS: from, Path: "same.md"})), false, nil)
+			return true
+		})
+		r.waitWithin(t, "same.md of "+ws, daemonWait, func() bool {
+			return onLoop(r, func() bool { return r.h.file.open && r.h.file.ws == ws && r.h.core.Value() == text })
+		})
+	}
+	shown("ka", "kc", "mine\n")
+	onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), "typed "); r.h.save(); return true })
+	r.waitWithin(t, "the save", daemonWait, func() bool {
+		b, _ := os.ReadFile(filepath.Join(mine, "same.md"))
+		return string(b) == "typed mine\n"
+	})
+	if b, _ := os.ReadFile(filepath.Join(theirs, "same.md")); string(b) != "theirs\n" {
+		t.Errorf("the other workspace's file holds %q", b)
+	}
+	shown("kb", "kb", "theirs\n")
+}
+
+// TestANameLeadsToTheWorkspaceThatHadIt: a noted name is followed only while no workspace has it, over
+// as many renames as there were, and back again. Work under way is held to its own workspace, whoever has
+// the name by then.
+func TestANameLeadsToTheWorkspaceThatHadIt(t *testing.T) {
+	r := runTUI(t, NewSession("unused", nil), Options{})
+	onLoop(r, func() bool {
+		h := r.h
+		listed := func(names ...string) {
+			var list []wsInfo
+			for _, n := range names {
+				list = append(list, wsInfo{name: n, root: "/" + n, state: "ready"})
+			}
+			h.workspaces.Reset(list)
+		}
+		check := func(what, got, want string) {
+			if got != want {
+				t.Errorf("%s: %q, want %q", what, got, want)
+			}
+		}
+		early := h.wsHeld("a")
+		h.workspaceRenamed("a", "b")
+		middle := h.wsHeld("b")
+		h.workspaceRenamed("b", "c")
+		late := h.wsHeld("b")
+		listed("c")
+		check("a, renamed twice", h.wsNow("a"), "c")
+		check("b, renamed once", h.wsNow("b"), "c")
+		listed("c", "b")
+		check("a, with another b", h.wsNow("a"), "c")
+		check("b, another's by now", h.wsNow("b"), "b")
+		h.workspaceRenamed("b", "d") // the other one
+		listed("c", "d")
+		check("a, with the other b renamed", h.wsNow("a"), "c")
+		check("held from the start", early(), "c")
+		check("held from between", middle(), "c")
+		check("held on the other b", late(), "d")
+		h.workspaceRenamed("c", "a")
+		listed("a", "d")
+		check("a, back again", h.wsNow("a"), "a")
+		check("c, back to a", h.wsNow("c"), "a")
+		check("held, and back again", early(), "a")
+		check("z, never renamed", h.wsNow("z"), "z")
+		check("no workspace", h.wsHeld("")(), "")
+		return true
+	})
 }
