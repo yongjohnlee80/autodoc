@@ -325,7 +325,13 @@ When a client cannot connect because the daemon speaks an older protocol, it ope
 names both versions and offers Restart Now and Quit. A restart that fails stays in the dialog with
 its reason, and Restart Now tries again.
 
-In the code: `tui/session.go`, `tui/preview_test.go`
+Another program's window (contract.md, Another program runs the UI) says what would put it right
+instead: a newer version of that program, a newer AutoDoc, or a restart. It offers Restart Now only
+when the installed AutoDoc serves the program's protocol and the running daemon says which run it
+is, and it has Not Now and Retry in place of Quit. The restart is the installed AutoDoc's to make:
+the program itself never stops or starts a daemon.
+
+In the code: `tui/session.go`, `tui/productrestart.go`, `tui/preview_test.go`
 
 ## Document listing in the store
 

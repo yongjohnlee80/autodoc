@@ -310,6 +310,8 @@ type pluginHost interface {
 	feature.Core
 	// Attached reports whether the program runs: a plugin's dialog and the card's text need it
 	Attached() bool
+	// DaemonAddress is where the session dials now
+	DaemonAddress() string
 	// Overlay is where a dialog plugin's float attaches
 	Overlay() (*widgetcore.OverlayHost, bool)
 	// HasCatalog reports whether the catalog is built (the registry is assembled)

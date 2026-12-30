@@ -1759,6 +1759,10 @@
         <source>backend version mismatch</source>
         <translation>백엔드 버전 불일치</translation>
     </message>
+    <message id="autodoc.dialog.mismatch.not_now">
+        <source>&amp;Not Now</source>
+        <translation>나중에(&amp;n)</translation>
+    </message>
     <message id="autodoc.dialog.mismatch.quit">
         <source>&amp;Quit</source>
         <translation>종료(&amp;q)</translation>
@@ -1766,6 +1770,10 @@
     <message id="autodoc.dialog.mismatch.restart_now">
         <source>&amp;Restart Now</source>
         <translation>지금 다시 시작(&amp;r)</translation>
+    </message>
+    <message id="autodoc.dialog.mismatch.retry">
+        <source>Re&amp;try</source>
+        <translation>재시도(&amp;t)</translation>
     </message>
     <message id="autodoc.dialog.newAnyFile.new_file">
         <source>new file</source>
@@ -4992,6 +5000,10 @@ WHAT A KEY NEEDS
         <source>zoom is at its smallest</source>
         <translation>배율이 가장 작습니다</translation>
     </message>
+    <message id="autodoc.notice.product.the_installed_autodoc_does_not_serve">
+        <source>restart: %1 needs AutoDoc protocol %2, which the installed autodoc %3 does not serve. Nothing was stopped: update AutoDoc first</source>
+        <translation>다시 시작: %1에는 AutoDoc 프로토콜 %2이(가) 필요하지만 설치된 autodoc %3은(는) 이를 지원하지 않습니다. 아무것도 중지하지 않았습니다. 먼저 AutoDoc을 업데이트하세요</translation>
+    </message>
     <message id="autodoc.notice.profiling.backend_refused">
         <source>the backend's profiling did not change</source>
         <translation>백엔드 프로파일링을 바꾸지 못했습니다</translation>
@@ -6421,6 +6433,26 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.mindmap_gui.is_not_indexed_yet">
         <source>%1 is not indexed yet</source>
         <translation>%1은(는) 아직 색인되지 않았습니다</translation>
+    </message>
+    <message id="autodoc.text.product.every_program_reconnects">
+        <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
+        <translation>이 백엔드를 쓰는 모든 프로그램의 연결이 끊겼다가 스스로 다시 연결됩니다. 이전 바이너리로 시작한 AutoDoc 창은 닫고 다시 시작해야 합니다. 먼저 작업을 저장하세요.</translation>
+    </message>
+    <message id="autodoc.text.product.needs_an_update">
+        <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
+        <translation>%1은(는) AutoDoc 프로토콜 %2을(를) 사용하며, 이는 실행 중인 백엔드 autodoc %3(프로토콜 %4)이(가) 지원하는 것보다 오래되었습니다. 이 프로그램을 업데이트한 뒤 다시 시도하세요.</translation>
+    </message>
+    <message id="autodoc.text.product.needs_another_autodoc">
+        <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4), and the installed autodoc %5 does not serve it either. Update AutoDoc, then try again.</source>
+        <translation>%1에는 AutoDoc 프로토콜 %2이(가) 필요합니다. 실행 중인 백엔드는 autodoc %3(프로토콜 %4)이고, 설치된 autodoc %5도 이를 지원하지 않습니다. AutoDoc을 업데이트한 뒤 다시 시도하세요.</translation>
+    </message>
+    <message id="autodoc.text.product.restart_now_starts_the_installed_one">
+        <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4). Restart Now stops it and starts the installed one, autodoc %5.</source>
+        <translation>%1에는 AutoDoc 프로토콜 %2이(가) 필요합니다. 실행 중인 백엔드는 autodoc %3(프로토콜 %4)입니다. 지금 다시 시작은 이를 중지하고 설치된 autodoc %5을(를) 시작합니다.</translation>
+    </message>
+    <message id="autodoc.text.product.the_backend_names_no_run">
+        <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4), which does not say which run it is, so it cannot be stopped from here. Restart it from AutoDoc, then try again.</source>
+        <translation>%1에는 AutoDoc 프로토콜 %2이(가) 필요합니다. 실행 중인 백엔드는 autodoc %3(프로토콜 %4)이며, 어느 실행인지 밝히지 않으므로 여기서 중지할 수 없습니다. AutoDoc에서 다시 시작한 뒤 다시 시도하세요.</translation>
     </message>
     <message id="autodoc.text.rendered_tui.kind_diagram_not_drawn_in_the_terminal">
         <source>%1 diagram: not drawn in the terminal (Raw shows its source)</source>

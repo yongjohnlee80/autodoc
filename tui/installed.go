@@ -160,4 +160,4 @@ func (a installedAutodoc) protocols(ctx context.Context) (oldest, newest int64, 
 }
 
 // version is what the installed autodoc says its version is: what a question names as installed.
-func (a installedAutodoc) version() (string, error) { return versionOf(a.bin) }
+func (a installedAutodoc) version() (string, error) { return versionOf(a.bin, a.env...) }

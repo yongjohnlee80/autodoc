@@ -53,6 +53,9 @@ func (h *Host) checkRegistrations() {
 
 // compareRegistrations decides what this TUI says of the daemon's registrations against its own.
 func (h *Host) compareRegistrations() {
+	if h.product != nil {
+		return // the backend is the installed autodoc's, and so is what it reads: a restart would change neither
+	}
 	own, theirs := h.ownTables, h.daemonTables
 	if own.Fingerprint() == theirs.Fingerprint() {
 		return

@@ -83,6 +83,15 @@ type pluginRun struct {
 	shutDone chan struct{}
 }
 
+// socket is where a plugin finds the daemon: a product's session is told its daemon, which can be
+// another at each connect.
+func (pl *plugins) socket() string {
+	if pl.pluginOpt.Socket != "" {
+		return pl.pluginOpt.Socket
+	}
+	return pl.c.DaemonAddress()
+}
+
 // startPlugin starts e's process, its link and its surface, and sends plugin.open: a dialog's at
 // its first layout, a service's at once.
 func (pl *plugins) startPlugin(e pluginEntry) (*pluginRun, error) {
@@ -128,7 +137,7 @@ func (pl *plugins) startPlugin(e pluginEntry) (*pluginRun, error) {
 	cmd := exec.Command(procenv.Resolve(pl.seams.env, e.m.Command[0]), e.m.Command[1:]...)
 	cmd.Dir = e.dir
 	cmd.Env = append(feature.OwnEnviron(pl.seams.env), fmt.Sprintf("AUTODOC_PLUGIN_PROTOCOL=%d", e.m.Protocol),
-		"AUTODOC_PLUGIN_DIR="+e.dir, "AUTODOC_SOCKET="+pl.pluginOpt.Socket)
+		"AUTODOC_PLUGIN_DIR="+e.dir, "AUTODOC_SOCKET="+pl.socket())
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = toPlugin, fromPlugin, log
 	if surfaceChild != nil {
 		// fd 3: the side channel (docs/decisions/plugins.md#the-surface-side-channel)

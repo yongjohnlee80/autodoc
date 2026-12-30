@@ -32,8 +32,13 @@ func staleTarget(old *client.OlderServer) restartTarget {
 }
 
 // canRestart is whether this program can bring a backend back once one is stopped: it starts
-// daemons itself.
-func (h *Host) canRestart() bool { return h.session.CanSpawn() }
+// daemons itself, or the installed autodoc it runs on serves it (productrestart.go).
+func (h *Host) canRestart() bool {
+	if h.product != nil {
+		return h.installedNow.serves
+	}
+	return h.session.CanSpawn()
+}
 
 func (h *Host) showMismatch(mismatch *MismatchError) {
 	old := h.session.Stale()
@@ -46,6 +51,8 @@ func (h *Host) showMismatch(mismatch *MismatchError) {
 	canRestart := mismatch.Server < mismatch.Client && h.canRestart() && (old == nil || old.Instance != "")
 	var message string
 	switch {
+	case h.product != nil:
+		message, canRestart = h.productMismatch(mismatch, old)
 	case canRestart && h.restartAccepted && old != nil:
 		// an older backend answered again after a restart this TUI asked for: something else starts
 		// it (a supervisor's binary, say); offered again, the restart would loop
@@ -92,8 +99,14 @@ func (h *Host) restartMismatch() {
 	h.restartConfirmed(h.mismatchTarget)
 }
 
+// quitMismatch is the dialog's Quit, and Escape. Another program's is Not Now: the daemon is left
+// running and the window stays as it is, not connected; System › Restart backend… asks again.
 func (h *Host) quitMismatch() {
 	h.mismatchOpen = false
+	if h.product != nil {
+		h.mismatchRecovery = false
+		return
+	}
 	h.quit()
 }
 
@@ -107,6 +120,10 @@ const restartWait = client.RestartWait
 // startRestart asks first, saying which version runs and which one a restart starts. The question
 // keeps the daemon it is asked about (restartTarget).
 func (h *Host) startRestart() {
+	if h.product != nil {
+		h.startProductRestart()
+		return
+	}
 	if !h.canRestart() {
 		h.notify(h.tr("autodoc.notice.restart.restart_this_tui_starts_no_daemon_so_nothing_wou"))
 		return
@@ -139,17 +156,20 @@ func (h *Host) startRestart() {
 		if a.Err() != nil {
 			installed = "?" // reading it failed (it panicked): not known, as when it errs
 		}
-		var q string
-		switch {
-		case installed == "" || installed == "?":
-			q = h.trf("autodoc.text.restart.restart_the_backend_autodoc_it_stops_and_starts", running)
-		case installed == running:
-			q = h.trf("autodoc.text.restart.restart_the_backend_autodoc_it_stops_and_starts_same", running, installed)
-		default:
-			q = h.trf("autodoc.text.restart.restart_the_backend_autodoc_it_stops_and_starts_as", running, installed)
-		}
-		h.ask(feature.Question{Title: h.tr("autodoc.question.restart.restart_the_backend"), Text: q, OnYes: func() { h.restartConfirmed(t) }})
+		h.ask(feature.Question{Title: h.tr("autodoc.question.restart.restart_the_backend"), Text: h.restartQuestion(running, installed), OnYes: func() { h.restartConfirmed(t) }})
 	})
+}
+
+// restartQuestion asks to restart the backend that runs as running with the one installed, "" or
+// "?" when its version is not known.
+func (h *Host) restartQuestion(running, installed string) string {
+	switch installed {
+	case "", "?":
+		return h.trf("autodoc.text.restart.restart_the_backend_autodoc_it_stops_and_starts", running)
+	case running:
+		return h.trf("autodoc.text.restart.restart_the_backend_autodoc_it_stops_and_starts_same", running, installed)
+	}
+	return h.trf("autodoc.text.restart.restart_the_backend_autodoc_it_stops_and_starts_as", running, installed)
 }
 
 // restartConfirmed stops t, the daemon its question was asked about; the connection's end brings
@@ -161,6 +181,10 @@ func (h *Host) startRestart() {
 func (h *Host) restartConfirmed(t restartTarget) {
 	accepted := h.restartAccepted
 	h.restartAccepted = true
+	if h.product != nil {
+		h.restartProduct(t, accepted)
+		return
+	}
 	// until this TUI's daemon answers, another client only dials, so the build that serves next is
 	// this one (handoff.go); a handoff that cannot be written fails open, as before
 	if err := h.session.WriteHandoff(); err != nil {
