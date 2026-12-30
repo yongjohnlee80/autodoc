@@ -300,6 +300,16 @@ func encodePNG(f *extimage.Frame) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// newCellSurfaceSink is a terminal's sink, where the card's picture can be shown: the sink, and its
+// pictures, which the card's view reports.
+func (pl *plugins) newCellSurfaceSink() (surfaceSink, any, bool) {
+	if !pl.c.TerminalPictures() {
+		return nil, nil, false
+	}
+	pics := newCellPictures(pl.c.Post)
+	return newCellSink(pics), pics, true
+}
+
 // cellPicturesOf is the view's run's pictures, in a terminal; nil elsewhere.
 func (v *pluginView) cellPicturesOf() *cellPictures {
 	if v.run == nil || v.run.surface == nil {
