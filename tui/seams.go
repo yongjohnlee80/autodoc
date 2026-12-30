@@ -49,6 +49,10 @@ type seams struct {
 	// that hangs says nothing.
 	grantReadRetry, grantReadWait time.Duration
 
+	// installedAsk is how long a product's installed autodoc may take to say what it is
+	// (productrestart.go). NOTE: deadline: a refusal is shown once it has passed.
+	installedAsk time.Duration
+
 	// serverReady bounds the wait for a started agent server's socket; a server not listening by
 	// then is stopped, and the CLI isn't started. Read off the loop, by the agent's start.
 	serverReady time.Duration
@@ -177,6 +181,7 @@ var defaultSeams = seams{
 	serverReady:     10 * time.Second,
 	grantReadRetry:  time.Second,
 	grantReadWait:   5 * time.Second,
+	installedAsk:    installedAsk,
 	terminalCardArm: 400 * time.Millisecond,
 	registry: registrySource{url: regindex.PagesURL + "index.json", cacheDir: func() (string, error) {
 		d, err := os.UserCacheDir()

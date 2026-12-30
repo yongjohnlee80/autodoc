@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/rpc"
@@ -84,7 +85,7 @@ func (g *productRig) restarts(t *testing.T) [][]string {
 
 func (g *productRig) run(t *testing.T) *running {
 	t.Helper()
-	return runTUI(t, productSession(g.p), productOptions(Options{Installed: g.p.installed().version}, g.p))
+	return runTUI(t, productSession(g.p), productOptions(Options{}, g.p))
 }
 
 // refused waits for the mismatch dialog, and answers what it says and whether it offers a restart.
@@ -261,6 +262,115 @@ func TestAProductRestartsTheBackendItIsOn(t *testing.T) {
 	}
 	if got := r.source("App.aboutSocket"); got != second {
 		t.Errorf("About names the daemon at %q, want %q", got, second)
+	}
+}
+
+// kept is whether a notification that holds text was given.
+func (r *running) kept(text string) bool {
+	return onLoop(r, func() bool {
+		return slices.ContainsFunc(r.h.noticeLog.Items, func(n feature.Notice) bool { return strings.Contains(n.Text, text) })
+	})
+}
+
+// TestARestartIsToldOfOnlyOnceItWasMade: while the installed autodoc is at a restart the window's
+// connection ends, and the reconnect finds the same run, still serving. No restart is told of then,
+// nor once the installed autodoc says that it refused. One that was made is told of when the window
+// is on the run it brought up, though it was on that run before the answer came.
+func TestARestartIsToldOfOnlyOnceItWasMade(t *testing.T) {
+	for _, made := range []bool{false, true} {
+		t.Run(map[bool]string{false: "refused", true: "made"}[made], func(t *testing.T) {
+			t.Parallel()
+			notes := map[string][]string{"kb": {"a.md", "a\n"}}
+			sock, next := restartSock(t), restartSock(t)
+			a := startDaemonWith(t, sock, notes, daemonOpts{version: "v1"})
+			g := newProductRig(t, "v2")
+			g.finds(t, sock)
+			r := g.run(t)
+			r.ready(t)
+			g.says(t, "wait--restart", "")
+			onLoop(r, func() bool { r.h.restartConfirmed(r.h.connectedTarget()); return true })
+			r.waitWithin(t, "the installed autodoc's restart", daemonWait, func() bool { return len(g.restarts(t)) == 1 })
+			gen, serves := onLoop(r, func() uint64 { return r.h.session.Gen() }), "v1"
+			if made {
+				startDaemonWith(t, next, notes, daemonOpts{version: "v2"})
+				g.finds(t, next)
+				a.stop() // its end is the watch's to see
+				serves = "v2"
+			} else {
+				onLoop(r, func() bool { r.h.session.Close(); r.h.start(); return true }) // as the watch does when a connection drops
+			}
+			r.waitWithin(t, "the connection again", daemonWait, func() bool {
+				return onLoop(r, func() bool { return r.h.connected && r.h.session.Gen() != gen && r.h.session.Version() == serves })
+			})
+			if r.kept("backend restarted") {
+				t.Error("a restart is told of before the installed autodoc has answered")
+			}
+			if !made {
+				g.says(t, "exit--restart", strconv.Itoa(exitCannotServe))
+			}
+			g.says(t, "go--restart", "")
+			if made {
+				r.waitKept(t, "backend restarted: autodoc v1 → v2")
+				return
+			}
+			r.waitKept(t, "restart refused")
+			if r.kept("backend restarted") || !onLoop(r, func() bool { return r.h.connected && !r.h.restartAccepted }) {
+				t.Error("a restart that was refused is told of as made, or its mark stays")
+			}
+		})
+	}
+}
+
+// TestARefusalShownDuringARestartIsAskedAgain: the backend the window was on goes while the installed
+// autodoc is at a restart, and an older one answers. The dialog offers no restart then, as one is
+// under way. The restart fails, and the dialog is about the backend there, with one offered.
+func TestARefusalShownDuringARestartIsAskedAgain(t *testing.T) {
+	t.Parallel()
+	sock, other := restartSock(t), restartSock(t)
+	a := startDaemonWith(t, sock, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{version: "v1"})
+	g := newProductRig(t, "v2")
+	g.finds(t, sock)
+	r := g.run(t)
+	r.ready(t)
+	g.says(t, "wait--restart", "")
+	g.says(t, "exit--restart", "1")
+	onLoop(r, func() bool { r.h.restartConfirmed(r.h.connectedTarget()); return true })
+	r.waitWithin(t, "the installed autodoc's restart", daemonWait, func() bool { return len(g.restarts(t)) == 1 })
+	otherDaemonAs(t, other, rpc.Protocol-1, "run-old")
+	g.names(t, printedDaemon{Address: other, Instance: "run-old"})
+	a.stop()
+	if _, offered := r.refused(t); offered {
+		t.Fatal("a restart is offered while one is under way")
+	}
+	g.says(t, "go--restart", "")
+	r.waitWithin(t, "a restart offered of the backend there", daemonWait, func() bool {
+		said, offered := r.refused(t)
+		return offered && strings.Contains(said, "Restart Now stops it")
+	})
+}
+
+// TestARefusalIsShownThoughTheInstalledAutodocHangs: the installed autodoc names the daemon, and then
+// never says its version, or its range. The refusal is shown all the same once it has had its time:
+// with the version unknown a restart is offered still, with the range unknown none is.
+func TestARefusalIsShownThoughTheInstalledAutodocHangs(t *testing.T) {
+	for _, c := range []struct {
+		mode    string
+		offered bool
+	}{{"--version", true}, {"--contracts", false}} {
+		t.Run(c.mode, func(t *testing.T) {
+			sm := tune(t)
+			sm.installedAsk = 2 * time.Second
+			sock := restartSock(t)
+			otherDaemonAs(t, sock, rpc.Protocol-1, "run-old")
+			g := newProductRig(t, "v2")
+			g.says(t, "hang"+c.mode, "")
+			g.names(t, printedDaemon{Address: sock, Instance: "run-old"})
+			r := g.run(t)
+			said, offered := r.refused(t)
+			if offered != c.offered || c.offered && !strings.Contains(said, "autodoc ?") {
+				t.Errorf("a restart offered: %v, want %v; the dialog says %q", offered, c.offered, said)
+			}
+		})
 	}
 }
 

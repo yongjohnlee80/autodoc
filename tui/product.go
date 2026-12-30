@@ -12,7 +12,9 @@ import (
 	"github.com/yongjohnlee80/autodoc/tui/crew"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/golib/parse/qml"
+	tuicore "github.com/yongjohnlee80/golib/tui"
 	"github.com/yongjohnlee80/golib/tui/keymap"
+	widgetcore "github.com/yongjohnlee80/golib/tui/widget/core"
 )
 
 // Product is what differs when another program runs AutoDoc's UI.
@@ -56,6 +58,16 @@ func (p *Product) valid() error {
 // yes-or-no question is asked in, which would wait for ever unseen, and the one that says why the
 // daemon refuses the program.
 var productDialogs = []string{"confirm", "mismatch"}
+
+// isDialog is whether c is a Dialog's widget, by what golib's Window needs of one: the overlay it
+// opens over, and what runs once it has closed. Another widget of the same id would never show a
+// question, whose asker then waits for good.
+func isDialog(c tuicore.Component) bool {
+	_, ok := c.(interface {
+		SetOverlay(host *widgetcore.OverlayHost, afterClose func())
+	})
+	return ok
+}
 
 // lastWorkspace is where a program's window keeps the workspace it last entered.
 func lastWorkspace(stateDir string) string { return filepath.Join(stateDir, "last-workspace") }

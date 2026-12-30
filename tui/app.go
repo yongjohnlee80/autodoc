@@ -258,6 +258,7 @@ type Host struct {
 	// waits out (restart.go)
 	restartFrom string
 	restartPID  int64
+	restartTo   string // the run a product's restart brought up, as the installed autodoc named it
 	// the daemon each open question about a restart was asked about: Yes stops that run or none
 	// (restartTarget). The mismatch dialog's, and the registrations dialog's.
 	mismatchTarget, registrationTarget restartTarget
@@ -639,7 +640,7 @@ func (h *Host) attach(p *tuidecl.Program) error {
 	}
 	if h.product != nil {
 		for _, id := range productDialogs {
-			if !h.declares(id) {
+			if c, _ := h.p.Find(id); !isDialog(c) {
 				return fmt.Errorf("main.qml declares no dialog with id: %s", id)
 			}
 		}
