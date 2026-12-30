@@ -298,13 +298,13 @@ func shortLease(t *testing.T, d time.Duration) {
 // refused, and the store writes once open. The mutant, named here: the renew started only after the
 // scripts (the lease expires under them, and the second process takes the store).
 func TestALongFirstStartKeepsItsLease(t *testing.T) {
-	shortLease(t, 2*time.Second)
+	shortLease(t, 3*time.Second) // a renew may take a sixth of it: half a second, on a loaded machine
 	ctx := context.Background()
 	loc := pgLocation(t)
 	standby := make(chan error, 1)
 	beforeScripts = func() {
 		beforeScripts = nil
-		time.Sleep(3 * time.Second) // past the lease's length
+		time.Sleep(4500 * time.Millisecond) // past the lease's length
 		s, err := OpenAt(ctx, loc)
 		if err == nil {
 			_ = s.Close()
@@ -318,6 +318,63 @@ func TestALongFirstStartKeepsItsLease(t *testing.T) {
 	}
 	if _, err := s.AddWorkspace(ctx, "after", "/after", nil, nil); err != nil {
 		t.Errorf("a write once the long first start opened: %v", err)
+	}
+}
+
+// A database that stalls for the length of one renew costs the store nothing: the renew is tried
+// again soon, and the lease is kept. The mutant, named here: the next renew a third of the lease
+// after one that hung (it comes five sixths after the last good one, when the lease counts as lost,
+// and every write from then on is refused).
+func TestAStoreKeepsItsLeaseThroughARenewThatHangs(t *testing.T) {
+	const ttl = 6 * time.Second
+	shortLease(t, ttl)
+	ctx := context.Background()
+	loc := pgLocation(t)
+	s := openPG(t, loc)
+	opened := time.Now()
+	tx, err := s.leaseConn().Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT epoch FROM `+LeaseTable+` WHERE scope = $1 FOR UPDATE`, LeaseScope) // a renew waits for it
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rows.Next() {
+		t.Fatal("the store has no lease row")
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Past the first renew's end: it begins a third in, and is given a sixth.
+	time.Sleep(time.Until(opened.Add(ttl/3 + ttl/6 + ttl/20)))
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Until(opened.Add(ttl + ttl/6))) // past the lease as the first claim made it
+	if _, err := s.AddWorkspace(ctx, "after", "/after", nil, nil); err != nil {
+		t.Errorf("a write after one renew hung: %v", err)
+	}
+}
+
+// TestRenewWait: from a lease's last good renew, two renews in a row may hang to their end, a sixth
+// of the lease each, and the third still begins before the lease counts as lost.
+func TestRenewWait(t *testing.T) {
+	const ttl = 30 * time.Second
+	if got := renewWait(ttl, 4*time.Second, nil); got != 6*time.Second {
+		t.Errorf("after a good renew that took 4 s: %s, want 6 s, a third from when it began", got)
+	}
+	if got := renewWait(ttl, 20*time.Second, nil); got != 0 {
+		t.Errorf("after a good renew longer than a third: %s, want none", got)
+	}
+	hung := errors.New("a renew that hung")
+	at := renewWait(ttl, 0, nil)
+	for range 2 {
+		at += ttl/6 + renewWait(ttl, ttl/6, hung)
+	}
+	if lost := ttl - ttl/6; at >= lost {
+		t.Errorf("the third renew begins %s after the last good one, and the lease is lost at %s", at, lost)
 	}
 }
 
