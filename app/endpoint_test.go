@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/store"
 	"github.com/yongjohnlee80/autodoc/internal/client"
@@ -344,5 +345,64 @@ func TestPrintDaemonThroughTheBinary(t *testing.T) {
 	second := described(out)
 	if second.Instance == "" || second.Instance == first.Instance || second.Address != sock || second.StoreID != first.StoreID {
 		t.Errorf("the restart printed %+v, want another run of the same store at %s (was %+v)", second, sock, first)
+	}
+}
+
+// TestASessionFindsItsDaemonThroughPrintDaemon: a program that runs on this binary's daemon asks
+// --print-daemon where it is, and its session takes the daemon that line names (client.UseFinder):
+// what the mode prints is what the session checks its hello against. The program starts no daemon
+// itself. When the daemon is replaced, the next connect finds the one that serves by then.
+func TestASessionFindsItsDaemonThroughPrintDaemon(t *testing.T) {
+	dir := short(t)
+	sock := ipc.ScratchAddr(dir, "s.sock")
+	cfg := configSharing(t, sock, filepath.Join(dir, "state"), filepath.Join(dir, "data"))
+	first := start(t, cfg, sock)
+	var finds int
+	find := func(ctx context.Context) (client.Found, error) {
+		finds++
+		var out bytes.Buffer
+		if err := runPrintDaemon(ctx, cfg, false, &out); err != nil {
+			return client.Found{}, err
+		}
+		var d daemonJSON
+		if err := json.Unmarshal(out.Bytes(), &d); err != nil {
+			return client.Found{}, err
+		}
+		return client.Found{Address: d.Address, StoreID: d.StoreID, Engine: d.Engine, Schema: d.Schema, Instance: d.Instance}, nil
+	}
+	session := client.NewSession("", nil).As("standin").UseFinder(find).NoOlder()
+	defer session.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := session.Connect(ctx); err != nil {
+		t.Fatalf("connecting to the daemon --print-daemon named: %v", err)
+	}
+	before, err := rpc.Probe(ctx, ipc.Network, sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.Instance() != before.Instance || session.StoreID() != before.StoreID || session.Address() != sock || session.CanSpawn() {
+		t.Fatalf("the session is on run %q of store %q at %s (starts daemons: %v); want the daemon's own %q, %q, %s, and no",
+			session.Instance(), session.StoreID(), session.Address(), session.CanSpawn(), before.Instance, before.StoreID, sock)
+	}
+	if _, err := session.Call(ctx, "workspace.list"); err != nil {
+		t.Fatalf("a call on the session: %v", err)
+	}
+
+	// the daemon is replaced, as a restart by another program replaces it
+	first.stop()
+	start(t, cfg, sock)
+	if err := session.Connect(ctx); err != nil {
+		t.Fatalf("connecting after the daemon was replaced: %v", err)
+	}
+	after, err := rpc.Probe(ctx, ipc.Network, sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Instance == before.Instance || session.Instance() != after.Instance {
+		t.Errorf("after the replacement the session is on run %q; the daemon is %q, and was %q", session.Instance(), after.Instance, before.Instance)
+	}
+	if finds < 2 {
+		t.Errorf("the daemon was found %d times over two connects, want again at each", finds)
 	}
 }
