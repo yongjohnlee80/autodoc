@@ -80,13 +80,23 @@ func (h *Host) loadWorkspaces() {
 			h.leaveWorkspace()
 			h.ws = ""
 			h.resetFiles()
-			h.setWhere(h.tr("autodoc.text.workspace.autodoc_no_workspace"))
+			if h.product != nil {
+				h.reg.NoWorkspace()
+				h.setWhere(h.whereNow())
+				if gen := h.session.Gen(); h.rechecked != gen { // no workspace to enter, whose enter checks them
+					h.rechecked = gen
+					h.recheckFile()
+				}
+			} else {
+				h.setWhere(h.tr("autodoc.text.workspace.autodoc_no_workspace"))
+			}
 			h.notify(h.tr("autodoc.notice.workspace.no_workspace_go_manage_workspaces_adds_one"))
 			return
 		}
 		if a.Value[pick].name != h.ws || !h.entered {
 			h.enter(a.Value[pick].name)
 		}
+		h.sayKB()
 	})
 }
 
@@ -149,6 +159,7 @@ func (h *Host) useWorkspace(i int) {
 	}
 	if w.name == h.ws {
 		h.closeDialog("workspacePicker")
+		h.kbChosen(w.name) // a fallback becomes the choice, and a record that was not written is tried again
 		return
 	}
 	if w.state != "ready" {
@@ -157,6 +168,7 @@ func (h *Host) useWorkspace(i int) {
 	}
 	h.closeDialog("workspacePicker")
 	h.enter(w.name) // nothing is asked: every buffer stays open, in its own workspace (buffers.go)
+	h.kbChosen(w.name)
 }
 
 // enter makes name the workspace in use, and lists its files for the pickers. Every buffer stays
@@ -176,7 +188,7 @@ func (h *Host) enter(name string) {
 	if h.remember != nil {
 		h.remember(name)
 	}
-	h.setWhere(fmt.Sprintf("autodoc %s · %s", h.session.Version(), name))
+	h.setWhere(h.whereNow())
 	switch {
 	case again:
 		h.recheckFile() // a new connection: every open buffer is checked against the disk

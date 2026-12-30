@@ -29,6 +29,19 @@ type Product struct {
 	// ConfigDir, absolute, holds the program's plugins/, lua/, themes/, keymap.xml and graph.toml:
 	// the folder a gated script may not write. StateDir holds what the UI keeps between runs.
 	ConfigDir, StateDir string
+	// Project answers the folder the window shows now, absolute; "" is none. The host asks at each use:
+	// a terminal's start folder, a relative :open. The program moves it while it runs, and then calls
+	// Core.ProjectMoved. nil is a program with no project.
+	Project func() string
+	// KB answers the workspace chosen as the KB of the project in the window, "" for none. The window
+	// asks for it at its start, and compares the one it entered with it, to say a fallback. nil is a
+	// program that keeps no such choice.
+	KB func() string
+	// KBChosen is told when the user picks a KB in the picker, the one already in use included.
+	// KBRenamed is told when the KB in use is renamed, by this window or by another client. An error
+	// either answers is shown.
+	KBChosen  func(name string) error
+	KBRenamed func(from, to string) error
 	// Features follow the host's own, made once the host can lend a Core.
 	Features func(feature.Core) []feature.Feature
 
@@ -94,6 +107,9 @@ func productOptions(o Options, p *Product) Options {
 	o.Product, o.ConfigPath = p, p.AutodocConfig
 	o.Plugins.Dir, o.Plugins.LogDir = filepath.Join(p.ConfigDir, "plugins"), filepath.Join(p.StateDir, "plugins")
 	last := lastWorkspace(p.StateDir)
+	if o.Workspace == "" && p.KB != nil {
+		o.Workspace = p.KB()
+	}
 	if o.Workspace == "" {
 		if b, err := os.ReadFile(last); err == nil {
 			o.Workspace = strings.TrimSpace(string(b))

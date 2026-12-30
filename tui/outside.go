@@ -63,7 +63,7 @@ func (h *Host) browseFolder() string {
 	if full := h.diskPath(); full != "" {
 		return filepath.Dir(full)
 	}
-	if root := h.rootOf(h.ws); root != "" {
+	if root := h.folder(); root != "" {
 		return root
 	}
 	return homeDir(h.seams.env)
@@ -192,6 +192,9 @@ func whyOutside(list []wsInfo, abs string) (w wsInfo, pattern string, ok bool) {
 // settings. A file its include patterns do not admit (a type the workspace does not index) is
 // opened without a word.
 func (h *Host) sayWhyOutside(abs string) {
+	if h.inProject(abs) {
+		return // the project's own file: it needs no workspace
+	}
 	w, pattern, ok := whyOutside(h.workspaces.All(), abs)
 	if !ok || pattern == "" {
 		return

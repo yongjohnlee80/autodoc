@@ -2,7 +2,7 @@
 Dialog {
     closeOnQ: false
     maxWidthPercent: 80
-    title: qsTrId("autodoc.dialog.todoNew.new_task")
+    title: App.isProduct ? App.todoNewTitle : qsTrId("autodoc.dialog.todoNew.new_task")
     width: 64
     dim: false
     Flex {

@@ -5008,9 +5008,21 @@ WHAT A KEY NEEDS
         <source>restart: one is under way already</source>
         <translation>再起動: すでに実行中です</translation>
     </message>
+    <message id="autodoc.notice.product.the_choice_of_kb_was_not_saved">
+        <source>the choice of %1 as the KB was not saved; pick it again to try again</source>
+        <translation>%1 を KB に選んだことを保存できませんでした。もう一度選ぶと再試行します</translation>
+    </message>
     <message id="autodoc.notice.product.the_installed_autodoc_does_not_serve">
         <source>restart: %1 needs AutoDoc protocol %2, which the installed autodoc %3 does not serve. Nothing was stopped: update AutoDoc first</source>
         <translation>再起動: %1 には AutoDoc プロトコル %2 が必要ですが、インストール済みの autodoc %3 は対応していません。何も停止していません。先に AutoDoc を更新してください</translation>
+    </message>
+    <message id="autodoc.notice.product.the_kb_in_use_is_not_the_one_chosen">
+        <source>the KB in use is %1: %2, chosen for this project, is not ready. The workspace picker changes it</source>
+        <translation>使用中の KB は %1 です。このプロジェクトに選んだ %2 は準備ができていません。ワークスペースの選択画面で変更できます</translation>
+    </message>
+    <message id="autodoc.notice.product.the_kb_in_use_none_chosen">
+        <source>the KB in use is %1: none is chosen for this project yet. The workspace picker changes it</source>
+        <translation>使用中の KB は %1 です。このプロジェクトにはまだ KB が選ばれていません。ワークスペースの選択画面で変更できます</translation>
     </message>
     <message id="autodoc.notice.profiling.backend_refused">
         <source>the backend's profiling did not change</source>
@@ -5535,6 +5547,10 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.todomove.save_refused">
         <source>%1 is not saved: its task moved or was removed, and writing it here would make a second file of the task</source>
         <translation>%1 は保存されません: タスクが移動または削除されており、ここに書き込むとタスクの 2 つ目のファイルができてしまいます</translation>
+    </message>
+    <message id="autodoc.notice.todos.the_pinned_store_is_not_listed">
+        <source>todos: the pinned store %1 is no longer listed, so the panel follows the KB again</source>
+        <translation>todos: 固定したストア %1 は一覧からなくなったため、パネルは再び KB に従います</translation>
     </message>
     <message id="autodoc.notice.todos.todos_a_new_store_in">
         <source>todos: a new store in %1</source>
@@ -6453,6 +6469,14 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.product.needs_another_autodoc">
         <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4), and the installed autodoc %5 does not serve it either. Update AutoDoc, then try again.</source>
         <translation>%1 には AutoDoc プロトコル %2 が必要です。実行中のバックエンドは autodoc %3 (プロトコル %4) で、インストール済みの autodoc %5 も対応していません。AutoDoc を更新してから、もう一度お試しください。</translation>
+    </message>
+    <message id="autodoc.text.product.no_kb">
+        <source>no KB</source>
+        <translation>KB なし</translation>
+    </message>
+    <message id="autodoc.text.product.no_project">
+        <source>no project</source>
+        <translation>プロジェクトなし</translation>
     </message>
     <message id="autodoc.text.product.restart_now_starts_the_installed_one">
         <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4). Restart Now stops it and starts the installed one, autodoc %5.</source>
@@ -7616,13 +7640,25 @@ The last connect failed:
         <source>⚠ %1 malformed files not listed: %2</source>
         <translation>⚠ 不正な形式のファイル %1 件は一覧に表示されません: %2</translation>
     </message>
+    <message id="autodoc.text.todos.new_task_in">
+        <source>new task in %1</source>
+        <translation>%1 の新しいタスク</translation>
+    </message>
     <message id="autodoc.text.todos.open">
         <source>Open</source>
         <translation>オープン</translation>
     </message>
+    <message id="autodoc.text.todos.pinned">
+        <source>%1 (pinned)</source>
+        <translation>%1 (固定)</translation>
+    </message>
     <message id="autodoc.text.todos_assign.assign_to">
         <source>assign to %1</source>
         <translation>%1 に割り当て</translation>
+    </message>
+    <message id="autodoc.text.todos_assign.assign_to_of">
+        <source>assign to %1, a task of %2</source>
+        <translation>%2 のタスクを %1 に割り当て</translation>
     </message>
     <message id="autodoc.text.todos_assign.codename_assignee_command">
         <source>- codename: %1

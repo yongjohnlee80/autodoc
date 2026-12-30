@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -162,7 +161,8 @@ func (h *Host) applyEvents(events []peerEvent) {
 			}
 			if e.workspace == h.ws && e.detail != "" {
 				h.ws = e.detail // the same root and index under its new name: nothing to reopen
-				h.setWhere(fmt.Sprintf("autodoc %s · %s", h.session.Version(), h.ws))
+				h.setWhere(h.whereNow())
+				h.kbRenamed(e.workspace, e.detail)
 			}
 			notice = h.trf("autodoc.notice.events.workspace_was_renamed", e.workspace, e.detail, by)
 			relist = true

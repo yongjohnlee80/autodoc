@@ -1,0 +1,156 @@
+package tui
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/yongjohnlee80/autodoc/tui/feature"
+)
+
+// ANOTHER PROGRAM'S PROJECT AND ITS KB. Such a program shows a folder, its project, which no
+// workspace need hold, beside a KB: the workspace in use, entered and changed as in AutoDoc's own
+// window. Which folder, and which KB was chosen for it, the program says (Product.Project,
+// Product.KB), and it is told what the user chooses here. The host asks at each use and keeps no
+// copy, since the program moves its project while the window runs (Core.ProjectMoved).
+
+// project is the folder p's window shows now; "" for none, and for AutoDoc.
+func (p *Product) project() string {
+	if p == nil || p.Project == nil {
+		return ""
+	}
+	return p.Project()
+}
+
+// inProject is whether abs, a path on this machine, is in the project's folder.
+func (h *Host) inProject(abs string) bool {
+	root := h.product.project()
+	if root == "" || abs == "" {
+		return false
+	}
+	rel, err := filepath.Rel(root, abs)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// folder is where a relative path, a new terminal and a file dialog start: the project's folder for
+// another program, "" with none open; the folder of the workspace in use for AutoDoc.
+func (h *Host) folder() string {
+	if h.product != nil {
+		return h.product.project()
+	}
+	return h.rootOf(h.ws)
+}
+
+// whereNow is the status line's place while connected: AutoDoc's version and the workspace in use,
+// or another program's project and the KB in use.
+func (h *Host) whereNow() string {
+	if h.product == nil {
+		return fmt.Sprintf("autodoc %s · %s", h.session.Version(), h.ws)
+	}
+	return h.whereAs("")
+}
+
+// whereAs is the status line's place in state, "" while connected. Another program's names its
+// project and its KB whatever the state.
+func (h *Host) whereAs(state string) string {
+	if h.product == nil {
+		return "autodoc [" + state + "]"
+	}
+	project, kb := h.tr("autodoc.text.product.no_project"), h.ws
+	if root := h.product.project(); root != "" {
+		project = filepath.Base(root)
+	}
+	if kb == "" {
+		kb = h.tr("autodoc.text.product.no_kb")
+	}
+	where := project + " · " + kb
+	if state != "" {
+		where += " [" + state + "]"
+	}
+	return where
+}
+
+// saidKB is a KB in use that was not the project's choice, as it was last said.
+type saidKB struct{ project, chosen, ws string }
+
+// sayKB says once, by name, that the KB in use is not the one chosen for the project in the window,
+// and how to change it. It compares with the program's own record, never with what the window was
+// started with: the KB used last is a fallback too.
+func (h *Host) sayKB() {
+	if h.product == nil || h.product.KB == nil || h.ws == "" {
+		return
+	}
+	now := saidKB{project: h.product.project(), chosen: h.product.KB(), ws: h.ws}
+	if now.chosen == now.ws {
+		h.kbSaid = saidKB{}
+		return
+	}
+	if now == h.kbSaid {
+		return
+	}
+	h.kbSaid = now
+	if now.chosen == "" {
+		h.notify(h.trf("autodoc.notice.product.the_kb_in_use_none_chosen", now.ws))
+		return
+	}
+	h.notify(h.trf("autodoc.notice.product.the_kb_in_use_is_not_the_one_chosen", now.ws, now.chosen))
+}
+
+// kbChosen tells the program that the user picked name in the picker. The switch stands whatever it
+// answers; a record it could not write is said, and picking the row again tries again.
+func (h *Host) kbChosen(name string) {
+	if h.product == nil || h.product.KBChosen == nil {
+		return
+	}
+	h.kbSaid = saidKB{} // a choice is no fallback
+	if err := h.product.KBChosen(name); err != nil {
+		h.failed(h.trf("autodoc.notice.product.the_choice_of_kb_was_not_saved", name), err)
+	}
+}
+
+// kbRenamed tells the program that the KB in use has another name, given here or by another client.
+func (h *Host) kbRenamed(from, to string) {
+	if h.product == nil || h.product.KBRenamed == nil || from == to {
+		return
+	}
+	if err := h.product.KBRenamed(from, to); err != nil {
+		h.failed(h.trf("autodoc.notice.product.the_choice_of_kb_was_not_saved", to), err)
+	}
+}
+
+// ProjectMoved is another program's project having changed: Product.Project answers the new one. What
+// was asked for the one before (feature.TicketProject) is stale from here, and the status line and
+// the page's title follow. The KB is the program's to settle next, on the same turn of the loop
+// (UseWorkspace); once it has, one that is not the project's choice is said.
+func (c core) ProjectMoved() {
+	h := c.h
+	h.projectGen++
+	h.setWhere(h.whereNow())
+	h.showTitle()
+	h.p.Post(h.sayKB)
+}
+
+// errWorkspaceNotReady is a workspace that cannot be entered: not listed, or not served.
+var errWorkspaceNotReady = errors.New("that workspace is not ready")
+
+// UseWorkspace enters the workspace name, when it is listed and ready: nothing when it is the one in
+// use, an error and no change when it is not.
+func (c core) UseWorkspace(name string) error {
+	h := c.h
+	if name == h.ws && h.entered {
+		return nil
+	}
+	for _, w := range h.workspaces.All() {
+		if w.name == name && w.state == "ready" {
+			h.enter(name)
+			return nil
+		}
+	}
+	return fmt.Errorf("%s: %w", name, errWorkspaceNotReady)
+}
+
+// ticketMoved is whether the project has moved since generation gen, for a ticket of that scope.
+func (h *Host) ticketMoved(scope feature.TicketScope, gen uint64) bool {
+	return scope == feature.TicketProject && h.projectGen != gen
+}
