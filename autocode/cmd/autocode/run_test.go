@@ -167,8 +167,8 @@ func TestAProjectOnScreen(t *testing.T) {
 	s.firstRun()
 	s.shows("myproj/", "sub/", "bee.txt")
 	s.end()
-	s = onScreen(t, "")                  // the project last opened
-	s.shows("AutoCode dev", "/autocode") // About, as AutoDoc opens it at a start
+	s = onScreen(t, "")                                            // the project last opened
+	s.shows("AutoCode dev", string(filepath.Separator)+"autocode") // About, as AutoDoc opens it at a start
 	if strings.Contains(s.String(), "(log:") {
 		t.Errorf("About names a log there is none of:\n%s", s.String())
 	}

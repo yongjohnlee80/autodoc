@@ -2,6 +2,7 @@ package tree
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -198,6 +199,40 @@ func TestTheTreeFollowsTheDisk(t *testing.T) {
 	}
 	if len(l.Failures) != 0 {
 		t.Errorf("said to have failed: %q", l.Failures)
+	}
+}
+
+// TestAWatchedFolderCanBeDeleted: a folder the tree has read, and follows, is deleted right after a change
+// was shown, as another program does it. The tree is in no one's way: the same without it is the control.
+func TestAWatchedFolderCanBeDeleted(t *testing.T) {
+	root := real(t)
+	tr, l, _ := newTree(t, root)
+	tr.open(root)
+	var refused, control []error
+	for i := range 30 {
+		alone := filepath.Join(t.TempDir(), "alone")
+		mk(t, alone, "in", "late")
+		if err := os.RemoveAll(alone); err != nil {
+			control = append(control, err)
+		}
+		sub := filepath.Join(root, fmt.Sprintf("sub%d", i))
+		mk(t, sub, "in")
+		l.until(t, "it listed", func() bool { _, ok := tr.find(sub); return ok })
+		tr.open(sub)
+		l.until(t, "it read", func() bool { return len(tr.rows(sub)) == 1 })
+		mk(t, sub, "late")
+		l.until(t, "its change", func() bool { return len(tr.rows(sub)) == 2 })
+		if err := os.RemoveAll(sub); err != nil {
+			refused = append(refused, err)
+			time.Sleep(time.Second)
+			if err := os.RemoveAll(sub); err != nil {
+				t.Errorf("a second later still: %v", err)
+			}
+		}
+		l.until(t, "it gone", func() bool { _, ok := tr.find(sub); return !ok })
+	}
+	if len(refused) != 0 {
+		t.Errorf("of 30 folders %d could not be deleted at once, and %d with no tree: %v", len(refused), len(control), refused[0])
 	}
 }
 
