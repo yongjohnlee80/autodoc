@@ -30,6 +30,11 @@ type restarter struct {
 	// standBy, when set, starts the daemon that will serve and answers once it is ready, before
 	// anything is stopped; it serves when the old one has gone. nil: spawn starts one then
 	standBy func(ctx context.Context) (*client.Standby, error)
+	// serves, when not 0, is the protocol the daemon that answers afterwards must serve
+	// (restartServing). It is asked as restartClientName, which a daemon admits across its range:
+	// the build that serves next may be another than this one, and need not speak this one's own
+	// protocol as the TUI's name would ask
+	serves int64
 	// instance, when not "", is the one run this restart stops: a holder that is another run is
 	// left as it is (client.ErrInstanceChanged). "" stops the run the restart's own probe found.
 	instance string
@@ -92,6 +97,9 @@ func (r restarter) restart(ctx context.Context, e *endpoint.Endpoints) (string, 
 	}
 	session := client.NewSession(p.Socket, spawn).UseHandoffs(p.StateDir).ForPaths(p)
 	defer session.Close()
+	if r.serves != 0 {
+		session.As(restartClientName)
+	}
 
 	addr := endpoint.HolderOf(ctx, p)
 	info, perr := endpoint.ProbePaths(ctx, addr, p)
@@ -156,13 +164,30 @@ func runRestartDaemon(ctx context.Context, configPath, instance string, serves i
 		spawn:    func() (string, error) { return spawnFor(e) },
 		waitGone: func(ctx context.Context, pid int64) bool { return client.WaitGone(ctx, pid, restartExitWait) },
 		standBy:  func(ctx context.Context) (*client.Standby, error) { return standByFor(ctx, e, serves) },
+		serves:   serves,
 		instance: instance,
 	}
+	return r.restartServing(ctx, e, out)
+}
+
+// restartServing is restart, then prints the daemon that answers, which must serve r.serves. It is
+// checked on the very daemon printed, whichever process that is: another client's may have
+// answered first. One that does not serve it is an error of its own, not errNotServed, which says
+// that nothing was stopped.
+func (r restarter) restartServing(ctx context.Context, e *endpoint.Endpoints, out io.Writer) error {
 	addr, p, err := r.restart(ctx, e)
 	if err != nil {
 		return err
 	}
-	return printDaemon(ctx, addr, p, out)
+	info, err := probeDaemon(ctx, addr, p)
+	if err != nil {
+		return err
+	}
+	if r.serves < info.MinProtocol || r.serves > info.Protocol {
+		return fmt.Errorf("restart: the old backend was stopped, and autodoc %s (pid %d) answers in its place, serving protocols %d to %d and not %d",
+			info.Version, info.PID, info.MinProtocol, info.Protocol, r.serves)
+	}
+	return writeDaemon(out, addr, info)
 }
 
 // spawnFor starts e's daemon, as SpawnServe does, in e's state directory.
