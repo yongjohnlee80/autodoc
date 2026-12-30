@@ -164,7 +164,26 @@ it first, and only dials while another live process's handoff stands, so the req
 the one that comes up. The wait is capped on the client's own clock, and a dead, expired or foreign
 handoff is ignored. The socket bind remains the lock that keeps two daemons from serving.
 
-In the code: `internal/client/handoff.go`, `tui/registrations.go`, `tui/launch.go`
+A restart stops the run it was asked about, or none. A daemon's hello names its run, its
+`instance`. A question about a restart keeps the run it showed: System › Restart backend…, the
+mismatch dialog, the registrations dialog and an update's restart alike. The shutdown goes out
+only on a connection whose own hello names that run: the session's own, taken with its
+generation and its run under one lock, or a new connection's, after its hello. A check made on
+one connection never decides a stop on another. So a daemon that took the first one's place while
+the question was open is sent nothing: the handoff is taken back, and the user is told the
+backend is another by now. A daemon whose hello names no run is offered no restart.
+
+`autodoc --print-daemon` prints the daemon serving the config's store as one line of JSON, as
+its hello describes it (`address`, `store_id`, `engine`, `schema`, `instance`, `pid`, `version`,
+`protocol`, `min_protocol`), for a program that dials the daemon itself and has to know which run
+it reaches. It finds the daemon as `--print-endpoint` does, and takes the same `--ensure`. With
+`--restart --instance ID --serves P` it is the same restart for such a program: nothing is
+stopped unless the daemon holding the store is still run `ID` (exit 2), and unless this build,
+the one that would start, serves protocol `P` (exit 3). That second check is made by the run that
+stops the daemon, so a binary replaced since the caller last looked is the one checked.
+
+In the code: `internal/client/handoff.go`, `internal/client/client.go`, `tui/registrations.go`,
+`tui/restart.go`, `tui/launch.go`, `app/endpoint.go`, `app/restart.go`
 
 ## Per-chunker versions
 

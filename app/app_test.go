@@ -112,6 +112,21 @@ func TestMainReturnsItsExitCodes(t *testing.T) {
 		// a --print-endpoint that cannot read its config prints no endpoint (a client reads stdout's
 		// first line as one) and says why
 		{[]string{"--config", bad, "--print-endpoint"}, 1, "", "config: invalid"},
+		// --print-daemon takes the same two, and --restart there names its run and the protocol
+		// the caller needs: without both, or with them and no --restart, nothing is run. Its exit
+		// 2 and 3 are answers of its own (another run holds the store; this build does not serve),
+		// so what it refuses itself is 1
+		{[]string{"--config", bad, "--print-daemon"}, 1, "", "config: invalid"},
+		{[]string{"--config", bad, "--print-daemon", "--ensure", "--restart"}, 2, "", "autodoc: --print-daemon takes one of --ensure and --restart, not both\n"},
+		{[]string{"--config", bad, "--print-daemon", "--restart"}, 1, "", "--print-daemon --restart needs --instance and --serves"},
+		{[]string{"--config", bad, "--print-daemon", "--restart", "--instance", "x"}, 1, "", "--print-daemon --restart needs --instance and --serves"},
+		{[]string{"--config", bad, "--print-daemon", "--restart", "--serves", "55"}, 1, "", "--print-daemon --restart needs --instance and --serves"},
+		{[]string{"--config", bad, "--print-daemon", "--instance", "x"}, 1, "", "--instance and --serves go with --print-daemon --restart"},
+		{[]string{"--config", bad, "--print-daemon", "--ensure", "--serves", "55"}, 1, "", "--instance and --serves go with --print-daemon --restart"},
+		{[]string{"--instance", "x"}, 2, "", "--instance and --serves go with --print-daemon --restart"},
+		{[]string{"--print-endpoint", "--serves", "55"}, 2, "", "--instance and --serves go with --print-daemon --restart"},
+		// the protocol is checked before the config is read or anything is stopped
+		{[]string{"--config", bad, "--print-daemon", "--restart", "--instance", "x", "--serves", "1"}, 3, "", "this build does not serve that protocol"},
 		{[]string{"--export", "html", "--output", filepath.Join(t.TempDir(), "x.html"), filepath.Join(t.TempDir(), "missing.md")}, 1, "", "autodoc:"},
 		// --ui reads its config before it opens the terminal
 		{[]string{"--config", bad, "--ui"}, 1, "", "config: invalid"},

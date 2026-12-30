@@ -106,6 +106,9 @@ type OlderServer struct {
 	Protocol int64
 	Version  string
 	PID      int64
+	// Instance is the run that refused, as its probe said: what a restart names. "" for a daemon
+	// that says none, which no restart can name.
+	Instance string
 }
 
 // MismatchError is a daemon speaking another protocol than this build's.
@@ -415,6 +418,7 @@ func (s *Session) probe(ctx context.Context) (OlderServer, error) {
 	info.Protocol, _ = m["protocol"].(int64)
 	info.Version, _ = m["version"].(string)
 	info.PID, _ = m["pid"].(int64)
+	info.Instance, _ = m["instance"].(string)
 	return info, nil
 }
 
@@ -432,9 +436,40 @@ func (s *Session) Stale() *OlderServer {
 	return s.stale
 }
 
-// StopStale stops the older daemon: a connection declaring its protocol, for sys.hello and
-// sys.shutdown alone (frozen across protocols).
-func (s *Session) StopStale(ctx context.Context) error {
+// ErrInstanceChanged is a stop refused: the daemon reached is not the run that was named. Nothing
+// was asked of it.
+var ErrInstanceChanged = errors.New("client: the backend is another than the one asked about")
+
+// StopInstance says hello on cli at protocol, as name, and sends sys.shutdown on that same
+// connection only when that hello names instance: a connection reaches one daemon for its whole
+// life, so the run its hello names is the run the shutdown reaches. It is the one place a shutdown
+// follows a hello (Session.StopStale's, and the restart helper's). An empty instance stops
+// nothing. A hello refused for its protocol is another daemon too: the run that was named admitted
+// that protocol.
+func StopInstance(ctx context.Context, cli *golibrpc.Client, protocol int64, name, instance string) error {
+	if instance == "" {
+		return ErrInstanceChanged
+	}
+	res, err := cli.Call(ctx, "sys.hello", map[string]any{"protocol": protocol, "name": name})
+	if err != nil {
+		var re *golibrpc.Error
+		if errors.As(err, &re) && re.Code == rpc.CodeProtocolMismatch {
+			return fmt.Errorf("%w: it refuses protocol %d", ErrInstanceChanged, protocol)
+		}
+		return fmt.Errorf("hello at protocol %d: %w", protocol, err)
+	}
+	m, _ := res.(map[string]any)
+	if got, _ := m["instance"].(string); got != instance {
+		return ErrInstanceChanged
+	}
+	_, err = cli.Call(ctx, "sys.shutdown")
+	return err
+}
+
+// StopStale stops the older daemon while it is still the run instance: a connection declaring its
+// protocol, for sys.hello and sys.shutdown alone (frozen across protocols), the second sent only
+// when the first names instance (StopInstance).
+func (s *Session) StopStale(ctx context.Context, instance string) error {
 	old := s.Stale()
 	if old == nil {
 		return errors.New("tui: no older backend to stop")
@@ -444,10 +479,21 @@ func (s *Session) StopStale(ctx context.Context) error {
 		return err
 	}
 	defer cli.Close()
-	if _, err := cli.Call(ctx, "sys.hello", map[string]any{"protocol": old.Protocol, "name": rpc.TUIName}); err != nil {
-		return fmt.Errorf("hello at protocol %d: %w", old.Protocol, err)
+	return StopInstance(ctx, cli, old.Protocol, rpc.TUIName, instance)
+}
+
+// Shutdown stops the connected daemon while the session is at generation gen and its daemon is the
+// run instance; otherwise ErrInstanceChanged, and nothing is sent.
+func (s *Session) Shutdown(ctx context.Context, gen uint64, instance string) error {
+	s.mu.Lock()
+	cli, same := s.client, s.gen == gen && s.instance == instance && instance != ""
+	s.mu.Unlock()
+	if cli == nil || !same {
+		return ErrInstanceChanged
 	}
-	_, err = cli.Call(ctx, "sys.shutdown")
+	// On the client taken with the check, under the one lock: a session that connects to another
+	// daemon afterwards sends that daemon nothing. A client closed since fails the call.
+	_, err := cli.Call(ctx, "sys.shutdown")
 	return err
 }
 
@@ -493,6 +539,16 @@ func (s *Session) PID() int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.pid
+}
+
+// Instance is the connected daemon's run, as its hello said; "" with no connection.
+func (s *Session) Instance() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.client == nil {
+		return ""
+	}
+	return s.instance
 }
 
 // CanSpawn is whether this session starts a daemon when none answers: what a restart needs to
