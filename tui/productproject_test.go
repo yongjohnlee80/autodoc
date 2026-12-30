@@ -215,6 +215,46 @@ func TestAProjectMoves(t *testing.T) {
 	}
 }
 
+// TestAMoveLeavesTheConnectionsWords: the project moves while the window is connected, and while it is
+// not. The status line names the new project, and the state it was in; and the file shown, in no
+// workspace, has its badge there once it is outside the project, and has none in it.
+func TestAMoveLeavesTheConnectionsWords(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, twoKBs())
+	a, b := t.TempDir(), t.TempDir()
+	abs := filepath.Join(a, "main.go")
+	if err := os.WriteFile(abs, []byte("package main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := &projectRecord{root: a, chosen: map[string]string{a: "ka", b: "ka"}}
+	r := runProject(t, d, rec.of(t))
+	onLoop(r, func() bool { r.h.openAbsolute(abs); return true })
+	r.waitWithin(t, abs, daemonWait, func() bool { return onLoop(r, func() bool { return r.h.file.open && r.h.file.path == abs }) })
+	source := func(name string) string {
+		return onLoop(r, func() string { v, _ := r.h.p.Tree().Source(name); return v.Raw })
+	}
+	for _, state := range []string{"", "connecting", "disconnected", "older backend"} {
+		for _, to := range []string{b, a} {
+			onLoop(r, func() bool {
+				r.h.showWhere(state)
+				rec.set(func() { rec.root = to })
+				core{r.h}.ProjectMoved()
+				return true
+			})
+			want := filepath.Base(to) + " · ka"
+			if state != "" {
+				want += " [" + state + "]"
+			}
+			if got := onLoop(r, func() string { return r.h.where }); got != want {
+				t.Errorf("moved while %q: the line says %q, want %q", state, got, want)
+			}
+			if badge := strings.Contains(source("App.statusCenter"), "no workspace"); badge != (to == b) {
+				t.Errorf("moved while %q: the file's badge is %v, in its own project %v", state, badge, to == a)
+			}
+		}
+	}
+}
+
 // TestAProjectsOwnFileNeedsNoWorkspace: a file under the project that no workspace holds opens with
 // no badge, toast or question; one elsewhere has them, as in AutoDoc's window.
 func TestAProjectsOwnFileNeedsNoWorkspace(t *testing.T) {
