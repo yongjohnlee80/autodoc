@@ -143,11 +143,10 @@ func (h *Host) tellOnce(watchers []feature.BufferWatcher, flush *openBuffer) {
 				h.reading.heard(b, []byte(b.buf.Value()), at) // told before, and not changed since
 			}
 		}
-		if !slices.Contains(h.buffers, b) {
-			continue // closed by a watcher that heard the above: its Closed is all that is left to tell
-		}
 		if s := b.saved; s != nil && b.file.open && h.published[b.n].version == at { // a change still waiting is told first
 			b.saved = nil
+			// closed by a watcher as it heard the above, b is in another load (dropBuffer), and its Closed is
+			// all that is left to tell
 			if s.gen == b.file.gen && s.ref == (feature.FileRef{WS: b.file.ws, Path: b.file.path}) {
 				tell(func(w feature.BufferWatcher) { w.BufferSaved(now, []byte(s.text)) })
 			}
