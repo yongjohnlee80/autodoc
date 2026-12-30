@@ -101,14 +101,25 @@ func runPrintDaemon(ctx context.Context, configPath string, ensure bool, out io.
 
 // printDaemon probes the daemon at addr, which must serve the store p names, and prints it.
 func printDaemon(ctx context.Context, addr string, p endpoint.Paths, out io.Writer) error {
-	info, err := endpoint.ProbePaths(ctx, addr, p)
+	info, err := probeDaemon(ctx, addr, p)
 	if err != nil {
-		var mismatch *client.StoreMismatchError
-		if errors.As(err, &mismatch) {
-			return err
-		}
-		return fmt.Errorf("no daemon serves this store at %s: %w", addr, err)
+		return err
 	}
+	return writeDaemon(out, addr, info)
+}
+
+// probeDaemon asks the daemon at addr, which must serve the store p names, who it is.
+func probeDaemon(ctx context.Context, addr string, p endpoint.Paths) (rpc.ProbeInfo, error) {
+	info, err := endpoint.ProbePaths(ctx, addr, p)
+	var mismatch *client.StoreMismatchError
+	if err == nil || errors.As(err, &mismatch) {
+		return info, err
+	}
+	return info, fmt.Errorf("no daemon serves this store at %s: %w", addr, err)
+}
+
+// writeDaemon prints the daemon at addr, as info describes it: --print-daemon's line.
+func writeDaemon(out io.Writer, addr string, info rpc.ProbeInfo) error {
 	return json.NewEncoder(out).Encode(daemonJSON{Address: addr, StoreID: info.StoreID, Engine: info.Engine, Schema: info.Schema,
 		Instance: info.Instance, PID: info.PID, Version: info.Version, Protocol: info.Protocol, MinProtocol: info.MinProtocol})
 }
