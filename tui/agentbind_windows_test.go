@@ -17,8 +17,9 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 )
 
-// TestAnOpenCodeAgentStartsTheFileItsSetupIsTold: an OpenCode agent's setup asks the program
-// whether it takes --standalone, and the flag is then written after the agent's command. The file
+// TestAnAgentStartsTheFileItsSetupIsTold: an OpenCode agent's setup asks the program whether it
+// takes --standalone, and a Codex agent's whether it takes --no-daemon, and the flag is then written
+// after the agent's command. The file
 // asked and the file started must be one. PowerShell, left to itself, takes a script of its own
 // (opencode.ps1) before any program PATHEXT names, in each folder of PATH in turn, while a program
 // is asked as the OS finds one: npm installs an agent CLI as both, side by side.
@@ -39,8 +40,13 @@ import (
 //   - A folder whose name has a space and an apostrophe (a user's own folder, where npm installs)
 //     and a word with a space: the path the line is bound to is quoted, the program is started
 //     and each word reaches it whole.
-func TestAnOpenCodeAgentStartsTheFileItsSetupIsTold(t *testing.T) {
-	const flag = "--standalone"
+func TestAnAgentStartsTheFileItsSetupIsTold(t *testing.T) {
+	for cli, flag := range map[string]string{"opencode": "--standalone", "codex": "--no-daemon"} {
+		t.Run(cli, func(t *testing.T) { startsTheFileItsSetupIsTold(t, cli, flag) })
+	}
+}
+
+func startsTheFileItsSetupIsTold(t *testing.T, cli, flag string) {
 	exe := printingCLI(t, "o'brien dir", "agent.exe")
 	root := t.TempDir()
 	sys32 := filepath.Join(os.Getenv("SystemRoot"), "System32")
@@ -73,20 +79,20 @@ func TestAnOpenCodeAgentStartsTheFileItsSetupIsTold(t *testing.T) {
 		}
 		return path
 	}
-	put("npm", "opencode", "")
-	npmCmd := put("npm", "opencode.cmd", "CMD-npm")
-	put("npm", "opencode.ps1", "PS1-npm")
-	put("script", "opencode.ps1", "PS1-script")
-	nativeExe := put("native", "opencode.exe", "")
-	put("native", "opencode.cmd", "CMD-native")
-	batBat := put("bat", "opencode.bat", "BAT-bat")
-	put("bat", "opencode.cmd", "CMD-bat")
+	put("npm", cli, "")
+	npmCmd := put("npm", cli+".cmd", "CMD-npm")
+	put("npm", cli+".ps1", "PS1-npm")
+	put("script", cli+".ps1", "PS1-script")
+	nativeExe := put("native", cli+".exe", "")
+	put("native", cli+".cmd", "CMD-native")
+	batBat := put("bat", cli+".bat", "BAT-bat")
+	put("bat", cli+".cmd", "CMD-bat")
 	// the two of them with no file of the bare name beside them: PowerShell takes a file a rooted
 	// path names exactly before it looks for one with an extension, and such a file is no program
-	pairCmd := put("pair", "opencode.cmd", "CMD-pair")
-	put("pair", "opencode.ps1", "PS1-pair")
-	userCmd := put("o'brien smith", "opencode.cmd", "CMD-user")
-	put("o'brien smith", "opencode.ps1", "PS1-user")
+	pairCmd := put("pair", cli+".cmd", "CMD-pair")
+	put("pair", cli+".ps1", "PS1-pair")
+	userCmd := put("o'brien smith", cli+".cmd", "CMD-user")
+	put("o'brien smith", cli+".ps1", "PS1-user")
 	at := func(folder string) string { return filepath.Join(root, folder) }
 
 	type row struct {
@@ -102,22 +108,22 @@ func TestAnOpenCodeAgentStartsTheFileItsSetupIsTold(t *testing.T) {
 	marked := func(mark string) []string { return append([]string{mark}, rest...) }
 	spaced := []string{"--dir", "a b", "--note=c d"}
 	rows := []row{
-		{name: "a script and a program side by side", path: []string{at("npm")}, command: "opencode --model x",
+		{name: "a script and a program side by side", path: []string{at("npm")}, command: cli + " --model x",
 			told: npmCmd, ran: marked("CMD-npm"), alone: marked("PS1-npm")},
-		{name: "a script alone before a program", path: []string{at("script"), at("npm")}, command: "opencode --model x",
+		{name: "a script alone before a program", path: []string{at("script"), at("npm")}, command: cli + " --model x",
 			alone: marked("PS1-script")},
-		{name: "no script: PATHEXT's order, an .exe first", path: []string{at("native"), at("npm")}, command: "opencode --model x",
+		{name: "no script: PATHEXT's order, an .exe first", path: []string{at("native"), at("npm")}, command: cli + " --model x",
 			told: nativeExe, ran: rest, alone: rest},
-		{name: "no script: PATHEXT's order, a .bat before a .cmd", path: []string{at("bat")}, command: "opencode --model x",
+		{name: "no script: PATHEXT's order, a .bat before a .cmd", path: []string{at("bat")}, command: cli + " --model x",
 			told: batBat, ran: marked("BAT-bat"), alone: marked("BAT-bat")},
-		{name: "a path with no extension", path: []string{at("native")}, command: "& " + quote(filepath.Join(at("pair"), "opencode")) + " --model x",
+		{name: "a path with no extension", path: []string{at("native")}, command: "& " + quote(filepath.Join(at("pair"), cli)) + " --model x",
 			told: pairCmd, ran: marked("CMD-pair"), alone: marked("PS1-pair")},
 		{name: "a path that names its file", path: []string{at("native")}, command: "& " + quote(npmCmd) + " --model x",
 			told: npmCmd, ran: marked("CMD-npm"), alone: marked("CMD-npm")},
-		{name: "the name with its extension", path: []string{at("script"), at("npm")}, command: "opencode.cmd --model x",
+		{name: "the name with its extension", path: []string{at("script"), at("npm")}, command: cli + ".cmd --model x",
 			told: npmCmd, ran: marked("CMD-npm"), alone: marked("CMD-npm")},
 		{name: "a folder with a space and an apostrophe, and words with a space", path: []string{at("o'brien smith")},
-			command: "opencode --dir 'a b' --note='c d'", words: spaced,
+			command: cli + " --dir 'a b' --note='c d'", words: spaced,
 			told: userCmd, ran: slices.Concat([]string{"CMD-user"}, spaced, []string{flag}), alone: slices.Concat([]string{"PS1-user"}, spaced, []string{flag})},
 	}
 
@@ -142,7 +148,7 @@ func TestAnOpenCodeAgentStartsTheFileItsSetupIsTold(t *testing.T) {
 	for label, shellDir := range shells {
 		for _, r := range rows {
 			t.Run(label+"/"+r.name, func(t *testing.T) {
-				profile, err := json.Marshal([]map[string]string{{"name": "OpenCode", "command": r.command, "codename": "opencode-one"}})
+				profile, err := json.Marshal([]map[string]string{{"name": cli, "command": r.command, "codename": cli + "-one"}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -160,13 +166,15 @@ func TestAnOpenCodeAgentStartsTheFileItsSetupIsTold(t *testing.T) {
 					if s.Env == nil {
 						s.Env = map[string]string{}
 					}
-					if s.Env["OPENCODE_CONFIG_CONTENT"] == "" {
+					if cli == "opencode" && s.Env["OPENCODE_CONFIG_CONTENT"] == "" {
 						s.Env["OPENCODE_CONFIG_CONTENT"] = "{}"
 					}
-					s.Argv = append(s.Argv, flag) // as for an OpenCode that takes it
+					if !slices.Contains(s.Argv, flag) {
+						s.Argv = append(s.Argv, flag) // as for one that takes it
+					}
 					return s, err
 				}
-				p, _ := a.Profile("opencode-one")
+				p, _ := a.Profile(cli + "-one")
 				instance, err := a.StartInstance(p)
 				if err != nil {
 					t.Fatal(err)
@@ -190,7 +198,7 @@ func TestAnOpenCodeAgentStartsTheFileItsSetupIsTold(t *testing.T) {
 						t.Fatalf("refusal %v, setup asked %d times, spawned %v (%v); want the start refused for the script, nothing asked and nothing spawned",
 							refusal, asked, spawned, startErr)
 					}
-					if msg := instance.State().Refusal.Error(); !strings.Contains(msg, filepath.Join(r.path[0], "opencode.ps1")) {
+					if msg := instance.State().Refusal.Error(); !strings.Contains(msg, filepath.Join(r.path[0], cli+".ps1")) {
 						t.Errorf("the refusal %q does not name the script", msg)
 					}
 					return
