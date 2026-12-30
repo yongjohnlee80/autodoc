@@ -239,3 +239,14 @@ func TestAKilledAgentIsUnreachableAtOnce(t *testing.T) {
 		t.Fatalf("%d causes kept after the session ended, want none", n)
 	}
 }
+
+// reachabilityChanges counts the human feed's reachability changes for session.
+func (r *wakeRig) reachabilityChanges(session string) int {
+	n := 0
+	for _, c := range r.mem.Inbox() {
+		if c.Kind == crew.ChangeReachability && c.Ref == session {
+			n++
+		}
+	}
+	return n
+}

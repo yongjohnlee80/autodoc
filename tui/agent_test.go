@@ -557,3 +557,6 @@ read line
 	// the bug: the agent would have sent the prompt.
 	r.s.WaitForText(t, "got-1b5b31333b3275")
 }
+
+// agentEdges are the edges the agent panel may sit at, as agentplace.go names them.
+var agentEdges = []string{"bottom", "top", "left", "right", "center"}

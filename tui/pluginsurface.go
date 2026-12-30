@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"math"
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/plugin"
@@ -58,10 +57,6 @@ type pixelSurface interface {
 type surfaceGeometry struct {
 	W, H, Scale float32
 	Kinds       []plugin.SurfaceKind
-}
-
-func (g surfaceGeometry) pixels() (int, int) {
-	return int(math.Ceil(float64(g.W * g.Scale))), int(math.Ceil(float64(g.H * g.Scale)))
 }
 
 func (g surfaceGeometry) same(o surfaceGeometry) bool {

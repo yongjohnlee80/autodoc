@@ -595,3 +595,11 @@ func TestTheAgentsCardSendsThePage(t *testing.T) {
 	r.keys(t, tuicore.KeyEvent{Kind: tuicore.KeyPress, Code: tuicore.KeyBackspace})
 	r.s.WaitForText(t, "SPC — commands")
 }
+
+func modelAgents(t *testing.T) (*agents.Agents, *identityHost) {
+	t.Helper()
+	c := newIdentityHost(`[{"name":"One","command":"one","codename":"one"},{"name":"Two","command":"two","codename":"two"}]`)
+	c.ws = wsInfo{name: "kb", root: t.TempDir()}
+	a := testAgents(c, t.TempDir(), "")
+	return a, c
+}

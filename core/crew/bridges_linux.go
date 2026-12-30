@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -96,51 +97,51 @@ func scanHelpers(uid int) ([]helperProc, error) {
 	boot := bootTime()
 	var out []helperProc
 	for _, pid := range all {
-		if p, ok := readHelper(pid, uid, boot); ok {
+		if p, _, ok := readHelper(pid, uid, boot); ok {
 			out = append(out, p)
 		}
 	}
 	return out, nil
 }
 
-// readHelper reads process pid as a helper of uid's: false when it isn't uid's, isn't a helper, or
-// ended.
-func readHelper(pid, uid int, boot int64) (helperProc, bool) {
+// readHelper reads process pid as a helper of uid's, with its stat line as it was read: false when
+// it isn't uid's, isn't a helper, or ended.
+func readHelper(pid, uid int, boot int64) (helperProc, procStat, bool) {
 	dir := procRoot + "/" + strconv.Itoa(pid)
 	fi, err := os.Stat(dir)
 	if err != nil {
-		return helperProc{}, false
+		return helperProc{}, procStat{}, false
 	}
 	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != uid {
-		return helperProc{}, false // another user's processes are never listed
+		return helperProc{}, procStat{}, false // another user's processes are never listed
 	}
 	raw, err := os.ReadFile(dir + "/cmdline")
 	if err != nil || len(raw) == 0 {
-		return helperProc{}, false
+		return helperProc{}, procStat{}, false
 	}
 	argv := strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
 	kind, session, socket, ok := helperOf(argv)
 	if !ok {
-		return helperProc{}, false
+		return helperProc{}, procStat{}, false
 	}
 	st, err := readStat(pid)
 	if err != nil || st.state == 'Z' {
-		return helperProc{}, false
+		return helperProc{}, procStat{}, false
 	}
 	ref, err := ProcRef(pid)
 	if err != nil {
-		return helperProc{}, false
+		return helperProc{}, procStat{}, false
 	}
 	ticks, _ := strconv.ParseInt(st.start, 10, 64)
-	p := helperProc{pid: pid, ppid: st.ppid, pgid: st.pgid, ref: ref, started: boot + ticks/clockTicks,
-		argv: argv, kind: kind, session: session, socket: socket, statStart: st.start}
+	p := helperProc{pid: pid, ppid: st.ppid, ref: ref, started: boot + ticks/clockTicks,
+		argv: argv, kind: kind, session: session, socket: socket}
 	switch kind {
 	case BridgeAgy:
 		p.agyProc = environValue(dir+"/environ", "AUTODOC_AGY_PROC")
 	case BridgeCodexServer:
 		p.context = environValue(dir+"/environ", EnvContext) // the host gives its server the session's context
 	}
-	return p, true
+	return p, st, true
 }
 
 // listenerProof is the process holding the unix socket at path, proven for its lifetime: the
@@ -262,10 +263,13 @@ func environValue(path, name string) string {
 	return ""
 }
 
-// linuxHelper is a helper opened for a kill: a pidfd, so the process checked is the one signalled.
+// linuxHelper is a helper opened for a kill: a pidfd, so the process checked is the one signalled,
+// and what only a kill reads of it: the group it is in, and its start as /proc/<pid>/stat gives it.
 type linuxHelper struct {
-	fd int
-	p  helperProc
+	fd        int
+	p         helperProc
+	pgid      int
+	statStart string
 }
 
 // openHelper opens helper pid by a pidfd, then checks through /proc that the process it names is
@@ -280,12 +284,12 @@ func openHelper(pid int, start string) (*linuxHelper, helperProc, bool, error) {
 	if err != nil {
 		return nil, helperProc{}, false, err
 	}
-	p, ok := readHelper(pid, os.Getuid(), bootTime())
+	p, st, ok := readHelper(pid, os.Getuid(), bootTime())
 	if !ok || p.ref != start {
 		_ = unix.Close(fd)
 		return nil, helperProc{}, false, nil
 	}
-	return &linuxHelper{fd: fd, p: p}, p, true, nil
+	return &linuxHelper{fd: fd, p: p, pgid: st.pgid, statStart: st.start}, p, true, nil
 }
 
 func (h *linuxHelper) close() { _ = unix.Close(h.fd) }
@@ -295,7 +299,7 @@ func (h *linuxHelper) close() { _ = unix.Close(h.fd) }
 // Setpgid) is ended with its whole group. Any other (a server Neovim started, under Neovim's own
 // group) is ended with its subtree, leaves first: its parent, and its group, are never signalled.
 func (h *linuxHelper) end(wait time.Duration) (BridgeKilled, error) {
-	if h.p.pgid == h.p.pid && h.p.pgid != unix.Getpgrp() && h.p.pid != os.Getpid() {
+	if h.pgid == h.p.pid && h.pgid != unix.Getpgrp() && h.p.pid != os.Getpid() {
 		return h.endGroup(wait)
 	}
 	return h.endSubtree(wait)
@@ -318,7 +322,7 @@ func incomplete(n int) BridgeKilled { return BridgeKilled{Outcome: KilledIncompl
 //
 // What still runs after SIGKILL and its wait is reported (incomplete), never claimed ended.
 func (h *linuxHelper) endGroup(wait time.Duration) (BridgeKilled, error) {
-	pgid := h.p.pgid
+	pgid := h.pgid
 	rootHeld := func() bool { return unix.PidfdSendSignal(h.fd, 0, nil, 0) == nil }
 	if !rootHeld() {
 		return BridgeKilled{Outcome: KilledGone}, nil
@@ -364,7 +368,7 @@ func (h *linuxHelper) endGroup(wait time.Duration) (BridgeKilled, error) {
 	}
 	running := func() int {
 		n := 0
-		if alive(h.p.pid, h.p.statStart) {
+		if alive(h.p.pid, h.statStart) {
 			n++
 		}
 		for _, m := range held {
@@ -442,7 +446,7 @@ type member struct {
 }
 
 func (h *linuxHelper) endSubtree(wait time.Duration) (BridgeKilled, error) {
-	members := append(descendants(h.p.pid), member{fd: h.fd, pid: h.p.pid, start: h.p.statStart})
+	members := append(descendants(h.p.pid), member{fd: h.fd, pid: h.p.pid, start: h.statStart})
 	defer func() {
 		for _, m := range members[:len(members)-1] {
 			_ = unix.Close(m.fd) // the helper's own fd is closed by close
@@ -594,4 +598,65 @@ func waitUntil(wait time.Duration, done func() bool) bool {
 		t := time.NewTimer(50 * time.Millisecond)
 		<-t.C
 	}
+}
+
+// helperOf is the helper argv is, by its shape alone: ok is false for any other process. A bridge
+// is only its foreground process (the launcher without --foreground detaches it and ends).
+func helperOf(argv []string) (kind, session, socket string, ok bool) {
+	if len(argv) >= 2 && (base(argv[0]) == "node" || base(argv[0]) == "bun") && base(argv[1]) == "codex" {
+		argv = argv[1:] // Codex's npm launcher runs the CLI under node
+	}
+	if len(argv) < 3 {
+		return "", "", "", false
+	}
+	if argv[1] == "crew" && argv[2] == "bridge" {
+		rest := argv[3:]
+		session := flagValue(rest, "--session")
+		if session == "" || !hasArg(rest, "--foreground") {
+			return "", "", "", false
+		}
+		switch {
+		case hasArg(rest, "--agy"):
+			return BridgeAgy, session, "", true
+		case hasArg(rest, "--codex"):
+			return BridgeCodexPrompt, session, "", true
+		}
+		return "", "", "", false
+	}
+	if base(argv[0]) != "codex" || argv[1] != "app-server" {
+		return "", "", "", false
+	}
+	rest := argv[2:]
+	if hasArg(rest, "--managed-daemon") || rest[0] == "daemon" {
+		return BridgeCodexShared, "", "", true
+	}
+	listen := flagValue(rest, "--listen")
+	if path, ok := strings.CutPrefix(listen, "unix://"); ok && filepath.Base(path) == CodexServerSocket {
+		return BridgeCodexServer, "", path, true
+	}
+	return "", "", "", false
+}
+
+func base(s string) string { return s[strings.LastIndexByte(s, '/')+1:] }
+
+func hasArg(args []string, a string) bool {
+	for _, x := range args {
+		if x == a {
+			return true
+		}
+	}
+	return false
+}
+
+// flagValue is the value after flag in args ("--flag v" or "--flag=v"), "" when absent.
+func flagValue(args []string, flag string) string {
+	for i, a := range args {
+		if a == flag && i+1 < len(args) {
+			return args[i+1]
+		}
+		if v, ok := strings.CutPrefix(a, flag+"="); ok {
+			return v
+		}
+	}
+	return ""
 }

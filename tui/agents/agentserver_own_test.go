@@ -384,3 +384,9 @@ func TestTheServerAndItsCLIEndTogether(t *testing.T) {
 	}
 	s.stop()
 }
+
+// crewKinds are four agents, one of each kind the crew guide names.
+const crewKinds = `[{"name":"Codex","command":"codex","codename":"codex-one"},` +
+	`{"name":"Agy","command":"agy","codename":"agy-one"},` +
+	`{"name":"OpenCode","command":"opencode","codename":"opencode-one"},` +
+	`{"name":"Claude","command":"claude","codename":"claude-one"}]`
