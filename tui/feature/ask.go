@@ -27,6 +27,10 @@ type Question struct {
 	// host stopping. OnCancel runs after it, as for every way out but Yes: OnNo is for an answer
 	// remembered (a plugin's launch, tui/pluginlaunch.go), OnCancel for the request it ends.
 	OnNo func()
+	// Still, when set, is asked as a question that waited for the card (AskWhenFree) is about to be
+	// shown, the first time and after another displaced it. False drops the question with none of its
+	// callbacks run: what it asked was settled meanwhile, or its asker asks anew, there or later.
+	Still func() bool
 	// Other, when set, is a third button between No and Yes, its mnemonic marked ("&Audit…"):
 	// OnOther runs once when it is chosen, and neither OnYes nor OnCancel does, so what was asked
 	// lives on (a candidate's Audit…, tui/candidate.go).
@@ -111,14 +115,15 @@ func (a *Asker) AskWhenFree(q Question) {
 	a.drain()
 }
 
-// drain asks the first waiting question while the card is free.
+// drain asks the first waiting question that is still to be asked, while the card is free.
 func (a *Asker) drain() {
-	if a.Pending || a.stopped || len(a.Waiting) == 0 {
-		return
+	for !a.Pending && !a.stopped && len(a.Waiting) > 0 {
+		q := a.Waiting[0]
+		a.Waiting = a.Waiting[1:]
+		if q.Still == nil || q.Still() { // Still may ask another: the card is then taken
+			a.Show(q, true)
+		}
 	}
-	q := a.Waiting[0]
-	a.Waiting = a.Waiting[1:]
-	a.Show(q, true)
 }
 
 // show shows q, polite when it waited for the card (askWhenFree), replacing any question still

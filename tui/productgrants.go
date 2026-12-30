@@ -37,7 +37,7 @@ type productGrants struct {
 	rev  int64                      // copy's
 	gen  uint64                     // the session generation adopted for grants; 0: none
 	read bool                       // gen's first grants.list has answered
-	// prefsRead is that the preferences have been read once: the refused starts are among them
+	// prefsRead is that this store's preferences have been read once: the refused starts are among them
 	prefsRead bool
 
 	waiting []grantChange // never sent, in the order made
@@ -361,6 +361,7 @@ func (h *Host) adoptGrants() {
 	if before != "" && before != g.store {
 		left, g.waiting = g.waiting, nil
 		g.revoking, g.revokeFailed = nil, nil
+		g.prefsRead = false // the refused starts are the other store's until this one's are in (loadPrefs)
 	}
 	h.recoverGrants()
 	if len(left) > 0 {
