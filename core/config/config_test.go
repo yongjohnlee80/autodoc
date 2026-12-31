@@ -167,6 +167,24 @@ func TestPathsFallBackToTheHome(t *testing.T) {
 	}
 }
 
+// TestSessionsAreOnByDefaultButOnMacOS: unset is on, except on macOS; set is what it says, on each.
+func TestSessionsAreOnByDefaultButOnMacOS(t *testing.T) {
+	yes, no := true, false
+	for goos, unset := range map[string]bool{"linux": true, "windows": true, "darwin": false} {
+		for _, c := range []struct {
+			enabled *bool
+			want    bool
+		}{{nil, unset}, {&yes, true}, {&no, false}} {
+			if got := (config.Sessions{Enabled: c.enabled}).OnFor(goos); got != c.want {
+				t.Errorf("on %s, set %v: %v, want %v", goos, c.enabled != nil, got, c.want)
+			}
+		}
+	}
+	if s := (config.Sessions{}); s.On() != s.OnFor(runtime.GOOS) {
+		t.Error("On is not this system's default")
+	}
+}
+
 // TestMissingFileIsDefaults: no file is every default, as AutoDB's; an unreadable
 // one is an error, but not an invalid configuration.
 func TestMissingFileIsDefaults(t *testing.T) {
