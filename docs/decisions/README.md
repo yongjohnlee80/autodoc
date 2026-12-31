@@ -122,6 +122,11 @@ the code ever disagree, the code is right and the page is fixed.
 - [One frontmatter schema](crew.md#one-frontmatter-schema)
 - [Migrating a KB to the layout](crew.md#migrating-a-kb-to-the-layout)
 
+## [Sessions](sessions.md)
+
+- [A session's terminals live in a process of their own](sessions.md#a-sessions-terminals-live-in-a-process-of-their-own)
+- [One window at a time has a session](sessions.md#one-window-at-a-time-has-a-session)
+- [What a window shows is the host's screen](sessions.md#what-a-window-shows-is-the-hosts-screen)
 ## [AutoCode](autocode.md)
 
 - [A module of its own](autocode.md#a-module-of-its-own)
