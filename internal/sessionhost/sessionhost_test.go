@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -404,6 +405,93 @@ func TestAStartOvertakenByATakeover(t *testing.T) {
 	}
 	if ts := now.Terminals(); len(ts) != 0 {
 		t.Errorf("the session has %+v", ts)
+	}
+}
+
+// TestAStartThatTheEndOvertakes is hung up before the host is over.
+func TestAStartThatTheEndOvertakes(t *testing.T) {
+	begun, go_ := make(chan struct{}), make(chan struct{})
+	p := &slowPlay{play: newPlay()}
+	s := newStage(t, Options{start: func(pty.Cmd) (program, error) { close(begun); <-go_; return p, nil }})
+	w := s.window(false, nil)
+	go func() { _, _ = w.Open(plan) }()
+	s.wait("the start", begun)
+	w.End() // it is heard though the start is under way
+	s.wait("the end's beginning", s.h.done)
+	select {
+	case <-s.over:
+		t.Error("the host is over with a start under way")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(go_)
+	s.wait("the host's end", s.over)
+	if !p.hungUp() {
+		t.Error("the program is left")
+	}
+}
+
+// slowPlay takes a while to be hung up, as one that ignores it does.
+type slowPlay struct{ *play }
+
+func (p *slowPlay) Close() error { time.Sleep(50 * time.Millisecond); return p.play.Close() }
+
+// TestTheEndOfAClosedTerminal is told to a window that still wants its screen, and to one that shows
+// a terminal the host doesn't have.
+func TestTheEndOfAClosedTerminal(t *testing.T) {
+	for i := range 40 {
+		p := newPlay()
+		h, err := startTerminal(1, plan, func(pty.Cmd) (program, error) { return p, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		ready := make(chan struct{}, 100)
+		f := &feed{t: h, most: 100, ready: func() { ready <- struct{}{} }}
+		h.show(f) // it wants its screen, and nobody has asked for one yet
+		h.hangUp()
+		if i%2 == 0 {
+			time.Sleep(time.Millisecond) // for the errands' goroutine to be over
+		}
+		for told := false; !told; {
+			if fr, ok := f.next(); ok {
+				told = fr.kind == kindEnded
+				continue
+			}
+			select {
+			case <-ready:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the end is never told")
+			}
+		}
+	}
+	for range 40 { // what was asked before the close, and not looked at by then
+		h, err := startTerminal(1, plan, func(pty.Cmd) (program, error) { return newPlay(), nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := &feed{t: h, most: 100, ready: func() {}}
+		h.show(f)
+		e := newErrands()
+		e.ask(h, func(e *errands) { e.draw = f })
+		e.close()
+		e.run(h)
+		if f.wantsScreen() {
+			t.Fatal("a screen that was asked for before the close is not drawn")
+		}
+		h.hangUp()
+	}
+	s := newStage(t, Options{})
+	w := s.window(false, nil)
+	over := make(chan struct{})
+	go func() { _, _ = w.Show(77).Wait(); close(over) }()
+	s.wait("the end of a terminal that isn't there", over)
+}
+
+// TestAPlansBytes arrive as they are, text or not.
+func TestAPlansBytes(t *testing.T) {
+	was := Plan{Label: "l", Path: "/a\xffb", Args: []string{"", "\xfe\x00"}, Env: []string{"A=\x80"}, Dir: "/d\xc3", Rows: 2, Cols: 3}
+	var is opening
+	if err := told(kindOpen, 0, opening{No: 4, Plan: was}).read(&is); err != nil || is.No != 4 || !reflect.DeepEqual(is.Plan, was) {
+		t.Errorf("%+v arrived as %+v, %v", was, is, err)
 	}
 }
 

@@ -68,8 +68,13 @@ func TestStart(t *testing.T) {
 			t.Setenv("AUTODOC_AGENT", "a secret")
 			t.Setenv("LC_TIME", "C")
 			l := launch(t, "abc1")
+			shared := 0
+			l.Shared = func(error) { shared++ }
 			if err := Start(t.Context(), l); err != nil {
 				t.Fatal(err)
+			}
+			if b, _ := os.ReadFile(logPath(l.StateDir, "abc1")); (name == "systemd") != (shared == 0) || (shared > 0) != strings.Contains(string(b), "memory group") {
+				t.Errorf("told %d times that it has no scope of its own; the log says %q", shared, b)
 			}
 			if name == "systemd" {
 				if b, _ := os.ReadFile(filepath.Join(home, "asked")); !strings.Contains(string(b), "--user --scope") || !strings.Contains(string(b), "--unit=autodoc-session-abc1 -- "+l.Exe) {

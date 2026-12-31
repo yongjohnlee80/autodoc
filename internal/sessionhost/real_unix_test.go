@@ -64,6 +64,27 @@ func TestEndLeavesNothingBehind(t *testing.T) {
 	}
 }
 
+// TestEndAfterAClose: a program that ignores the hang-up is over before the host is, though its
+// terminal was closed a moment before the session's end.
+func TestEndAfterAClose(t *testing.T) {
+	s := real(t)
+	w := s.window(false, nil)
+	file := filepath.Join(t.TempDir(), "self")
+	m, err := w.Open(shell(t, "trap '' HUP TERM; echo $$ > "+file+"; while :; do sleep 1; done"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := pidIn(t, s, file)
+	_ = m.Close()
+	s.until("the terminal closed", func() bool { return s.keeps(m.ID()) == "none" })
+	w.End()
+	s.wait("the host's end", s.over)
+	if alive(pid) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Error("the program outlives its host")
+	}
+}
+
 // TestARealProgramAcrossTwoWindows: its size, what it is typed, its environment and no other, and its
 // code, with a change of windows in the middle.
 func TestARealProgramAcrossTwoWindows(t *testing.T) {

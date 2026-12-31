@@ -16,14 +16,17 @@ attaches to it, shows them, and can go away.
 - **One process for each session,** not one for all: a crash, or running out of memory, stays in the
   session where it happened. Where systemd runs, each process is in a scope of its own, since the
   system may end a whole memory group at once, and a process started from a window is in the
-  window's. Where systemd doesn't answer, the process is started without one.
+  window's. Where systemd doesn't answer or refuses, the process is started without
+  one, and its log says so.
 - **It starts with a clean environment,** a short list of names. The window may have been started from
   an agent's shell, and the process would keep that agent's credentials for days. A program's
   environment comes with the plan to start it, and is the program's alone.
 - **It works in a folder of its own,** as Windows lets nobody delete a folder that a process works in.
 - **Its socket is this user's alone,** by `internal/ipc`, as the daemon's.
 - **It ends** when the user ends the session, with every program in it; and by itself when it holds
-  no program that runs and no window has been there for a while. Nothing else ends it: not a window
+  no program that runs and no window has been there for a while. It ends after its programs, also after
+  one that was closed a moment before and ignores the hang-up: that one is killed after two seconds,
+  and only the process that hung it up can do it. Nothing else ends it: not a window
   that goes, not a word it doesn't understand, not a moment without file handles.
 - **Nothing that a program printed is stored,** nor written to the log.
 
@@ -36,8 +39,8 @@ screen. So a session has one window. Another one is told that it is busy, and ca
 
 - **A takeover asks the old window to let go,** and waits up to two seconds for its answer, so that
   what it had begun is over. One that hangs is cut off, and the new window is told that it didn't answer.
-- **From the moment it is asked, nothing of the old window's reaches a program,** and it is sent no
-  more. What a window may do hangs on its connection, looked at when each order is taken, not on
+- **From the moment it is asked, nothing more is taken from the old window,** and it is sent no more.
+  What it had typed before may still wait for a program that doesn't read, as type-ahead does. What a window may do hangs on its connection, looked at when each order is taken, not on
   something that it says about itself.
 - **A program started for a window that has just lost the session** is hung up again, and never was
   the session's.

@@ -154,16 +154,22 @@ type errands struct {
 	draw *feed
 	wake chan struct{} // holds one: there is something to do
 	quit chan struct{}
+	over bool // quit is closed: what is asked now is done by itself
 }
 
 func newErrands() *errands {
 	return &errands{wake: make(chan struct{}, 1), quit: make(chan struct{})}
 }
 
-func (e *errands) ask(fn func(e *errands)) {
+func (e *errands) ask(t *held, fn func(e *errands)) {
 	e.mu.Lock()
 	fn(e)
+	over := e.over
 	e.mu.Unlock()
+	if over { // a window may still wait for the screen of a terminal that was closed, and for its end after that
+		go e.do(t)
+		return
+	}
 	select {
 	case e.wake <- struct{}{}:
 	default:
@@ -175,26 +181,36 @@ func (e *errands) run(t *held) {
 		select {
 		case <-e.wake:
 		case <-e.quit:
+			e.do(t) // what was asked before
 			return
 		}
-		e.mu.Lock()
-		s, show, draw := e.size, e.show, e.draw
-		e.size, e.show, e.draw = nil, nil, nil
-		e.mu.Unlock()
-		if s != nil {
-			t.resize(s.Rows, s.Cols)
-		}
-		if show != nil {
-			t.show(show)
-		}
-		if draw != nil {
-			t.draw(draw)
-		}
+		e.do(t)
 	}
 }
 
-// close ends them; what still waits is not done.
-func (e *errands) close() { close(e.quit) }
+func (e *errands) do(t *held) {
+	e.mu.Lock()
+	s, show, draw := e.size, e.show, e.draw
+	e.size, e.show, e.draw = nil, nil, nil
+	e.mu.Unlock()
+	if s != nil {
+		t.resize(s.Rows, s.Cols)
+	}
+	if show != nil {
+		t.show(show)
+	}
+	if draw != nil {
+		t.draw(draw)
+	}
+}
+
+// close ends the goroutine they are done on, after what was asked by then.
+func (e *errands) close() {
+	e.mu.Lock()
+	e.over = true
+	e.mu.Unlock()
+	close(e.quit)
+}
 
 // feed is what waits to be sent of one terminal to one window. restart, output, add and drawn are
 // called with the terminal's lock held, so its order is the screen's.
@@ -272,7 +288,7 @@ func (f *feed) next() (frame, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.anew {
-		f.t.jobs.ask(func(e *errands) { e.draw = f })
+		f.t.jobs.ask(f.t, func(e *errands) { e.draw = f })
 		return frame{}, false
 	}
 	if len(f.frames) > 0 {
