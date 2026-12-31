@@ -110,7 +110,6 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 		return onLoop(r, func() bool { return len(r.h.agents.RunningCodenames()) == 1 })
 	})
 	r.waitAgentStarted(t, "scribe") // what it wrote for the first window
-	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[0]); return err == nil }) // it runs: this only goes to it
 	r.waitAgentRunning(t)
 	r.keys(t, decltest.Type("hello again")...)
 	r.waitWithin(t, "what is typed", agentStartWait, func() bool { return strings.Contains(heardRaw(heardDir, "scribe"), "hello again") })

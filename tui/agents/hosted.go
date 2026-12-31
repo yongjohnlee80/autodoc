@@ -80,7 +80,9 @@ func (a *Agents) Rejoin(running []RunningAgent) {
 			instance.show = nil // from now on a start is one
 			a.republishLaunch(instance)
 			instance.session = r.Session
-			a.listAgents()
+			if err := a.showStarted(instance); err != nil { // as one that was just started: its panel has the keys
+				a.c.Notify(a.c.Trf("autodoc.crew.tab_not_shown", p.Name, err.Error()))
+			}
 		})
 	}
 	a.listAgents()
