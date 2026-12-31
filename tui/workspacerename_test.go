@@ -1135,6 +1135,62 @@ func deletionOfOne(t *testing.T, heard bool) {
 	}
 }
 
+// TestADeletionWaitsForTheNames: Delete… of ka is confirmed when its rename to kb has been heard of and no
+// listing has said what the names are now. The daemon refuses the old name, with nothing deleted: that is
+// not the end of it. kb is deleted once the names are known, and not the one that may have taken ka.
+func TestADeletionWaitsForTheNames(t *testing.T) {
+	t.Parallel()
+	for name, taken := range map[string]bool{"its name free": false, "its name another's": true} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); deletionWaits(t, taken) })
+	}
+}
+
+func deletionWaits(t *testing.T, taken bool) {
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
+	sess := NewSession(d.sock, nil)
+	var fails atomic.Bool
+	var removed atomic.Int64
+	sess.SetCallError(func(method string) error {
+		if method == "workspace.list" && fails.Load() {
+			return errors.New("not now")
+		}
+		return nil
+	})
+	sess.SetAfterCall(func(method string) {
+		if method == "workspace.remove" {
+			removed.Add(1)
+		}
+	})
+	r := runTUI(t, sess, Options{Workspace: "kd"})
+	r.waitWithin(t, "both listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("ka") != "" && r.h.wsListing == 0 })
+	})
+	fails.Store(true)
+	calls, next := [][]any{{"workspace.rename", "ka", "kb"}}, ""
+	if taken {
+		next = fileDir(t, "a.md", "next\n")
+		calls = append(calls, []any{"workspace.add", "ka", next})
+	}
+	other := anotherClient(t, d.sock)
+	for _, c := range calls {
+		if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.waitWithin(t, "the rename heard of", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.wsUnsettled }) })
+	onLoop(r, func() bool { r.h.startRemoveWorkspace(0); return true })
+	r.s.WaitForText(t, "delete the workspace?")
+	r.keys(t, key('y'))
+	r.waitWithin(t, "the old name refused", daemonWait, func() bool {
+		return removed.Load() == 1 && onLoop(r, func() bool { return len(r.h.wsWaits) > 0 })
+	})
+	fails.Store(false)
+	r.waitNoticed(t, "deleted workspace kb")
+	r.waitWithin(t, "kb gone", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.rootOf("kb") == "" && r.h.rootOf("ka") == next && !r.h.wsUnsettled })
+	})
+}
+
 // TestSettingsRefusedAreSavedAgain: ka is renamed kb, another takes its name, and the window has not heard of
 // it as the settings of ka are saved. Neither is changed: the dialog is back, with what was typed, and Save
 // again saves kb's.
