@@ -1,6 +1,7 @@
 package sessionhost
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"net"
@@ -25,6 +26,10 @@ type Options struct {
 	// Daemon, when not nil, is the daemon in which the session keeps the crew scope Scope, as Proc.
 	Daemon      Daemon
 	Scope, Proc string
+	// Alone, when not nil, serves the session's agents while no window is there: it is run then, and
+	// its context ends when one comes. AloneAfter is how long after the last one; 0 is 3 s.
+	Alone      func(context.Context, Alone)
+	AloneAfter time.Duration
 
 	start  func(pty.Cmd) (program, error) // a test's; nil starts a pseudo-terminal
 	behind int                            // a test's; 0 is maxBehind
@@ -55,6 +60,9 @@ type Host struct {
 	// or had its terminal: the host ends after the last. It is added to only with mu held and the
 	// host not ending, so never once finish waits.
 	alive sync.WaitGroup
+
+	moved  chan struct{} // closed, and made anew, each time at changes
+	served sync.WaitGroup
 }
 
 // attachment is one window's hold of the session. What it orders is taken only while the host's at
@@ -79,13 +87,16 @@ func New(o Options) *Host {
 	if o.Lonely == 0 {
 		o.Lonely = 30 * time.Second
 	}
+	if o.AloneAfter == 0 {
+		o.AloneAfter = aloneAfter
+	}
 	if o.behind == 0 {
 		o.behind = maxBehind
 	}
 	if o.start == nil {
 		o.start = func(c pty.Cmd) (program, error) { return pty.Start(c) }
 	}
-	h := &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{})}
+	h := &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{}), moved: make(chan struct{})}
 	if o.Daemon != nil {
 		h.crew = newKeeper(o.Daemon, o.Scope, rand.Text(), o.Proc, h.crewIs)
 	}
@@ -164,6 +175,12 @@ func (h *Host) finish() {
 	h.alive.Wait()
 }
 
+// move says that at has changed, with the lock held.
+func (h *Host) move() {
+	close(h.moved)
+	h.moved = make(chan struct{})
+}
+
 func (h *Host) end() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -240,6 +257,7 @@ func (h *Host) serve(c net.Conn) {
 		had := h.at == a
 		if had {
 			h.at = nil
+			h.move()
 		}
 		h.mu.Unlock()
 		if had {
@@ -301,6 +319,7 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 		return nil, &refusal{Code: refusedEnding}
 	}
 	h.at = a
+	h.move()
 	a.out.send(told(kindWelcome, 0, welcome{Protocol: hi.Protocol, Session: h.opts.Session, Terminals: h.list(), Unanswered: !answered, Crew: h.crew.is()}))
 	h.mu.Unlock()
 	h.look()

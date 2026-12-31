@@ -187,14 +187,19 @@ func (h *CrewHost) startedOf(codename string, then func(started bool)) {
 		for _, e := range feature.AsList(v) {
 			m := feature.AsMap(e)
 			if feature.Str(m, "scope") == scope && feature.Str(m, "codename") == codename {
-				reachable, _ := m["reachable"].(bool)
-				why := feature.Str(m, "why")
-				then(reachable || strings.HasPrefix(why, corecrew.WhyWakesFailing) || strings.HasPrefix(why, corecrew.WhyBackoffUntil))
+				then(startedRow(m))
 				return
 			}
 		}
 		then(false)
 	})
+}
+
+// startedRow is startedOf's answer, read from the agent's row of crew.list.
+func startedRow(m map[string]any) bool {
+	reachable, _ := m["reachable"].(bool)
+	why := feature.Str(m, "why")
+	return reachable || strings.HasPrefix(why, corecrew.WhyWakesFailing) || strings.HasPrefix(why, corecrew.WhyBackoffUntil)
 }
 
 // promptsReported asks the crew whether codename's session in the window's scope has its permission

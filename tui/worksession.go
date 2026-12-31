@@ -46,7 +46,7 @@ type workSession struct {
 }
 
 // workSessionOf is session id's, nil for none, whose process this program's own binary runs.
-func workSessionOf(id, stateDir, configPath string) (*workSession, error) {
+func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, error) {
 	if id == "" {
 		return nil, nil
 	}
@@ -63,6 +63,12 @@ func workSessionOf(id, stateDir, configPath string) (*workSession, error) {
 			return nil, err
 		}
 		args = append(args, "--config", configPath)
+	}
+	if agentDir != "" {
+		if agentDir, err = filepath.Abs(agentDir); err != nil {
+			return nil, err
+		}
+		args = append(args, "--session-agents", agentDir)
 	}
 	return &workSession{id: id, stateDir: stateDir, start: func(ctx context.Context, id, scope string) error {
 		return sessionhost.Start(ctx, sessionhost.Launch{Exe: exe, Args: append(slices.Clone(args), "--session-host", id, "--session-scope", scope),
@@ -165,37 +171,22 @@ func (s *workSession) call(ctx context.Context, verb string, params []any) (v an
 			return nil, &golibrpc.Error{Code: corecrew.CodeScopeBusy, Message: sessionhost.ErrCrewLost.Error()}, true
 		}
 		return map[string]any{"epoch": c.Epoch}, nil, true
-	case verb == "crew.renew": // its process renews: this only asks how it stands
-		w, err := s.now()
-		switch {
-		case err != nil:
-			return nil, err, true
-		case w == nil:
-			return nil, sessionhost.ErrCrewAway, true
-		case w.Crew().State == sessionhost.CrewLost:
-			return nil, &golibrpc.Error{Code: corecrew.CodeStaleEpoch, Message: sessionhost.ErrCrewLost.Error()}, true
-		}
-		return map[string]any{}, nil, true
-	case verb == "crew.release": // the session goes on
-		return map[string]any{}, nil, true
-	case !slices.Contains(sessionhost.CrewVerbs, verb):
-		return nil, nil, false
-	case sessionhost.NamesOther(verb) && len(params) == 4: // from, to, run, epoch
-		params = params[:1]
-	case len(params) >= 3: // scope, run, epoch: the session's process puts its own there
-		params = params[3:]
-	default:
-		return nil, nil, false
 	}
 	w, err := s.now()
-	if err != nil {
-		return nil, err, true
-	}
-	if w == nil {
-		return nil, sessionhost.ErrCrewAway, true
-	}
-	v, err = w.CrewCall(ctx, verb, params...)
-	return v, err, true
+	return sessionhost.CrewCallAs(verb, params, func() sessionhost.Crew {
+		if w == nil {
+			return sessionhost.Crew{State: sessionhost.CrewAway}
+		}
+		return w.Crew()
+	}, func(verb string, tail []any) (any, error) {
+		switch {
+		case err != nil:
+			return nil, err
+		case w == nil:
+			return nil, sessionhost.ErrCrewAway
+		}
+		return w.CrewCall(ctx, verb, tail...)
+	})
 }
 
 // run starts an agent's program in the session.
@@ -294,3 +285,6 @@ func (h *Host) endedSession(err error) {
 	h.notify(h.trf("autodoc.crew.session_gone", h.work.id))
 	h.crew.Connected() // its scope is free: a new process has it, with no agent in it yet
 }
+
+// agentBase is the folder of the agents' folders for dir, as the agents read it.
+func agentBase(dir string) string { return agents.AgentBase(nil, dir) }

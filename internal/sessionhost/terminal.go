@@ -34,10 +34,11 @@ type program interface {
 // else. Drawing a long scrollback or breaking its lines anew takes a while, with the screen's lock
 // held: errands do it, and nobody else waits for that lock but the program.
 type held struct {
-	id    uint32
-	label string
-	about string
-	prog  program
+	id     uint32
+	label  string
+	about  string
+	crewed bool // its program is a crew agent, whose codename is the label
+	prog   program
 
 	mu  sync.Mutex // the screen, and what is sent of it: a cut between them is a cut between two bytes
 	scr *vt.Screen
@@ -71,7 +72,7 @@ func startTerminal(id uint32, p Plan, start func(pty.Cmd) (program, error)) (*he
 	if server != nil {
 		prog = agentserver.Bind(prog, server)
 	}
-	t := &held{id: id, label: p.Label, about: p.About, prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
+	t := &held{id: id, label: p.Label, about: p.About, crewed: p.Crew != "", prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
 	t.scr = vt.New(p.Rows, p.Cols, vt.WithReply(func(b []byte) { t.in.add(b) }))
 	go t.run()
 	go t.jobs.run(t)

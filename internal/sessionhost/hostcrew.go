@@ -18,6 +18,8 @@ import (
 var CrewVerbs = []string{"crew.register", "crew.exit", "crew.wait", "crew.bridge_kill", "crew.adopt", "crew.discard",
 	"mail.fallbacks", "mail.fallback_done", "inbox.send", "inbox.forward"}
 
+func isCrewVerb(verb string) bool { return slices.Contains(CrewVerbs, verb) }
+
 // NamesOther is whether verb names another scope before the session's.
 func NamesOther(verb string) bool { return verb == "crew.adopt" || verb == "crew.discard" }
 
@@ -35,7 +37,13 @@ func (h *Host) keepCrew() (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	over := make(chan struct{})
 	go func() { h.crew.keep(ctx); close(over) }()
+	alone, notAlone := context.WithCancel(ctx)
+	if h.opts.Alone != nil {
+		h.served.Add(1)
+		go func() { defer h.served.Done(); h.serveAlone(alone) }()
+	}
 	return func() {
+		notAlone()
 		last, done := context.WithTimeout(ctx, crewReleaseWait)
 		_ = h.crew.release(last) // ends its agents' sessions too
 		done()
