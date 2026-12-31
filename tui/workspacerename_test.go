@@ -893,10 +893,14 @@ func TestAListingAheadOfTheRename(t *testing.T) {
 		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && len(r.h.files.Paths) > 0 })
 	})
 	r.openWith(t, "ka", "a.md", "1")
+	epoch := onLoop(r, func() uint64 { return uint64(r.h.epoch) })
 	at := func(when string) {
 		t.Helper()
 		if got := onLoop(r, func() string { return fmt.Sprint(r.h.ws, " ", r.h.file.ws, " ", r.h.file.open, " ", r.h.file.dirty) }); got != "kb kb true true" {
 			t.Errorf("%s: %s", when, got)
+		}
+		if now := onLoop(r, func() uint64 { return uint64(r.h.epoch) }); now != epoch {
+			t.Errorf("%s: the workspace was entered anew, as another", when)
 		}
 	}
 	sess.hush(t)

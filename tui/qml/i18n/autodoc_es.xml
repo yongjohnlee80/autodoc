@@ -4345,6 +4345,10 @@ LO QUE NECESITA UNA TECLA
         <source>it was read again from disk meanwhile; save it again</source>
         <translation>se volvió a leer del disco entretanto; vuelve a guardarlo</translation>
     </message>
+    <message id="autodoc.notice.files.its_workspace_changed_as_it_was_written">
+        <source>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</source>
+        <translation>su espacio de trabajo cambió de nombre o se eliminó mientras se escribía; compruebe si el archivo está ahí y póngale nombre de nuevo</translation>
+    </message>
     <message id="autodoc.notice.files.kept_as_it_was_saved_while_it_was_read">
         <source>kept %1 as it was saved while it was read</source>
         <translation>%1 se conservó tal como se guardó mientras se leía</translation>
@@ -4356,6 +4360,10 @@ LO QUE NECESITA UNA TECLA
     <message id="autodoc.notice.files.no_workspace_is_in_use_so_a_relative_path_names">
         <source>no workspace is in use, so a relative path names no file; give its full path</source>
         <translation>no hay ningún espacio de trabajo en uso, así que una ruta relativa no nombra ningún archivo; indica su ruta completa</translation>
+    </message>
+    <message id="autodoc.notice.files.not_saved_its_workspace_changed">
+        <source>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</source>
+        <translation>%1 no se ha guardado: su espacio de trabajo cambió de nombre o se eliminó mientras se escribía. Guárdelo de nuevo</translation>
     </message>
     <message id="autodoc.notice.files.open">
         <source>open %1</source>
@@ -4400,14 +4408,6 @@ LO QUE NECESITA UNA TECLA
     <message id="autodoc.notice.files.saved_but_the_disk_differs_from_what_was_written">
         <source>saved %1, but the disk differs from what was written — reload before saving again</source>
         <translation>%1 guardado, pero el disco difiere de lo escrito — recarga antes de guardar de nuevo</translation>
-    </message>
-    <message id="autodoc.notice.files.its_workspace_changed_as_it_was_written">
-        <source>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</source>
-        <translation>su espacio de trabajo cambió de nombre o se eliminó mientras se escribía; compruebe si el archivo está ahí y póngale nombre de nuevo</translation>
-    </message>
-    <message id="autodoc.notice.files.not_saved_its_workspace_changed">
-        <source>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</source>
-        <translation>%1 no se ha guardado: su espacio de trabajo cambió de nombre o se eliminó mientras se escribía. Guárdelo de nuevo</translation>
     </message>
     <message id="autodoc.notice.files.saved_the_draft_as">
         <source>saved the draft as %1</source>
