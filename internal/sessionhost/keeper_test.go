@@ -89,6 +89,8 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 	case "mail.fallbacks": // it waits for a job, as the daemon does, whoever has gone meanwhile
 		d.asking <- struct{}{}
 		return map[string]any{"jobs": []any{<-d.due}}, nil
+	case "mail.fallback_done":
+		out = map[string]any{}
 	case "crew.adopt", "inbox.forward":
 		d.set(func() { d.asked = append([]any{verb}, p...) })
 	case "crew.release":

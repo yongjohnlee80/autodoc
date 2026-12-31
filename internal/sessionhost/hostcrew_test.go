@@ -165,7 +165,7 @@ func TestAJobForAWindowThatIsGone(t *testing.T) {
 				w.Leave()
 				s.until("the host without a window", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return s.h.at == nil })
 			}
-			d.due <- "j1"
+			d.due <- map[string]any{"id": "j1"}
 			s.until("the job kept", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return len(s.h.jobs) == 1 })
 			ask := func() (any, error) { return next.CrewCall(t.Context(), "mail.fallbacks", int64(25000)) }
 			switch how {
@@ -177,13 +177,114 @@ func TestAJobForAWindowThatIsGone(t *testing.T) {
 					return a.Call(t.Context(), "mail.fallbacks", keptScope, "mine", int64(1), int64(25000))
 				}
 			}
-			if got, err := ask(); err != nil || len(jobs(got)) != 1 || jobs(got)[0] != "j1" {
+			if got, err := ask(); err != nil || len(jobs(got)) != 1 || jobID(jobs(got)[0]) != "j1" {
 				t.Fatalf("whoever asks next gets %v, %v", got, err)
 			}
-			go func() { <-d.asking; d.due <- "j2" }()
-			if got, err := ask(); err != nil || len(jobs(got)) != 1 || jobs(got)[0] != "j2" {
+			go func() { <-d.asking; d.due <- map[string]any{"id": "j2"} }()
+			if got, err := ask(); err != nil || len(jobs(got)) != 1 || jobID(jobs(got)[0]) != "j2" {
 				t.Errorf("then it gets %v, %v", got, err)
 			}
 		})
+	}
+}
+
+// TestAJobIsTheSessionsUntilItIsReported: a window that was given one, and went before it reported it,
+// may never have taken it: the next one is given it as it was. Reported, it is given to nobody.
+func TestAJobIsTheSessionsUntilItIsReported(t *testing.T) {
+	jobs := func(v any) (out []string) {
+		m, _ := v.(map[string]any)
+		l, _ := m["jobs"].([]any)
+		for _, j := range l {
+			out = append(out, jobID(j))
+		}
+		return out
+	}
+	for _, how := range []string{"it left", "its connection broke", "it was taken over"} {
+		t.Run(how, func(t *testing.T) {
+			s, d, w := crewStage(t)
+			ask := func(w *Window) []string {
+				t.Helper()
+				v, err := w.CrewCall(t.Context(), "mail.fallbacks", int64(25000))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return jobs(v)
+			}
+			give := func(id string) { go func() { <-d.asking; d.due <- map[string]any{"id": id} }() }
+			next := func(w *Window) *Window {
+				t.Helper()
+				if how == "it was taken over" {
+					return s.window(true, nil)
+				}
+				if how == "it left" {
+					w.Leave()
+				} else {
+					s.h.mu.Lock()
+					_ = s.h.at.conn.Close()
+					s.h.mu.Unlock()
+				}
+				s.until("the host without a window", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return s.h.at == nil })
+				return s.window(false, nil)
+			}
+			give("j1")
+			if got := ask(w); !reflect.DeepEqual(got, []string{"j1"}) {
+				t.Fatalf("the first is given %v", got)
+			}
+			give("j2")
+			if got := ask(w); !reflect.DeepEqual(got, []string{"j2"}) {
+				t.Fatalf("while it has one, it is given %v", got)
+			}
+			if _, err := w.CrewCall(t.Context(), "mail.fallback_done", "j2", "lease", "delivered"); err != nil {
+				t.Fatal(err)
+			}
+			w = next(w)
+			if got := ask(w); !reflect.DeepEqual(got, []string{"j1"}) {
+				t.Fatalf("the next is given %v", got)
+			}
+			if _, err := w.CrewCall(t.Context(), "mail.fallback_done", "j1", "lease", "delivered"); err != nil {
+				t.Fatal(err)
+			}
+			w = next(w)
+			give("j3")
+			if got := ask(w); !reflect.DeepEqual(got, []string{"j3"}) {
+				t.Errorf("after the report the next is given %v", got)
+			}
+		})
+	}
+}
+
+// TestAJobOfACrewThatWasLetGo is given to nobody, though the session's process has it, and hasn't heard
+// yet that the scope is not its own.
+func TestAJobOfACrewThatWasLetGo(t *testing.T) {
+	for _, alone := range []bool{false, true} {
+		d := newPlayed()
+		proc, _ := crew.ProcRef(os.Getpid())
+		v := &serving{begun: make(chan Alone, 10), ended: make(chan Alone, 10)}
+		s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, Alone: v.run, AloneAfter: time.Millisecond})
+		w := s.window(false, nil)
+		s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
+		go func() { <-d.asking; d.due <- map[string]any{"id": "j1"} }()
+		if _, err := w.CrewCall(t.Context(), "mail.fallbacks", int64(25000)); err != nil {
+			t.Fatal(err)
+		}
+		w.Leave()
+		s.until("the host without a window", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return s.h.at == nil })
+		if err := d.m.LetGo(t.Context(), keptScope, 1); err != nil {
+			t.Fatal(err)
+		}
+		if s.h.crew.is().State != CrewHeld {
+			t.Fatal("it has heard already: this shows nothing")
+		}
+		var got any
+		var err error
+		if alone {
+			got, err = s.alone("served", v.begun).Call(t.Context(), "mail.fallbacks", keptScope, "mine", int64(1), int64(25000))
+		} else {
+			got, err = s.window(false, nil).CrewCall(t.Context(), "mail.fallbacks", int64(25000))
+		}
+		if err == nil {
+			t.Errorf("alone %v: it is given %v", alone, got)
+		}
+		s.until("the jobs forgotten", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return len(s.h.jobs) == 0 })
 	}
 }

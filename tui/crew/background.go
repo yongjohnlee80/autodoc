@@ -139,6 +139,7 @@ func (b *background) StoreID() string                { return b.q.StoreID() }
 func (b *background) AskWhenFree(feature.Question)   {}
 func (b *background) SessionScope() string           { return b.scope }
 func (b *background) SessionGoesOn() bool            { return true }
+func (b *background) SessionLost() bool              { return false } // it finishes what it began, beside a window too
 func (b *background) SessionSays(error) bool         { return true }
 
 // deliver types text for codename by the rules of the window's messaging base

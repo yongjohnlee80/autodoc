@@ -100,6 +100,12 @@ Decided 2026-12-31. An agent that works on without a window must still hear of i
 So the session's process takes both then: the crew's fallback jobs, a line that says mail waits, and the
 tasks assigned to its agents from outside.
 
+A fallback job is the session's until it is reported done, whoever was given it. When its holder goes, a
+window that quit or lost the session, whoever asks next is given it as it was. Nothing is typed twice: a
+record is written before the first key, and window and session read the same records. A job that was begun
+and never ended is reported as unknown, and the user is given its text. Before a kept job is handed out the
+daemon is asked whether the scope is still the session's; one that was let go gives nothing.
+
 - **By the window's own code,** over a core that shows nothing. An agent is told the same, by the same
   rules, whoever tells it, and there is one set of rules to keep right.
 - **Text is typed as one paste,** only into an agent that has started and whose program takes a paste.

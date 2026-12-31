@@ -58,6 +58,8 @@ type crewCore interface {
 type sessionScoped interface {
 	SessionScope() string
 	SessionGoesOn() bool
+	// SessionLost is that the session is not this holder's any more: another serves it.
+	SessionLost() bool
 	// SessionSays tells the user, on the loop, why a claim failed, when that is the session's own matter.
 	SessionSays(err error) bool
 }

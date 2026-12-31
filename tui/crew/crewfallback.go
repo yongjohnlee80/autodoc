@@ -88,17 +88,28 @@ func fallbackJobsOf(v any) []fallbackJob {
 }
 
 // takeJob delivers j once: a job the window has a record of was typed (or begun) before, so it is
-// reported from the record and never typed again; one offered again with no record went to another
+// reported from the record and never typed again (one that another holder of a session began, and never
+// ended, as unknown: the agent lives on, and may not have it); one offered again with no record went to another
 // run of the window, which may have typed it, so it is reported unknown and the user given the
 // text; otherwise the record is written, then the text typed.
 func (h *CrewHost) takeJob(j fallbackJob) {
+	s, session := h.c.(sessionScoped)
+	if session && s.SessionLost() {
+		return // the session offers it to whoever has it now
+	}
+	mine := h.taken[j.ID]
 	if h.taken == nil {
 		h.taken = map[string]bool{}
 	}
 	h.taken[j.ID] = true
 	if rec, ok := h.fallbackRecord(j.ID); ok {
 		outcome := rec
-		if outcome == fallbackTyping { // begun before a restart: the text reached the terminal or the user sees it
+		switch {
+		case outcome != fallbackTyping:
+		case session && !mine: // whoever began it is gone and the agent isn't: nobody can say how far it came
+			outcome = string(mail.FallbackUnknown)
+			h.c.Notify(h.c.Trf("autodoc.notice.crewfallback.unknown", j.Codename, j.Text))
+		default: // begun before a restart: the text reached the terminal or the user sees it
 			outcome = string(mail.FallbackDelivered)
 		}
 		h.reportJob(j, outcome)
