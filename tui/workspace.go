@@ -367,16 +367,21 @@ func (h *Host) startRemoveWorkspace(i int) {
 // it is the one in use, another workspace, if any, is entered.
 func (h *Host) removeWorkspaceConfirmed(name string) {
 	held := h.wsHeld(name)
-	remove := func() {
+	var remove func()
+	remove = func() {
 		now, ok := held.now()
 		if !ok {
 			return // gone while it was asked about
 		}
-		name = now // never another's that has the name since
+		held, name = h.wsHeld(now), now // never another's that has the name since
 		do(h, func(ctx context.Context) error {
-			_, err := h.call(ctx, "workspace.remove", name)
+			_, err := h.call(ctx, "workspace.remove", held.params()...)
 			return err
 		}, func(err error) {
+			if held.heed(err) { // refused, with nothing deleted: the name had passed to another
+				held.again(remove)
+				return
+			}
 			if err != nil {
 				h.failed(h.trf("autodoc.notice.workspace.delete", name), err)
 				return

@@ -147,8 +147,9 @@ type Host struct {
 	wsUnsettled bool
 	wsUnlisted  bool // the listing that was to say it failed, and is asked for again
 	wsWaits     []func()
-	prefWrites  []prefWrite // the first being written, unless prefsHeld (prefs.go)
-	prefsHeld   bool        // the first is for one store, and none is adopted: adoptGrants writes it
+	wsRefused   map[string]int // the refusals in a row of each workspace's requests, by its UID (heed)
+	prefWrites  []prefWrite    // the first being written, unless prefsHeld (prefs.go)
+	prefsHeld   bool           // the first is for one store, and none is adopted: adoptGrants writes it
 	// prefsLoading counts the preference.lists in flight; prefsSetMeanwhile is what was stored since
 	// the first began, and what was still being written as it began, laid over each answer
 	// (loadPrefs); prefsReread reads the list once more after the last answers: the store refused a

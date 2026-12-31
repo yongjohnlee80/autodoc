@@ -236,8 +236,9 @@ type (
 		Name string `param:"name"`
 		To   string `param:"to"`
 	}
-	workspaceName struct {
+	workspaceRemove struct {
 		Name string `param:"name"`
+		UID  string `param:"uid,optional" doc:"who the workspace is to be (workspace.list's uid): refused, with nothing done, when the name is another's by now"`
 	}
 	workspaceOnly struct {
 		Workspace string `param:"workspace"`
@@ -305,8 +306,8 @@ func (s *Server) workspaceVerbs() []module.Verb {
 			}),
 		module.Handle(module.Contract{Verb: "workspace.remove", Effect: module.EffectSettings, Since: 2, Audience: user, Errors: fixed,
 			Event: ev("workspace.removed", "name", ""), Doc: "Stops serving a workspace and deletes its index; its files stay."},
-			func(ctx context.Context, p workspaceName) (any, error) {
-				return nil, s.workspaces.Remove(ctx, p.Name)
+			func(ctx context.Context, p workspaceRemove) (any, error) {
+				return nil, s.workspaces.Remove(workspace.Meant(ctx, p.UID), p.Name)
 			}),
 		module.Handle(module.Contract{Verb: "workspace.set_patterns", Effect: module.EffectSettings, Since: 7, Audience: user, Errors: fixed,
 			Event: ev("workspace.patterns", "workspace", ""), Doc: "Replaces the workspace's validated globs and reconciles it."},
