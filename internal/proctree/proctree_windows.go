@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"unsafe"
 
@@ -61,6 +62,25 @@ func replace(path string, args, env []string) error {
 	}
 	os.Exit(code)
 	return nil // not reached
+}
+
+// made is Made: by a handle, GetProcessTimes and a wait of no time. A handle that somebody holds keeps an
+// ended process there to be opened, so its end is asked for too.
+func made(pid int) (at string, gone bool, err error) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		// what OpenProcess answers for a pid nobody has; any other, a refusal say, is no word on it
+		return "", errors.Is(err, windows.ERROR_INVALID_PARAMETER), fmt.Errorf("process %d: %w", pid, err)
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	var began, ended, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(h, &began, &ended, &kernel, &user); err != nil {
+		return "", false, fmt.Errorf("process %d: %w", pid, err)
+	}
+	if ev, err := windows.WaitForSingleObject(h, 0); err == nil && ev == windows.WAIT_OBJECT_0 {
+		return "", true, fmt.Errorf("process %d has ended", pid)
+	}
+	return strconv.FormatUint(uint64(began.HighDateTime)<<32|uint64(began.LowDateTime), 10), false, nil
 }
 
 // kernel32's console calls, which x/sys/windows does not wrap.

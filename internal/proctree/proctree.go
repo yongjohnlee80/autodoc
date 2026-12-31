@@ -58,6 +58,12 @@ func SetStderr(f *os.File) {
 // Alive is whether a process with pid exists now. It sends nothing to the process.
 func Alive(pid int) bool { return pid > 0 && alive(pid) }
 
+// Made is when pid's process was made, in the system's own count: with the pid, it names one process and no
+// later one. gone is that the pid is nobody's, or an ended process's; then, as when it can't be told, there
+// is an error. It is told on Windows; elsewhere it is errors.ErrUnsupported, and core/crew reads the
+// system's own table.
+func Made(pid int) (at string, gone bool, err error) { return made(pid) }
+
 // Tree is a process started as the root of a tree of its own (StartTree), and every process it
 // starts in turn: one Stop ends them all.
 type Tree struct {
