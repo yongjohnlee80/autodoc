@@ -85,6 +85,14 @@ func TestAnotherProgramHasASession(t *testing.T) {
 	if now := live(); len(now) != 1 || now[0] != ids[0] {
 		t.Errorf("after a window on %v, there are %v", ids, now)
 	}
+	var out, bad bytes.Buffer
+	if code := ProductSessions(context.Background(), p, []string{"help"}, &out, &bad); code != 0 || !strings.Contains(out.String(), "standin session end <session>            stop its terminals") || strings.Contains(out.String(), "autodoc") {
+		t.Errorf("the usage: %d, %s", code, out.String())
+	}
+	out.Reset()
+	if code := ProductSessions(context.Background(), p, []string{"list"}, &out, &bad); code != 0 || out.String() != "no session is live\n" { // empty: nobody was told of it
+		t.Errorf("the list: %d, %q, %q", code, out.String(), bad.String())
+	}
 }
 
 // TestASessionsProcessIsAskedFor by its flag, first, and with all that it needs.

@@ -10,6 +10,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
+	"github.com/yongjohnlee80/autodoc/tui/agents"
 	tuicrew "github.com/yongjohnlee80/autodoc/tui/crew"
 )
 
@@ -19,7 +20,7 @@ const sessionHostName = "autodoc-session"
 // runSessionHost is --session-host: it holds the terminals of session id until the session ends,
 // and with a scope, or a folder of agents, its crew's scope, on the daemon of configPath: it uses one that answers, and starts none.
 // Whoever started it reads its standard output up to the word that it is ready.
-func runSessionHost(ctx context.Context, configPath, id, product, scope, agentDir string) error {
+func runSessionHost(ctx context.Context, configPath, id, scope, agentDir string) error {
 	e, err := endpoint.Load(configPath)
 	if err != nil {
 		return err
@@ -31,7 +32,7 @@ func runSessionHost(ctx context.Context, configPath, id, product, scope, agentDi
 	if err != nil {
 		return err
 	}
-	o := sessionhost.Options{Session: id, Product: product}
+	o := sessionhost.Options{Session: id, Product: agents.HostProduct}
 	if scope != "" || agentDir != "" {
 		p, err := e.Paths()
 		if err != nil {

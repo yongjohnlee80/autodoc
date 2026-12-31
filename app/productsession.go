@@ -68,3 +68,16 @@ func ProductNext(name string) (tui.RelaunchIn, bool) {
 	_, _ = os.Unsetenv(nextOf(name)), os.Unsetenv(tui.EnvSessionNext)
 	return tui.ReadNext(s), s != ""
 }
+
+// ProductSessions is `<program> session list|history|rename|end`, AutoDoc's own commands over p's sessions:
+// args are what comes after "session", and it answers the exit code. So one can be ended with no window.
+func ProductSessions(ctx context.Context, p *tui.Product, args []string, stdout, stderr io.Writer) int {
+	return sessionsMain(ctx, p.Name, strings.NewReplacer("autodoc", p.Name, "its agents and terminals", "its terminals").Replace(sessionUsage), func(ctx context.Context) (*sessionCLI, error) {
+		s := tui.ProductClient(p)
+		if err := s.Connect(ctx); err != nil {
+			return nil, err
+		}
+		_ = sessionhost.ReportLeft(ctx, p.StateDir, s) // as AutoDoc's own (sessionClient)
+		return &sessionCLI{Session: s, stateDir: p.StateDir, program: p.Name, projects: p.Project != nil}, nil
+	}, args, stdout, stderr)
+}

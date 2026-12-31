@@ -49,13 +49,18 @@ func sessionCommandArgs(args []string) (rest []string, configPath string, ok boo
 
 // sessionMain runs them and is the exit code: 0, 1 for a failure, 2 for usage.
 func sessionMain(ctx context.Context, configPath string, args []string, stdout, stderr io.Writer) int {
+	return sessionsMain(ctx, "autodoc", sessionUsage, func(ctx context.Context) (*sessionCLI, error) { return sessionClient(ctx, configPath) }, args, stdout, stderr)
+}
+
+// sessionsMain is sessionMain for the program called name, whose sessions connect reaches.
+func sessionsMain(ctx context.Context, name, usage string, connect func(context.Context) (*sessionCLI, error), args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || isHelp(args[0]) {
-		fmt.Fprint(stdout, sessionUsage)
+		fmt.Fprint(stdout, usage)
 		return 0
 	}
 	want := map[string]int{"list": 0, "history": 1, "rename": 2, "end": 1}
 	n, known := want[args[0]]
-	fs := flag.NewFlagSet("autodoc session "+args[0], flag.ContinueOnError)
+	fs := flag.NewFlagSet(name+" session "+args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	all, asJSON := new(bool), new(bool)
 	if args[0] == "list" {
@@ -63,10 +68,10 @@ func sessionMain(ctx context.Context, configPath string, args []string, stdout, 
 		fs.BoolVar(asJSON, "json", false, "as session.list answers them")
 	}
 	if !known || fs.Parse(args[1:]) != nil || fs.NArg() != n {
-		fmt.Fprint(stderr, sessionUsage)
+		fmt.Fprint(stderr, usage)
 		return 2
 	}
-	c, err := sessionClient(ctx, configPath)
+	c, err := connect(ctx)
 	if err == nil {
 		defer c.Close()
 		switch args[0] {
@@ -81,7 +86,7 @@ func sessionMain(ctx context.Context, configPath string, args []string, stdout, 
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "autodoc:", err)
+		fmt.Fprintln(stderr, name+":", err)
 		return 1
 	}
 	return 0
@@ -212,6 +217,8 @@ const sessionTold = 5 * time.Second
 type sessionCLI struct {
 	*client.Session
 	stateDir string
+	program  string // whose sessions they are
+	projects bool   // each is in a folder, which stands where the workspace does
 }
 
 func sessionClient(ctx context.Context, configPath string) (*sessionCLI, error) {
@@ -228,7 +235,7 @@ func sessionClient(ctx context.Context, configPath string) (*sessionCLI, error) 
 	if err := s.Connect(ctx); err != nil {
 		return nil, err
 	}
-	c := &sessionCLI{Session: s, stateDir: p.StateDir}
+	c := &sessionCLI{Session: s, stateDir: p.StateDir, program: agents.HostProduct}
 	_ = sessionhost.ReportLeft(ctx, p.StateDir, s) // what a session that is gone had not told; it is tried again
 	return c, nil
 }
@@ -249,7 +256,7 @@ func (c *sessionCLI) ask(ctx context.Context, out any, verb string, params ...an
 // find is the session of that id, or that name: of several, the one that is live, else the last used.
 func (c *sessionCLI) find(ctx context.Context, name string) (store.WorkSession, error) {
 	var l []store.WorkSession
-	if err := c.ask(ctx, &l, "session.list", agents.HostProduct, 1000); err != nil {
+	if err := c.ask(ctx, &l, "session.list", c.program, 1000); err != nil {
 		return store.WorkSession{}, err
 	}
 	if i := slices.IndexFunc(l, func(w store.WorkSession) bool { return w.ID == name }); i >= 0 {
@@ -263,7 +270,7 @@ func (c *sessionCLI) find(ctx context.Context, name string) (store.WorkSession, 
 	}
 	switch {
 	case len(found) == 0:
-		return store.WorkSession{}, fmt.Errorf("no session %q: autodoc session list --all names them", name)
+		return store.WorkSession{}, fmt.Errorf("no session %q: %s session list --all names them", name, c.program)
 	case len(found) > 1 && found[1].State == store.WorkLive:
 		return store.WorkSession{}, fmt.Errorf("several live sessions are named %q: give the id, %s or %s", name, found[0].ID, found[1].ID)
 	}
@@ -272,7 +279,7 @@ func (c *sessionCLI) find(ctx context.Context, name string) (store.WorkSession, 
 
 func (c *sessionCLI) list(ctx context.Context, all, asJSON bool, out io.Writer) error {
 	l := []store.WorkSession{}
-	if err := c.ask(ctx, &l, "session.list", agents.HostProduct); err != nil {
+	if err := c.ask(ctx, &l, "session.list", c.program); err != nil {
 		return err
 	}
 	if !all {
@@ -288,8 +295,15 @@ func (c *sessionCLI) list(ctx context.Context, all, asJSON bool, out io.Writer) 
 		return nil
 	}
 	t := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(t, "NAME\tWORKSPACE\tSTATE\tLAST WINDOW\tID")
+	where := "WORKSPACE"
+	if c.projects {
+		where = "PROJECT"
+	}
+	fmt.Fprintln(t, "NAME\t"+where+"\tSTATE\tLAST WINDOW\tID")
 	for _, w := range l {
+		if c.projects {
+			w.Workspace = w.Folder
+		}
 		fmt.Fprintf(t, "%s\t%s\t%s\t%s\t%s\n", w.Name, w.Workspace, w.State, when(w.LastAttached), w.ID)
 	}
 	return t.Flush()

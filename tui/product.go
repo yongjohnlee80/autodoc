@@ -228,6 +228,9 @@ func (p *Product) installed() installedAutodoc {
 	return installedAutodoc{bin: p.Autodoc, config: p.AutodocConfig, env: p.env}
 }
 
+// ProductClient is a connection to the daemon p runs on, for a command of p's that opens no window.
+func ProductClient(p *Product) *client.Session { return productSession(p) }
+
 // productSession is p's session: its own name, held to this build's protocol, its daemon named by
 // the installed autodoc.
 func productSession(p *Product) *Session {
