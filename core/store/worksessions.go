@@ -48,7 +48,8 @@ var ErrNoWorkSession = errs.Sentinel(errs.ErrPrecondition, "store: no such sessi
 // ReportWorkSession keeps what a session's process says: s as it is now, and the events that happened,
 // each with its number. One kept already is not kept twice, so a report whose answer was lost is sent
 // again as it was. s makes the row; after that its name is the user's and is not taken from s. It
-// answers the highest number kept, which the process needs send no more.
+// answers the highest number taken, which the process needs send no more: it is the session's, so that an
+// event that was taken and has gone since (PruneWorkEvents) doesn't come back with a late report.
 func (s *Store) ReportWorkSession(ctx context.Context, w WorkSession, events []WorkEvent) (int64, error) {
 	if !workOK(w, events) {
 		return 0, ErrWorkSession
@@ -61,7 +62,7 @@ func (s *Store) ReportWorkSession(ctx context.Context, w WorkSession, events []W
 		switch {
 		case errors.Is(err, ErrNoWorkSession):
 			row = w
-			row.State, row.Ended, row.Why, row.Layout = WorkLive, nil, "", ""
+			row.State, row.Ended, row.Why, row.Layout, row.LastEvent = WorkLive, nil, "", "", 0
 			row.LastAttached = max(w.LastAttached, w.Created)
 		case err != nil:
 			return err
@@ -69,9 +70,7 @@ func (s *Store) ReportWorkSession(ctx context.Context, w WorkSession, events []W
 			return ErrWorkSession
 		}
 		row.WorkspaceUID, row.Workspace, row.Folder, row.Scope, row.Proc = w.WorkspaceUID, w.Workspace, w.Folder, w.Scope, w.Proc
-		if last, err = lastWorkEvent(tx, w.ID); err != nil {
-			return err
-		}
+		last = row.LastEvent
 		if row.State == WorkLost { // it speaks: it was taken for lost
 			row.State, row.Ended, row.Why = WorkLive, nil, ""
 		}
@@ -92,6 +91,7 @@ func (s *Store) ReportWorkSession(ctx context.Context, w WorkSession, events []W
 				return err
 			}
 		}
+		row.LastEvent = last
 		return putWork(tx, row)
 	})
 	return last, err
@@ -210,15 +210,8 @@ func workOf(tx *Tx, id string) (WorkSession, error) {
 func putWork(tx *Tx, w WorkSession) error {
 	return tx.t.works.On(tx.tx).Set(WorkID, w.ID).Set(WorkName, w.Name).Set(WorkProduct, w.Product).Set(WorkWorkspaceUID, w.WorkspaceUID).
 		Set(WorkWorkspace, w.Workspace).Set(WorkFolder, w.Folder).Set(WorkScope, w.Scope).Set(WorkProc, w.Proc).Set(WorkState, w.State).Set(WorkCreated, w.Created).
-		Set(WorkLastAttached, w.LastAttached).Set(WorkEndedAt, w.Ended).Set(WorkWhy, w.Why).Set(WorkLayout, w.Layout).Upsert()
-}
-
-func lastWorkEvent(tx *Tx, id string) (int64, error) {
-	rows, err := tx.t.workEvents.On(tx.tx).With(WorkEventSession, id).OrderBy(dao.Desc(ByKey)).Limit(1).Select(WorkEventNo)
-	if err != nil || len(rows) == 0 {
-		return 0, err
-	}
-	return rows[0].No, nil
+		Set(WorkLastAttached, w.LastAttached).Set(WorkEndedAt, w.Ended).Set(WorkWhy, w.Why).Set(WorkLayout, w.Layout).
+		Set(WorkLastEvent, w.LastEvent).Upsert()
 }
 
 // workText is a text both engines keep (grantText), which may be empty unless it is needed.

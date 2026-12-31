@@ -152,7 +152,7 @@ func sessionClient(ctx context.Context, configPath string) (*sessionCLI, error) 
 		return nil, err
 	}
 	c := &sessionCLI{Session: s, stateDir: p.StateDir}
-	_ = sessionhost.ReportLeft(ctx, p.StateDir, s.Call) // what a session that is gone had not told; it is tried again
+	_ = sessionhost.ReportLeft(ctx, p.StateDir, s) // what a session that is gone had not told; it is tried again
 	return c, nil
 }
 

@@ -57,3 +57,25 @@ func TestACallForAGenerationReachesThatConnectionOrNone(t *testing.T) {
 		t.Errorf("a call with no connection: %v, want errNotConnected", err)
 	}
 }
+
+// TestACallForAStoreReachesItsDaemonOrNone: a daemon of another store is sent nothing.
+func TestACallForAStoreReachesItsDaemonOrNone(t *testing.T) {
+	sock := ipc.ScratchAddr(shortDir(t), "s.sock")
+	a := startRun(t, sock, rpc.Protocol, "run-a")
+	s := NewSession(sock, nil)
+	t.Cleanup(s.Close)
+	ctx := within(t)
+	if err := s.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CallStore(ctx, s.StoreID()+"x", "sys.shutdown"); !errors.Is(err, ErrOtherStore) || a.shutdowns.Load() != 0 {
+		t.Errorf("for another store: %v, %d sent", err, a.shutdowns.Load())
+	}
+	if _, err := s.CallStore(ctx, s.StoreID(), "sys.shutdown"); err != nil || a.shutdowns.Load() != 1 {
+		t.Errorf("for its own: %v, %d sent", err, a.shutdowns.Load())
+	}
+	s.Close()
+	if _, err := s.CallStore(ctx, s.StoreID(), "sys.shutdown"); !errors.Is(err, errNotConnected) {
+		t.Errorf("with no connection: %v", err)
+	}
+}
