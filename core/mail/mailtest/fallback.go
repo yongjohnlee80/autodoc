@@ -921,8 +921,8 @@ func testANoticeOfReceivedMailIsNotTyped(t *testing.T, h Harness) {
 		t.Fatalf("%d jobs, the end of %d told; want %d of each", len(jobs), r.told(mail.ChangeFallbackDone), rounds)
 	}
 	for _, j := range jobs {
-		if j.State != mail.JobDone || j.DoneAt == nil || j.Lease != "" {
-			t.Fatalf("a notice of received mail: %+v, want it done", j)
+		if j.State != mail.JobDone || j.DoneAt == nil || j.Lease != "" || j.Outcome != "" {
+			t.Fatalf("a notice of received mail: %+v, want it done, no outcome of a host's", j)
 		}
 	}
 }
@@ -948,4 +948,73 @@ func testAnAgentThatCantReceiveIsTypedTheMessage(t *testing.T, h Harness) {
 		t.Fatalf("a show of the delivery withdrawn: %v, want ended", err)
 	}
 	r.receives()
+}
+
+// The user's send to fire that didn't ring waits for an agent that reads its own mail: queued, the
+// answer handed over (the window types nothing), its replay too, whether or not its host takes jobs
+// yet and whether or not it has a way to be woken. Its host is given one notice for two such sends;
+// a host that hadn't asked for jobs is given it once it has. A Claude still in its startup is typed
+// none. With no live session nothing is stored, and the window types the text.
+func testAReadersUnrungSendWaitsForIt(t *testing.T, h Harness) {
+	fire := func(r *fbRig, key string) mail.Sent {
+		t.Helper()
+		p := mail.Send{To: []string{"gold"}, Body: "body " + key, Key: key, Fire: true}
+		sent, err := r.mm.SendAsUser(r.ctx, "autodoc:w", r.run, r.epoch, p)
+		if !errors.Is(err, mail.ErrHandedOver) || len(sent.Deliveries) != 1 {
+			t.Fatalf("%s: an unrung send %s: %+v %v, want handed over", r.kind, key, sent, err)
+		}
+		if _, err := r.mm.SendAsUser(r.ctx, "autodoc:w", r.run, r.epoch, p); !errors.Is(err, mail.ErrHandedOver) {
+			t.Fatalf("%s: its replay: %v, want handed over again", r.kind, err)
+		}
+		if d := r.delivery(sent.Deliveries[0].ID); d.State != mail.Queued || d.Attempts != 0 {
+			t.Fatalf("%s: the unrung send %s: %+v, want it queued", r.kind, key, d)
+		}
+		return sent
+	}
+	for _, rung := range []bool{false, true} { // no way to wake it, or a doorbell that fails
+		for _, takes := range []bool{false, true} {
+			r := newFallbackRig(t, h)
+			if rung {
+				r.reachable()
+				r.bell.answer(errors.New("the socket refused"))
+			}
+			if takes {
+				r.poll()
+			}
+			a, b := fire(r, "a"), fire(r, "b")
+			wantJobs := 0
+			if takes {
+				wantJobs = 1
+			}
+			if jobs := r.st.Inspect.Jobs(); len(jobs) != wantJobs {
+				t.Fatalf("a doorbell %v, a host taking jobs %v: %d jobs for two sends, want %d", rung, takes, len(jobs), wantJobs)
+			}
+			if !takes { // its host's first ask, then the window's time: the notice comes
+				r.poll()
+				r.clock.Advance(fallbackWindow)
+			}
+			if got := r.poll(); len(got) != 1 || got[0].Text != crew.WakeNotice {
+				t.Fatalf("a doorbell %v, a host taking jobs %v: offered %+v, want one notice", rung, takes, got)
+			}
+			r.receives(a.Deliveries[0].ID, b.Deliveries[0].ID)
+		}
+	}
+
+	r := newClaudeFallbackRig(t, h) // no endpoint: it may be showing its folder-trust question
+	r.poll()
+	d := fire(r, "a")
+	if jobs := r.st.Inspect.Jobs(); len(jobs) != 0 {
+		t.Fatalf("a Claude still starting: jobs %+v, want none", jobs)
+	}
+	r.reachable()
+	r.receives(d.Deliveries[0].ID)
+
+	if err := r.cm.Exit(r.ctx, "autodoc:w", r.run, r.epoch, r.session, crew.EndedExit); err != nil {
+		t.Fatal(err)
+	}
+	stored := len(r.st.Inspect.Messages())
+	_, err := r.mm.SendAsUser(r.ctx, "autodoc:w", r.run, r.epoch, mail.Send{To: []string{"gold"}, Body: "x", Key: "gone", Fire: true})
+	if !errors.Is(err, mail.ErrUnreachable) || errors.Is(err, mail.ErrHandedOver) || len(r.st.Inspect.Messages()) != stored {
+		t.Fatalf("a send to fire with no live session: %v, %d stored, want unreachable and none", err, len(r.st.Inspect.Messages())-stored)
+	}
 }

@@ -782,11 +782,13 @@ messaging, which tries the agent's doorbell first and falls back to typing
 - **The doorbell** is `inbox.send` from the window that holds the scope, with `fire`. It mails the
   message from `user` (the sender is the daemon's, never written by the window) and rings the
   agent now, through its kind's waker. If the doorbell rang, it answers the message. If it didn't
-  (no endpoint, the waker's error, a backoff, an unanswered earlier doorbell, or 5 s), it answers
-  `inbox.unreachable`, and the delivery is handed over: to a window that takes fallback jobs it
-  comes back as one ([the fallback](#the-fallback-exactly-once)), a notice for an agent that can
-  receive, whose message stays queued; to an older window it is withdrawn, never receivable, and
-  that window types it at once. Either way the message reaches the agent once, by one path.
+  (no endpoint, the waker's error, a backoff, an unanswered earlier doorbell, or 5 s), what happens
+  depends on the agent. One that can receive keeps the message, queued (`inbox.handed_over`), and its
+  host is given a notice to type, unless one stands
+  ([the fallback](#the-fallback-exactly-once)); with no window taking jobs yet, the notice comes once
+  one does. For any other agent, a window that takes fallback jobs is given the message to type, and
+  for an older window nothing is left (`inbox.unreachable`) and that window types it at once. Either
+  way the message reaches the agent once, by one path.
 - **The base** types the message into the agent's terminal as one bracketed paste and presses
   Enter after it, only where the agent's prompts are reported (`crew.list`'s `prompts_reported` for
   its session in the window's scope) and none shows (no permission attention raised). Elsewhere the

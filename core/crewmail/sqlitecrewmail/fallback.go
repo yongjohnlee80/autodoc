@@ -102,7 +102,7 @@ func (t *Tx) FallbackDue(unreachableBefore, unansweredBefore, noticedBefore int6
 			if free[d.Recipient] || slices.Contains(held, any(d.Recipient)) {
 				continue
 			}
-			end, open, has, err := t.noticeStands(d.Recipient)
+			end, open, has, err := t.NoticeStands(d.Recipient)
 			if err != nil {
 				return nil, err
 			}
@@ -118,10 +118,10 @@ func (t *Tx) FallbackDue(unreachableBefore, unansweredBefore, noticedBefore int6
 	}
 }
 
-// noticeStands is the notice recipient was given of mail it hasn't received: open while its host
+// NoticeStands is the notice recipient was given of mail it hasn't received: open while its host
 // hasn't answered for it, else when the latest ended. It reads the recipient's queued deliveries
 // that have a job, by mail_delivery_open, and each one's job by its delivery.
-func (t *Tx) noticeStands(recipient string) (end int64, open, has bool, err error) {
+func (t *Tx) NoticeStands(recipient string) (end int64, open, has bool, err error) {
 	ds, err := deliveries(t.m.deliveries.On(t.tx).WithPredicate(dao.And(
 		dao.Eq(`"mail_delivery"."recipient"`, recipient),
 		dao.Eq(`"mail_delivery"."state"`, mail.Queued),
@@ -157,7 +157,7 @@ func (t *Tx) noticeStands(recipient string) (end int64, open, has bool, err erro
 // answers, so the timer never wakes to find nothing due and asks again for the same instant.
 //
 // A session whose notice stands waits for the notice's end + again, and is left out while its job is
-// open or leased (noticeStands).
+// open or leased (NoticeStands).
 func (t *Tx) NextFallbackAt(unreachable, unanswered, again int64) (int64, bool, error) {
 	sessions, err := t.t.sessions.On(t.tx).WithPredicate(live).Select()
 	if err != nil {
@@ -195,7 +195,7 @@ func (t *Tx) NextFallbackAt(unreachable, unanswered, again int64) (int64, bool, 
 		if !due {
 			continue
 		}
-		end, open, stands, err := t.noticeStands(s.Profile)
+		end, open, stands, err := t.NoticeStands(s.Profile)
 		if err != nil {
 			return 0, false, err
 		}

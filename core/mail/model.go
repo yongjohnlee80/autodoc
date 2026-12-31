@@ -162,6 +162,10 @@ type Tx interface {
 	// job is open or leased. Never earlier than FallbackDue would answer: the scheduler's timer waits
 	// for it.
 	NextFallbackAt(unreachable, unanswered, again int64) (int64, bool, error)
+	// NoticeStands is the notice recipient was given of mail it hasn't received since: the jobs of its
+	// deliveries queued and never leased. open while one is open or leased, else end is when the latest
+	// was done; has is false when there is none.
+	NoticeStands(recipient string) (end int64, open, has bool, err error)
 	// TakeFallbacks records that host, at epoch, takes fallback jobs (crew_host.fallbacks): its
 	// scope's deliveries may fall back from now on, until its epoch changes.
 	TakeFallbacks(host string, epoch int64) error

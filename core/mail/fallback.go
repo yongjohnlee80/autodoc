@@ -39,7 +39,7 @@ type FallbackJob struct {
 	Tries      int64 // leases taken; an Offer's, those before it: a host's retry knows it is one
 	Created    int64
 	DoneAt     *int64
-	Outcome    FallbackOutcome // as the host reported it, once done or unknown
+	Outcome    FallbackOutcome // as the host reported it, once done or unknown; "" for a notice ended untyped
 }
 
 // A fallback job's states.
@@ -79,10 +79,6 @@ const (
 	FallbackDelivered    FallbackOutcome = "delivered"      // in the agent's input and sent
 	FallbackTypedNotSent FallbackOutcome = "typed_not_sent" // in its input, waiting on the user's Enter
 	FallbackUnknown      FallbackOutcome = "unknown"        // the host can't tell: the user gets the text
-
-	// fallbackMoot ends a notice nobody needs any more: its delivery was received, or ended, before
-	// its host took the job. The daemon's own, never a host's report.
-	fallbackMoot FallbackOutcome = "received"
 )
 
 // fallbackBatch bounds one pass of expire's fallback read, as expireBatch does its others.
@@ -119,8 +115,10 @@ func (m *Manager) fallBackDue(tx Tx) error {
 }
 
 // fallBack opens d's job. For a recipient that reads its own mail the job is a notice, and d stays
-// queued: the agent receives it as any other, whatever comes of the typing (notice is true). For
-// any other, d is withdrawn in the same write, so the message goes to it exactly once. Only a
+// queued: the agent receives it as any other, whatever comes of the typing (notice is true). None is
+// opened while another stands (NoticeAgain), or for a session still in its CLI's startup
+// (crew.StartsWithItsEndpoint), whatever asked for it: a delivery due or a send whose doorbell
+// didn't ring. For any other recipient, d is withdrawn in the same write, so the message goes to it exactly once. Only a
 // delivery still queued and never leased falls back: received is true, and nothing changes, when
 // the recipient leased or acked it first. A delivery that has its job already keeps the one.
 func (m *Manager) fallBack(tx Tx, d Delivery) (notice, received bool, err error) {
@@ -140,7 +138,11 @@ func (m *Manager) fallBack(tx Tx, d Delivery) (notice, received bool, err error)
 		return notice, false, err
 	}
 	now := tx.Now().UnixNano()
-	if !notice {
+	if notice {
+		if wanted, err := noticeWanted(tx, p, now); err != nil || !wanted {
+			return true, false, err
+		}
+	} else {
 		cur.State, cur.DoneAt, cur.Why = Withdrawn, &now, WhyFallback
 		if err := tx.PutDelivery(cur); err != nil {
 			return false, false, err
@@ -157,6 +159,24 @@ func (m *Manager) fallBack(tx Tx, d Delivery) (notice, received bool, err error)
 		}
 	}
 	return notice, false, tx.AddInboxChange(ChangeFallback, j.ID)
+}
+
+// noticeWanted is whether p's agent may be typed a notice at now: none stands, and its live session
+// is past its CLI's startup.
+func noticeWanted(tx Tx, p crew.Profile, now int64) (bool, error) {
+	end, open, has, err := tx.NoticeStands(p.ID)
+	if err != nil || open || has && end > now-int64(NoticeAgain) {
+		return false, err
+	}
+	if !crew.StartsWithItsEndpoint(p.Kind) {
+		return true, nil
+	}
+	s, live, err := tx.LiveSession(p.ID)
+	if err != nil || !live {
+		return false, err
+	}
+	_, started, err := tx.Endpoint(s.ID)
+	return started, err
 }
 
 // jobText is what j's host types: the message of a delivery withdrawn for it (FallbackText), else a
@@ -329,7 +349,7 @@ func (m *Manager) leaseBatch(tx Tx, scope string) (out []Offer, ended int, err e
 		}
 		if !needed {
 			at := now.UnixNano()
-			j.State, j.DoneAt, j.Outcome, j.Lease, j.LeaseUntil = JobDone, &at, fallbackMoot, "", nil
+			j.State, j.DoneAt, j.Lease, j.LeaseUntil = JobDone, &at, "", nil // no outcome: no host typed it
 			if err := tx.PutFallbackJob(j); err != nil {
 				return nil, 0, err
 			}

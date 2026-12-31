@@ -88,6 +88,7 @@ func Run(t *testing.T, h Harness) {
 		{"AJobIsLeasedReofferedAndReportedOnce", testAJobIsLeasedReofferedAndReportedOnce},
 		{"TheUsersUnrungSendIsAJobOfAHostThatTakesThem", testTheUsersUnrungSendIsAJobOfAHostThatTakesThem},
 		{"TheFeedReadsAJobAndItsHost", testTheFeedReadsAJobAndItsHost},
+		{"AReadersUnrungSendWaitsForIt", testAReadersUnrungSendWaitsForIt},
 		{"AHostTypesOneNoticeAndTheMailStays", testAHostTypesOneNoticeAndTheMailStays},
 		{"ANoticeStandsUntilItsMailIsReceived", testANoticeStandsUntilItsMailIsReceived},
 		{"ANoticeOfReceivedMailIsNotTyped", testANoticeOfReceivedMailIsNotTyped},
@@ -1359,7 +1360,8 @@ func (w *fireWaker) answer(err error) (calls int) {
 
 // The user's own send (inbox.send), on one store with the real crew and its scheduler: only the
 // window that holds the scope sends it, its run and epoch checked in the write; its sender is the
-// user's profile, so the receiver names it "user". A send to fire is fired or nothing: with no
+// user's profile, so the receiver names it "user". To an agent that can't read its own mail (one
+// that can keeps it: testAReadersUnrungSendWaitsForIt) a send to fire is fired or nothing: with no
 // doorbell to ring nothing is stored; a doorbell that fails leaves its delivery withdrawn, never
 // receivable, and the agent's wake settled; one that rings leaves the message to receive. A send
 // without fire is queued as any mail is.
@@ -1375,14 +1377,14 @@ func testTheUsersSendIsTheWindowsHostsAndFiredOrNothing(t *testing.T, h Harness)
 		t.Fatal(err)
 	}
 	bell := &fireWaker{}
-	cm.NewScheduler("daemon-run", map[string]crew.Waker{"claude": bell})
+	cm.NewScheduler("daemon-run", map[string]crew.Waker{kindWithNoMail: bell})
 	epoch, err := cm.Claim(ctx, "autodoc:w", "host-run", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	secret := strings.Repeat("s", 40)
 	reg, err := cm.Register(ctx, crew.Registration{Scope: "autodoc:w", Run: "host-run", Epoch: epoch, Codename: "gold",
-		Kind: "claude", Workspace: "w", Instance: "i1", Secret: secret})
+		Kind: kindWithNoMail, Workspace: "w", Instance: "i1", Secret: secret})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1422,7 +1424,7 @@ func testTheUsersSendIsTheWindowsHostsAndFiredOrNothing(t *testing.T, h Harness)
 		t.Fatalf("a send to fire with no endpoint: %v, %d stored, %d rings", err, stored(), bell.answer(nil))
 	}
 	if err := st.Crew.Write(ctx, func(tx crew.Tx) error {
-		return tx.PutEndpoint(crew.Endpoint{Session: reg.Session, Generation: 1, Kind: "claude"})
+		return tx.PutEndpoint(crew.Endpoint{Session: reg.Session, Generation: 1, Kind: kindWithNoMail})
 	}); err != nil {
 		t.Fatal(err)
 	}

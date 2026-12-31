@@ -289,6 +289,12 @@ func (t *memTx) noticeStands(recipient string) (end int64, open, has bool) {
 	return end, open, has
 }
 
+// NoticeStands is mail.Tx's.
+func (t *memTx) NoticeStands(recipient string) (end int64, open, has bool, err error) {
+	end, open, has = t.noticeStands(recipient)
+	return end, open, has, nil
+}
+
 func (t *memTx) FallbackDue(unreachableBefore, unansweredBefore, noticedBefore int64, limit int) ([]mail.Delivery, error) {
 	return t.where(func(d mail.Delivery) bool {
 		ok, unreachable, since := t.fallbackCandidate(d)

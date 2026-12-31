@@ -24,8 +24,9 @@ type Send struct {
 	Key     string        // the idempotency key: the same key answers the first send
 	TTL     time.Duration // 0 never expires
 	// Fire is fired or nothing (SendAsUser alone, to one recipient): the send stands once the
-	// recipient's doorbell rang for it, and is withdrawn otherwise (ErrUnreachable), so a window
-	// that then types the text into the agent's prompt leaves nothing in the daemon to come twice.
+	// recipient's doorbell rang for it. Otherwise a live agent that reads its own mail keeps it, queued
+	// (ErrHandedOver: send it no other way); any other's is refused or withdrawn (ErrUnreachable), so a
+	// window that then types the text into the agent's prompt leaves nothing in the daemon to come twice.
 	Fire bool
 }
 
@@ -244,8 +245,9 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 
 // handOver settles a send to fire whose doorbell never rang, in a write of its own: its recipient's
 // host has a fallback job for it when that host takes them (TakesFallbacks: handed), a notice of a
-// mail that stays queued or the message itself (fallBack); else it is withdrawn and the window that
-// sent it types it, as a host that doesn't take jobs always has.
+// mail that stays queued or the message itself (fallBack). When it doesn't, an agent that reads its
+// own mail keeps it, queued, and is told of it once its host asks for jobs (handed all the same:
+// nobody may send it again); any other's is withdrawn and the window that sent it types it.
 // received is true, and nothing changes, when the recipient leased or acked it first.
 func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bool, err error) {
 	err = m.store.Write(ctx, func(tx Tx) error {
@@ -258,10 +260,29 @@ func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bo
 			handed = !received
 			return err
 		}
+		if keeps, err := keepsItsMail(tx, d.Recipient); err != nil {
+			return err
+		} else if keeps {
+			cur, ok, err := tx.DeliveryOf(d.Message, d.Recipient)
+			received = ok && (cur.State == Leased || cur.State == Acked)
+			handed = !received
+			return err
+		}
 		received, err = m.withdraw(tx, d)
 		return err
 	})
 	return received, handed, err
+}
+
+// keepsItsMail is whether recipient has a live session that reads its own mail: what waits for it,
+// it receives, so nothing sent to it is typed whole.
+func keepsItsMail(tx Tx, recipient string) (bool, error) {
+	p, ok, err := tx.Profile(recipient)
+	if err != nil || !ok || !crew.ReadsItsMail(p.Kind) {
+		return false, err
+	}
+	_, live, err := tx.LiveSession(recipient)
+	return live, err
 }
 
 // withdraw ends delivery d, still queued, as Withdrawn: done, never receivable. received is true,
@@ -304,11 +325,16 @@ func (m *Manager) send(tx Tx, sender, senderSession, scope string, p Send) (Sent
 		if !p.Fire {
 			break
 		}
-		// no doorbell to ring: refused before anything is stored
+		// no doorbell to ring: refused before anything is stored, unless a live agent can receive it
+		// later all the same (handOver)
 		if ok, err := m.crew.Reachable(tx, a.profile); err != nil {
 			return Sent{}, err
 		} else if !ok {
-			return Sent{}, ErrUnreachable
+			if keeps, err := keepsItsMail(tx, a.profile); err != nil {
+				return Sent{}, err
+			} else if !keeps {
+				return Sent{}, ErrUnreachable
+			}
 		}
 	}
 	now := tx.Now()
