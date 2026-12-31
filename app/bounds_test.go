@@ -173,7 +173,7 @@ func TestHiddenAndOwnPathsAreRefused(t *testing.T) {
 		map[string]any{"path": "ok.md", "content": "# ok\n"},
 		map[string]any{"path": ".config/autostart/x.desktop", "content": "[Desktop Entry]\n"},
 		map[string]any{"path": "ok2.md", "content": "# ok2\n", "immutable": ".git"},
-	}, f.bounds("kb"))
+	}, nil, f.bounds("kb"))
 	if err != nil {
 		t.Fatalf("scaffold: %v", err)
 	}
@@ -344,7 +344,7 @@ func TestAScriptMovesNoRoot(t *testing.T) {
 	for _, p := range []string{".ssh/id_x", filepath.Join(f.outside, "secret")} {
 		_, err := f.try("workspace.set_schema", "kb", p, f.bounds("kb"))
 		f.denied("a schema at "+p, err, "a script may not reach it")
-		_, err = f.try("workspace.configure", "kb", map[string]any{"schema": p}, f.bounds("kb"))
+		_, err = f.try("workspace.configure", "kb", map[string]any{"schema": p}, nil, f.bounds("kb"))
 		f.denied("configure's schema at "+p, err, "a script may not reach it")
 	}
 	if _, err := f.try("workspace.set_schema", "kb", ".autodoc/schema.yaml", f.bounds("kb")); err != nil {
@@ -366,6 +366,6 @@ func TestABoundedSchemaIsCheckedAsItIsLoaded(t *testing.T) {
 	f := newBoundsFixture(t)
 	_, err := f.try("workspace.set_schema", "kb", "~/s.yaml", f.bounds("kb"))
 	f.denied("set_schema of ~/s.yaml", err, "a script may not reach it")
-	_, err = f.try("workspace.configure", "kb", map[string]any{"schema": "~/s.yaml"}, f.bounds("kb"))
+	_, err = f.try("workspace.configure", "kb", map[string]any{"schema": "~/s.yaml"}, nil, f.bounds("kb"))
 	f.denied("configure's schema ~/s.yaml", err, "a script may not reach it")
 }

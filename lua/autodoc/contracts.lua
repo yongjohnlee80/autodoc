@@ -1163,7 +1163,8 @@ return {
       since = 9, scope = "global", audience = "user",
       params = {
         { name = "workspace", type = "string" },
-        { name = "settings", type = "map" }
+        { name = "settings", type = "map" },
+        { name = "uid", type = "string", optional = true }
       },
       doc = "Saves the settings at once: all of them or none. An unknown key is invalid params. Logs the event each changed setting's own verb logs, a rename first.",
     },
@@ -1198,7 +1199,8 @@ return {
     ["workspace.remove"] = {
       since = 2, scope = "global", audience = "user",
       params = {
-        { name = "name", type = "string" }
+        { name = "name", type = "string" },
+        { name = "uid", type = "string", optional = true }
       },
       doc = "Stops serving a workspace and deletes its index; its files stay.",
     },
@@ -1213,7 +1215,8 @@ return {
       since = 27, scope = "global", audience = "user",
       params = {
         { name = "workspace", type = "string" },
-        { name = "files", type = "list" }
+        { name = "files", type = "list" },
+        { name = "uid", type = "string", optional = true }
       },
       result = "[{path, outcome, error?}]",
       doc = "Creates a KB type's files under the workspace's root, create-only: a file that exists is kept. The root KB_OPERATIONS.md, marked managed, replaces a copy that declares an older autodoc_version. An immutable folder's descriptor is skipped when that folder holds anything. It writes whether or not the workspace indexes a file; one it indexes reaches the index as any new file does. outcome is created, kept, updated, skipped or refused (with error).",

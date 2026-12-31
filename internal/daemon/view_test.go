@@ -10,6 +10,7 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/core/store"
 	"github.com/yongjohnlee80/autodoc/core/workspace"
+	"github.com/yongjohnlee80/autodoc/rpc"
 )
 
 // TestARenameLeavesAnEarlierViewItsName: rpc reads a served workspace through a view; a rename
