@@ -236,9 +236,10 @@ func (h *Host) recovery(answer string) {
 //   - Stay in the unsaved question, or Cancel in the HTML one: nothing is restored now, and the
 //     copy stays for the next start.
 func (h *Host) restoreRecovered(r recovered) {
+	at := feature.FileRef{WS: h.wsNow(r.WS), Path: r.Path} // its workspace may be renamed since the copy was read
 	switch {
-	case r.Path != "" && h.bufferOf(feature.FileRef{WS: r.WS, Path: r.Path}) != nil:
-		b := h.bufferOf(feature.FileRef{WS: r.WS, Path: r.Path})
+	case r.Path != "" && h.bufferOf(at) != nil:
+		b := h.bufferOf(at)
 		h.activate(b)
 		h.applyRecovered(b, r)
 		h.askRecoveryNext()
@@ -246,7 +247,7 @@ func (h *Host) restoreRecovered(r recovered) {
 		h.restoreAsDraft(r, "restore the kept draft")
 	default:
 		h.pendingRestore, h.restoreWaiting = &r, true
-		h.openRef(feature.FileRef{WS: r.WS, Path: r.Path}, true, nil)
+		h.openRef(at, true, nil)
 	}
 }
 
@@ -266,7 +267,7 @@ func (h *Host) restoreAsDraft(r recovered, _ string) {
 // if that is the document being restored: the copy lands in the buffer of its file, shown or not.
 func (h *Host) applyPendingRestore(b *openBuffer, ws, p string) {
 	r := h.pendingRestore
-	if r == nil || r.WS != ws || r.Path != p {
+	if r == nil || h.wsNow(r.WS) != ws || r.Path != p {
 		return
 	}
 	h.pendingRestore, h.restoreWaiting = nil, false
@@ -278,7 +279,7 @@ func (h *Host) applyPendingRestore(b *openBuffer, ws, p string) {
 // untitled draft, so it is not lost with the file. It reports whether p was being restored.
 func (h *Host) restoreOpenFailed(_ *openBuffer, ws, p string) bool {
 	r := h.pendingRestore
-	if r == nil || r.WS != ws || r.Path != p {
+	if r == nil || h.wsNow(r.WS) != ws || r.Path != p {
 		return false
 	}
 	h.pendingRestore = nil

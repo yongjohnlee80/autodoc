@@ -4340,6 +4340,10 @@ WHAT A KEY NEEDS
         <source>it was read again from disk meanwhile; save it again</source>
         <translation>その間にディスクから読み込み直されました: もう一度保存してください</translation>
     </message>
+    <message id="autodoc.notice.files.its_workspace_changed_as_it_was_written">
+        <source>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</source>
+        <translation>書き込み中にワークスペースの名前が変わったか、削除されました。ファイルがあるか確かめて、もう一度名前を付けてください</translation>
+    </message>
     <message id="autodoc.notice.files.kept_as_it_was_saved_while_it_was_read">
         <source>kept %1 as it was saved while it was read</source>
         <translation>読み込み中に保存された状態のまま %1 を保持しました</translation>
@@ -4351,6 +4355,10 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.files.no_workspace_is_in_use_so_a_relative_path_names">
         <source>no workspace is in use, so a relative path names no file; give its full path</source>
         <translation>使用中のワークスペースがないため、相対パスはどのファイルも指しません: フルパスを指定してください</translation>
+    </message>
+    <message id="autodoc.notice.files.not_saved_its_workspace_changed">
+        <source>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</source>
+        <translation>%1 は保存されていません。書き込み中にワークスペースの名前が変わったか、削除されました。もう一度保存してください</translation>
     </message>
     <message id="autodoc.notice.files.open">
         <source>open %1</source>
@@ -8217,8 +8225,8 @@ H J K L、Shift+矢印キー   サイズ変更</translation>
         <translation>%1 の監査を %2 の入力欄に入力しました: そこで Enter を押して送信してください。クリックしてインストールまたはキャンセル</translation>
     </message>
     <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed %2's message into its prompt</source>
-        <translation>%1 を起こせなかったため、AutoDoc が %2 のメッセージをそのプロンプトに入力しました</translation>
+        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
+        <translation>%1 を起こせなかったため、%2 からメールが届いていることを AutoDoc がそのプロンプトに入力しました</translation>
     </message>
     <message id="autodoc.notice.crewfallback.unknown">
         <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>

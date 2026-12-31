@@ -2,6 +2,7 @@ package crew
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -21,6 +22,11 @@ const (
 // into it, and its mail never falls back (docs/decisions/crew.md#the-fallback-exactly-once): it
 // waits, queued, for the session's first receive.
 func StartsWithItsEndpoint(kind string) bool { return kind == KindClaude }
+
+// ReadsItsMail is whether a session of kind can receive its own mail: a kind the crew sets up with
+// its mail tools or commands and a guide to them (noticeKinds). Its mail is never typed into its
+// terminal, only a notice of it (docs/decisions/crew.md#the-fallback-exactly-once).
+func ReadsItsMail(kind string) bool { return slices.Contains(noticeKinds, kind) }
 
 // EndpointStartedKinds is every kind StartsWithItsEndpoint answers true for, for a store's query.
 var EndpointStartedKinds = []string{KindClaude}

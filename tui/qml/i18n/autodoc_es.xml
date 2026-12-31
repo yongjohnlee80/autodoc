@@ -4345,6 +4345,10 @@ LO QUE NECESITA UNA TECLA
         <source>it was read again from disk meanwhile; save it again</source>
         <translation>se volvió a leer del disco entretanto; vuelve a guardarlo</translation>
     </message>
+    <message id="autodoc.notice.files.its_workspace_changed_as_it_was_written">
+        <source>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</source>
+        <translation>su espacio de trabajo cambió de nombre o se eliminó mientras se escribía; compruebe si el archivo está ahí y póngale nombre de nuevo</translation>
+    </message>
     <message id="autodoc.notice.files.kept_as_it_was_saved_while_it_was_read">
         <source>kept %1 as it was saved while it was read</source>
         <translation>%1 se conservó tal como se guardó mientras se leía</translation>
@@ -4356,6 +4360,10 @@ LO QUE NECESITA UNA TECLA
     <message id="autodoc.notice.files.no_workspace_is_in_use_so_a_relative_path_names">
         <source>no workspace is in use, so a relative path names no file; give its full path</source>
         <translation>no hay ningún espacio de trabajo en uso, así que una ruta relativa no nombra ningún archivo; indica su ruta completa</translation>
+    </message>
+    <message id="autodoc.notice.files.not_saved_its_workspace_changed">
+        <source>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</source>
+        <translation>%1 no se ha guardado: su espacio de trabajo cambió de nombre o se eliminó mientras se escribía. Guárdelo de nuevo</translation>
     </message>
     <message id="autodoc.notice.files.open">
         <source>open %1</source>
@@ -8222,8 +8230,8 @@ H J K L, Shift+flechas   redimensionarlo</translation>
         <translation>auditoría de %1 escrita en la entrada de %2: pulsa Enter allí para enviarla; haz clic para instalar o cancelar</translation>
     </message>
     <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed %2's message into its prompt</source>
-        <translation>No se pudo despertar a %1: AutoDoc escribió el mensaje de %2 en su prompt</translation>
+        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
+        <translation>No se pudo despertar a %1: AutoDoc escribió en su prompt que %2 le envió correo</translation>
     </message>
     <message id="autodoc.notice.crewfallback.unknown">
         <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>

@@ -154,7 +154,7 @@ type (
 		Kind       string      `json:"kind"`     // the recipient's CLI kind
 		From       string      `json:"from"`     // the sender as the recipient would address an answer
 		Message    wireMessage `json:"message"`
-		Text       string      `json:"text"` // what the host types or files for the recipient (FallbackText)
+		Text       string      `json:"text"` // what the host types for the recipient (jobText)
 	}
 	fallbacksResult struct {
 		Jobs []wireJob `json:"jobs"`
@@ -189,7 +189,7 @@ func toWireJobs(offers []Offer) []wireJob {
 	for _, o := range offers {
 		out = append(out, wireJob{ID: o.Job.ID, Lease: o.Job.Lease, LeaseUntil: stampOf(o.Job.LeaseUntil), Tries: o.Job.Tries,
 			Recipient: o.Job.Recipient, Codename: o.Codename, Kind: o.Kind, From: o.From, Message: toWireMessage(o.Message),
-			Text: FallbackText(o.From, o.Message)})
+			Text: o.Text})
 	}
 	return out
 }
@@ -282,7 +282,7 @@ func (m *Manager) Verbs() []module.Verb {
 				return readyResult{Ready: r.Ready, TimedOut: r.TimedOut}, err
 			}),
 		module.Handle(host("mail.fallbacks", "{jobs[]}",
-			"The host's fallback jobs: deliveries its scope's agents did not receive in time, leased to it for 60 s, each with its message, sender and recipient, answered as soon as there is one or at timeout (at most 25 s). Calling it is what makes the host take jobs, in its current epoch; a host that never calls it keeps its agents' mail queued. A job offered again (its lease lapsed) has tries above 0: deliver it only if the host's own record says it hasn't, else report it. A connection holds at most two long-polls.",
+			"The host's fallback jobs, for deliveries its scope's agents did not receive in time, leased to it for 60 s, each with the text to type, its message, sender and recipient. For an agent that reads its own mail the text is a notice that mail waits, and the delivery stays queued; for any other it is the message, and the delivery is withdrawn. Type the text, never the message. Answered as soon as there is one or at timeout (at most 25 s). Calling it is what makes the host take jobs, in its current epoch; a host that never calls it keeps its agents' mail queued. A job offered again (its lease lapsed) has tries above 0: deliver it only if the host's own record says it hasn't, else report it. A connection holds at most two long-polls.",
 			crew.CodeLongPollsBusy),
 			func(ctx context.Context, p fallbacksParams) (fallbacksResult, error) {
 				leave, err := m.polls.Enter(module.ConnFrom(ctx))

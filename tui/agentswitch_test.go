@@ -146,17 +146,20 @@ func TestAnAgentIsToldOfAWorkspaceSwitch(t *testing.T) {
 }
 
 // TestAPeersRenameIsToldAsARename (docs/decisions/crew.md#one-coalesced-switch-per-agent): a peer's
-// workspace.renamed of the workspace in use, through applyEvents, lists it under its new name at
-// once, its root kept, before the relisting answers: so the workspace an agent is handed next is
-// the renamed one at the same root, which it is told as a rename (TestTheSwitchIsCoalesced).
+// rename of the workspace in use has the window use it under its new name, its root kept, and list none
+// by the old one: so the workspace an agent is handed next is the renamed one at the same root, which it
+// is told as a rename (TestTheSwitchIsCoalesced).
 func TestAPeersRenameIsToldAsARename(t *testing.T) {
-	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
-	r := attached(t, d)
-	refs := onLoop(r, func() [3]agents.WsRef {
-		kb := r.h.wsRefOf("kb")
-		r.h.applyEvents([]peerEvent{{seq: 1, kind: "workspace.renamed", workspace: "kb", client: "another", detail: "kb2"}})
-		return [3]agents.WsRef{kb, r.h.wsRefOf("kb2"), r.h.wsRefOf("kb")}
-	})
+	root := fileDir(t, "a.md", "a\n")
+	d := startManaged(t, map[string]string{"kb": root})
+	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "kb"})
+	r.waitWithin(t, "kb entered", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("kb") != "" }) })
+	was := onLoop(r, func() agents.WsRef { return r.h.wsRefOf("kb") })
+	if _, err := anotherClient(t, d.sock).Call(context.Background(), "workspace.rename", "kb", "kb2"); err != nil {
+		t.Fatal(err)
+	}
+	r.waitWithin(t, "the rename", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.ws == "kb2" }) })
+	refs := onLoop(r, func() [3]agents.WsRef { return [3]agents.WsRef{was, r.h.wsRefOf("kb2"), r.h.wsRefOf("kb")} })
 	before, after, gone := refs[0], refs[1], refs[2]
 	if before.Root == "" || after != (agents.WsRef{Name: "kb2", Root: before.Root}) || gone.Root != "" {
 		t.Fatalf("a peer's rename: kb was %+v; kb2 is %+v and kb %+v, want kb2 at kb's root and kb no longer listed", before, after, gone)
