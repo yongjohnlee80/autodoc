@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/yongjohnlee80/autodoc/core/module"
+	"github.com/yongjohnlee80/autodoc/core/workspace"
 )
 
 // MaxScaffoldFiles is the most files one workspace.scaffold call takes; more is the call's error,
@@ -46,6 +47,7 @@ type scaffolder interface {
 type workspaceScaffold struct {
 	Workspace string        `param:"workspace"`
 	Files     scaffoldFiles `param:"files" doc:"[{path, content, managed?, immutable?}], at most 64"`
+	UID       string        `param:"uid,optional" doc:"who the workspace is to be (workspace.list's uid): refused, with nothing done, when the name is another's by now"`
 }
 
 // scaffoldFiles decodes the files param: a list of maps, each with a string path, content as a
@@ -111,7 +113,7 @@ func (s *Server) scaffoldVerb() module.Verb {
 			if s.setters.scaffold == nil {
 				return nil, errFixed
 			}
-			out, err := s.setters.scaffold.Scaffold(ctx, p.Workspace, p.Files)
+			out, err := s.setters.scaffold.Scaffold(workspace.Meant(ctx, p.UID), p.Workspace, p.Files)
 			if out == nil {
 				out = []ScaffoldResult{}
 			}
