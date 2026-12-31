@@ -544,7 +544,8 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 		if prev != nil && prev.Doc != docKey(feature.FileRef{WS: ws, Path: p}) {
 			h.jumps.Push(*prev) // a jump: the place left, once the new document is shown
 		}
-		_, back := h.layoutComing[b] // a session brings it back: nobody opened it now
+		f := h.layoutComing[b]
+		back := f.Path == p && (f.WS == ws || f.UID != "" && f.UID == h.uidOf(ws)) // a session brings it back: nobody opened it now
 		delete(h.layoutComing, b)
 		h.show(b, ws, p, a.content, a.version, raw) // the recent files note it (recent.go: Shown)
 		if b == h.active {

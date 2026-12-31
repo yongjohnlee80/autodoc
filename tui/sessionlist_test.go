@@ -189,12 +189,16 @@ func TestALayoutWhoseOneFileIsGone(t *testing.T) {
 // that already. One that the user opens takes the keyboard to the page, as ever.
 func TestAFileASessionBringsBackTakesNoKeyboard(t *testing.T) {
 	agent, _ := recordingAgent(t, true)
-	_, r, _ := runAgentTUI(t, t.TempDir(), []agents.AgentProfile{{Name: "one", Command: agents.ShellQuote(agent), Codename: "one"}}, "one")
+	_, r, _ := runSetupTUIIn(t, t.TempDir(), []agents.AgentProfile{{Name: "one", Command: agents.ShellQuote(agent), Codename: "one"}}, "one", nil, Options{},
+		map[string][]string{"kb": {"a.md", "a\n", "b.md", "b\n"}})
 	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
 	r.waitWithin(t, "one running, with the keyboard", agentStartWait, func() bool {
 		return onLoop(r, func() bool { return r.h.agents.Snapshot().Running == "one" }) && r.focused("agentView")
 	})
-	shown := func() bool { return onLoop(r, func() bool { return r.h.file.open && r.h.file.path == "a.md" }) }
+	shows := func(path string) bool {
+		return onLoop(r, func() bool { return r.h.file.open && r.h.file.path == path })
+	}
+	shown := func() bool { return shows("a.md") }
 	onLoop(r, func() bool {
 		r.h.openLayout(sessionLayout{Files: []layoutFile{{WS: "kb", Path: "a.md"}}}, false)
 		return true
@@ -205,4 +209,13 @@ func TestAFileASessionBringsBackTakesNoKeyboard(t *testing.T) {
 	}
 	onLoop(r, func() bool { r.h.file.dirty = false; r.h.closeFile(); core{r.h}.OpenRef("kb", "a.md"); return true })
 	r.waitWithin(t, "a.md opened by the user, with the keyboard", daemonWait, func() bool { return shown() && !r.focused("agentView") })
+	onLoop(r, func() bool { // the user opens another file in the tab whose own is still on its way
+		r.h.file.dirty = false
+		r.h.closeFile()
+		r.h.openLayout(sessionLayout{Files: []layoutFile{{WS: "kb", Path: "a.md"}}}, false)
+		r.h.openDrawer("agent")
+		r.h.loadInto(r.h.active, "kb", "b.md", nil, false, nil)
+		return true
+	})
+	r.waitWithin(t, "b.md opened by the user, with the keyboard", daemonWait, func() bool { return shows("b.md") && !r.focused("agentView") })
 }
