@@ -155,7 +155,8 @@ func (h *Host) Serve(ln net.Listener) error {
 
 // finish hangs up what still runs, all at once, and waits for it: for what a window closed just before
 // too, and for a start that is still under way. A program that ignores the hang-up is killed only after
-// a grace period, which this process must be there for.
+// a grace period, which this process must be there for. The price: a start that never returns, on a
+// file system that hangs, keeps the ended host's process until it does.
 func (h *Host) finish() {
 	h.mu.Lock()
 	var all []*held
