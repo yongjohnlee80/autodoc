@@ -1151,10 +1151,16 @@ func TestARenameToANameStillListed(t *testing.T) {
 	})
 }
 
-// TestSettingsAreOfTheOneTheyWereOpenedFor: while the settings of ka are open, ka is renamed kb and another
-// takes its name. Saved, they are kb's, and the other's are as they were.
+// TestSettingsAreOfTheOneTheyWereOpenedFor: while the settings of ka are open, ka is renamed kb, and another
+// may take its name. Saved, they are kb's, and the other's are as they were.
 func TestSettingsAreOfTheOneTheyWereOpenedFor(t *testing.T) {
 	t.Parallel()
+	for name, taken := range map[string]bool{"its name free": false, "its name another's": true} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); settingsOfOne(t, taken) })
+	}
+}
+
+func settingsOfOne(t *testing.T, taken bool) {
 	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
 	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "kd"})
 	r.waitWithin(t, "both listed", daemonWait, func() bool {
@@ -1164,7 +1170,11 @@ func TestSettingsAreOfTheOneTheyWereOpenedFor(t *testing.T) {
 	r.s.WaitForText(t, "Advanced…")
 	r.openSettings(t, "ka", 0)
 	other, next := anotherClient(t, d.sock), fileDir(t, "a.md", "next\n")
-	for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", next}} {
+	calls := [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", next}}
+	if !taken {
+		calls, next = calls[:1], ""
+	}
+	for _, c := range calls {
 		if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
 			t.Fatal(err)
 		}

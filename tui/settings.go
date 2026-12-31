@@ -762,13 +762,13 @@ func (h *Host) saveSettings(f settingsForm) {
 		return
 	}
 	name := base.w.name
-	if u := h.uidOf(name); u != "" && base.w.uid != "" && u != base.w.uid { // the name is another's by now
-		now, ok := nameOf(h.workspaces.All(), base.w.uid)
-		if !ok {
+	if base.w.uid != "" { // by the name it is listed by now, if it is: one just added may not be yet
+		if now, ok := nameOf(h.workspaces.All(), base.w.uid); ok {
+			name = now
+		} else if h.uidOf(name) != "" { // gone, and the name another's
 			refuse(errors.New(h.trf("autodoc.text.workspace.the_workspace_is_gone", name)))
 			return
 		}
-		name = now
 	}
 	held := h.wsHeld(name)
 	resume := h.kbResume
