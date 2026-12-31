@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/golib/tui/decl/decltest"
@@ -81,6 +82,23 @@ func TestCtrlZNeverReachesAShellsProgram(t *testing.T) {
 	}
 }
 
+// wakeUntilResumed wakes the agent until it says that it runs again. It says that it is stopping
+// before it stops, so on a busy machine the first SIGCONT can come too early, and is lost.
+func wakeUntilResumed(t *testing.T, r *running, wake func()) {
+	t.Helper()
+	var last time.Time
+	r.s.WaitFor(t, "resumed", func(screen string) bool {
+		if strings.Contains(screen, "resumed") {
+			return true
+		}
+		if time.Since(last) > 100*time.Millisecond {
+			last = time.Now()
+			wake()
+		}
+		return false
+	})
+}
+
 // autodoc.agents.resume sends a stopped agent's CLI its SIGCONT and it runs again; a resume of one
 // running disturbs nothing; an unknown agent is refused.
 func TestAgentsResumeWakesAStoppedCLI(t *testing.T) {
@@ -93,15 +111,14 @@ end }`)
 	r.keys(t, decltest.Type("s")...)
 	r.s.WaitForText(t, "stopping")
 	r.keys(t, decltest.Type("x")...) // typed while it is stopped: read once it runs again
-	if err := r.luaRun("wake heron"); err != nil {
-		t.Fatal(err)
+	wake := func() {
+		if err := r.luaRun("wake heron"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	r.s.WaitFor(t, "resumed", func(string) bool { return r.noticed("resume heron true nil") })
-	r.s.WaitForText(t, "resumed")
+	wakeUntilResumed(t, r, wake)
+	r.s.WaitFor(t, "the resume told", func(string) bool { return r.noticed("resume heron true nil") })
 	r.s.WaitForText(t, "got-x")
-	if err := r.luaRun("wake heron"); err != nil {
-		t.Fatal(err)
-	}
 	resumed := func() int {
 		return onLoop(r, func() int {
 			n := 0
@@ -113,7 +130,9 @@ end }`)
 			return n
 		})
 	}
-	r.s.WaitFor(t, "a running agent resumed", func(string) bool { return resumed() >= 2 })
+	before := resumed()
+	wake()
+	r.s.WaitFor(t, "a running agent resumed", func(string) bool { return resumed() > before })
 	r.keys(t, decltest.Type("y")...)
 	r.s.WaitForText(t, "got-y")
 	if err := r.luaRun("wake nobody"); err != nil {
@@ -127,8 +146,7 @@ func TestPanelResumeWakesTheTabInHand(t *testing.T) {
 	r := runSuspendingAgent(t)
 	r.keys(t, decltest.Type("s")...)
 	r.s.WaitForText(t, "stopping")
-	onLoop(r, func() bool { r.h.resumePanel(); return true })
-	r.s.WaitForText(t, "resumed")
+	wakeUntilResumed(t, r, func() { onLoop(r, func() bool { r.h.resumePanel(); return true }) })
 }
 
 // panel.resume with neither the terminal nor the agents open says so in a notice, and keeps no error.
