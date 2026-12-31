@@ -815,7 +815,7 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 // read their profiles, whichever comes last.
 func (h *Host) rejoinAgents() {
 	if h.work != nil && h.luaPrefsRead {
-		h.work.stillUntabbed(h.agents.Rejoin(h.work.untabbed("")))
+		h.work.rejoin(h.agents.Rejoin)
 		if n := h.work.waitingShells(); n > 0 {
 			if h.panelOpen["terminal"] {
 				h.terminals.rejoin()

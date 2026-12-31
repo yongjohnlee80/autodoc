@@ -323,7 +323,7 @@ func agentsOf(w *sessionhost.Window) []agents.RunningAgent {
 	return out
 }
 
-// untabbed gives up the agents that run in the session and have no tab: all, or the one of codename.
+// untabbed gives up the agent of codename, when it runs in the session and has no tab.
 func (s *workSession) untabbed(codename string) (out []agents.RunningAgent) {
 	if w, _ := s.now(); w == nil {
 		return nil
@@ -332,7 +332,7 @@ func (s *workSession) untabbed(codename string) (out []agents.RunningAgent) {
 	defer s.mu.Unlock()
 	var rest []agents.RunningAgent
 	for _, a := range s.agents {
-		if codename == "" || a.Codename == codename {
+		if a.Codename == codename {
 			out = append(out, a)
 		} else {
 			rest = append(rest, a)
@@ -342,11 +342,23 @@ func (s *workSession) untabbed(codename string) (out []agents.RunningAgent) {
 	return out
 }
 
-// stillUntabbed takes back those that got no tab.
-func (s *workSession) stillUntabbed(left []agents.RunningAgent) {
+// rejoin has show give the agents that have no tab theirs; show answers those it gave none. Each is in the
+// list until it has its tab: a start of the same agent, off the loop, looks there meanwhile, and would
+// start a second one if it found none.
+func (s *workSession) rejoin(show func([]agents.RunningAgent) (left []agents.RunningAgent)) {
+	if w, _ := s.now(); w == nil {
+		return
+	}
 	s.mu.Lock()
-	s.agents = append(s.agents, left...)
+	all := slices.Clone(s.agents)
 	s.mu.Unlock()
+	left := show(all)
+	named := func(l []agents.RunningAgent, codename string) bool {
+		return slices.ContainsFunc(l, func(a agents.RunningAgent) bool { return a.Codename == codename })
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.agents = slices.DeleteFunc(s.agents, func(a agents.RunningAgent) bool { return named(all, a.Codename) && !named(left, a.Codename) })
 }
 
 // sessionCore is a core whose crew calls are the session's.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -353,4 +354,42 @@ func liveAgents(t *testing.T, m *crew.Manager) []string {
 		}
 	}
 	return out
+}
+
+// TestAStartWhileTheAgentsAreRejoined finds the agent that runs, so that no second one is started; the
+// agent is given out once, and one that got its tab is not given again.
+func TestAStartWhileTheAgentsAreRejoined(t *testing.T) {
+	sock := make(chan string, 1)
+	sock <- filepath.Join(t.TempDir(), "nobody.sock")
+	session, _ := heldSession(t, sock)
+	s := session()
+	w, err := s.attached(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.End()
+	names := func(l []agents.RunningAgent) (out []string) {
+		for _, a := range l {
+			out = append(out, a.Codename)
+		}
+		return out
+	}
+	for _, c := range []string{"milo", "nora", "iris"} {
+		s.agents = append(s.agents, agents.RunningAgent{HostedAgent: agents.HostedAgent{Codename: c}})
+	}
+	s.rejoin(func(all []agents.RunningAgent) []agents.RunningAgent {
+		if got := names(all); !slices.Equal(got, []string{"milo", "nora", "iris"}) {
+			t.Fatalf("those without a tab are %v", got)
+		}
+		if got := names(s.untabbed("milo")); !slices.Equal(got, []string{"milo"}) { // its own start, off the loop
+			t.Errorf("a start of milo meanwhile finds %v", got)
+		}
+		return []agents.RunningAgent{all[0], all[2]} // milo has an instance, iris no profile; nora has her tab
+	})
+	if got := s.untabbedNames(); !slices.Equal(got, []string{"iris"}) {
+		t.Errorf("then without a tab: %v", got)
+	}
+	if l := s.untabbed("nora"); len(l) != 0 {
+		t.Errorf("nora is given out twice")
+	}
 }
