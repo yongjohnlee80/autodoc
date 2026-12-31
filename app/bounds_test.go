@@ -17,7 +17,7 @@ import (
 
 // A gated script's bounds, as the TUI's gate sends them
 // (docs/decisions/contract.md#a-gated-scripts-files-stay-in-the-workspace): one parameter past the
-// verb's own. These cells send them by hand, so each guard of the daemon's is seen from the wire,
+// verb's own, a call that gives fewer padded with nil. These cells send them by hand, so each guard of the daemon's is seen from the wire,
 // with the disk read back after.
 
 // boundsFixture is a daemon serving kb (a home-like root: dotfiles, a protected config stand-in,
@@ -91,15 +91,24 @@ func (f *boundsFixture) file(p string) string {
 // and a write naming no workspace, or another one, is refused; the user's call is not bounded.
 func TestABoundedCallIsHeldToItsWorkspace(t *testing.T) {
 	f := newBoundsFixture(t)
-	if _, err := f.try("doc.read", "kb2", "b.md", f.bounds("*")); err != nil {
+	if _, err := f.try("doc.read", "kb2", "b.md", nil, f.bounds("*")); err != nil {
 		t.Errorf("a read of another served workspace: %v", err)
 	}
-	if _, err := f.try("doc.write", "kb", "notes/new.md", "# new\n", "", f.bounds("kb")); err != nil || f.file("notes/new.md") != "# new\n" {
+	if _, err := f.try("doc.write", "kb", "notes/new.md", "# new\n", "", nil, f.bounds("kb")); err != nil || f.file("notes/new.md") != "# new\n" {
 		t.Errorf("a write in the current workspace: %v", err)
 	}
-	_, err := f.try("doc.write", "kb2", "c.md", "x", "", f.bounds("kb"))
+	uid := ""
+	for _, w := range call(t, f.cli, "workspace.list").([]any) {
+		if m := w.(map[string]any); m["name"] == "kb2" {
+			uid, _ = m["uid"].(string)
+		}
+	}
+	if _, err := f.try("doc.read", "kb2", "b.md", uid, f.bounds("*")); err != nil || uid == "" {
+		t.Errorf("a read that says whose it is (%q): %v", uid, err)
+	}
+	_, err := f.try("doc.write", "kb2", "c.md", "x", "", nil, f.bounds("kb"))
 	f.denied("a write to another workspace", err, "another workspace")
-	_, err = f.try("doc.write", "kb", "notes/any.md", "x", "", f.bounds("*"))
+	_, err = f.try("doc.write", "kb", "notes/any.md", "x", "", nil, f.bounds("*"))
 	f.denied("a write that names no workspace", err, "names no workspace")
 	_, err = f.try("file.read", filepath.Join(f.outside, "secret"), f.bounds("*"))
 	f.denied("file.read outside every root", err, "outside the workspace")
@@ -135,9 +144,9 @@ func TestHiddenAndOwnPathsAreRefused(t *testing.T) {
 	f := newBoundsFixture(t)
 	_, err := f.try("file.read", filepath.Join(f.root, ".ssh", "id_x"), f.bounds("*"))
 	f.denied("file.read of .ssh/id_x", err, "is hidden")
-	_, err = f.try("doc.read", "kb", ".hidden/n.md", f.bounds("*"))
+	_, err = f.try("doc.read", "kb", ".hidden/n.md", nil, f.bounds("*"))
 	f.denied("doc.read of a hidden document", err, "is hidden")
-	_, err = f.try("doc.read_raw", "kb", ".hidden/n.md", f.bounds("*"))
+	_, err = f.try("doc.read_raw", "kb", ".hidden/n.md", nil, f.bounds("*"))
 	f.denied("doc.read_raw of a hidden document", err, "is hidden")
 	_, err = f.try("doc.outline", "kb", ".hidden/n.md", f.bounds("*"))
 	f.denied("doc.outline of a hidden document", err, "is hidden")
@@ -146,7 +155,7 @@ func TestHiddenAndOwnPathsAreRefused(t *testing.T) {
 	}
 	_, err = f.try("file.write", filepath.Join(f.root, ".git", "hooks", "pre-commit"), "x", "", f.bounds("kb"))
 	f.denied("a hook written", err, "is hidden")
-	_, err = f.try("doc.write", "kb", "visible/.ssh/authorized_keys.md", "x", "", f.bounds("kb"))
+	_, err = f.try("doc.write", "kb", "visible/.ssh/authorized_keys.md", "x", "", nil, f.bounds("kb"))
 	f.denied("a create under a hidden folder not made yet", err, "is hidden")
 	if _, err := os.Stat(filepath.Join(f.root, "visible", ".ssh")); !os.IsNotExist(err) {
 		t.Errorf("the refused create made its folder: %v", err)
