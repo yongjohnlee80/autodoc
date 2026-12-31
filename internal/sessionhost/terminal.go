@@ -113,6 +113,14 @@ func (t *held) run() {
 	t.mu.Unlock()
 }
 
+// kind is what the history calls it.
+func (t *held) kind() string {
+	if t.crewed {
+		return "agent"
+	}
+	return "terminal"
+}
+
 func (t *held) info() Terminal {
 	i := Terminal{ID: t.id, Label: t.label, About: t.about}
 	if code := t.over.Load(); code != nil {

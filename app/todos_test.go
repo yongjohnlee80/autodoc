@@ -40,7 +40,7 @@ func TestTheDaemonServesTheTodosModule(t *testing.T) {
 	for _, m := range ms {
 		names = append(names, m.Name())
 	}
-	if !slices.Equal(names, []string{"todos", "crew", "mail", "inbox"}) {
+	if !slices.Equal(names, []string{"todos", "crew", "mail", "inbox", "session"}) {
 		t.Fatalf("modules %v, want todos, crew, mail and inbox", names)
 	}
 	m := ms[0].(*todo.Manager)

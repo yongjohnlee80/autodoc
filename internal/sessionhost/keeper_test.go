@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -26,10 +27,25 @@ type played struct {
 	store     string
 	lose      int // so many answers are lost, after the daemon did what was asked
 	claims    int
+	session   map[string]any // the last report's
+	history   []string       // the events kept, each once
+	last      int64
+	refuse    bool          // reports fail
+	asked     []any         // the last crew.adopt or inbox.forward, as it came
 	asking    chan struct{} // told of each mail.fallbacks
 	due       chan any      // the job it answers
-	leaseLost bool          // it refuses a report
-	asked     []any         // the last crew.adopt or inbox.forward, as it came
+	leaseLost bool          // it refuses a fallback's report
+	moved     bool          // the connection is another store's by the time of a call
+}
+
+func (d *played) CallStore(ctx context.Context, store, verb string, p ...any) (any, error) {
+	d.mu.Lock()
+	moved := d.moved || store != d.store
+	d.mu.Unlock()
+	if moved {
+		return nil, errors.New("another store's daemon answers")
+	}
+	return d.Call(ctx, verb, p...)
 }
 
 func (d *played) set(fn func()) { d.mu.Lock(); defer d.mu.Unlock(); fn() }
@@ -71,7 +87,10 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 		return nil, errors.New("the connection ended")
 	}
 	str := func(i int) string { s, _ := p[i].(string); return s }
-	epoch, _ := p[2].(int64)
+	var epoch int64
+	if len(p) > 2 {
+		epoch, _ = p[2].(int64)
+	}
 	var out any
 	var err error
 	switch verb {
@@ -91,6 +110,26 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 	case "mail.fallbacks": // it waits for a job, as the daemon does, whoever has gone meanwhile
 		d.asking <- struct{}{}
 		return map[string]any{"jobs": []any{<-d.due}}, nil
+	case "session.report":
+		var last int64
+		d.set(func() {
+			if d.refuse {
+				err = errors.New("the store is unavailable")
+				return
+			}
+			d.session, _ = p[0].(map[string]any)
+			for _, e := range p[1].([]any) {
+				m := e.(map[string]any)
+				if no := m["no"].(int64); no > d.last {
+					d.last = no
+					who, _ := m["who"].(string)
+					detail, _ := m["detail"].(string)
+					d.history = append(d.history, strings.Join(strings.Fields(m["what"].(string)+" "+who+" "+detail), " "))
+				}
+			}
+			last = d.last
+		})
+		out = map[string]any{"last": last}
 	case "mail.fallback_done":
 		out = map[string]any{}
 		d.set(func() {
@@ -139,7 +178,7 @@ func keeping(t *testing.T, d *played) (*keeper, func(string, func() bool)) {
 
 func newPlayed() *played {
 	mem := crewtest.NewMem(time.Now)
-	return &played{m: crew.New(mem, crew.WithSessionEnder(&crewtest.Enders{})), mem: mem, asking: make(chan struct{}, 10), due: make(chan any), up: true, protocol: KeepsSince, store: "store-1"}
+	return &played{m: crew.New(mem, crew.WithSessionEnder(&crewtest.Enders{})), mem: mem, asking: make(chan struct{}, 10), due: make(chan any), up: true, protocol: ReportsSince, store: "store-1"}
 }
 
 func (k *keeper) at(s CrewState) func() bool {

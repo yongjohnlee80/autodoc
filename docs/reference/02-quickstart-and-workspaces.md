@@ -355,6 +355,9 @@ level = ""                  # the least severe record logged; "" (the default) l
 [mail]
 keep_handled = "720h"       # handled crew mail is deleted this long after it was handled; at least 24h
 
+[sessions]
+keep_events = "2160h"       # what happened in a session that is over is deleted after this long; at least 24h
+
 [store]
 engine = "sqlite"           # "sqlite" (the default: autodoc.db in data_dir) or "postgres"
 ```
@@ -400,6 +403,9 @@ To move an existing SQLite store onto PostgreSQL:
 
 The store's key goes with it: the copy writes the file's key to `key_file` when there is none
 there, and refuses a `key_file` holding another key.
+
+`[sessions] keep_events` is how long the daemon keeps what happened in a session that is over: 90 days
+unless it is set. The sessions themselves stay in the list, and a live one keeps all its events.
 
 `[mail] keep_handled` is how long the crew's mail is kept once it was handled: acked, read,
 answered, dismissed or expired. The daemon deletes older handled mail once when it starts and then

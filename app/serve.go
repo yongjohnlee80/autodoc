@@ -35,6 +35,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/store"
 	"github.com/yongjohnlee80/autodoc/core/todo"
 	"github.com/yongjohnlee80/autodoc/core/todo/sqlitejournal"
+	"github.com/yongjohnlee80/autodoc/core/worksession"
 	"github.com/yongjohnlee80/autodoc/core/workspace"
 	serving "github.com/yongjohnlee80/autodoc/internal/daemon"
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
@@ -303,7 +304,7 @@ func (d *process) startWorkspaces() error {
 	}
 	d.startWakes()
 	d.reclaimBridges()
-	d.sweepMail(cfg.Mail.KeepHandled.Duration)
+	d.sweepMail(cfg.Mail.KeepHandled.Duration, cfg.Sessions.KeepEvents.Duration)
 	if err := d.ws.OpenAll(); err != nil {
 		return err
 	}
@@ -359,7 +360,7 @@ const sweepMailEvery = 24 * time.Hour
 // (docs/decisions/crew.md#handled-mail-is-kept-for-a-window): once as the daemon starts, then every
 // sweepMailEvery, for as long as it serves, each sweep in short batched writes. It stops, a sweep in
 // progress ended, before the store closes.
-func (d *process) sweepMail(keep time.Duration) {
+func (d *process) sweepMail(keep, keepEvents time.Duration) {
 	ctx, cancel := context.WithCancel(d.ctx)
 	done := make(chan struct{})
 	go func() {
@@ -370,6 +371,9 @@ func (d *process) sweepMail(keep time.Duration) {
 		defer t.Stop()
 		for {
 			d.sweepMailOnce(ctx, keep)
+			if err := d.deps.work.Sweep(ctx, keepEvents); err != nil && ctx.Err() == nil {
+				logger.Warning(d.log, err, "sweeping old sessions' events")
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -658,6 +662,7 @@ type moduleDeps struct {
 	// the crew, its mail and the human's inbox
 	// (docs/decisions/crew.md#the-crew-registry-and-durable-mail), on one store
 	crew  *crew.Manager
+	work  *worksession.Manager
 	mail  *mail.Manager
 	inbox *inbox.Manager
 	polls *crew.LongPolls // the three's one long-poll limiter
@@ -674,7 +679,7 @@ type moduleDeps struct {
 // --contracts and AGENTS.md's tables list them.
 func modules(d *moduleDeps) []module.Module {
 	if d == nil {
-		return []module.Module{todo.New(nil, nil, nil), crew.New(nil), mail.New(nil, nil), inbox.New(nil, nil, nil)}
+		return []module.Module{todo.New(nil, nil, nil), crew.New(nil), mail.New(nil, nil), inbox.New(nil, nil, nil), worksession.New(nil, nil)}
 	}
 	opts := []todo.Option{todo.WithLogger(d.log), todo.WithEvents(func(e todo.Event) { todoEvent(d, e) }),
 		todo.WithReach(func(ctx context.Context, crew, name string) (todo.Reach, error) {
@@ -691,7 +696,8 @@ func modules(d *moduleDeps) []module.Module {
 	}
 	d.todos = todo.New(serving.TodoRoots{Workspaces: d.workspaces}, serving.TodoDisk{Log: d.log}, d.journal, opts...)
 	crewModules(d)
-	return []module.Module{d.todos, d.crew, d.mail, d.inbox}
+	d.work = worksession.New(d.store, crew.ProcGone)
+	return []module.Module{d.todos, d.crew, d.mail, d.inbox, d.work}
 }
 
 // crewModules builds the crew, mail and inbox modules on one store
