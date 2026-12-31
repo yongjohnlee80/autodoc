@@ -23,6 +23,7 @@ const asAutodoc = "AUTOCODE_TEST_AS_AUTODOC"
 
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == tui.SessionHostFlag { // a session's process: AutoCode's own binary
+		_ = os.Setenv(asAutodoc, "1") // which its clean environment has not, for the autodoc it asks
 		os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	if os.Getenv(asAutodoc) != "" {
