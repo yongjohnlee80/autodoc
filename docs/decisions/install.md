@@ -106,7 +106,9 @@ either can't be read, the record decides, as before.
 On Windows, Update runs the record's `update.ps1` the same way, with PowerShell
 (`-NoProfile -ExecutionPolicy Bypass -File`). Windows has no exec, so the restart starts the new
 binary on the same console and handles, waits for it, and exits with its exit code. The old process
-stays until the new one ends, and whoever waits on it sees the new binary's exit code.
+stays until the new one ends, and whoever waits on it sees the new binary's exit code. A binary
+started so that restarts in its turn hands the next one to the process that waits, over a pipe, and
+ends: however many restarts there are, one old process stays.
 
 In the code: `internal/install`, `tui/update.go`, `tui/system/startup.go`, `app/relaunch.go`,
 `internal/proctree` (`Replace`)
