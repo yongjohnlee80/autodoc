@@ -397,6 +397,12 @@ type Core interface {
 	// UseWorkspace enters the workspace name when it is listed and ready. It does nothing when it is
 	// the one in use, and answers an error, with no change, when it is not ready.
 	UseWorkspace(name string) error
+	// ProjectSession is another program's word that the user goes to the project in folder. A session is
+	// in one project for good, so a window whose session has one leaves it for the last used that is live
+	// in folder, or a new one there: the program starts again, asked first over unsaved changes. here runs
+	// when the window goes on as it is, for the program to move it: it has no session, or one with no
+	// project yet and none is live in folder.
+	ProjectSession(folder string, here func())
 	// ProjectMoved is another program's word that its project is another folder now (tui.Product's
 	// Project): work asked for the one before is stale, and what shows the project follows. The
 	// program settles the KB next, on the same turn of the loop (UseWorkspace).

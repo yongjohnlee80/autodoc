@@ -41,7 +41,8 @@ type LaunchOptions struct {
 	// Workspace is the one to open, which the daemon must have; "" is the one last entered.
 	Workspace string
 	// Session is the id of the session to open (docs/decisions/sessions.md): one that runs is attached
-	// to, any other is started. AskSession is a new one, or one that is live, as the user says.
+	// to, any other is started. AskSession is a new one, or one that is live, as the user says; NewSession
+	// is a new one of another program's.
 	// "" is EnvSessionHost's, if any.
 	Session string
 	// SessionFrom is a session that is over, whose files the new one opens; SessionAgents starts its
@@ -253,7 +254,7 @@ func launchProduct(ctx context.Context, o LaunchOptions) error {
 	}
 	opts.AboutInfo = AboutInfo{Version: o.Version, BuildDate: o.BuildDate, Config: p.ConfigDir, Plugins: filepath.Join(p.ConfigDir, "plugins")}
 	none := ""
-	if p.Sessions && o.Session != "" && o.Session != AskSession && o.SessionFrom == "" && !sessionhost.Runs(ctx, p.StateDir, o.Session) {
+	if p.Sessions && o.Session != "" && o.Session != AskSession && o.Session != NewSession && o.SessionFrom == "" && !sessionhost.Runs(ctx, p.StateDir, o.Session) {
 		o.SessionFrom, o.SessionInstead = o.Session, true // over meanwhile: a new one opens with its files
 	}
 	if o.SessionFrom != "" {

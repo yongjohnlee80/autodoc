@@ -3,7 +3,7 @@
         id: projectPick
         name: "project"
         title: qsTrId("autocode.start.title")
-        label: qsTrId("autocode.start.label")
+        label: App.projectLabel
         fieldText: App.projectField
         model: App.projectRows
         listTitle: qsTrId("autocode.start.recent")

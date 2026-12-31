@@ -167,6 +167,7 @@ func TestAStartAgainGoesToItsSession(t *testing.T) {
 		{tui.RelaunchIn{From: "abc", Folder: its}, its, "", false},
 		{tui.RelaunchIn{Session: "abc", Folder: gone}, "", gone, false},
 		{tui.RelaunchIn{Session: "abc"}, named, "", false},
+		{tui.RelaunchIn{Folder: its}, its, "", true},
 		{tui.RelaunchIn{}, named, "", true},
 	} {
 		if s := c.next.Next(); s != "" {
@@ -176,7 +177,11 @@ func TestAStartAgainGoesToItsSession(t *testing.T) {
 		if code := run([]string{"--no-session", named}, &out, &errs); code != 7 {
 			t.Fatalf("%+v: exit %d: %s", c.next, code, errs.String())
 		}
-		if got.Session != c.next.Session || got.SessionFrom != c.next.From || got.Product.Project() != c.project || got.FolderGone != c.gone || got.NoSession != c.none {
+		session := c.next.Session
+		if session == "" && c.next.From == "" {
+			session = tui.NewSession // the folder is named
+		}
+		if got.Session != session || got.SessionFrom != c.next.From || got.Product.Project() != c.project || got.FolderGone != c.gone || got.NoSession != c.none {
 			t.Errorf("%+v: session %q from %q, in %q, gone %q, none %v", c.next, got.Session, got.SessionFrom, got.Product.Project(), got.FolderGone, got.NoSession)
 		}
 		if s, ok := os.LookupEnv(env); ok {

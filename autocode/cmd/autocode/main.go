@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -24,6 +25,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/autocode/start"
 	"github.com/yongjohnlee80/autodoc/autocode/tree"
 	autodocconfig "github.com/yongjohnlee80/autodoc/core/config"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/internal/userdirs"
 	"github.com/yongjohnlee80/autodoc/tui"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -102,7 +104,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 // options are the run's, on the project at dir ("" for the one last opened), in a window or a terminal.
-// After a relaunch, next's session is opened, and its folder goes over dir. A folder that is gone opens
+// A dir that is named opens in its project's own session, the last used that is live, else a new one; with
+// none the user is asked, when one is live. After a relaunch, next's session is opened, and its folder goes over dir. A folder that is gone opens
 // the start page, with the session all the same: the terminals that run in it are reached.
 func options(dir string, window bool, next tui.RelaunchIn) (tui.LaunchOptions, error) {
 	product, err := program()
@@ -131,11 +134,15 @@ func options(dir string, window bool, next tui.RelaunchIn) (tui.LaunchOptions, e
 	product.Project, product.KB, product.KBChosen, product.KBRenamed = cur.Root, cur.KB, cur.SetKB, cur.RenameKB
 	product.Features = func(c feature.Core) []feature.Feature {
 		cur.Use(c)
-		return []feature.Feature{tree.New(c, cur), start.New(c, records, cur)}
+		return []feature.Feature{tree.New(c, cur), start.New(c, records, cur, gone)}
+	}
+	session := next.Session
+	if dir != "" && p.Root != "" && session == "" && next.From == "" { // a project has its own: nothing is asked
+		session = cmp.Or(sessionhost.LiveIn(context.Background(), product.StateDir, p.Root), tui.NewSession)
 	}
 	return tui.LaunchOptions{
 		Version: version, BuildDate: buildDate, Layout: screen, Product: product,
-		Session: next.Session, SessionFrom: next.From, FolderGone: gone,
+		Session: session, SessionFrom: next.From, FolderGone: gone,
 	}, nil
 }
 

@@ -259,6 +259,11 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for in, want := range map[string]string{dir: ids[0], other: tui.NewSession, "": ""} { // a project's own; asked with none named
+		if o, err := options(in, false, tui.RelaunchIn{}); err != nil || o.Session != want {
+			t.Errorf("in %q the session %q opens (%v), want %q", in, o.Session, err, want)
+		}
+	}
 	next := tui.RelaunchIn{Session: ids[0], Folder: root}
 	again := func() screen {
 		t.Helper()
@@ -301,7 +306,7 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = again()
-	s.shows("open a project", "The folder ") // is gone: the path takes more than a line
+	s.shows("open a project", "The folder "+root[:20])
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
 	s.lacks("open a project")
 	s.types(" `")

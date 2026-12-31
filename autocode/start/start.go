@@ -19,12 +19,14 @@ type Page struct {
 	records *project.Records
 	cur     *project.Current
 	pick    *feature.Pick[project.Project]
+	gone    string // the folder that the window's session was in, and that is gone
 	typed   uint64 // the typed folders looked at: only the latest is opened
 }
 
-// New is the start page over records, which moves cur.
-func New(c feature.Core, records *project.Records, cur *project.Current) *Page {
-	p := &Page{c: c, records: records, cur: cur}
+// New is the start page over records, which moves cur. gone is the folder that the window's session was in,
+// when it is there no more: the page says so.
+func New(c feature.Core, records *project.Records, cur *project.Current, gone string) *Page {
+	p := &Page{c: c, records: records, cur: cur, gone: gone}
 	rows := feature.NewRows(tuidecl.NewListModel("key", "name", "folder"), func(_ int, x project.Project) feature.RowOf {
 		return feature.RowOf{"key": x.Root, "name": filepath.Base(x.Root), "folder": x.Root}
 	})
@@ -37,7 +39,7 @@ func New(c feature.Core, records *project.Records, cur *project.Current) *Page {
 func (*Page) Name() string { return "start" }
 
 func (p *Page) State() map[string]any {
-	return map[string]any{"App.projectRows": p.pick.List.Model(), "App.projectField": "",
+	return map[string]any{"App.projectRows": p.pick.List.Model(), "App.projectField": "", "App.projectLabel": "",
 		"App.projectPreviewTitle": "", "App.projectPreviewText": "", "App.projectPreviewAt": 0}
 }
 
@@ -63,6 +65,11 @@ func (p *Page) Started() {
 // Open lists the projects opened before, and opens the page.
 func (p *Page) Open() {
 	p.c.Ticket(&p.typed, feature.TicketLocal)
+	label := p.c.Tr("autocode.start.label")
+	if p.gone != "" && p.cur.Root() == "" {
+		label = p.c.Trf("autocode.start.gone", p.gone) + " " + label
+	}
+	p.c.Set("App.projectLabel", label)
 	p.c.Go(func(context.Context) any {
 		ps, err := p.records.Recent()
 		return feature.Answered(ps, err)

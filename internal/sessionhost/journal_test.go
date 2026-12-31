@@ -257,3 +257,46 @@ func TestAnEmptySessionLeavesNoFile(t *testing.T) {
 		t.Errorf("a file is left: %v; the daemon has %q", err == nil, d.kept())
 	}
 }
+
+// TestTheSessionOfAFolder is the live one that was used last there, whatever the daemon knows; none that is
+// over, is elsewhere, or is empty.
+func TestTheSessionOfAFolder(t *testing.T) {
+	dir, err := os.MkdirTemp("", "sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.MkdirAll(Folder(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		id, folder string
+		used, live bool
+	}{{"s1", "/src/a", true, true}, {"s2", "/src/a", true, true}, {"s3", "/src/a", true, false}, {"s4", "/src/b", true, true}, {"s5", "/src/a", false, true}} {
+		j := newJournal(journalPath(dir, c.id), record{ID: c.id, Product: "p", Created: 1})
+		j.tell(Facts{Name: c.id, Folder: c.folder, Used: c.used})
+		j.add("attached", "", "")
+		time.Sleep(time.Millisecond) // the events of two sessions have times of their own
+		if c.live {
+			ln, err := ipc.Listen(address(dir, c.id), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = ln.Close() })
+			go func() {
+				for {
+					c, err := ln.Accept()
+					if err != nil {
+						return
+					}
+					_ = c.Close()
+				}
+			}()
+		}
+	}
+	for folder, want := range map[string]string{"/src/a": "s2", "/src/b": "s4", "/src/c": ""} {
+		if got := LiveIn(t.Context(), dir, folder); got != want {
+			t.Errorf("%s: %q, want %q", folder, got, want)
+		}
+	}
+}

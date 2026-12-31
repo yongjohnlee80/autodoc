@@ -159,7 +159,8 @@ func (p *Product) workSession(id string) (*workSession, error) {
 		return nil, nil
 	}
 	choose := id == "" || id == AskSession
-	if choose {
+	fresh := choose || id == NewSession
+	if fresh {
 		id = sessionhost.NewID()
 	}
 	if err := sessionhost.CheckID(id); err != nil {
@@ -169,7 +170,7 @@ func (p *Product) workSession(id string) (*workSession, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &workSession{id: id, fresh: choose, stateDir: p.StateDir, product: p.Name, choose: choose, start: func(ctx context.Context, id string) error {
+	return &workSession{id: id, fresh: fresh, stateDir: p.StateDir, product: p.Name, choose: choose, start: func(ctx context.Context, id string) error {
 		args := []string{SessionHostFlag, id, SessionStateFlag, p.StateDir, SessionAutodocFlag, p.Autodoc}
 		if p.AutodocConfig != "" {
 			config, err := filepath.Abs(p.AutodocConfig) // the process works in a folder of its own

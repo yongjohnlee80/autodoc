@@ -133,13 +133,29 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	if strings.Contains(r.s.String(), "agent") {
 		t.Errorf("agents are spoken of:\n%s", r.s.String())
 	}
-	onLoop(r, func() bool { r.h.sessionList.leaveFor("bbbb", sessionFrom{}, "/src/parser"); return true })
+	onLoop(r, func() bool { r.h.closeDialog("sessions"); return true })
+	if err := start(context.Background(), "bbbb"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sessionhost.End(context.Background(), dir, "bbbb") }()
+	live := `{"session":{"id":"bbbb","product":"` + p.Name + `","created":1,"name":"the parser","folder":"/src/parser"}}
+{"event":{"no":1,"at":1,"what":"made"}}
+`
+	if err := os.WriteFile(filepath.Join(sessionhost.Folder(dir), "bbbb.events"), []byte(live), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// the user goes to another project: its live session, whatever this window's own is
+	onLoop(r, func() bool { core{r.h}.ProjectSession("/src/parser", func() { t.Error("the window goes on") }); return true })
 	<-r.s.Quit()
 	var in RelaunchIn
 	if err := r.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Session: "bbbb", Folder: "/src/parser"}) {
 		t.Errorf("it starts again as %+v", in)
 	}
-	r.h.nextSession, r.h.nextFolder = "", ""
+	r.h.nextSession = ""
+	if err := r.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Folder: "/src/parser"}) || ReadNext(in.Next()) != in {
+		t.Errorf("with none live there it starts again as %+v", in)
+	}
+	r.h.nextFolder = ""
 	r.h.work.leave()
 	r.h.work = &workSession{id: "mine", product: p.Name}
 	if err := r.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Session: "mine", Folder: root}) {
@@ -158,5 +174,14 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	if w, _, err := db.WorkSession(context.Background(), "mine"); err != nil || w.Folder != root || !strings.HasPrefix(w.Name, "greeter, ") {
 		t.Errorf("it is kept as %+v, %v", w, err)
 	}
-	onLoop(r2, func() bool { r2.h.work.leave(); return true })
+	// a session that has no project yet takes the one that is opened; one that is live there goes before
+	here := make(chan bool, 1)
+	onLoop(r2, func() bool { r2.h.folderGone = ""; core{r2.h}.ProjectSession("/src/empty", func() { here <- true }); return true })
+	r2.waitWithin(t, "the window goes on", daemonWait, func() bool { return len(here) == 1 })
+	onLoop(r2, func() bool { r2.h.folderGone = root; core{r2.h}.ProjectSession("/src/empty", func() { t.Error("one whose folder is gone goes on") }); return true })
+	<-r2.s.Quit()
+	if err := r2.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Folder: "/src/empty"}) {
+		t.Errorf("it starts again as %+v", in)
+	}
+	r2.h.work.leave()
 }

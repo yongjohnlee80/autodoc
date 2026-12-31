@@ -27,6 +27,7 @@ const EnvSessionNext = "AUTODOC_SESSION_NEXT"
 
 // RelaunchIn is ErrRelaunch, into the session of that id; or into a new one that opens what From had open,
 // and starts its agents when Agents says so.
+// Neither is a new, empty one, in Folder.
 type RelaunchIn struct {
 	Session string
 	From    string
@@ -498,6 +499,8 @@ func (h *Host) relaunched() error {
 		return RelaunchIn{From: h.nextFrom.id, Agents: h.nextFrom.agents, Folder: h.nextFolder}
 	case h.nextSession != "":
 		return RelaunchIn{Session: h.nextSession, Folder: h.nextFolder}
+	case h.nextFolder != "": // a new one there
+		return RelaunchIn{Folder: h.nextFolder}
 	case h.work != nil && !h.work.ends() && !errors.Is(h.work.gone(), sessionhost.ErrTaken):
 		return RelaunchIn{Session: h.work.ID(), Folder: h.sessionFolder()}
 	}

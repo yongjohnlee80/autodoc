@@ -31,6 +31,10 @@
         <source>Filter, or a folder's path</source>
         <translation>필터 또는 폴더 경로</translation>
     </message>
+    <message id="autocode.start.gone">
+        <source>The folder %1, where the session was, is gone.</source>
+        <translation>세션이 있던 폴더 %1은(는) 더 이상 없습니다.</translation>
+    </message>
     <message id="autocode.start.recent">
         <source>OPENED BEFORE</source>
         <translation>이전에 연 프로젝트</translation>

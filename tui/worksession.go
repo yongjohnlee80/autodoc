@@ -30,6 +30,9 @@ const EnvSessionHost = "AUTODOC_SESSION_HOST"
 // AskSession stands for a new session, unless the user chooses one that is live as AutoDoc starts.
 const AskSession = "?"
 
+// NewSession stands for a new session of another program's, with nothing asked.
+const NewSession = "+"
+
 // workSession is the window's hold of that session. Its methods are safe on any goroutine; those that
 // attach may take a while, and run off the loop.
 type workSession struct {
