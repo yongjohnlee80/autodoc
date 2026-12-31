@@ -324,12 +324,14 @@ workspace, and the store can give a deleted workspace's `id` to the next one mad
   each open file, each request under way and the workspace in use. A listing settles them: a file goes with
   its workspace under whatever name, and one whose workspace is gone closes, or becomes a draft when it has
   unsaved text. The event log only has the workspaces listed again.
-- **Requests still name the workspace.** Between a request's sending and its reading by the daemon, the
-  name can pass to another workspace. A write to a file that was there is refused then, by its version. The
-  window sends no write again by itself.
+- **A document is read and written of the workspace that is meant.** A request names the workspace, and
+  the name can pass to another before the daemon reads it. So `doc.read`, `doc.write` and their raw twins
+  take the `uid` too. The daemon checks it on the workspace it has resolved, and refuses another's as "no
+  such workspace" before any work. The window sends it for every open file, has the workspaces listed again
+  on that answer, and asks once more: a write that was refused so was never begun.
 - **A workspace without a UID**, which a daemon with no store serves, is known by its name alone.
 
-In the code: `rpc/workspace.go` (`identified`), `internal/daemon/view.go`, `tui/workspacerename.go`
+In the code: `rpc/workspace.go` (`identified`), `rpc/doc.go` (`expected`), `internal/daemon/view.go`, `tui/workspacerename.go`
 
 ## A root holding AutoDoc's own folders
 

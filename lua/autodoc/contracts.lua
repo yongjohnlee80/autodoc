@@ -2,7 +2,7 @@
 -- go generate ./rpc (internal/contractsgen). Do not edit; autodoc --contracts prints the same.
 -- autodoc.contract binds them as functions; the plugin and the binary ship from one commit.
 return {
-  protocol = 57,
+  protocol = 58,
   min_protocol = 12,
   verbs = {
     ["crew.access"] = {
@@ -201,7 +201,8 @@ return {
       since = 1, scope = "workspace", audience = "agent",
       params = {
         { name = "workspace", type = "string" },
-        { name = "path", type = "string" }
+        { name = "path", type = "string" },
+        { name = "uid", type = "string", optional = true }
       },
       result = "{content, version}",
       doc = "The file's text and its version. A format a build derives (PDF, DOCX) answers its derived Markdown, read-only; when that is longer than one answer carries, it is cut at a paragraph's end and its last line, after a --- rule, begins [autodoc: truncated]: that line is AutoDoc's, not the document's.",
@@ -210,7 +211,8 @@ return {
       since = 19, scope = "workspace", audience = "agent",
       params = {
         { name = "workspace", type = "string" },
-        { name = "path", type = "string" }
+        { name = "path", type = "string" },
+        { name = "uid", type = "string", optional = true }
       },
       result = "{content, version}",
       doc = "doc.read on an HTML file's own bytes, where doc.read gives its derived text.",
@@ -247,7 +249,8 @@ return {
         { name = "workspace", type = "string" },
         { name = "path", type = "string" },
         { name = "content", type = "bytes" },
-        { name = "version", type = "string" }
+        { name = "version", type = "string" },
+        { name = "uid", type = "string", optional = true }
       },
       result = "{version}",
       doc = "Writes the file at version; a stale version is a conflict.",
@@ -258,7 +261,8 @@ return {
         { name = "workspace", type = "string" },
         { name = "path", type = "string" },
         { name = "content", type = "bytes" },
-        { name = "version", type = "string" }
+        { name = "version", type = "string" },
+        { name = "uid", type = "string", optional = true }
       },
       result = "{version}",
       doc = "doc.write on an HTML file's own bytes, which doc.write refuses.",

@@ -3,6 +3,7 @@ package tui
 import (
 	"slices"
 
+	"github.com/yongjohnlee80/autodoc/rpc"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
@@ -16,9 +17,8 @@ import (
 // (applyEvents). So it does not matter in what order a rename, a removal and a listing are heard of, which
 // workspace the window is in, or whether the connection was away as it happened.
 //
-// The daemon takes a request by the name. Between a request's sending and its reading there the name can
-// still pass to another workspace; a write to a file that was there is refused then, since the version it
-// names is of the first one's file.
+// A document's request gives the UID beside the name (readFile, writeFile), and the daemon refuses it, with
+// nothing done, when the name is another's by then. That is word of a name too (heed).
 
 // uidOf is the UID of the workspace listed as name; "" when none is, or it has none.
 func (h *Host) uidOf(name string) string {
@@ -181,6 +181,33 @@ func (w wsHold) name() string {
 func (w wsHold) void() bool {
 	return w.ws != "" && slices.Contains(w.h.wsMoved[w.from:], w.ws)
 }
+
+// heed takes err, the answer to a document's request, for what it says of the name asked by, and reports
+// whether the daemon refused it as no longer that workspace's: nothing was done then, and it may be asked
+// again once the workspaces are listed (again), a write too. One refused time after time with its name as it
+// was is a failure like any other.
+func (w wsHold) heed(err error) bool {
+	if w.uid == "" {
+		return false
+	}
+	if feature.Code(err) != rpc.CodeNoSuchWorkspace {
+		delete(w.h.wsRefused, w.uid)
+		return false
+	}
+	if w.h.wsRefused == nil {
+		w.h.wsRefused = map[string]int{}
+	}
+	if w.h.wsRefused[w.uid]++; w.h.wsRefused[w.uid] > wsRefusals {
+		delete(w.h.wsRefused, w.uid)
+		return false
+	}
+	w.h.namesMayHaveMoved(w.ws)
+	w.h.loadWorkspaces()
+	return true
+}
+
+// wsRefusals is how many refusals in a row of one workspace's requests are taken for a name on the move.
+const wsRefusals = 3
 
 // again runs ask, a void request to be asked anew, once what the names are now is known.
 func (w wsHold) again(ask func()) {

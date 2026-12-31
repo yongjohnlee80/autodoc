@@ -1,5 +1,5 @@
 {
-  "protocol": 57,
+  "protocol": 58,
   "min_protocol": 12,
   "verbs": [
     {
@@ -42,6 +42,12 @@
         {
           "name": "path",
           "type": "string"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"
         }
       ],
       "result": "{content, version}",
@@ -68,6 +74,12 @@
         {
           "name": "path",
           "type": "string"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"
         }
       ],
       "result": "{content, version}",
@@ -190,6 +202,12 @@
           "name": "version",
           "type": "string",
           "doc": "the version read; \"\" to create the file"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"
         }
       ],
       "result": "{version}",
@@ -228,6 +246,12 @@
           "name": "version",
           "type": "string",
           "doc": "the version read; \"\" to create the file"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"
         }
       ],
       "result": "{version}",

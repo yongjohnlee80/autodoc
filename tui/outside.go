@@ -217,9 +217,9 @@ func (h *Host) createAbsolute(abs string) {
 		abs += ".md"
 	}
 	tk, sess := h.ticket(nil, feature.TicketWorkspace), h.session.Gen()
-	raw := kind.RawText(abs)
+	raw, heldOf := kind.RawText(abs), h.wsHolder()
 	do(h, func(ctx context.Context) created {
-		return h.writeNew(ctx, "", abs, "", []byte{}) // any path: File › New file…'s own rules
+		return h.writeNew(ctx, heldOf, "", abs, "", []byte{}) // any path: File › New file…'s own rules
 	}, func(a created) {
 		if !tk.Current() {
 			if a.err == nil {
