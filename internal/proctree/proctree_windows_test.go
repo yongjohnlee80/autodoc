@@ -278,3 +278,37 @@ func TestOneProcessWaitsHoweverManyFollow(t *testing.T) {
 		}
 	}
 }
+
+// TestWhenAProcessWasMade: a live process has a time, the same each time it is asked. One that has ended is
+// gone, also while a handle keeps it there to be opened, and so is a pid that nobody has.
+func TestWhenAProcessWasMade(t *testing.T) {
+	at, gone, err := Made(os.Getpid())
+	if again, _, _ := Made(os.Getpid()); at == "" || at != again || gone || err != nil {
+		t.Fatalf("this process: %q, then %q, gone %v, %v", at, again, gone, err)
+	}
+	cmd := exec.Command("cmd", "/c", "set /p x=") // it waits for a line
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	if at, gone, err := Made(pid); at == "" || gone || err != nil {
+		t.Errorf("a child that runs: %q, gone %v, %v", at, gone, err)
+	}
+	held, err := os.FindProcess(pid) // a handle on it past its end
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = in.Close()
+	_ = cmd.Wait()
+	if at, gone, err := Made(pid); at != "" || !gone || err == nil {
+		t.Errorf("a child that has ended, a handle on it held: %q, gone %v, %v", at, gone, err)
+	}
+	_ = held.Release()
+	if _, gone, err := Made(1); !gone || err == nil { // Windows' pids are multiples of four
+		t.Errorf("a pid that nobody has: gone %v, %v", gone, err)
+	}
+}
