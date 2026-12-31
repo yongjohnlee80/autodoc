@@ -244,7 +244,8 @@ scope has one owner at a time: one process of its host, fenced by an epoch.
   retry of a lost answer) reattaches at the same epoch; nothing on disk can do that.
 - A scope is free when it was released, its lease lapsed (hosts renew every 30 s; the lease lasts
   90 s), or its process is known to be dead. A claim of a free scope raises the epoch and ends the
-  old sessions. A process reference is `<boot id>:<pid ns>:<pid>:<start time>`; one that can't be
+  old sessions. A process reference is `<boot id>:<pid ns>:<pid>:<start time>` (on Windows and macOS, which have no
+  pid namespace, a word stands there; on Windows for the boot too, since the time tells it); one that can't be
   read is unknown, not dead, and the lease decides.
 - `crew.takeover` claims a held scope after the user agrees; `crew.release` gives it back on a clean
   exit.
