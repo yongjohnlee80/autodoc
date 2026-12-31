@@ -130,6 +130,7 @@ the code ever disagree, the code is right and the page is fixed.
 - [The host keeps the session's crew scope](sessions.md#the-host-keeps-the-sessions-crew-scope)
 - [Terminals live on as agents do](sessions.md#terminals-live-on-as-agents-do)
 - [While no window is there](sessions.md#while-no-window-is-there)
+- [What is kept of a session](sessions.md#what-is-kept-of-a-session)
 
 ## [The architecture and client contract](contract.md)
 
