@@ -334,6 +334,11 @@ func TestQuittingASession(t *testing.T) {
 	}
 }
 
+func heldScope(r *running) (scope string, epoch int64, ok bool) {
+	onLoop(r, func() bool { scope, epoch, ok = r.h.crew.Held(); return ok })
+	return
+}
+
 // liveAgents are the crew's agents with a live session.
 func liveAgents(t *testing.T, m *crew.Manager) []string {
 	t.Helper()
