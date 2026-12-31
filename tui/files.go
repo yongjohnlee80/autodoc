@@ -160,33 +160,52 @@ func (n openedFile) title(tr func(string) string, own bool) string {
 // outsideBadge marks a file outside every workspace (the kit's, feature.OutsideBadge).
 const outsideBadge = feature.OutsideBadge
 
-// readFile is doc.read of p in workspace ws, or file.read of the absolute p when ws is "".
+// readFile is doc.read of p in the workspace of names, or file.read of the absolute p when ws is "".
 // raw reads an HTML file's own bytes (doc.read_raw, file.read_raw) where the plain verbs give its
 // derived text.
-func (h *Host) readFile(ctx context.Context, ws, p string, raw bool) (any, error) {
+func (h *Host) readFile(ctx context.Context, of wsHold, p string, raw bool) (any, error) {
 	suffix := ""
 	if raw {
 		suffix = "_raw"
 	}
-	if ws == "" {
+	if of.ws == "" {
 		res, err := h.call(ctx, "file.read"+suffix, p)
 		return res, localOnly(err)
 	}
-	return h.call(ctx, "doc.read"+suffix, ws, p)
+	return h.call(ctx, "doc.read"+suffix, of.params(p)...)
 }
 
 // writeFile is doc.write of p in workspace ws, or file.write of the absolute p when ws is "".
 // raw writes an HTML file's own bytes (doc.write_raw, file.write_raw), which the plain verbs refuse.
-func (h *Host) writeFile(ctx context.Context, ws, p string, content []byte, want string, raw bool) (any, error) {
+func (h *Host) writeFile(ctx context.Context, of wsHold, p string, content []byte, want string, raw bool) (any, error) {
 	suffix := ""
 	if raw {
 		suffix = "_raw"
 	}
-	if ws == "" {
+	if of.ws == "" {
 		res, err := h.call(ctx, "file.write"+suffix, p, content, want)
 		return res, localOnly(err)
 	}
-	return h.call(ctx, "doc.write"+suffix, ws, p, content, want)
+	return h.call(ctx, "doc.write"+suffix, of.params(p, content, want)...)
+}
+
+// readOutside and writeOutside are readFile and writeFile of a file by its absolute path, in no workspace.
+func (h *Host) readOutside(ctx context.Context, abs string) (any, error) {
+	return h.readFile(ctx, wsHold{}, abs, false)
+}
+
+func (h *Host) writeOutside(ctx context.Context, abs string, content []byte, want string) (any, error) {
+	return h.writeFile(ctx, wsHold{}, abs, content, want, false)
+}
+
+// params are a document verb's: the workspace by the name it had, rest, and who it is meant to be, when it
+// has a UID.
+func (w wsHold) params(rest ...any) []any {
+	out := append([]any{w.ws}, rest...)
+	if w.uid != "" {
+		out = append(out, w.uid)
+	}
+	return out
 }
 
 // guard runs then, asking first when b has unsaved changes. b is shown first, so the user sees what
@@ -466,7 +485,7 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 	}
 	h.say(h.trf("autodoc.notice.files.opening", p))
 	do(h, func(ctx context.Context) answer {
-		res, err := h.readFile(ctx, ws, p, raw)
+		res, err := h.readFile(ctx, held, p, raw)
 		if err != nil {
 			return answer{err: err}
 		}
@@ -486,7 +505,7 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 			}
 			return
 		}
-		if held.void() {
+		if held.heed(a.err) || held.void() {
 			held.again(func() {
 				if !tk.Current() {
 					return
@@ -746,9 +765,9 @@ func (h *Host) recheckBuffer(b *openBuffer) {
 		err              error
 	}
 	do(h, func(ctx context.Context) answer {
-		res, err := h.readFile(ctx, ws, p, raw)
+		res, err := h.readFile(ctx, held, p, raw)
 		if feature.Code(err) == rpc.CodeNotFound {
-			return answer{err: err, fate: h.taskFateOf(ctx, ws, p, abs, raw, hint)}
+			return answer{err: err, fate: h.taskFateOf(ctx, held, p, abs, raw, hint)}
 		}
 		if err != nil {
 			return answer{err: err}
@@ -760,7 +779,7 @@ func (h *Host) recheckBuffer(b *openBuffer) {
 		if !tk.Current() || !b.file.open || b.file.version != read {
 			return
 		}
-		if held.void() { // that it is not there under the old name says nothing
+		if held.heed(a.err) || held.void() { // that it is not there under the old name says nothing
 			held.again(func() {
 				if tk.Current() && b.file.open {
 					h.recheckBuffer(b)
@@ -966,14 +985,14 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 	onDisk := withEndings(content, b.file.crlf) // the file's own line breaks, CRLF where it had them
 	do(h, func(ctx context.Context) answer {
 		ctx = withAuthority(ctx, who)
-		res, err := h.writeFile(ctx, ws, p, []byte(onDisk), want, raw)
+		res, err := h.writeFile(ctx, held, p, []byte(onDisk), want, raw)
 		if err == nil {
 			return answer{version: feature.Str(feature.AsMap(res), "version")}
 		}
 		if feature.Code(err) != rpc.CodeCommitted {
 			return answer{err: err}
 		}
-		back, rerr := h.readFile(ctx, ws, p, raw)
+		back, rerr := h.readFile(ctx, held, p, raw)
 		if rerr != nil {
 			return answer{err: err, readErr: rerr}
 		}
@@ -994,10 +1013,22 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 			}
 			return
 		}
-		if held.void() && (!committed || want == "") {
-			// The name was not known to be its workspace's as it was written: refused under it, or by another
-			// that had it; and a file made anew may have been made in the other's folder. Nothing is sent
-			// again unasked, by a name that could pass on once more: the text stays unsaved, and it is said.
+		if held.heed(a.err) {
+			// refused before it was begun: the name had passed from its workspace. Written again, the same
+			// text over the same version, once this one is settled and the name it has now is known.
+			held.again(func() {
+				h.p.Post(func() {
+					if tk.Current() {
+						h.writeAs(who, b, content, want, after)
+					}
+				})
+			})
+			return
+		}
+		if held.uid == "" && held.void() && (!committed || want == "") {
+			// A workspace known by its name alone, and the name was not known to be its own as it was written:
+			// refused under it, or by another that had it; and a file made anew may have been made in the
+			// other's folder. Nothing is sent again: the text stays unsaved, and it is said.
 			h.notify(h.trf("autodoc.notice.files.not_saved_its_workspace_changed", p))
 			return
 		}
@@ -1117,13 +1148,13 @@ func (h *Host) conflict(answer string) {
 func (h *Host) reloadShown() {
 	b := h.active
 	tk, held := h.bufferTicket(b, false), h.wsHeld(b.file.ws)
-	snap := diskSnap{ws: b.file.ws, path: b.file.path, raw: b.file.raw, version: b.file.version, saves: b.saves}
+	snap := diskSnap{of: held, path: b.file.path, raw: b.file.raw, version: b.file.version, saves: b.saves}
 	do(h, func(ctx context.Context) diskRead { return readDisk(ctx, h, snap) }, func(r diskRead) {
 		switch {
 		case !tk.Current(), b.file.path != snap.path, b.file.ws != held.name():
 		case b.saves != snap.saves, b.file.version != snap.version:
 			h.diskSoon(b) // saved meanwhile: what was read may be older, and the save has settled the conflict or asked again
-		case held.void():
+		case held.heed(r.err), held.void():
 			held.again(func() {
 				if tk.Current() && b == h.active {
 					h.reloadShown()
@@ -1154,7 +1185,7 @@ func (h *Host) overwrite() {
 		err     error
 	}
 	do(h, func(ctx context.Context) answer {
-		res, err := h.readFile(withAuthority(ctx, who), ws, p, raw)
+		res, err := h.readFile(withAuthority(ctx, who), held, p, raw)
 		if feature.Code(err) == rpc.CodeNotFound {
 			return answer{gone: true}
 		}
@@ -1166,7 +1197,7 @@ func (h *Host) overwrite() {
 		if !tk.Current() {
 			return
 		}
-		if held.void() {
+		if held.heed(a.err) || held.void() {
 			held.again(func() {
 				if tk.Current() && b == h.active {
 					b.file.saveAuth = who
@@ -1211,7 +1242,7 @@ func (h *Host) createFile(name string) {
 	heldOf := h.wsHolder()
 	root, raw := h.rootOf(ws), kind.RawText(name)
 	do(h, func(ctx context.Context) created {
-		return h.writeNew(ctx, ws, name, root, []byte(content))
+		return h.writeNew(ctx, heldOf, ws, name, root, []byte(content))
 	}, func(a created) {
 		if !tk.Current() {
 			if a.err == nil {
@@ -1220,15 +1251,18 @@ func (h *Host) createFile(name string) {
 			return
 		}
 		if a.err != nil {
+			heldOf(ws).heed(a.err) // refused: the names are listed again before it is named again
 			h.createRefused(name, a.err)
 			return
 		}
 		held := heldOf(a.at.ws)
-		if held.void() {
+		now, there := held.now()
+		if held.uid == "" && held.void() || !there {
 			// whose folder it was written in is not known: the draft stays one, and is named again
 			h.refuseName(name, h.tr("autodoc.notice.files.its_workspace_changed_as_it_was_written"))
 			return
 		}
+		a.at.ws = now // it was written in the one that is meant, whatever its name by now
 		if h.draft == ds {
 			h.draft = nil // a newer draft's picker, opened while this write was in flight, stays
 		}
@@ -1279,7 +1313,7 @@ type created struct {
 // the workspace does not index, is written beside it as a file outside every workspace
 // (file.write), as File › New file writes one. An HTML file is written as its own bytes (raw), which
 // the plain verbs refuse. Off the loop.
-func (h *Host) writeNew(ctx context.Context, ws, name, root string, content []byte) created {
+func (h *Host) writeNew(ctx context.Context, heldOf func(ws string) wsHold, ws, name, root string, content []byte) created {
 	abs := name
 	if ws != "" {
 		if err := inWorkspace(root, name); err != nil {
@@ -1300,7 +1334,7 @@ func (h *Host) writeNew(ctx context.Context, ws, name, root string, content []by
 		}
 	}
 	raw := kind.RawText(name)
-	res, err := h.writeFile(ctx, at.ws, at.path, content, "", raw)
+	res, err := h.writeFile(ctx, heldOf(at.ws), at.path, content, "", raw)
 	if err == nil {
 		return created{at: at, version: feature.Str(feature.AsMap(res), "version")}
 	}
@@ -1308,7 +1342,7 @@ func (h *Host) writeNew(ctx context.Context, ws, name, root string, content []by
 		return created{err: err}
 	}
 	// landed: its version for the next save, read back ("" if that fails: the next save conflicts)
-	back, _ := h.readFile(ctx, at.ws, at.path, raw)
+	back, _ := h.readFile(ctx, heldOf(at.ws), at.path, raw)
 	return created{at: at, version: feature.Str(feature.AsMap(back), "version")}
 }
 
@@ -1353,7 +1387,7 @@ func (h *Host) createEmpty(name string) {
 	ws, tk, sess, heldOf := h.ws, h.ticket(nil, feature.TicketWorkspace), h.session.Gen(), h.wsHolder()
 	root, raw := h.rootOf(ws), kind.RawText(name)
 	do(h, func(ctx context.Context) created {
-		return h.writeNew(ctx, ws, name, root, []byte{})
+		return h.writeNew(ctx, heldOf, ws, name, root, []byte{})
 	}, func(a created) {
 		if !tk.Current() {
 			if a.err == nil {
@@ -1362,6 +1396,7 @@ func (h *Host) createEmpty(name string) {
 			return
 		}
 		if a.err != nil {
+			heldOf(ws).heed(a.err) // refused: the names are listed again before it is named again
 			h.createRefused(name, a.err)
 			return
 		}
@@ -1386,6 +1421,7 @@ func (h *Host) quit() { h.guardAll(h.askBefore("quit"), h.p.Quit) }
 // listFiles reads every file of the workspace in use, in path order.
 func (h *Host) listFiles() {
 	tk, ws := h.ticket(&h.listSeq, feature.TicketWorkspace), h.ws
+	held := h.wsHeld(ws)
 	do(h, func(ctx context.Context) feature.AnswerOf[[]string] {
 		paths, err := explorer.ListAll(ctx, h.call, ws)
 		return feature.Answered(paths, err)
@@ -1396,6 +1432,7 @@ func (h *Host) listFiles() {
 		if a.Err() != nil {
 			// a daemon still warming up can fail a listing; an empty list would stay empty until a
 			// file changed, so try again, a little later each time, while nothing newer has asked
+			held.heed(a.Err()) // no workspace by that name: it has another by now, and the names are listed
 			if h.listRetry == 0 {
 				h.failed("files", a.Err())
 			}

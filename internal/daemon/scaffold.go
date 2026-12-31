@@ -17,6 +17,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/kbtype"
 	"github.com/yongjohnlee80/autodoc/core/kind"
 	"github.com/yongjohnlee80/autodoc/core/store"
+	"github.com/yongjohnlee80/autodoc/core/workspace"
 	"github.com/yongjohnlee80/autodoc/rpc"
 )
 
@@ -46,7 +47,7 @@ func (m *Workspaces) Scaffold(ctx context.Context, name string, files []rpc.Scaf
 	s, ok := m.served[name]
 	m.mu.Unlock()
 	switch {
-	case !ok:
+	case !ok, !workspace.IsMeant(ctx, s.uid):
 		return nil, fmt.Errorf("%w: %s", store.ErrNoWorkspace, name)
 	case s.fsys == nil:
 		return nil, fmt.Errorf("%w: %s is not open: %v", errs.ErrUnsupported, name, s.err)

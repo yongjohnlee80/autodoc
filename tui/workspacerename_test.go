@@ -16,10 +16,13 @@ import (
 	"testing"
 	"time"
 
+	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
+
 	"github.com/yongjohnlee80/autodoc/core/derived"
 	"github.com/yongjohnlee80/autodoc/core/registrations"
 	serving "github.com/yongjohnlee80/autodoc/internal/daemon"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/rpc"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
@@ -147,8 +150,8 @@ func stillSaves(t *testing.T, r *running, root, p string) {
 }
 
 // TestWhatIsUnderWayFollowsARename: a request that names the workspace is held, on its way out or on its
-// way back, while the workspace is renamed. A read is asked again by the new name, with no failure told of.
-// A write that was refused is not sent again unasked: the page keeps its text, unsaved, and says so.
+// way back, while the workspace is renamed. It is asked again by the new name, with no failure told of: a
+// write too, which the daemon refused before it began. A write that landed is not made again.
 // Whatever it was, the file is still open after it, of the workspace under its new name, and the next
 // save lands.
 func TestWhatIsUnderWayFollowsARename(t *testing.T) {
@@ -213,7 +216,7 @@ func TestWhatIsUnderWayFollowsARename(t *testing.T) {
 				}
 				renamedOn(t, r, other, "ka", "ka2")
 				g.open(c.verb)
-				if c.verb == "doc.read" {
+				if c.verb == "doc.read" || !back {
 					select {
 					case <-at:
 					case <-time.After(daemonWait):
@@ -226,13 +229,8 @@ func TestWhatIsUnderWayFollowsARename(t *testing.T) {
 						return f.open && f.path == "a.md" && f.ws == "ka2" && !r.h.active.saving && r.h.core.Value() == c.text
 					})
 				})
-				if c.verb == "doc.write" {
-					if !back {
-						r.waitNoticed(t, "a.md is not saved")
-					}
-					if len(at) != 0 {
-						t.Error("the write was sent again unasked")
-					}
+				if c.verb == "doc.write" && back && len(at) != 0 {
+					t.Error("the write that landed was made again")
 				}
 				stillSaves(t, r, ka, "a.md")
 				if n := r.said("no such workspace"); n != 0 {
@@ -247,11 +245,11 @@ func TestWhatIsUnderWayFollowsARename(t *testing.T) {
 }
 
 // TestWhatIsUnderWayIsNotAnothersAnswer: a request goes out by the name ka while ka is renamed kb and
-// another workspace, with files at the same paths, has the name ka. That one answers it. Before the
-// answer comes back it is gone, and kb is ka again. The window hears of it all from the event log, or sees
-// the other ka in a listing. The name is the one that was asked by, and still the answer is not used: a
-// read is asked again, a refused write is said to be, the page is of its own file, and the other's is as
-// it was.
+// another workspace, with files at the same paths, has the name ka. The daemon refuses a document's request
+// there, by the UID; that workspace answers any other. Before the answer comes back it is gone, and kb is
+// ka again. The window hears of it all from the event log, or sees the other ka in a listing. The name is
+// the one that was asked by, and still the answer is not used: it is asked again, the page is of its own
+// file, and the other's is as it was.
 func TestWhatIsUnderWayIsNotAnothersAnswer(t *testing.T) {
 	typed := func(r *running) { _, _ = r.h.core.Insert(r.h.core.Cursor(), "0") }
 	for _, c := range []struct {
@@ -357,14 +355,7 @@ func TestWhatIsUnderWayIsNotAnothersAnswer(t *testing.T) {
 					<-out
 				}
 				g.open("answer of " + c.verb)
-				if c.verb == "doc.write" {
-					r.waitNoticed(t, "a.md is not saved")
-					if len(out) != 0 {
-						t.Error("the write was sent again unasked")
-					}
-				} else {
-					reached(out, "it was not asked again")
-				}
+				reached(out, "it was not asked again")
 				r.waitWithin(t, "its own file", daemonWait, func() bool {
 					return onLoop(r, func() bool {
 						f := r.h.file
@@ -1099,17 +1090,29 @@ func TestALateAnswerIsNoWordOfTheNamesNow(t *testing.T) {
 	}
 }
 
-// TestADeletionIsOfTheOneAskedAbout: while the window asks whether to delete ka, ka is renamed and another
-// takes its name. Yes deletes the one that was asked about.
+// TestADeletionIsOfTheOneAskedAbout: while Delete… is asked of ka, it is renamed kb and another takes its
+// name. Yes deletes kb, and the other stays: also when the window has not heard of it, and asks by the old
+// name.
 func TestADeletionIsOfTheOneAskedAbout(t *testing.T) {
 	t.Parallel()
+	for name, heard := range map[string]bool{"the rename heard": true, "not heard": false} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); deletionOfOne(t, heard) })
+	}
+}
+
+func deletionOfOne(t *testing.T, heard bool) {
 	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
-	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "kd"})
+	sess := gatedSession(d.sock)
+	r := runTUI(t, sess.Session, Options{Workspace: "kd"})
 	r.waitWithin(t, "both listed", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("ka") != "" && r.h.wsListing == 0 })
 	})
 	onLoop(r, func() bool { r.h.startRemoveWorkspace(0); return true })
 	r.s.WaitForText(t, "ka")
+	if !heard {
+		sess.hush(t)
+		defer sess.hear()
+	}
 	other := anotherClient(t, d.sock)
 	next := fileDir(t, "a.md", "next\n")
 	for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", next}} {
@@ -1117,14 +1120,125 @@ func TestADeletionIsOfTheOneAskedAbout(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r.waitWithin(t, "the names listed", daemonWait, func() bool {
-		return onLoop(r, func() bool { return r.h.rootOf("kb") != "" && r.h.rootOf("ka") == next })
-	})
+	if heard {
+		r.waitWithin(t, "the names listed", daemonWait, func() bool {
+			return onLoop(r, func() bool { return r.h.rootOf("kb") != "" && r.h.rootOf("ka") == next })
+		})
+	}
 	r.keys(t, key('y'))
 	r.waitNoticed(t, "deleted workspace kb")
 	r.waitWithin(t, "kb gone", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.rootOf("kb") == "" && r.h.rootOf("ka") == next })
 	})
+	if n := r.said("no such workspace"); n != 0 {
+		t.Errorf("a failure was told of %d times", n)
+	}
+}
+
+// TestADeletionWaitsForTheNames: Delete… of ka is confirmed when its rename to kb has been heard of and no
+// listing has said what the names are now. The daemon refuses the old name, with nothing deleted: that is
+// not the end of it. kb is deleted once the names are known, and not the one that may have taken ka.
+func TestADeletionWaitsForTheNames(t *testing.T) {
+	t.Parallel()
+	for name, taken := range map[string]bool{"its name free": false, "its name another's": true} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); deletionWaits(t, taken) })
+	}
+}
+
+func deletionWaits(t *testing.T, taken bool) {
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
+	sess := NewSession(d.sock, nil)
+	var fails atomic.Bool
+	var removed atomic.Int64
+	sess.SetCallError(func(method string) error {
+		if method == "workspace.list" && fails.Load() {
+			return errors.New("not now")
+		}
+		return nil
+	})
+	sess.SetAfterCall(func(method string) {
+		if method == "workspace.remove" {
+			removed.Add(1)
+		}
+	})
+	r := runTUI(t, sess, Options{Workspace: "kd"})
+	r.waitWithin(t, "both listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("ka") != "" && r.h.wsListing == 0 })
+	})
+	fails.Store(true)
+	calls, next := [][]any{{"workspace.rename", "ka", "kb"}}, ""
+	if taken {
+		next = fileDir(t, "a.md", "next\n")
+		calls = append(calls, []any{"workspace.add", "ka", next})
+	}
+	other := anotherClient(t, d.sock)
+	for _, c := range calls {
+		if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.waitWithin(t, "the rename heard of", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.wsUnsettled }) })
+	onLoop(r, func() bool { r.h.startRemoveWorkspace(0); return true })
+	r.s.WaitForText(t, "delete the workspace?")
+	r.keys(t, key('y'))
+	r.waitWithin(t, "the old name refused", daemonWait, func() bool {
+		return removed.Load() == 1 && onLoop(r, func() bool { return len(r.h.wsWaits) > 0 })
+	})
+	fails.Store(false)
+	r.waitNoticed(t, "deleted workspace kb")
+	r.waitWithin(t, "kb gone", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.rootOf("kb") == "" && r.h.rootOf("ka") == next && !r.h.wsUnsettled })
+	})
+}
+
+// TestSettingsRefusedAreSavedAgain: ka is renamed kb, another takes its name, and the window has not heard of
+// it as the settings of ka are saved. Neither is changed: the dialog is back, with what was typed, and Save
+// again saves kb's.
+func TestSettingsRefusedAreSavedAgain(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
+	sess := gatedSession(d.sock)
+	r := runTUI(t, sess.Session, Options{Workspace: "kd"})
+	r.waitWithin(t, "both listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("ka") != "" && r.h.wsListing == 0 })
+	})
+	r.h.p.Post(r.h.manageWorkspaces)
+	r.s.WaitForText(t, "Advanced…")
+	r.openSettings(t, "ka", 0)
+	sess.hush(t)
+	defer sess.hear()
+	other := anotherClient(t, d.sock)
+	for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", fileDir(t, "a.md", "next\n")}} {
+		if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tokens := func(name string) int64 {
+		return onLoop(r, func() int64 {
+			for _, w := range r.h.workspaces.All() {
+				if w.name == name {
+					return w.sectionTokens
+				}
+			}
+			return -1
+		})
+	}
+	r.saveForm(func(f *settingsForm) { f.section = "777" })
+	r.waitWithin(t, "refused, and the names listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return !r.h.wsUnsettled && r.h.wsListing == 0 }) && tokens("kb") > 0
+	})
+	if a, b := tokens("ka"), tokens("kb"); a == 777 || b == 777 {
+		t.Errorf("refused, and ka has %d and kb %d", a, b)
+	}
+	r.s.WaitForText(t, "no such workspace")
+	if got := onLoop(r, func() string { return r.h.settings.form().section }); got == "" {
+		t.Error("the dialog is not back")
+	}
+	r.saveForm(func(f *settingsForm) { f.section = "777" })
+	r.waitWithin(t, "saved", daemonWait, func() bool { return tokens("kb") == 777 })
+	if a := tokens("ka"); a == 777 {
+		t.Error("the other workspace's settings were saved over")
+	}
 }
 
 // TestARenameToANameStillListed: this window renames ka to kb, and its list still has another as kb, which was
@@ -1160,10 +1274,16 @@ func TestARenameToANameStillListed(t *testing.T) {
 	})
 }
 
-// TestSettingsAreOfTheOneTheyWereOpenedFor: while the settings of ka are open, ka is renamed kb and another
-// takes its name. Saved, they are kb's, and the other's are as they were.
+// TestSettingsAreOfTheOneTheyWereOpenedFor: while the settings of ka are open, ka is renamed kb, and another
+// may take its name. Saved, they are kb's, and the other's are as they were.
 func TestSettingsAreOfTheOneTheyWereOpenedFor(t *testing.T) {
 	t.Parallel()
+	for name, taken := range map[string]bool{"its name free": false, "its name another's": true} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); settingsOfOne(t, taken) })
+	}
+}
+
+func settingsOfOne(t *testing.T, taken bool) {
 	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
 	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "kd"})
 	r.waitWithin(t, "both listed", daemonWait, func() bool {
@@ -1173,7 +1293,11 @@ func TestSettingsAreOfTheOneTheyWereOpenedFor(t *testing.T) {
 	r.s.WaitForText(t, "Advanced…")
 	r.openSettings(t, "ka", 0)
 	other, next := anotherClient(t, d.sock), fileDir(t, "a.md", "next\n")
-	for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", next}} {
+	calls := [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", next}}
+	if !taken {
+		calls, next = calls[:1], ""
+	}
+	for _, c := range calls {
 		if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
 			t.Fatal(err)
 		}
@@ -1196,5 +1320,141 @@ func TestSettingsAreOfTheOneTheyWereOpenedFor(t *testing.T) {
 		return slices.ContainsFunc(r.h.workspaces.All(), func(w wsInfo) bool { return w.name != "kb" && w.sectionTokens == 777 })
 	}) {
 		t.Error("another workspace's settings were saved over")
+	}
+}
+
+// TestARenameNotHeardOfYet: the workspace is renamed, and another is made by its name with files at the
+// same paths, and the window has heard of neither. What is opened and saved then is its own workspace's:
+// the daemon refuses the name by the UID, and the window lists the workspaces and asks again.
+func TestARenameNotHeardOfYet(t *testing.T) {
+	t.Parallel()
+	mine, theirs := fileDir(t, "a.md", "mine a\n", "b.md", "mine b\n"), fileDir(t, "a.md", "theirs a\n", "b.md", "theirs b\n")
+	d := startManaged(t, map[string]string{"ka": mine})
+	sess := gatedSession(d.sock)
+	r := runTUI(t, sess.Session, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && len(r.h.files.Paths) > 0 })
+	})
+	r.openWith(t, "ka", "a.md", "1")
+	other := anotherClient(t, d.sock)
+	made := func(calls ...[]any) {
+		t.Helper()
+		for _, c := range calls {
+			if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	sess.hush(t)
+	defer sess.hear()
+	made([]any{"workspace.rename", "ka", "kb"}, []any{"workspace.add", "ka", theirs})
+	onLoop(r, func() bool { r.h.save(); return true })
+	r.waitWithin(t, "the save", daemonWait, func() bool {
+		b, _ := os.ReadFile(filepath.Join(mine, "a.md"))
+		return string(b) == "1mine a\n" && onLoop(r, func() bool { return r.h.file.ws == "kb" && !r.h.file.dirty })
+	})
+	made([]any{"workspace.remove", "ka"}, []any{"workspace.rename", "kb", "kc"}, []any{"workspace.add", "kb", theirs})
+	onLoop(r, func() bool { core{r.h}.OpenRef("kb", "b.md"); return true })
+	r.waitWithin(t, "b.md", daemonWait, func() bool {
+		return onLoop(r, func() bool {
+			return r.h.file.open && r.h.file.path == "b.md" && r.h.file.ws == "kc" && r.h.core.Value() == "mine b\n"
+		})
+	})
+	for p, want := range map[string]string{"a.md": "theirs a\n", "b.md": "theirs b\n"} {
+		if b, _ := os.ReadFile(filepath.Join(theirs, p)); string(b) != want {
+			t.Errorf("the other workspace's %s holds %q", p, b)
+		}
+	}
+	if n := r.said("no such workspace"); n != 0 {
+		t.Errorf("a failure was told of %d times", n)
+	}
+}
+
+// TestAFilesListingIsWordOfARename: the workspace in use is renamed, the window has not heard of it, and asks
+// for its files. The answer, that nobody has the name, is no failure to tell of: the name it has now is found.
+func TestAFilesListingIsWordOfARename(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n")})
+	sess := gatedSession(d.sock)
+	r := runTUI(t, sess.Session, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && len(r.h.files.Paths) > 0 })
+	})
+	sess.hush(t)
+	defer sess.hear()
+	if _, err := anotherClient(t, d.sock).Call(context.Background(), "workspace.rename", "ka", "kb"); err != nil {
+		t.Fatal(err)
+	}
+	onLoop(r, func() bool { r.h.setFiles(nil); r.h.listFiles(); return true })
+	r.waitWithin(t, "kb's files", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.ws == "kb" && len(r.h.files.Paths) > 0 })
+	})
+	if n := r.said("no such workspace"); n != 0 {
+		t.Errorf("a failure was told of %d times", n)
+	}
+}
+
+// TestARefusalThatStaysIsAFailure: the daemon refuses a workspace that it lists as it was, each time: the
+// open is asked for again a few times, and then told as failed.
+func TestARefusalThatStaysIsAFailure(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n")})
+	sess := NewSession(d.sock, nil)
+	var asked atomic.Int64
+	sess.SetCallError(func(method string) error {
+		if method != "doc.read" {
+			return nil
+		}
+		asked.Add(1)
+		return &golibrpc.Error{Code: rpc.CodeNoSuchWorkspace, Message: "no such workspace"}
+	})
+	r := runTUI(t, sess, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 })
+	})
+	onLoop(r, func() bool { core{r.h}.OpenRef("ka", "a.md"); return true })
+	r.waitWithin(t, "the failure", daemonWait, func() bool { return r.said("no such workspace") == 1 })
+	if n := asked.Load(); n != wsRefusals+1 {
+		t.Errorf("asked %d times, want %d", n, wsRefusals+1)
+	}
+}
+
+// TestAWorkspaceWithNoUIDIsNotWrittenAgain: a daemon that gives no UIDs may have written a file by a name
+// that moved to another workspace meanwhile. A write it refused is not sent again unasked: the page keeps
+// its text, unsaved, and says so.
+func TestAWorkspaceWithNoUIDIsNotWrittenAgain(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+	g, out := &held{}, make(chan struct{}, 16)
+	sess := NewSession(d.sock, nil)
+	sess.SetAfterCall(func(method string) {
+		if method == "doc.write" {
+			out <- struct{}{}
+			g.wait(method, nil)
+		}
+	})
+	r := runTUI(t, sess, Options{})
+	r.connected(t)
+	r.waitWithin(t, "the notes listed", daemonWait, func() bool { return len(r.listed()) > 0 })
+	r.openWith(t, "kb", "a.md", "1")
+	if onLoop(r, func() bool { return r.h.uidOf("kb") != "" }) {
+		t.Fatal("this daemon was to give no UID")
+	}
+	d.write(t, "kb", "a.md", "changed\n") // so that the write is refused
+	g.shut("doc.write")
+	onLoop(r, func() bool { r.h.save(); return true })
+	select {
+	case <-out:
+	case <-time.After(daemonWait):
+		t.Fatal("nothing was written")
+	}
+	onLoop(r, func() bool {
+		r.h.applyEvents([]peerEvent{{seq: 1, kind: "workspace.removed", workspace: "kb", client: "another"}})
+		return true
+	})
+	g.open("doc.write")
+	r.waitNoticed(t, "a.md is not saved")
+	if f := r.file(); !f.dirty || !f.open || r.editorText() != "1a\n" || len(out) != 0 {
+		t.Errorf("after it: dirty %v, open %v, %q, sent again %d times", f.dirty, f.open, r.editorText(), len(out))
 	}
 }

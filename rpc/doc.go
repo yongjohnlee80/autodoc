@@ -25,11 +25,17 @@ type (
 		Workspace string `param:"workspace"`
 		Path      string `param:"path"`
 	}
+	docRead struct {
+		Workspace string `param:"workspace"`
+		Path      string `param:"path"`
+		UID       string `param:"uid,optional" doc:"who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"`
+	}
 	docWrite struct {
 		Workspace string `param:"workspace"`
 		Path      string `param:"path"`
 		Content   []byte `param:"content" doc:"binary, or a string"`
 		Version   string `param:"version" doc:"the version read; \"\" to create the file"`
+		UID       string `param:"uid,optional" doc:"who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"`
 	}
 	docValidate struct {
 		Workspace string `param:"workspace"`
@@ -74,11 +80,27 @@ type diagnosticsJSON struct {
 	Diagnostics []diagnosticJSON `json:"diagnostics"`
 }
 
+// expected refuses w when it is not the workspace a request is meant for, uid, before any work: the name
+// it gave has passed to another since. The client's next step is the one for a name nobody has, to list the
+// workspaces again, so it is the same answer. "" names no one, and w serves.
+func expected(w Workspace, uid string) error {
+	if uid == "" {
+		return nil
+	}
+	if i, ok := w.(identified); ok && i.UID() == uid {
+		return nil
+	}
+	return errNoSuchWorkspace
+}
+
 func (s *Server) docVerbs() []module.Verb {
 	agent, user, ws := module.AudienceAgent, module.AudienceUser, module.ScopeWorkspace
 	read := func(c module.Contract, raw bool) module.Verb {
-		return module.Handle(c, func(ctx context.Context, p docPath) (*contentJSON, error) {
+		return module.Handle(c, func(ctx context.Context, p docRead) (*contentJSON, error) {
 			w := workspaceOf(ctx)
+			if err := expected(w, p.UID); err != nil {
+				return nil, err
+			}
 			read := w.Docs().Read
 			if raw {
 				read = w.Docs().ReadRaw
@@ -92,7 +114,11 @@ func (s *Server) docVerbs() []module.Verb {
 	}
 	write := func(c module.Contract, raw bool) module.Verb {
 		return module.Handle(c, func(ctx context.Context, p docWrite) (*versionJSON, error) {
-			v, err := s.writeDoc(ctx, workspaceOf(ctx), p.Path, p.Content, vfs.Version(p.Version), raw)
+			w := workspaceOf(ctx)
+			if err := expected(w, p.UID); err != nil {
+				return nil, err
+			}
+			v, err := s.writeDoc(ctx, w, p.Path, p.Content, vfs.Version(p.Version), raw)
 			if err != nil {
 				return nil, err
 			}
