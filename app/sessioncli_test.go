@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui"
@@ -59,8 +60,35 @@ func TestWhichSessionAWindowOpens(t *testing.T) {
 		}
 		seen[o.id] = true
 	}
-	if o, err := (sessionFlags{}).open(t.Context(), "", "notes"); err != nil || o != (opening{workspace: "notes"}) {
-		t.Errorf("neither: %+v, %v", o, err)
+	unset := "" // the system's default (config.Sessions.OnFor)
+	if (config.Sessions{}).On() {
+		unset = tui.AskSession
+	}
+	for text, want := range map[string]string{"": unset, "[sessions]\nenabled = true\n": tui.AskSession, "[sessions]\nenabled = false\n": "", "[sessions\n": ""} {
+		conf := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(conf, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if o, err := (sessionFlags{}).open(t.Context(), conf, "notes"); err != nil || o != (opening{id: want, workspace: "notes"}) {
+			t.Errorf("neither, with the config %q: %+v, %v", text, o, err)
+		}
+		// the same file, in its default place and named by nothing
+		home := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", home)
+		if err := os.MkdirAll(filepath.Join(home, "autodoc"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "autodoc", "config.toml"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if o, err := (sessionFlags{}).open(t.Context(), "", "notes"); err != nil || o.id != want {
+			t.Errorf("neither, with the default config %q: %+v, %v", text, o, err)
+		}
+		t.Setenv(tui.EnvSessionHost, "abc")
+		if o, err := (sessionFlags{}).open(t.Context(), conf, "notes"); err != nil || o.id != "" {
+			t.Errorf("neither, with a session named in the environment: %+v, %v", o, err)
+		}
+		t.Setenv(tui.EnvSessionHost, "")
 	}
 	if _, err := (sessionFlags{name: "x", fresh: true}).open(t.Context(), "", ""); err == nil || !strings.Contains(err.Error(), "one of them") {
 		t.Errorf("both: %v", err)

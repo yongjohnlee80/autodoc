@@ -20,8 +20,8 @@ type Alone struct {
 // ErrNoPaste is a program that takes no bracketed paste: text that nobody typed would reach it as keys.
 var ErrNoPaste = errors.New("its program takes no paste")
 
-// Scope is the session's crew scope.
-func (a Alone) Scope() string { return a.h.crew.scope }
+// Scope is the session's crew scope, "" before it has one.
+func (a Alone) Scope() string { return a.h.crew.is().Scope }
 
 func (a Alone) StoreID() string { return a.h.crew.d.StoreID() }
 

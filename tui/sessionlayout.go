@@ -168,9 +168,13 @@ func (h *Host) keepLayout(id, kept string) {
 		if now := h.work.ID(); now != id {
 			id, kept = now, ""
 		}
-		b, err := json.Marshal(h.layout())
-		now := string(b)
 		l := h.layout()
+		b, err := json.Marshal(l)
+		now := string(b)
+		if h.sessionShelled != id && h.terminals.sessionShells() > 0 { // the daemon knows it by now, and its name may have got a number
+			h.sessionShelled = id
+			h.learnSessionName(h.sessionName)
+		}
 		if err != nil || now == kept || kept == "" && len(l.Files)+len(l.Agents) == 0 { // an empty session leaves no trace
 			h.keepLayout(id, kept)
 			return

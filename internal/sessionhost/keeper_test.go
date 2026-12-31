@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -283,5 +284,51 @@ func TestAnAgentThatEndsWhileTheDaemonIsAway(t *testing.T) {
 	}
 	if kept, err := d.m.Keeps(t.Context()); err != nil || len(kept) != 0 {
 		t.Errorf("after the release it is kept: %+v, %v", kept, err)
+	}
+}
+
+// TestASessionClaimsAScopeThatIsFree, the oldest listed one, as a window does: the next session has it again,
+// two at once have two, and a claim whose answer was lost is the same one.
+func TestASessionClaimsAScopeThatIsFree(t *testing.T) {
+	d := newPlayed()
+	proc, _ := crew.ProcRef(os.Getpid())
+	listed := []string{"autodoc:old", "autodoc:new"}
+	begin := func() (*stage, *Window, func() string) {
+		s := newStage(t, Options{Daemon: d, Proc: proc, Scopes: func() []string { return listed }, Claimed: func(scope string) {
+			d.set(func() {
+				if !slices.Contains(listed, scope) {
+					listed = append(listed, scope)
+				}
+			})
+		}})
+		s.h.crew.mu.Lock()
+		s.h.crew.again = time.Millisecond
+		s.h.crew.mu.Unlock()
+		w := s.window(false, nil)
+		s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
+		return s, w, func() string { return w.Crew().Scope }
+	}
+	d.set(func() { d.lose = 1 })
+	one, first, scope := begin()
+	if scope() != "autodoc:old" {
+		t.Errorf("the first has %s", scope())
+	}
+	_, second, scope := begin()
+	if scope() != "autodoc:new" {
+		t.Errorf("the second, beside it, has %s", scope())
+	}
+	_, third, scope := begin()
+	made := scope()
+	if made == "" || made == "autodoc:old" || made == "autodoc:new" || !strings.HasPrefix(made, "autodoc:") || !slices.Contains(listed, made) {
+		t.Errorf("the third has %q, listed are %v", made, listed)
+	}
+	first.End()
+	one.wait("the first's end", one.over)
+	_, next, scope := begin()
+	if scope() != "autodoc:old" {
+		t.Errorf("the next one, after the first, has %s", scope())
+	}
+	for _, w := range []*Window{second, third, next} {
+		w.End()
 	}
 }
