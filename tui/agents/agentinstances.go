@@ -305,7 +305,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 	}
 	if instance == nil && a.Untabbed != nil { // it runs in the session already: it is shown, and never started twice
 		if r, ok := a.Untabbed(p.Codename); ok {
-			if err := a.rejoin(panel, r, p); err != nil {
+			if err := a.rejoin(panel, r, p, true); err != nil {
 				return nil, err
 			}
 			return a.instances[p.Codename], nil
@@ -345,7 +345,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		a.instanceOrder = append(a.instanceOrder, p.Codename)
 	}
 	instance.profile, instance.workspace, instance.crewed, instance.env = p, ws, crewed, env
-	instance.refusal, instance.line = nil, ""
+	instance.refusal, instance.line, instance.shown = nil, "", false
 	a.republishLaunch(instance)
 	if fillErr != nil { // nothing set up or registered for it, and nothing started with a changed word
 		a.c.Notify(a.c.Trf("autodoc.crew.did_not_start", p.Name, fillErr.Error()))
@@ -395,6 +395,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		// its setup first (crew setup, the agent's own build, as every host asks): how its session
 		// reads its mail is what the setup delivered, so the guide, the folder's settings and files,
 		// and the registration all follow it
+		instance.shown = a.selectInstance(instance) == nil // its tab, starting: a failure is said when it lands
 		a.askSetup(crewKind, dir, command, p.environ(a.seams.Env()), func(setup crew.Setup, err error) {
 			if stale() {
 				instance.starting = false
@@ -415,7 +416,6 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 			a.republishLaunch(instance)
 			a.registerCrew(panel, instance, p, ws, dir, token, prompts, stale)
 		})
-		instance.shown = a.selectInstance(instance) == nil // its tab, starting: a failure is said when it lands
 		a.listAgents()
 		return instance, nil
 	}
@@ -442,13 +442,13 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 }
 
 // refuse keeps why instance's start was refused and shows it in its tab: the tab's start answers it
-// (runAgent), which the terminal writes on its screen, and the tab is selected; nothing runs.
+// (runAgent), which the terminal writes on its screen, and the tab is selected, as one whose start landed is
+// (showLanded): its setup may have taken long, and the user gone to another. Nothing runs.
 func (a *Agents) refuse(panel feature.TerminalPanel, instance *AgentInstance, why error) {
 	instance.refusal, instance.starting = why, false
 	a.republishLaunch(instance)
 	_ = panel.Start(instance.tab) // the terminal shows the refusal, and the tab stays stopped
-	a.c.Keep(a.selectInstance(instance))
-	a.listAgents()
+	a.c.Keep(a.showLanded(instance))
 }
 
 // commandOnPath refuses a command whose program isn't on the PATH in env (the agent's: its own
