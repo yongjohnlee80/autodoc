@@ -125,7 +125,7 @@ func TestWhatIsOpenIsKeptWithItsSession(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const was = `{"files":[{"ws":"kb","path":"a.md"},{"ws":"kb","path":"b.md"},{"ws":"kb","path":"c.md"}],"shown":1,"agents":["nobody"]}`
+	const was = `{"files":[{"ws":"kb","path":"a.md"},{"ws":"kb","path":"b.md"},{"ws":"kb","path":"gone.md"},{"ws":"kb","path":"c.md"}],"shown":1,"agents":["nobody"]}`
 	put("before")
 	put("trial") // the window's own (heldSession)
 	if err := db.LayWorkSession(context.Background(), "before", was); err != nil {
@@ -152,6 +152,6 @@ func TestWhatIsOpenIsKeptWithItsSession(t *testing.T) {
 	r.waitWithin(t, "that an agent without a profile isn't started", daemonWait, func() bool { return strings.Contains(r.s.String(), "nobody has no agent profile") })
 	r.waitWithin(t, "its own layout", daemonWait, func() bool {
 		w, _, err := db.WorkSession(context.Background(), "trial")
-		return err == nil && strings.Contains(w.Layout, "c.md") && !strings.Contains(w.Layout, "nobody")
+		return err == nil && strings.Contains(w.Layout, "c.md") && !strings.Contains(w.Layout, "gone.md") && !strings.Contains(w.Layout, "nobody")
 	})
 }

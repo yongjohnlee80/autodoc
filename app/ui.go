@@ -21,14 +21,12 @@ import (
 func runUI(ctx context.Context, configPath, dev, workspace string, which sessionFlags, window bool, b build, debug *debugFlag, profile *profileFlag) error {
 	which.next = os.Getenv(tui.EnvSessionNext)
 	_ = os.Unsetenv(tui.EnvSessionNext) // it is this start's alone, and no program's that is started here
-	id, workspace, err := which.open(ctx, configPath, workspace)
+	in, err := which.open(ctx, configPath, workspace)
 	if err != nil {
 		return err
 	}
-	o := launchOptions(configPath, dev, workspace, b)
-	o.Session = id
-	next := tui.ReadNext(which.next)
-	o.SessionFrom, o.SessionAgents = next.From, next.Agents
+	o := launchOptions(configPath, dev, in.workspace, b)
+	o.Session, o.SessionFrom, o.SessionAgents, o.SessionInstead = in.id, in.from, in.agents, in.instead
 	mode := "ui"
 	if window {
 		mode = "gui"

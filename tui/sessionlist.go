@@ -97,7 +97,7 @@ func newSessionList(h *Host) *sessionList {
 			return feature.RowOf{"key": "", "name": "+ " + h.tr("autodoc.crew.session_new"), "workspace": "", "state": "", "last": ""}
 		}
 		state := h.tr(sessionStates[w.State])
-		if h.work != nil && w.ID == h.work.id {
+		if h.work != nil && w.ID == h.work.ID() {
 			state = h.tr("autodoc.crew.session_state_here")
 		}
 		return feature.RowOf{"key": w.ID, "name": w.Name, "workspace": w.Workspace, "state": state, "last": sessionTime(w.LastAttached)}
@@ -154,7 +154,7 @@ func (l *sessionList) atStart() {
 // offered are the sessions offered as AutoDoc starts: those that are live, and a new one.
 func (l *sessionList) offered(all []store.WorkSession) []store.WorkSession {
 	out := slices.DeleteFunc(slices.Clone(all), func(w store.WorkSession) bool {
-		return w.State != store.WorkLive || l.h.work != nil && w.ID == l.h.work.id
+		return w.State != store.WorkLive || l.h.work != nil && w.ID == l.h.work.ID()
 	})
 	return append(out, store.WorkSession{})
 }
@@ -287,7 +287,7 @@ func (l *sessionList) enter(i int) {
 	case w.State != store.WorkLive:
 		l.again(w)
 		return
-	case l.h.work != nil && w.ID == l.h.work.id:
+	case l.h.work != nil && w.ID == l.h.work.ID():
 		l.h.closeDialog("sessions")
 		return
 	}
@@ -345,7 +345,7 @@ func (l *sessionList) named(name string) {
 			l.h.set("App.sessionsStatus", a.Err().Error())
 			return
 		}
-		if l.h.work != nil && id == l.h.work.id {
+		if l.h.work != nil && id == l.h.work.ID() {
 			l.h.nameSession(name)
 		}
 		l.load()
@@ -362,7 +362,7 @@ func (l *sessionList) end(i int) {
 		l.h.set("App.sessionsStatus", l.h.tr("autodoc.crew.session_is_over"))
 		return
 	}
-	own := l.h.work != nil && w.ID == l.h.work.id
+	own := l.h.work != nil && w.ID == l.h.work.ID()
 	text := "autodoc.crew.session_end_text"
 	if own {
 		text = "autodoc.crew.session_end_here_text"
@@ -404,7 +404,7 @@ func (h *Host) nameSession(name string) {
 // this window gave it, which it has when the daemon doesn't know the session yet.
 func (h *Host) learnSessionName(told string) {
 	do(h, func(ctx context.Context) feature.AnswerOf[string] {
-		v, err := h.session.Call(ctx, "session.history", h.work.id)
+		v, err := h.session.Call(ctx, "session.history", h.work.ID())
 		var a struct{ Session store.WorkSession }
 		if err == nil {
 			err = readAnswer(v, &a)
@@ -430,7 +430,7 @@ func (h *Host) relaunched() error {
 	case h.nextSession != "":
 		return RelaunchIn{Session: h.nextSession}
 	case h.work != nil && !h.work.ends() && !errors.Is(h.work.gone(), sessionhost.ErrTaken):
-		return RelaunchIn{Session: h.work.id}
+		return RelaunchIn{Session: h.work.ID()}
 	}
 	return ErrRelaunch
 }

@@ -76,6 +76,7 @@ func (h *Host) tells() bool { return h.tellsBuffers && len(h.reg.BufferWatchers(
 // waits for that pause, but for flush, whose change is told now. Reached from inside a watcher, it
 // runs once more when all have heard, never inside.
 func (h *Host) tellBuffers(flush *openBuffer) {
+	h.dropOldMarks() // first: a watcher that hears of the new file may set the marks for it
 	if !h.tells() {
 		return // no text is read, and nothing kept, for no one
 	}

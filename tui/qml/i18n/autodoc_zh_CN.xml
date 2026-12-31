@@ -1551,6 +1551,10 @@
         <source>%1 has no agent profile any more: it is not started.</source>
         <translation>%1 已没有代理配置：不会启动。</translation>
     </message>
+    <message id="autodoc.crew.session_instead">
+        <source>The session is over. This is a new one, with its files.</source>
+        <translation>该会话已结束。这是一个打开了其文件的新会话。</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>此会话中有一个终端仍在运行。打开终端面板即可查看。</translation>

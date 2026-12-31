@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/core/crew"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 )
 
@@ -239,10 +240,11 @@ type Reporter interface {
 }
 
 // ReportLeft reports what the processes of sessions that are gone had not, and removes each file whose
-// events the daemon has. A session whose process answers is left alone, and so is one that belongs to
+// events the daemon has. A session whose process answers or lives is left alone, and so is one that belongs to
 // another store than d's: it waits for its own. One whose process never met a daemon belongs to the
 // first.
 func ReportLeft(ctx context.Context, stateDir string, d Reporter) error {
+	clearLogs(ctx, stateDir)
 	store := d.StoreID()
 	if d.Protocol() < ReportsSince || store == "" {
 		return nil
@@ -269,6 +271,9 @@ func ReportLeft(ctx context.Context, stateDir string, d Reporter) error {
 			all = errors.Join(all, err)
 			continue
 		}
+		if j.rec.Proc != "" && !crew.ProcGone(j.rec.Proc) { // it ends just now: it listens no more, and writes still
+			continue
+		}
 		if !j.told { // no window ever said what it was: nobody can miss it
 			j.drop()
 			continue
@@ -289,6 +294,18 @@ func ReportLeft(ctx context.Context, stateDir string, d Reporter) error {
 		j.drop()
 	}
 	return all
+}
+
+// clearLogs removes the empty logs of sessions that are gone. A process removes its own at its end, but
+// where a file in use can't be removed it stays. One just made may be of a process that is starting.
+func clearLogs(ctx context.Context, stateDir string) {
+	files, _ := filepath.Glob(logPath(stateDir, "*"))
+	for _, path := range files {
+		id := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		if s, err := os.Stat(path); err == nil && s.Size() == 0 && time.Since(s.ModTime()) > time.Minute && CheckID(id) == nil && !Runs(ctx, stateDir, id) {
+			_ = os.Remove(path)
+		}
+	}
 }
 
 // readJournal is a file's journal, all of it to be reported. A line cut short, by a crash as it was

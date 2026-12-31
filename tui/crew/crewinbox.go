@@ -251,6 +251,7 @@ func (x *Inbox) answered(gen uint64, asked int64, page string, m map[string]any)
 		if page == "" {
 			x.parts = snapshotParts{}
 			x.cursor = feature.Num(m, "cursor")
+			x.viewChanged() // what came since the dialog's last read is under this cursor: no change tells of it
 		}
 		x.parts.add(snap)
 		if next := feature.Str(snap, "next"); next != "" {
@@ -283,10 +284,17 @@ func (x *Inbox) answered(gen uint64, asked int64, page string, m map[string]any)
 	if again {
 		x.cursor = 0
 	}
-	if (again || mailChanged) && x.view != nil {
-		x.view.changed() // the inbox dialog, open, reads its first page again
+	if again || mailChanged || asked == 0 && page == "" {
+		x.viewChanged()
 	}
 	x.watch(gen, "")
+}
+
+// viewChanged has the inbox dialog, open, read its first page again.
+func (x *Inbox) viewChanged() {
+	if x.view != nil {
+		x.view.changed()
+	}
 }
 
 // show makes the toasts follow the open set p: a toast for each open request and raised attention

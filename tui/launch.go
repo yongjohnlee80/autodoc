@@ -47,6 +47,8 @@ type LaunchOptions struct {
 	// agents too.
 	SessionFrom   string
 	SessionAgents bool
+	// SessionInstead is that SessionFrom was to be gone back to, and is over: the user is told.
+	SessionInstead bool
 	// Version is the program's own, for Help › About.
 	Version string
 	// BuildDate is the day the build was made (YYYY-MM-DD), beside the version in Help › About;
@@ -203,7 +205,7 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 		return err
 	}
 	if opts.work != nil {
-		opts.work.from = sessionFrom{id: o.SessionFrom, agents: o.SessionAgents}
+		opts.work.from = sessionFrom{id: o.SessionFrom, agents: o.SessionAgents, instead: o.SessionInstead}
 	}
 	host, err := New(session, opts)
 	if err != nil {

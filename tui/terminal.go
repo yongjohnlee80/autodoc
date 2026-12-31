@@ -24,9 +24,12 @@ import (
 // terminals owns shell startup and keyboard restoration. The host contributes
 // only its PanelHost services; none of this state is shared between programs.
 type terminals struct {
-	folder  func() string // where a shell starts; nil is the folder of the workspace in use
-	c       feature.PanelHost
-	restore bool
+	// starting are the tabs whose program is being started, and own those whose program is this window's
+	// and no session's: a Lua shell
+	starting, own map[terminal.TerminalTabID]bool
+	folder        func() string // where a shell starts; nil is the folder of the workspace in use
+	c             feature.PanelHost
+	restore       bool
 	// startLua is a Lua shell's program (Host.startLuaShell, luashell.go); nil: no Lua shells
 	startLua func(pty.Cmd) (terminal.TerminalProcess, error)
 	// shellSpawn is a test's stand-in for a shell tab's program (seams.shellSpawn); nil, or one
@@ -59,7 +62,7 @@ type terminalRuntimeHost interface {
 }
 
 func newTerminals(c feature.PanelHost) *terminals {
-	return &terminals{c: c, restore: true}
+	return &terminals{c: c, restore: true, starting: map[terminal.TerminalTabID]bool{}, own: map[terminal.TerminalTabID]bool{}}
 }
 
 // inOwnEnv is config to run in the program's environment: a tab that names no program starts the
@@ -497,6 +500,7 @@ func (t *terminals) startTab(label func(feature.TerminalPanel) string, config fe
 		return
 	}
 	if !offLoop {
+		t.own[id] = true
 		if err := panel.Start(id); err != nil {
 			t.c.Notify(startFail(err))
 		}
@@ -507,12 +511,28 @@ func (t *terminals) startTab(label func(feature.TerminalPanel) string, config fe
 	// drawing and taking keys while the shell spawns (a good part of a second on Windows). Its
 	// config.Start then runs on the starter's goroutine, so it reads no loop state. A start the
 	// tab's close overtook, or the program's quit, says nothing: the tab is gone, or going.
+	t.starting[id] = true
 	panel.StartAsync(id, func(err error) {
+		delete(t.starting, id)
 		if err != nil && !errors.Is(err, terminal.ErrTerminalStartCancelled) && !errors.Is(err, terminal.ErrTerminalShutdown) {
 			t.c.Notify(startFail(err))
 		}
 	})
 	t.c.Keep(panel.Select(id))
+}
+
+// sessionShells is how many shells run, or are being started, that a session keeps.
+func (t *terminals) sessionShells() (n int) {
+	panel, err := t.panel()
+	if err != nil {
+		return 0
+	}
+	for _, tab := range panel.Tabs() {
+		if !tab.Closing && (tab.Running || t.starting[tab.ID]) && !t.own[tab.ID] {
+			n++
+		}
+	}
+	return n
 }
 
 // shellLabel names a new shell's tab: shell, then shell 2, shell 3, …, the first not on panel.

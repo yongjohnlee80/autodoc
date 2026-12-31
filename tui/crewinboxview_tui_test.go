@@ -148,6 +148,19 @@ func TestEveryInboxLetterWorksFromTheList(t *testing.T) {
 	r.s.WaitFor(t, "e reading the page below", func(string) bool { return f.olderPages() == 1 })
 }
 
+// TestTheInboxShowsMailThatCameBeforeTheSnapshot: the Inbox has read its list, and mail arrives before the
+// window's watch has its snapshot, whose cursor is past that mail: no change is told of it. It is listed.
+func TestTheInboxShowsMailThatCameBeforeTheSnapshot(t *testing.T) {
+	items := []any{mailItem(60, "message", "open")}
+	f := newWatchingInbox(&fakeInbox{items: items, acks: make(chan string, 8)})
+	f.hold = make(chan struct{})
+	r := inboxTUI(t, f, "m060")
+	f.setItems(append([]any{mailItem(61, "message", "open")}, items...)...)
+	f.newMail()
+	close(f.hold)
+	r.s.WaitForText(t, "subject m061")
+}
+
 // TestTheInboxCursorStaysOnItsMessage: the cursor stays on the message it is on whatever re-reads the
 // list: a Mark read, More, new mail arriving above it, and the message read and closed again (the
 // mutant: the rows reset, the cursor at the top).

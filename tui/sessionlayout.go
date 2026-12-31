@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/store"
+	"github.com/yongjohnlee80/autodoc/core/worksession"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
+	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
 )
 
 // A SESSION'S LAYOUT — the files that are open in it, the one shown, and the agents that run, kept with
@@ -38,19 +40,25 @@ type layoutFile struct {
 type sessionFrom struct {
 	id     string
 	agents bool // its agents are started too
+	// instead is that the window was to go back to it, and it is over
+	instead bool
 }
 
 // layout is what is open now.
 func (h *Host) layout() sessionLayout {
 	l := sessionLayout{Shown: -1, Agents: h.agents.RunningCodenames()}
 	for _, b := range h.buffers {
-		if !b.file.open || len(l.Files) == layoutFiles {
+		f := layoutFile{WS: b.file.ws, Path: b.file.path, Raw: b.file.raw}
+		if !b.file.open { // one that the layout opened and that is still read; one that can't be read loses its tab
+			f = h.layoutComing[b]
+		}
+		if f.Path == "" || len(l.Files) == layoutFiles {
 			continue
 		}
 		if b == h.active {
 			l.Shown = len(l.Files)
 		}
-		l.Files = append(l.Files, layoutFile{WS: b.file.ws, Path: b.file.path, Raw: b.file.raw})
+		l.Files = append(l.Files, f)
 	}
 	return l
 }
@@ -65,9 +73,13 @@ func (h *Host) layOut() {
 		return
 	}
 	h.layoutAsked = true
+	if h.work.from.instead {
+		h.work.from.instead = false
+		h.notify(h.tr("autodoc.crew.session_instead"))
+	}
 	from := h.work.from
 	if from.id == "" {
-		from.id = h.work.id
+		from.id = h.work.ID()
 	}
 	do(h, func(ctx context.Context) feature.AnswerOf[string] {
 		v, err := h.session.Call(ctx, "session.history", from.id)
@@ -77,11 +89,16 @@ func (h *Host) layOut() {
 		}
 		return feature.Answered(a.Session.Layout, err)
 	}, func(a feature.AnswerOf[string]) {
+		if err := a.Err(); err != nil && feature.Code(err) != worksession.CodeNoSession && feature.Code(err) != golibrpc.CodeMethodNotFound {
+			// what it had open isn't known: nothing is kept over it before it is
+			core{h}.After(h.layoutEvery, func() { h.layoutAsked = false; h.layOut() })
+			return
+		}
 		var l sessionLayout
 		if a.Err() == nil && a.Value != "" && json.Unmarshal([]byte(a.Value), &l) == nil { // a new session has none
 			h.openLayout(l, from.agents)
 		}
-		if from.id != h.work.id {
+		if from.id != h.work.ID() {
 			a.Value = "" // it is another's: this session has none yet
 		}
 		h.keepLayout(a.Value)
@@ -91,15 +108,15 @@ func (h *Host) layOut() {
 // openLayout opens l's files beside what is open already, and starts its agents.
 func (h *Host) openLayout(l sessionLayout, starts bool) {
 	var shown *openBuffer
-	loading := map[*openBuffer]bool{}
+	h.layoutComing = map[*openBuffer]layoutFile{}
 	for i, f := range l.Files {
 		ref := feature.FileRef{WS: h.wsNow(f.WS), Path: f.Path}
 		b := h.bufferOf(ref)
 		if b == nil {
-			if b = h.active; b == nil || loading[b] || b.file.open || b.file.dirty || h.core.Value() != "" {
+			if b = h.active; b == nil || h.layoutComing[b].Path != "" || b.file.open || b.file.dirty || h.core.Value() != "" {
 				b = h.newBuffer()
 			}
-			loading[b] = true // its file is not there yet
+			h.layoutComing[b] = layoutFile{WS: ref.WS, Path: ref.Path, Raw: f.Raw}
 			b.file.raw = f.Raw
 			h.activate(b)
 			h.loadInto(b, ref.WS, ref.Path, nil, f.Raw, nil)
@@ -140,7 +157,7 @@ func (h *Host) keepLayout(kept string) {
 			return
 		}
 		do(h, func(ctx context.Context) feature.AnswerOf[string] {
-			_, err := h.session.Call(ctx, "session.layout", h.work.id, now)
+			_, err := h.session.Call(ctx, "session.layout", h.work.ID(), now)
 			return feature.Answered(now, err)
 		}, func(a feature.AnswerOf[string]) {
 			if a.Err() == nil { // else it is tried again: the daemon may not know the session yet

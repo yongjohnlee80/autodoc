@@ -149,3 +149,32 @@ func TestAnOrphanNotSettledSaysSoAndGoesOn(t *testing.T) {
 		t.Fatalf("notices %v, the card shows %q; want the failure said and the next offered", w.notices, w.shown())
 	}
 }
+
+// movingSession is a session's window, whose session may be another's in time.
+type movingSession struct {
+	*crewWindow
+	scope string
+}
+
+func (m *movingSession) SessionScope() string   { return m.scope }
+func (m *movingSession) SessionGoesOn() bool    { return false }
+func (m *movingSession) SessionLost() bool      { return false }
+func (m *movingSession) SessionSays(error) bool { return false }
+
+// TestAnotherSessionOffersTheOldOnesMail: when the session's process is gone and the window has another,
+// what waits under the old scope is offered; a reconnect in the same session offers nothing again.
+func TestAnotherSessionOffersTheOldOnesMail(t *testing.T) {
+	w := &movingSession{&crewWindow{d: newCrewDaemonForHost()}, "autodoc:session-a"}
+	h := NewHost(w, nil, t.TempDir(), HostHooks{})
+	h.Connected()
+	w.d.orphans = []any{orphan("autodoc:session-a", 2, "gold")}
+	h.Connected()
+	if w.shown() != "" {
+		t.Fatalf("in the same session it is offered %q", w.shown())
+	}
+	w.scope = "autodoc:session-b"
+	h.Connected()
+	if scope, _, _ := h.held(); scope != "autodoc:session-b" || !strings.Contains(w.shown(), "autodoc:session-a") {
+		t.Fatalf("under %s it is offered %q", scope, w.shown())
+	}
+}

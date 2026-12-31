@@ -1551,6 +1551,10 @@
         <source>%1 has no agent profile any more: it is not started.</source>
         <translation>%1 のエージェントプロファイルはもうありません。開始しません。</translation>
     </message>
+    <message id="autodoc.crew.session_instead">
+        <source>The session is over. This is a new one, with its files.</source>
+        <translation>セッションは終了していました。これはそのファイルを開いた新しいセッションです。</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>このセッションでは 1 個のターミナルが動き続けています。ターミナルパネルを開くと表示されます。</translation>

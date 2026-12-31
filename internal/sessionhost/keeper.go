@@ -26,6 +26,8 @@ type Daemon interface {
 	Protocol() int64       // what the daemon that answers serves
 	StoreID() string
 	Call(ctx context.Context, verb string, params ...any) (any, error)
+	// CallStore is Call on a daemon of that store, or nothing.
+	CallStore(ctx context.Context, store, verb string, params ...any) (any, error)
 }
 
 // CrewState is what a session's crew is to it now.
@@ -197,7 +199,9 @@ func (k *keeper) report(ctx context.Context) bool {
 	if k.journal == nil || k.d.Protocol() < ReportsSince || store != k.d.StoreID() || !k.journal.belongs(store) {
 		return k.journal == nil
 	}
-	return k.journal.report(ctx, k.d.Call)
+	return k.journal.report(ctx, func(ctx context.Context, verb string, params ...any) (any, error) {
+		return k.d.CallStore(ctx, store, verb, params...) // the keeper's loop may connect again meanwhile
+	})
 }
 
 // sure is nil when the daemon says that the scope is the session's still.

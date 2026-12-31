@@ -175,6 +175,9 @@ func TestSetupForOpenCodeRefusesAnOpenCodeItCantRead(t *testing.T) {
 		if took > 3*time.Second {
 			t.Errorf("%s: the setup took %v, want it bounded by the probe's time", name, took)
 		}
+		if says := strings.Contains(err.Error(), "--help gave no answer within 300ms"); says != (name == "help hangs") {
+			t.Errorf("%s: %v; want the one that hung, and it alone, said to have given no answer in time", name, err)
+		}
 		if name == "help hangs" && took < 300*time.Millisecond {
 			t.Errorf("%s: the setup took %v, under the probe's time: the stand-in failed, it didn't hang", name, took)
 		}

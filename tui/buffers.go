@@ -47,6 +47,7 @@ type openBuffer struct {
 	waiting bool
 	tellGen uint64
 	saved   *savedAs
+	marked  *feature.Buffer // what its features' marks were set for (featuremarks.go), nil for none
 	// following the disk (diskwatch.go): its folder's watch and its file's name there; diskGen the
 	// debounce of its checks; saving and recheck hold a check while a save is out; saves counts
 	// the saves started, so a check that began before one is stale
@@ -56,6 +57,9 @@ type openBuffer struct {
 	saving    bool
 	recheck   bool
 	saves     uint64
+	// saveThen is what a save that waits for the names was to go on with (a close, a quit): the save sent
+	// in its place goes on with it
+	saveThen func()
 }
 
 // newBuffer is an empty buffer, added after the others. It is not shown until activate.
@@ -154,6 +158,7 @@ func (h *Host) activate(b *openBuffer) {
 func (h *Host) bufferTicket(b *openBuffer, load bool) feature.Ticket {
 	if load {
 		b.file.gen++
+		b.saveThen = nil // of a save that is not sent any more
 	}
 	gen, sess := b.file.gen, h.session.Gen()
 	return feature.NewTicket(func() bool {

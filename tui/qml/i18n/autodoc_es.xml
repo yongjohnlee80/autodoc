@@ -1551,6 +1551,10 @@
         <source>%1 has no agent profile any more: it is not started.</source>
         <translation>%1 ya no tiene perfil de agente: no se inicia.</translation>
     </message>
+    <message id="autodoc.crew.session_instead">
+        <source>The session is over. This is a new one, with its files.</source>
+        <translation>La sesión ha terminado. Esta es una nueva, con sus archivos.</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>Una terminal sigue en marcha en esta sesión. Abra el panel de la terminal para verla.</translation>

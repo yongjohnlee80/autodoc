@@ -87,6 +87,7 @@ type CrewHost struct {
 	// of (autodoc.crew.no_scope), once, and its retries say nothing
 	claimFailing bool
 	offered      bool                          // the orphans were offered this run (creworphans.go)
+	offeredFor   string                        // under this scope; "" for never by this holder
 	sessions     map[string]agents.CrewSession // the agents' sessions registered and not yet ended, by id
 	regs         map[string]*crewRegistration  // what registered each of sessions, by id: its secret, kind and daemon, for its context
 	// pending is each codename's registration whose answer was lost: the daemon may have committed

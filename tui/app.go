@@ -284,14 +284,15 @@ type Host struct {
 	// restart under way that relaunches once the new backend answers, and a quit that relaunches
 	installRecord        func() (install.Record, bool, error)
 	relaunchAfterRestart bool
-	sessionList          *sessionList  // Go › Sessions (sessionlist.go)
-	nextSession          string        // the session to relaunch in, chosen in the list (sessionlist.go)
-	layoutEvery          time.Duration // layoutEvery; a test's is shorter
-	layoutAsked          bool          // the session's layout was asked for (sessionlayout.go)
-	nextFrom             sessionFrom   // what a relaunch opens anew, for a session that is over
-	sessionName          string        // this window's session's, in the status line
-	sessionDir           string        // Options.sessionDir
-	relaunching          atomic.Bool   // set on the loop; read after it has stopped (Run, tests)
+	sessionList          *sessionList               // Go › Sessions (sessionlist.go)
+	nextSession          string                     // the session to relaunch in, chosen in the list (sessionlist.go)
+	layoutEvery          time.Duration              // layoutEvery; a test's is shorter
+	layoutComing         map[*openBuffer]layoutFile // the files that the layout opened, by their buffers
+	layoutAsked          bool                       // the session's layout was asked for (sessionlayout.go)
+	nextFrom             sessionFrom                // what a relaunch opens anew, for a session that is over
+	sessionName          string                     // this window's session's, in the status line
+	sessionDir           string                     // Options.sessionDir
+	relaunching          atomic.Bool                // set on the loop; read after it has stopped (Run, tests)
 	remember             func(name string)
 	installed            func() (string, error) // Options.Installed
 	browser              func(context.Context, string) error
@@ -696,6 +697,7 @@ func (h *Host) attach(p *tuidecl.Program) error {
 		}
 	}
 	h.core = h.editor.Core()
+	h.showMarks()
 	h.active.buf = h.core.Buffer()     // buffer 1 is what the editor shows already
 	h.core.SetJumps(h.jumps, h.jumpTo) // Ctrl+O and Ctrl+I walk the one list (navigation.go)
 	h.core.SetFindHost(h.starFind)     // * and # are the page's find (find.go)
@@ -803,7 +805,7 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 		tuidecl.Files(dialogDisk()),
 		// The too-small screen's Quit is AutoDoc's own, which asks before unsaved changes are lost;
 		// the caller's options come after, and may set another.
-		tuidecl.AppOptions(append([]tuicore.AppOption{tuicore.WithQuit(h.quit), tuicore.WithOnStopping(h.stopping),
+		tuidecl.AppOptions(append([]tuicore.AppOption{tuicore.WithQuit(h.quitOutside), tuicore.WithOnStopping(h.stopping),
 			// one failing command never takes AutoDoc down; a panic golib will not contain ends Run with
 			// it, so the unsaved work is kept and a report written (crash.go)
 			tuicore.WithHandlerRecover(h.contained), tuicore.WithPanicPolicy(tuicore.PanicReturn)}, opt.App...)...),

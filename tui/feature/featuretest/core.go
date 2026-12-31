@@ -53,6 +53,7 @@ type ScriptedCore struct {
 	Textf func(id string, args ...any) string
 	// AgentErr is what HandTask and SendText answer; nil is ErrNoAgents.
 	AgentErr error
+	Marks    map[string]feature.Marks // the marks last set, by owner
 }
 
 // ErrNoAgents is HandTask's and SendText's answer when no AgentErr is set: a test Core has none.
@@ -151,6 +152,16 @@ func (s *ScriptedCore) ProjectMoved() { s.Project++ }
 func (s *ScriptedCore) BufferText(n int) ([]byte, uint64, bool) {
 	return s.CurrentPage.Text, uint64(s.CurrentPage.Version), n == 1
 }
+
+// SetMarks keeps the marks last set, by owner.
+func (s *ScriptedCore) SetMarks(owner string, _ feature.Buffer, _ uint64, m feature.Marks) bool {
+	if s.Marks == nil {
+		s.Marks = map[string]feature.Marks{}
+	}
+	s.Marks[owner] = m
+	return true
+}
+
 func (s *ScriptedCore) Failed(what string, err error) {
 	s.Failures = append(s.Failures, what+": "+err.Error())
 }

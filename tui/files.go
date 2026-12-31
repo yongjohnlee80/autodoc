@@ -967,6 +967,10 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 	b.saving = true
 	b.saves++
 	nth := b.saves
+	if after == nil {
+		after = b.saveThen
+	}
+	b.saveThen = nil
 	settled := func() {
 		b.saving = false
 		if b.recheck {
@@ -1017,6 +1021,7 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 		if held.heed(a.err) {
 			// refused before it was begun: the name had passed from its workspace. Written again, the same
 			// text over the same version, once this one is settled and the name it has now is known.
+			b.saveThen = after
 			held.again(func() {
 				h.p.Post(func() {
 					if tk.Current() && b.saves == nth { // saved again while this one waited: that is the one to send

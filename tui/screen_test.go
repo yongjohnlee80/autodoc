@@ -1183,17 +1183,21 @@ func TestTheFolderPickerStartsAtHome(t *testing.T) {
 	}
 }
 
-// TestAListingThatFailsSaysSo: the workspace's files not listed (a workspace gone from the daemon)
-// is on the status line, and the pickers list nothing.
+// TestAListingThatFailsSaysSo: the files of a workspace the daemon does not have are not listed. The
+// pickers list nothing for it, the status line says so, and the window goes to a workspace there is.
 func TestAListingThatFailsSaysSo(t *testing.T) {
 	t.Parallel()
 	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
 	r := attached(t, d)
-	r.h.p.Post(func() { r.h.enter("gone") })
-	r.s.WaitForText(t, "files: ")
-	if got := r.listed(); len(got) != 0 {
-		t.Errorf("the pickers list %v for a workspace that failed to list", got)
+	r.waitListed(t, 1)
+	left := onLoop(r, func() int { r.h.enter("gone"); return len(r.h.files.Paths) })
+	if left != 0 {
+		t.Errorf("the pickers list %d files for a workspace there is not", left)
 	}
+	r.s.WaitForText(t, "files: ")
+	r.waitWithin(t, "kb entered again, its files listed", daemonWait, func() bool {
+		return onLoop(r, func() string { return r.h.ws }) == "kb" && slices.Equal(r.listed(), []string{"a.md"})
+	})
 }
 
 // TestAHitOpensWhereItIsAfterJoinedCharacters: the cursor opens on the hit's first character,
@@ -2454,7 +2458,7 @@ func TestTheCursorFollowsAThemeSwitch(t *testing.T) {
 		return ok && c == tuicore.CellColor{Kind: tuicore.CellColorRGB, R: 0xff, G: 0xaf, B: 0x00}
 	})
 	r.h.p.Post(func() { r.h.useTheme("sepia") })
-	r.s.WaitFor(t, "sepia's cursor", func(string) bool {
+	r.waitWithin(t, "sepia's cursor", daemonWait, func() bool { // a theme's switch loads the whole layout anew
 		c, ok := r.s.Backend.CursorColor()
 		return ok && c == tuicore.CellColor{Kind: tuicore.CellColorRGB, R: 0xb5, G: 0x54, B: 0x1f}
 	})

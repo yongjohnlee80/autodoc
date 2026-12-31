@@ -130,6 +130,9 @@ session; the row is what is known of it, also after it ended.
 - **The session's process numbers its events,** and keeps them in a file of its own until the daemon has
   them. The daemon keeps each number once, so one that is sent again is not there twice. The highest one
   taken is the session's own, and stays when old events go, so none of them comes back.
+- **Each process has an id of its own,** and is one session. When a session's process has gone and its window
+  starts another, that is a new session, with its own history; the old one is over. An id is never used
+  again.
 - **The file belongs to one store,** the first whose daemon it is sent to, and names it. What a process that
   is gone had not sent waits for that store's daemon, and is sent to no other.
 - **Only the daemon writes to the store.** The process sends, as every client does.

@@ -1,11 +1,14 @@
 package sessionhost
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 )
@@ -161,6 +164,23 @@ func TestWhatIsLeftGoesToItsOwnStore(t *testing.T) {
 	if err := os.WriteFile(path, kept, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// its process listens no more, and lives: it is ending, and writes its last events still
+	if err := ReportLeft(t.Context(), dir, d); err != nil || len(d.kept()) != 0 || !exists() {
+		t.Errorf("while its process lives: %q, %v; the file is there: %v", d.kept(), err, exists())
+	}
+	gone := exec.Command(os.Args[0], "-test.run=^$")
+	if err := gone.Start(); err != nil {
+		t.Fatal(err)
+	}
+	dead, err := crew.ProcRef(gone.Process.Pid)
+	_ = gone.Wait()
+	if err != nil {
+		t.Skipf("no process can be named here: %v", err)
+	}
+	kept = bytes.ReplaceAll(kept, []byte(proc), []byte(dead))
+	if err := os.WriteFile(path, kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := ReportLeft(t.Context(), dir, other); err != nil || len(other.kept()) != 0 || !exists() {
 		t.Errorf("another store's daemon has %q, %v; the file is there: %v", other.kept(), err, exists())
 	}
@@ -187,5 +207,32 @@ func TestWhatIsLeftGoesToItsOwnStore(t *testing.T) {
 	}
 	if err := ReportLeft(t.Context(), dir, other); err != nil || exists() || !slices.Equal(other.kept(), []string{"made"}) {
 		t.Errorf("the first has %q, %v; the file is there: %v", other.kept(), err, exists())
+	}
+}
+
+// TestEmptyLogsOfSessionsThatAreGone are removed; one with something in it stays, and one just made.
+func TestEmptyLogsOfSessionsThatAreGone(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(Folder(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	for id, text := range map[string]string{"empty": "", "said": "why", "new": ""} {
+		if err := os.WriteFile(logPath(dir, id), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if id != "new" {
+			if err := os.Chtimes(logPath(dir, id), old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := ReportLeft(t.Context(), dir, newPlayed()); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{"empty": false, "said": true, "new": true} {
+		if _, err := os.Stat(logPath(dir, id)); (err == nil) != want {
+			t.Errorf("the log %s is there: %v", id, err == nil)
+		}
 	}
 }

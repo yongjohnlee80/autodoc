@@ -93,40 +93,87 @@ type sessionFlags struct {
 	next  string // the one that the AutoDoc this one replaces was sent to (tui.EnvSessionNext): over the others
 }
 
-// open is the session's id, and the workspace to open: workspace, else the session's own.
-func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (id, ws string, err error) {
-	anew := tui.ReadNext(f.next).From
+// opening is what a window opens in: the session of that id, "" for none; the workspace; and, for a new
+// session, the one whose files it opens, with its agents or not.
+type opening struct {
+	id, workspace, from string
+	agents              bool
+	instead             bool // from was to be gone back to, and is over
+}
+
+// open says what to open: workspace, else the session's own. Only --session, which the user typed, can
+// fail for its session: a program that takes another's place opens, whatever became of its session.
+func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (opening, error) {
+	if f.next != "" {
+		return f.after(ctx, configPath, workspace), nil
+	}
 	switch {
-	case anew != "":
-		f.name = anew
-	case f.next != "":
-		f.name = f.next
 	case f.fresh && f.name != "":
-		return "", "", errors.New("--session goes back to a session, and --new starts one: give one of them")
+		return opening{}, errors.New("--session goes back to a session, and --new starts one: give one of them")
 	case f.fresh:
-		return sessionhost.NewID(), workspace, nil
+		return opening{id: sessionhost.NewID(), workspace: workspace}, nil
 	case f.name == "":
-		return "", workspace, nil
+		return opening{workspace: workspace}, nil
 	}
 	c, err := sessionClient(ctx, configPath)
 	if err != nil {
-		return "", "", err
+		return opening{}, err
 	}
 	defer c.Close()
 	w, err := c.find(ctx, f.name)
 	if err != nil {
-		return "", "", err
+		return opening{}, err
 	}
-	if anew != "" || w.State != store.WorkLive && f.next != "" { // or it ended meanwhile: nothing ran in it
-		return sessionhost.NewID(), cmp.Or(w.Workspace, workspace), nil
+	if w.State != store.WorkLive || !sessionhost.Runs(ctx, c.stateDir, w.ID) {
+		return opening{}, fmt.Errorf("session %q is over: autodoc session list names the live ones, and Go › Sessions opens it anew", f.name)
 	}
-	if w.State != store.WorkLive {
-		return "", "", fmt.Errorf("session %q is over: autodoc session list names the live ones", f.name)
+	return opening{id: w.ID, workspace: cmp.Or(workspace, w.Workspace)}, nil
+}
+
+// nextWait is how long a relaunch waits for the daemon to say which workspace the session is in.
+const nextWait = 3 * time.Second
+
+// after is what a relaunch opens (tui.RelaunchIn). The session's process is asked for by its id, not the
+// daemon, which may be away, or not know it yet. One that doesn't answer is over: a new session opens
+// with its files. The arguments' workspace is where the program began, so the session's own is taken
+// when it is known, and without either the one last used is.
+func (f sessionFlags) after(ctx context.Context, configPath, workspace string) opening {
+	next := tui.ReadNext(f.next)
+	o := opening{id: next.Session, from: next.From, agents: next.Agents}
+	if next.From == "" {
+		e, err := endpoint.Load(configPath)
+		if err == nil {
+			var p endpoint.Paths
+			if p, err = e.Paths(); err == nil && !sessionhost.Runs(ctx, p.StateDir, next.Session) {
+				o.from, o.instead = next.Session, true
+			}
+		}
+		if err != nil {
+			return opening{workspace: workspace} // the config's own error is the window's to say
+		}
 	}
-	if f.next != "" {
-		workspace = "" // the arguments' is where the other session was
+	if o.from != "" {
+		o.id = sessionhost.NewID()
 	}
-	return w.ID, cmp.Or(workspace, w.Workspace), nil
+	o.workspace = sessionWorkspace(ctx, configPath, cmp.Or(o.from, o.id))
+	return o
+}
+
+// sessionWorkspace is the workspace that the daemon knows a session to be in, "" when it can't say; a
+// test's is its own.
+var sessionWorkspace = func(ctx context.Context, configPath, id string) string {
+	ctx, cancel := context.WithTimeout(ctx, nextWait)
+	defer cancel()
+	c, err := sessionClient(ctx, configPath)
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	w, err := c.find(ctx, id)
+	if err != nil {
+		return ""
+	}
+	return w.Workspace
 }
 
 // sessionTold is how long a session that ends may take to say so: it waits two seconds for the daemon.

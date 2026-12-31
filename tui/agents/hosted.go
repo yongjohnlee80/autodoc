@@ -108,11 +108,11 @@ var processRun = rand.Text()[:8]
 // newToken names one start of an agent.
 func newToken() string { return fmt.Sprintf("agent-%s-%d", processRun, agentIncarnation.Add(1)) }
 
-// RunningCodenames are the agents whose program runs, in the order of their tabs.
+// RunningCodenames are the agents whose program runs, or is being started, in the order of their tabs.
 func (a *Agents) RunningCodenames() []string {
 	var out []string
 	for _, code := range a.instanceOrder {
-		if i := a.instances[code]; i != nil && i.running {
+		if i := a.instances[code]; i != nil && (i.running || i.starting) {
 			out = append(out, code)
 		}
 	}

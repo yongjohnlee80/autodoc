@@ -1479,6 +1479,10 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>The process of the session %1 has ended, and its agents with it.</translation>
     </message>
+    <message id="autodoc.crew.session_instead">
+        <source>The session is over. This is a new one, with its files.</source>
+        <translation>The session is over. This is a new one, with its files.</translation>
+    </message>
     <message id="autodoc.crew.session_is_over">
         <source>That session is over: nothing of it runs any more.</source>
         <translation>That session is over: nothing of it runs any more.</translation>
