@@ -391,7 +391,7 @@ func (h *Host) joinedSession() {
 	h.tellSession()
 	h.rejoinAgents()
 	core{h}.Go(func(ctx context.Context) any { // what the sessions that are gone had not told: tried again at the next attach
-		return sessionhost.ReportLeft(ctx, h.work.stateDir, h.session.Call)
+		return sessionhost.ReportLeft(ctx, h.work.stateDir, h.session)
 	}, func(any) {})
 }
 

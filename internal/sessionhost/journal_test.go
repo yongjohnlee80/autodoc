@@ -110,19 +110,82 @@ func TestWhatIsLeftIsReportedLater(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = f.WriteString(`{"event":{"no":3,"at":5,"wh`)
+	_, _ = f.WriteString(`{"event":{"no":3,"at":5,"wh`) // the store is written after it
 	_ = f.Close()
 	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
-	if err := ReportLeft(t.Context(), dir, d.Call); err == nil || !strings.Contains(err.Error(), "gone1") || !exists(left) {
+	if err := ReportLeft(t.Context(), dir, d); err == nil || !strings.Contains(err.Error(), "gone1") || !exists(left) {
 		t.Errorf("with a daemon that fails: %v, the file there %v", err, exists(left))
 	}
 	d.set(func() { d.refuse = false })
 	for range 2 {
-		if err := ReportLeft(t.Context(), dir, d.Call); err != nil {
+		if err := ReportLeft(t.Context(), dir, d); err != nil {
 			t.Error(err)
 		}
 	}
 	if got := d.kept(); !slices.Equal(got, []string{"made", "agent_started gold"}) || exists(left) || exists(untold) {
 		t.Errorf("the daemon has %q; the files are there: %v, %v", got, exists(left), exists(untold))
+	}
+}
+
+// TestWhatIsLeftGoesToItsOwnStore: the file of a session that one store's daemon was told of is sent to
+// no other store's, and waits there; and a connection that is made anew meanwhile is sent nothing. A file
+// of no store yet is the first one's, also when that one's answer is lost.
+func TestWhatIsLeftGoesToItsOwnStore(t *testing.T) {
+	d := newPlayed()
+	dir, err := os.MkdirTemp("", "sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.MkdirAll(Folder(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	proc, _ := crew.ProcRef(os.Getpid())
+	path := journalPath(dir, "s1")
+	s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, Journal: path})
+	w := s.window(false, nil)
+	s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
+	w.Tell(Facts{Name: "mine"})
+	s.until("the first report", func() bool { return len(d.kept()) == 2 })
+	kept, err := os.ReadFile(path) // as a process that is killed now leaves it
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.End()
+	s.wait("the host's end", s.over)
+	d.set(func() { d.history, d.last = nil, 0 })
+
+	other := newPlayed()
+	other.store = "store-2"
+	exists := func() bool { _, err := os.Stat(path); return err == nil }
+	if err := os.WriteFile(path, kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReportLeft(t.Context(), dir, other); err != nil || len(other.kept()) != 0 || !exists() {
+		t.Errorf("another store's daemon has %q, %v; the file is there: %v", other.kept(), err, exists())
+	}
+	d.set(func() { d.moved = true })
+	if err := ReportLeft(t.Context(), dir, d); err == nil || len(d.kept()) != 0 || !exists() {
+		t.Errorf("on a connection made anew it has %q, %v; the file is there: %v", d.kept(), err, exists())
+	}
+	d.set(func() { d.moved = false })
+	if err := ReportLeft(t.Context(), dir, d); err != nil || len(d.kept()) != 2 || exists() {
+		t.Errorf("its own has %q, %v; the file is there: %v", d.kept(), err, exists())
+	}
+
+	path = journalPath(dir, "s2")
+	j := newJournal(path, record{ID: "s2", Product: "autodoc", Created: 1})
+	j.tell(Facts{Name: "never met one"})
+	j.add("made", "", "")
+	other.set(func() { other.lose = 1 })
+	if err := ReportLeft(t.Context(), dir, other); err == nil || !exists() {
+		t.Errorf("with a lost answer: %v; the file is there: %v", err, exists())
+	}
+	d.set(func() { d.history, d.last = nil, 0 })
+	if err := ReportLeft(t.Context(), dir, d); err != nil || len(d.kept()) != 0 || !exists() {
+		t.Errorf("then another store has %q, %v; the file is there: %v", d.kept(), err, exists())
+	}
+	if err := ReportLeft(t.Context(), dir, other); err != nil || exists() || !slices.Equal(other.kept(), []string{"made"}) {
+		t.Errorf("the first has %q, %v; the file is there: %v", other.kept(), err, exists())
 	}
 }

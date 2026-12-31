@@ -114,6 +114,7 @@ type WorkSession struct {
 	Ended        *int64 `json:"ended,omitempty"`
 	Why          string `json:"why,omitempty"`
 	Layout       string `json:"layout,omitempty"`
+	LastEvent    int64  `json:"-"` // the highest event number taken, whatever events are left
 }
 
 // WorkField names a work_session column.
@@ -134,6 +135,7 @@ const (
 	WorkEndedAt      WorkField = "ended"
 	WorkWhy          WorkField = "why"
 	WorkLayout       WorkField = "layout"
+	WorkLastEvent    WorkField = "last_event"
 )
 
 // WorkEvent is something that happened in a work session, numbered by its process.
@@ -604,6 +606,7 @@ func newTables(c dao.DataConn) *tables {
 				WorkEndedAt:      col("work_session", WorkEndedAt, func(w *WorkSession) any { return &w.Ended }),
 				WorkWhy:          col("work_session", WorkWhy, func(w *WorkSession) any { return &w.Why }),
 				WorkLayout:       col("work_session", WorkLayout, func(w *WorkSession) any { return &w.Layout }),
+				WorkLastEvent:    col("work_session", WorkLastEvent, func(w *WorkSession) any { return &w.LastEvent }),
 			}),
 			dao.ID[*WorkSession, WorkField, noSort, string](WorkID),
 			dao.Conflict[*WorkSession, WorkField, noSort, string](WorkID),

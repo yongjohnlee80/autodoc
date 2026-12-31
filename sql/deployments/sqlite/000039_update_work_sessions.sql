@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS work_session (
   last_attached INTEGER NOT NULL,          -- a window was there last
   ended         INTEGER,                   -- when it ended, or was found lost
   why           TEXT NOT NULL,
-  layout        TEXT NOT NULL              -- what was open and where, as the product writes it: JSON, or ''
+  layout        TEXT NOT NULL,             -- what was open and where, as the product writes it: JSON, or ''
+  last_event    INTEGER NOT NULL           -- the highest event number taken, which stays when old events go
 );
 CREATE INDEX IF NOT EXISTS work_session_by_state ON work_session (product, state, last_attached);
 

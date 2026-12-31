@@ -48,8 +48,10 @@ type event struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// line is one of the journal's file: how the session is from there on, or something that happened.
+// line is one of the journal's file: how the session is from there on, something that happened, or the
+// store that all of it belongs to.
 type line struct {
+	Store   string  `json:"store,omitempty"`
 	Session *record `json:"session,omitempty"`
 	Event   *event  `json:"event,omitempty"`
 }
@@ -62,8 +64,9 @@ type journal struct {
 
 	mu      sync.Mutex
 	rec     record
-	told    bool // a window said its facts: before that there is nothing to call the session by
-	changed bool // rec isn't reported as it is
+	store   string // the store whose daemon is told, "" while none was: no other is
+	told    bool   // a window said its facts: before that there is nothing to call the session by
+	changed bool   // rec isn't reported as it is
 	last    int64
 	waits   []event
 	broken  bool // the file can't be written: what happens is still sent
@@ -83,11 +86,29 @@ func (j *journal) write(l line) {
 	if err == nil {
 		var f *os.File
 		if f, err = os.OpenFile(j.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			_, err = f.Write(append(b, '\n'))
+			_, err = f.Write(append(append([]byte{'\n'}, b...), '\n')) // on a line of its own, after one that was cut short
 			err = errors.Join(err, f.Close())
 		}
 	}
 	j.broken = err != nil
+}
+
+// belongs says that the journal is store's, the first one said, and reports whether it is. It is in the
+// file before anything is sent, so that whoever finds the file sends it to no other store. When it can't
+// be written there, there is no file any more: what happens is still sent by this process.
+func (j *journal) belongs(store string) bool {
+	if j == nil || store == "" {
+		return false
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.store == "" {
+		j.store = store
+		if j.write(line{Store: store}); j.broken && j.path != "" {
+			_ = os.Remove(j.path)
+		}
+	}
+	return j.store == store
 }
 
 // add keeps that something happened now.
@@ -209,9 +230,26 @@ func (j *journal) drop() {
 
 func journalPath(stateDir, id string) string { return filepath.Join(Folder(stateDir), id+".events") }
 
+// Reporter is a connection to a daemon whose calls can be held to one store's, however often it is made
+// anew meanwhile (internal/client's Session).
+type Reporter interface {
+	StoreID() string
+	Protocol() int64
+	CallStore(ctx context.Context, store, verb string, params ...any) (any, error)
+}
+
 // ReportLeft reports what the processes of sessions that are gone had not, and removes each file whose
-// events the daemon has. A session whose process answers is left alone.
-func ReportLeft(ctx context.Context, stateDir string, call func(ctx context.Context, verb string, params ...any) (any, error)) error {
+// events the daemon has. A session whose process answers is left alone, and so is one that belongs to
+// another store than d's: it waits for its own. One whose process never met a daemon belongs to the
+// first.
+func ReportLeft(ctx context.Context, stateDir string, d Reporter) error {
+	store := d.StoreID()
+	if d.Protocol() < ReportsSince || store == "" {
+		return nil
+	}
+	call := func(ctx context.Context, verb string, params ...any) (any, error) {
+		return d.CallStore(ctx, store, verb, params...)
+	}
 	files, err := filepath.Glob(filepath.Join(Folder(stateDir), "*.events"))
 	if err != nil {
 		return err
@@ -235,6 +273,15 @@ func ReportLeft(ctx context.Context, stateDir string, call func(ctx context.Cont
 			j.drop()
 			continue
 		}
+		if j.store != "" && j.store != store {
+			continue
+		}
+		if j.store == "" {
+			if j.broken = false; !j.belongs(store) || j.broken {
+				all = errors.Join(all, errors.New("session "+id+": its history can't be bound to a store"))
+				continue
+			}
+		}
 		if !j.report(ctx, call) {
 			all = errors.Join(all, errors.New("session "+id+": its history is not reported"))
 			continue
@@ -245,7 +292,7 @@ func ReportLeft(ctx context.Context, stateDir string, call func(ctx context.Cont
 }
 
 // readJournal is a file's journal, all of it to be reported. A line cut short, by a crash as it was
-// written, ends it.
+// written, is passed over; only the store's can follow it.
 func readJournal(path string) (*journal, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -258,9 +305,11 @@ func readJournal(path string) (*journal, error) {
 	for in.Scan() {
 		var l line
 		if json.Unmarshal(in.Bytes(), &l) != nil {
-			break
+			continue
 		}
 		switch {
+		case l.Store != "":
+			j.store = l.Store
 		case l.Session != nil:
 			j.rec, j.changed = *l.Session, true
 			j.told = j.rec.Name != ""

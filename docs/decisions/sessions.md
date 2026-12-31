@@ -128,7 +128,10 @@ session; the row is what is known of it, also after it ended.
 - **What happened is a list of events:** made, a window came or went, an agent or a terminal started or
   ended, the end and why. Never what a program printed, nor its environment, nor a credential.
 - **The session's process numbers its events,** and keeps them in a file of its own until the daemon has
-  them. The daemon keeps each number once, so one that is sent again is not there twice.
+  them. The daemon keeps each number once, so one that is sent again is not there twice. The highest one
+  taken is the session's own, and stays when old events go, so none of them comes back.
+- **The file belongs to one store,** the first whose daemon it is sent to, and names it. What a process that
+  is gone had not sent waits for that store's daemon, and is sent to no other.
 - **Only the daemon writes to the store.** The process sends, as every client does.
 - **A session is lost** when its process is known to be dead and never said that it ended: another boot,
   or no such process. One that was taken for lost and speaks is live again.

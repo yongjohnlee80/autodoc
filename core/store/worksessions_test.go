@@ -167,6 +167,20 @@ func TestOldWorkEventsGo(t *testing.T) {
 	if err := s.PruneWorkEvents(ctx, 10_000); err != nil {
 		t.Fatal(err)
 	}
+	// with none of its events left, all of them sent again, and one more
+	again := []WorkEvent{ev(1, 100, WorkMade, "", ""), ev(2, 500, "agent_started", "milo", ""), ev(3, 600, WorkOver, "", "")}
+	if last, err := s.ReportWorkSession(ctx, work("ended"), again); err != nil || last != 3 {
+		t.Errorf("all of them, sent again: %d, %v", last, err)
+	}
+	if _, events, err := s.WorkSession(ctx, "ended"); err != nil || len(events) != 0 {
+		t.Errorf("they came back: %v, %v", nos(events), err)
+	}
+	if last, err := s.ReportWorkSession(ctx, work("ended"), append(again, ev(4, 700, "x", "", ""))); err != nil || last != 4 {
+		t.Errorf("with a new one: %d, %v", last, err)
+	}
+	if _, events, err := s.WorkSession(ctx, "ended"); err != nil || !reflect.DeepEqual(nos(events), []int64{4}) {
+		t.Errorf("then its events are %v, %v", nos(events), err)
+	}
 	if l, err := s.WorkSessions(ctx, "autodoc", 10); err != nil || len(l) != 2 {
 		t.Errorf("the sessions are %+v, %v", l, err)
 	}

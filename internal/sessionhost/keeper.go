@@ -194,7 +194,7 @@ func (k *keeper) report(ctx context.Context) bool {
 	k.mu.Lock()
 	store := k.store
 	k.mu.Unlock()
-	if k.journal == nil || k.d.Protocol() < ReportsSince || store != k.d.StoreID() {
+	if k.journal == nil || k.d.Protocol() < ReportsSince || store != k.d.StoreID() || !k.journal.belongs(store) {
 		return k.journal == nil
 	}
 	return k.journal.report(ctx, k.d.Call)

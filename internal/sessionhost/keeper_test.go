@@ -35,6 +35,17 @@ type played struct {
 	asking    chan struct{} // told of each mail.fallbacks
 	due       chan any      // the job it answers
 	leaseLost bool          // it refuses a fallback's report
+	moved     bool          // the connection is another store's by the time of a call
+}
+
+func (d *played) CallStore(ctx context.Context, store, verb string, p ...any) (any, error) {
+	d.mu.Lock()
+	moved := d.moved || store != d.store
+	d.mu.Unlock()
+	if moved {
+		return nil, errors.New("another store's daemon answers")
+	}
+	return d.Call(ctx, verb, p...)
 }
 
 func (d *played) set(fn func()) { d.mu.Lock(); defer d.mu.Unlock(); fn() }
