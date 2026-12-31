@@ -840,7 +840,7 @@ func (m *Workspaces) Remove(ctx context.Context, name string) error {
 	m.mu.Lock()
 	s, ok := m.served[name]
 	m.mu.Unlock()
-	if !ok {
+	if !ok || !workspace.IsMeant(ctx, s.uid) {
 		return fmt.Errorf("%w: %s", store.ErrNoWorkspace, name)
 	}
 	if s.stop != nil {

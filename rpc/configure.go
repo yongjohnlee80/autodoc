@@ -10,6 +10,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/module"
 	"github.com/yongjohnlee80/autodoc/core/registrations"
 	"github.com/yongjohnlee80/autodoc/core/store"
+	"github.com/yongjohnlee80/autodoc/core/workspace"
 )
 
 // workspace.configure saves a workspace's settings together
@@ -219,6 +220,7 @@ func configureEvents(_ context.Context, p []any, _ any) []module.Event {
 type workspaceConfigure struct {
 	Workspace string    `param:"workspace"`
 	Settings  optionMap `param:"settings" doc:"any of name, include+exclude, schema, text_extensions, section_tokens, embedding_policy, provider, abstract_chunk, demote_superseded, graph_only, todo_search, and (where sys.capabilities says databases) destination, vector_index, view_args, source and destination_connection ({engine, dsn, schema} or {remove: true}; a blank dsn keeps the stored one)"`
+	UID       string    `param:"uid,optional" doc:"who the workspace is to be (workspace.list's uid): refused, with nothing done, when the name is another's by now"`
 }
 
 // The kinds of event workspace.configure may log, one for each setting it changed (configureEvents).
@@ -248,7 +250,7 @@ func (s *Server) configureVerb() module.Verb {
 					return nil, err
 				}
 			}
-			return nil, s.setters.configure.Configure(ctx, p.Workspace, c)
+			return nil, s.setters.configure.Configure(workspace.Meant(ctx, p.UID), p.Workspace, c)
 		})
 	v.Events = configureEvents
 	return v
