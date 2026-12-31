@@ -11,10 +11,11 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/crew"
 )
 
-// FallbackChannel is a host's legacy channel (docs/decisions/crew.md#three-modules-and-one-protocol):
-// a delivery the crew could not get received by its deadline is withdrawn and handed, once, to its
-// recipient's host as a job, which the host delivers its own way (a window types it; Neovim files
-// it in the recipient's mailbox). Hosts reach it over the daemon's fallback verbs; an in-process
+// FallbackChannel is a host's own channel to an agent (docs/decisions/crew.md#three-modules-and-one-protocol):
+// a delivery the crew could not get received by its deadline makes one job for its recipient's host.
+// For an agent that reads its own mail (crew.ReadsItsMail) the job is a notice: the host types that
+// mail waits, and the delivery stays queued for the agent's receive. For one that can't, the
+// delivery is withdrawn and the job carries the message itself. Hosts reach it over the daemon's fallback verbs; an in-process
 // host may implement it.
 type FallbackChannel interface {
 	// Deliver delivers j, and says what came of it: Delivered, TypedNotSent, or Unknown when the
@@ -22,7 +23,8 @@ type FallbackChannel interface {
 	Deliver(ctx context.Context, j FallbackJob) (FallbackOutcome, error)
 }
 
-// FallbackJob is one withdrawn delivery handed to its recipient's host. Its states: open (offered)
+// FallbackJob is one delivery its recipient's host is asked to type for: a notice of it, or, once it
+// is withdrawn, its message (jobText). Its states: open (offered)
 // → leased (a host took it) → done | unknown; nothing else goes back to open, so a job is
 // delivered at most once, by its host's say.
 type FallbackJob struct {
@@ -37,8 +39,12 @@ type FallbackJob struct {
 	Tries      int64 // leases taken; an Offer's, those before it: a host's retry knows it is one
 	Created    int64
 	DoneAt     *int64
-	Outcome    FallbackOutcome // as the host reported it, once done or unknown
+	Outcome    FallbackOutcome // as the host reported it, once done or unknown; "" for a notice that is void
 }
+
+// Void is whether j is a notice nobody was told of, or whose session is gone (endNotice): its
+// delivery may have another, which takes its place.
+func (j FallbackJob) Void() bool { return j.State == JobDone && j.Outcome == "" }
 
 // A fallback job's states.
 const (
@@ -61,6 +67,11 @@ const fallbackUnreachable = 30 * time.Second
 // its host is handed the message.
 const FallbackAfter = 10 * time.Minute
 
+// NoticeAgain is how long a notice a host typed stands: a recipient's next one, for another of its
+// deliveries, waits until then, or until the agent has received what it was told of. One line in an
+// agent's input says that mail waits, however many messages do.
+const NoticeAgain = 30 * time.Minute
+
 // fallbackLease is how long a host holds a job it took before the job is offered to it again.
 const fallbackLease = 60 * time.Second
 
@@ -77,20 +88,29 @@ const (
 // fallbackBatch bounds one pass of expire's fallback read, as expireBatch does its others.
 const fallbackBatch = expireBatch
 
-// fallBackDue opens a job for every delivery FallbackDue answers: expire's third pass.
+// fallBackDue opens a job for every delivery FallbackDue answers, one notice a recipient: expire's
+// third pass. A recipient just given its notice has no other due (FallbackDue), so a full batch of
+// one recipient's mail ends the loop at the next read.
 func (m *Manager) fallBackDue(tx Tx) error {
 	now := tx.Now()
 	unreachable := now.Add(-fallbackUnreachable).UnixNano()
 	unanswered := now.Add(-FallbackAfter).UnixNano()
+	noticed := now.Add(-NoticeAgain).UnixNano()
 	for {
-		due, err := tx.FallbackDue(unreachable, unanswered, fallbackBatch)
+		due, err := tx.FallbackDue(unreachable, unanswered, noticed, fallbackBatch)
 		if err != nil {
 			return err
 		}
+		told := map[string]bool{}
 		for _, d := range due {
-			if _, err := m.fallBack(tx, d); err != nil {
+			if told[d.Recipient] {
+				continue
+			}
+			notice, _, err := m.fallBack(tx, d)
+			if err != nil {
 				return err
 			}
+			told[d.Recipient] = notice
 		}
 		if len(due) < fallbackBatch {
 			return nil
@@ -98,36 +118,117 @@ func (m *Manager) fallBackDue(tx Tx) error {
 	}
 }
 
-// fallBack withdraws d and opens its job, in the same write: the withdraw only takes a delivery
-// still queued and never leased, so a receive that won the race leaves nothing to fall back, and a
-// delivery the agent ever leased (it may have read it) never falls back: exactly once. received
-// is true, and nothing changes, when the recipient leased or acked it first.
-func (m *Manager) fallBack(tx Tx, d Delivery) (received bool, err error) {
+// fallBack opens d's job. For a recipient that reads its own mail the job is a notice, and d stays
+// queued: the agent receives it as any other, whatever comes of the typing (notice is true). None is
+// opened while another stands (NoticeAgain), or for a session still in its CLI's startup
+// (crew.StartsWithItsEndpoint) or ended, whatever asked for it: a delivery due or a send whose doorbell
+// didn't ring. For any other recipient, d is withdrawn in the same write, so the message goes to it exactly once. Only a
+// delivery still queued and never leased falls back: received is true, and nothing changes, when
+// the recipient leased or acked it first. A delivery that has its job already keeps the one.
+func (m *Manager) fallBack(tx Tx, d Delivery) (notice, received bool, err error) {
 	cur, ok, err := tx.DeliveryOf(d.Message, d.Recipient)
 	if err != nil || !ok {
-		return false, err
+		return false, false, err
 	}
 	if cur.State != Queued || cur.Attempts != 0 {
-		return cur.State == Leased || cur.State == Acked, nil
+		return false, cur.State == Leased || cur.State == Acked, nil
 	}
 	p, ok, err := tx.Profile(cur.Recipient)
 	if err != nil || !ok {
-		return false, err
+		return false, false, err
+	}
+	notice = crew.ReadsItsMail(p.Kind)
+	old, had, err := tx.FallbackOf(cur.ID)
+	if err != nil || had && !old.Void() {
+		return notice, false, err
 	}
 	now := tx.Now().UnixNano()
-	cur.State, cur.DoneAt, cur.Why = Withdrawn, &now, WhyFallback
-	if err := tx.PutDelivery(cur); err != nil {
-		return false, err
+	if notice {
+		if wanted, err := noticeWanted(tx, p, now); err != nil || !wanted {
+			return true, false, err
+		}
+	} else {
+		cur.State, cur.DoneAt, cur.Why = Withdrawn, &now, WhyFallback
+		if err := tx.PutDelivery(cur); err != nil {
+			return false, false, err
+		}
+	}
+	if had { // a delivery has one job: a void one's place is taken, under an id its host never saw
+		if err := tx.DropFallbackJob(old.ID); err != nil {
+			return false, false, err
+		}
 	}
 	j := FallbackJob{ID: m.newID(), Delivery: cur.ID, Message: cur.Message, Recipient: cur.Recipient,
 		Host: p.Scope, State: JobOpen, Created: now}
 	if err := tx.PutFallbackJob(j); err != nil {
+		return false, false, err
+	}
+	if !notice {
+		if err := m.settleIfDrained(tx, cur.Recipient); err != nil {
+			return false, false, err
+		}
+	}
+	return notice, false, tx.AddInboxChange(ChangeFallback, j.ID)
+}
+
+// noticeWanted is whether p's agent may be typed a notice at now: none stands, and it has a live
+// session past its CLI's startup.
+func noticeWanted(tx Tx, p crew.Profile, now int64) (bool, error) {
+	end, open, has, err := tx.NoticeStands(p.ID)
+	if err != nil || open || has && end > now-int64(NoticeAgain) {
 		return false, err
 	}
-	if err := m.settleIfDrained(tx, cur.Recipient); err != nil {
-		return false, err
+	s, live, err := tx.LiveSession(p.ID)
+	if err != nil || !live || !crew.StartsWithItsEndpoint(p.Kind) {
+		return live, err
 	}
-	return false, tx.AddInboxChange(ChangeFallback, j.ID)
+	_, started, err := tx.Endpoint(s.ID)
+	return started, err
+}
+
+// endNotice ends j, if it is a notice, as void: no host types it, and it stands no longer. The user's
+// feed hears of one that was waiting. A host that holds it finds its lease lost.
+func endNotice(tx Tx, j FallbackJob) error {
+	waiting := j.DoneAt == nil
+	if waiting {
+		at := tx.Now().UnixNano()
+		j.DoneAt = &at
+	}
+	j.State, j.Outcome, j.Lease, j.LeaseUntil = JobDone, "", "", nil
+	if err := tx.PutFallbackJob(j); err != nil || !waiting {
+		return err
+	}
+	return tx.AddInboxChange(ChangeFallbackDone, j.ID)
+}
+
+// endNoticeOf ends delivery d's notice, if it has one: d waits still, and its recipient's session has
+// ended, or d moved to another recipient. The line, typed or not, was that session's; the next one
+// is told anew.
+func endNoticeOf(tx Tx, d Delivery) error {
+	j, ok, err := tx.FallbackOf(d.ID)
+	if err != nil || !ok || j.Void() {
+		return err
+	}
+	return endNotice(tx, j)
+}
+
+// jobText is what j's host types: the message of a delivery withdrawn for it (FallbackText), else a
+// notice that mail waits, in the way the recipient's live session reads its mail. The notice is a
+// fixed line: nothing a sender wrote. needed is false for a notice whose delivery is no longer
+// waiting to be received for the first time, or whose recipient has no live session.
+func jobText(tx Tx, j FallbackJob, from string, msg Message, p crew.Profile) (text string, needed bool, err error) {
+	d, ok, err := tx.DeliveryOf(j.Message, j.Recipient)
+	if err != nil {
+		return "", false, err
+	}
+	if ok && d.State == Withdrawn && d.Why == WhyFallback {
+		return FallbackText(from, msg), true, nil
+	}
+	s, live, err := tx.LiveSession(j.Recipient)
+	if err != nil {
+		return "", false, err
+	}
+	return crew.NoticeFor(crew.SessionMailVia(s.MailVia, p.Kind), nil, false), live && ok && d.State == Queued && d.Attempts == 0, nil
 }
 
 // settleIfDrained settles recipient's wake (crew's Settled: what was pending, not its failures)
@@ -166,7 +267,7 @@ func (m *Manager) nextDeadline(tx Tx) (int64, bool, error) {
 	if err != nil {
 		return 0, false, err
 	}
-	fb, ok, err := tx.NextFallbackAt(int64(fallbackUnreachable), int64(FallbackAfter))
+	fb, ok, err := tx.NextFallbackAt(int64(fallbackUnreachable), int64(FallbackAfter), int64(NoticeAgain))
 	if err != nil || !ok {
 		return at, has, err
 	}
@@ -186,6 +287,7 @@ type Offer struct {
 	From     string // the sender, as the recipient would address an answer (fromAddress)
 	Codename string // the recipient's
 	Kind     string // the recipient's CLI kind
+	Text     string // what the host types: a notice, or the message (jobText)
 }
 
 // Fallbacks is mail.fallbacks (docs/decisions/crew.md#the-fallback-exactly-once): it records that
@@ -243,37 +345,58 @@ func (m *Manager) Fallbacks(ctx context.Context, scope, run string, epoch int64,
 	}
 }
 
-// lease leases scope's offerable jobs to its host, with what each needs.
+// lease leases scope's offerable jobs to its host, with what each needs. A notice whose mail was
+// received or ended meanwhile is ended here, never typed: its host was away, or asks again after a
+// lapse. Each pass ends at least one such job or answers, so the loop ends.
 func (m *Manager) lease(tx Tx, scope string) ([]Offer, error) {
+	for {
+		out, ended, err := m.leaseBatch(tx, scope)
+		if err != nil || len(out) > 0 || ended == 0 {
+			return out, err
+		}
+	}
+}
+
+func (m *Manager) leaseBatch(tx Tx, scope string) (out []Offer, ended int, err error) {
 	now := tx.Now()
 	jobs, err := tx.FallbackOffers(scope, now.UnixNano(), fallbackOffersMax)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	var out []Offer
 	for _, j := range jobs {
+		msg, _, err := tx.Message(j.Message)
+		if err != nil {
+			return nil, 0, err
+		}
+		p, _, err := tx.Profile(j.Recipient)
+		if err != nil {
+			return nil, 0, err
+		}
+		from, err := fromAddress(tx, p.Scope, msg.Sender)
+		if err != nil {
+			return nil, 0, err
+		}
+		text, needed, err := jobText(tx, j, from, msg, p)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !needed {
+			if err := endNotice(tx, j); err != nil {
+				return nil, 0, err
+			}
+			ended++
+			continue
+		}
 		until := now.Add(fallbackLease).UnixNano()
 		j.State, j.Lease, j.LeaseUntil = JobLeased, m.newID(), &until
 		taken := j
 		taken.Tries++ // the row counts the leases taken; the offer, those before this one
 		if err := tx.PutFallbackJob(taken); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		msg, _, err := tx.Message(j.Message)
-		if err != nil {
-			return nil, err
-		}
-		p, _, err := tx.Profile(j.Recipient)
-		if err != nil {
-			return nil, err
-		}
-		from, err := fromAddress(tx, p.Scope, msg.Sender)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, Offer{Job: j, Message: msg, From: from, Codename: p.Codename, Kind: p.Kind})
+		out = append(out, Offer{Job: j, Message: msg, From: from, Codename: p.Codename, Kind: p.Kind, Text: text})
 	}
-	return out, nil
+	return out, ended, nil
 }
 
 // FallbackDone is mail.fallback_done: the host that leased job reports its outcome, once. A replay
@@ -318,8 +441,8 @@ func (m *Manager) FallbackDone(ctx context.Context, scope, run string, epoch int
 	})
 }
 
-// FallbackText is what a host types into (or files for) a job's recipient: who sent it, and how to
-// answer, since a withdrawn delivery takes no mail.reply. Its frame stays short
+// FallbackText is what a host types into a job's recipient that can't read its own mail: who sent
+// it, and how to answer, since a withdrawn delivery takes no mail.reply. Its frame stays short
 // (docs/decisions/crew.md#the-fallback-exactly-once): the message is the rest.
 func FallbackText(from string, msg Message) string {
 	var b strings.Builder
@@ -367,12 +490,16 @@ func (m *Manager) Fallback(ctx context.Context, id string) (FallbackView, error)
 		if err != nil {
 			return err
 		}
+		text, _, err := jobText(tx, j, from, msg, p)
+		if err != nil {
+			return err
+		}
 		h, held, err := tx.Host(j.Host)
 		if err != nil {
 			return err
 		}
 		v = FallbackView{Job: j, Codename: p.Codename, Scope: p.Scope, From: from, Subject: msg.Subject,
-			Text: FallbackText(from, msg), HostPresent: held && crew.HostHolds(h, tx.Now())}
+			Text: text, HostPresent: held && crew.HostHolds(h, tx.Now())}
 		return nil
 	})
 	return v, err

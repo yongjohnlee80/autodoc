@@ -24,8 +24,9 @@ type Send struct {
 	Key     string        // the idempotency key: the same key answers the first send
 	TTL     time.Duration // 0 never expires
 	// Fire is fired or nothing (SendAsUser alone, to one recipient): the send stands once the
-	// recipient's doorbell rang for it, and is withdrawn otherwise (ErrUnreachable), so a window
-	// that then types the text into the agent's prompt leaves nothing in the daemon to come twice.
+	// recipient's doorbell rang for it. Otherwise a live agent that reads its own mail keeps it, queued
+	// (ErrHandedOver: send it no other way); any other's is refused or withdrawn (ErrUnreachable), so a
+	// window that then types the text into the agent's prompt leaves nothing in the daemon to come twice.
 	Fire bool
 }
 
@@ -33,6 +34,10 @@ type Send struct {
 type Sent struct {
 	Message    Message
 	Deliveries []Delivery
+
+	// replayed is a send whose key an earlier one had stored: its deliveries are as they are now, and
+	// may be another recipient's since (an adoption).
+	replayed bool
 }
 
 // Item is a delivery with its message, as a receive or a preview gives it.
@@ -230,7 +235,7 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 	// fallbacks delivers the job, and the caller must not send it some other way; else nothing is
 	// left, and the caller may. A hand-over that fails leaves the delivery queued, its outcome
 	// unknown to the caller (the store's error): the next wake, or expire's fallback, delivers it.
-	received, handed, err := m.handOver(context.WithoutCancel(ctx), d)
+	received, handed, err := m.handOver(context.WithoutCancel(ctx), d, sent.replayed)
 	switch {
 	case err != nil:
 		return err
@@ -242,25 +247,68 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 	return ErrUnreachable
 }
 
-// handOver ends a send to fire whose doorbell never rang, in a write of its own: its recipient's
-// host carries it as a fallback job when that host takes them (TakesFallbacks: handed), else it is
-// withdrawn and the window that sent it types it, as a host that doesn't take jobs always has.
+// handOver settles a send to fire whose doorbell never rang, in a write of its own: its recipient's
+// host has a fallback job for it when that host takes them (TakesFallbacks: handed), a notice of a
+// mail that stays queued or the message itself (fallBack). When it doesn't, an agent that reads its
+// own mail keeps it, queued, and is told of it once its host asks for jobs; any other's is withdrawn
+// and the window that sent it types it. handed is whether the message still reaches the agent, so
+// nobody may send it again: a stored delivery to an agent that reads its own mail stays queued though
+// its session ended meanwhile, for the next one, while one bound to that session failed with it.
 // received is true, and nothing changes, when the recipient leased or acked it first.
-func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bool, err error) {
+func (m *Manager) handOver(ctx context.Context, d Delivery, replayed bool) (received, handed bool, err error) {
 	err = m.store.Write(ctx, func(tx Tx) error {
+		received, handed = false, true // until it is known that nothing is left, nobody may send it again
+		// by its id: an adoption meanwhile may have given it another recipient, and then it is mail
+		// waiting for that one, whatever its kind: its own fallback is its host's affair, not this send's.
+		// A replay can't tell, for d is as it was found (Sent.replayed), so it withdraws nothing
+		to := d.Recipient
+		d, ok, err := tx.Delivery(d.ID)
+		if err != nil || !ok {
+			return err
+		}
+		if d.Recipient != to {
+			received = d.State == Leased || d.State == Acked
+			handed = !received && d.State != Failed && d.State != Expired
+			return nil
+		}
 		takes, err := takesFallbacks(tx, d.Recipient)
 		if err != nil {
 			return err
 		}
-		if takes {
-			received, err = m.fallBack(tx, d)
-			handed = !received
+		p, _, err := tx.Profile(d.Recipient)
+		if err != nil {
 			return err
 		}
-		received, err = m.withdraw(tx, d)
-		return err
+		switch {
+		case takes:
+			_, _, err = m.fallBack(tx, d)
+		case !crew.ReadsItsMail(p.Kind) && !replayed: // a replay withdraws nothing: the first send may stand
+			_, err = m.withdraw(tx, d)
+		}
+		if err != nil {
+			return err
+		}
+		cur, ok, err := tx.Delivery(d.ID)
+		if err != nil || !ok {
+			return err
+		}
+		received = cur.State == Leased || cur.State == Acked
+		// merged: the recipient had a copy of its own already
+		handed = cur.State == Queued || cur.State == Merged || cur.State == Withdrawn && cur.Why == WhyFallback
+		return nil
 	})
 	return received, handed, err
+}
+
+// keepsItsMail is whether recipient has a live session that reads its own mail: what waits for it,
+// it receives, so nothing sent to it is typed whole.
+func keepsItsMail(tx Tx, recipient string) (bool, error) {
+	p, ok, err := tx.Profile(recipient)
+	if err != nil || !ok || !crew.ReadsItsMail(p.Kind) {
+		return false, err
+	}
+	_, live, err := tx.LiveSession(recipient)
+	return live, err
 }
 
 // withdraw ends delivery d, still queued, as Withdrawn: done, never receivable. received is true,
@@ -293,7 +341,7 @@ func (m *Manager) send(tx Tx, sender, senderSession, scope string, p Send) (Sent
 			return Sent{}, ErrKeyReused
 		}
 		ds, err := tx.DeliveriesOf(old.ID)
-		return Sent{Message: old, Deliveries: ds}, err
+		return Sent{Message: old, Deliveries: ds, replayed: true}, err
 	}
 	to, err := addresses(tx, scope, p.To)
 	if err != nil {
@@ -303,11 +351,16 @@ func (m *Manager) send(tx Tx, sender, senderSession, scope string, p Send) (Sent
 		if !p.Fire {
 			break
 		}
-		// no doorbell to ring: refused before anything is stored
+		// no doorbell to ring: refused before anything is stored, unless a live agent can receive it
+		// later all the same (handOver)
 		if ok, err := m.crew.Reachable(tx, a.profile); err != nil {
 			return Sent{}, err
 		} else if !ok {
-			return Sent{}, ErrUnreachable
+			if keeps, err := keepsItsMail(tx, a.profile); err != nil {
+				return Sent{}, err
+			} else if !keeps {
+				return Sent{}, ErrUnreachable
+			}
 		}
 	}
 	now := tx.Now()

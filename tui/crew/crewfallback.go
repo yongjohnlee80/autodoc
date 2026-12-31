@@ -16,8 +16,9 @@ import (
 )
 
 // The window's part in the crew's fallback (docs/decisions/crew.md#the-fallback-exactly-once): mail
-// its agents didn't receive in time comes back to it as jobs (mail.fallbacks), which it types into
-// the agent's terminal through the base, once, and reports (mail.fallback_done). Asking for jobs is
+// its agents didn't receive in time makes jobs for it (mail.fallbacks), whose text (a notice that
+// mail waits, or the message for an agent that can't receive) it types into the agent's terminal
+// through the base, once, and reports (mail.fallback_done). Asking for jobs is
 // what makes the window take them; a daemon before protocol 42 has none, and the window's sends
 // are typed by the send itself, as before.
 
