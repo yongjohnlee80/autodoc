@@ -26,6 +26,8 @@ type Daemon interface {
 	Protocol() int64       // what the daemon that answers serves
 	StoreID() string
 	Call(ctx context.Context, verb string, params ...any) (any, error)
+	// CallStore is Call on a daemon of that store, or nothing.
+	CallStore(ctx context.Context, store, verb string, params ...any) (any, error)
 }
 
 // CrewState is what a session's crew is to it now.
@@ -50,6 +52,7 @@ type keeper struct {
 	d                Daemon
 	scope, run, proc string
 	changed          func(Crew) // told of each change, off every lock of the keeper's
+	journal          *journal   // reported on the same connection; nil for none
 
 	renew, again time.Duration // a test's are shorter
 
@@ -90,19 +93,13 @@ func (k *keeper) is() Crew {
 	return Crew{State: k.state, Scope: k.scope, Epoch: k.epoch}
 }
 
-// keep runs until ctx ends or the scope is lost.
+// keep runs until ctx ends.
 func (k *keeper) keep(ctx context.Context) {
 	for ctx.Err() == nil {
 		if k.d.Connect(ctx) == nil {
 			k.hold(ctx)
 		}
-		k.mu.Lock()
-		lost := k.state == CrewLost
-		k.mu.Unlock()
-		if lost {
-			return
-		}
-		k.set(CrewAway)
+		k.set(CrewAway) // but for one that is lost, which stays so: what happens is reported all the same
 		select {
 		// NOTE: timed, since nothing says when a daemon that is away is back
 		case <-time.After(k.again):
@@ -122,6 +119,7 @@ func (k *keeper) hold(ctx context.Context) {
 		}
 		k.set(CrewHeld)
 		k.settle(ctx)
+		k.report(ctx)
 		select {
 		case <-tick.C:
 		case <-k.wake:
@@ -137,10 +135,13 @@ func (k *keeper) hold(ctx context.Context) {
 // serve it now, or that it is lost.
 func (k *keeper) have(ctx context.Context) bool {
 	k.mu.Lock()
-	epoch, store := k.epoch, k.store
+	epoch, store, lost := k.epoch, k.store, k.state == CrewLost
 	k.mu.Unlock()
 	if k.d.Protocol() < KeepsSince || store != "" && store != k.d.StoreID() {
 		return false
+	}
+	if lost {
+		return true // nothing is asked for it any more
 	}
 	if epoch == 0 {
 		// One gap: let go between a claim whose answer was lost and this one, it is claimed again. No
@@ -162,6 +163,7 @@ func (k *keeper) have(ctx context.Context) bool {
 	_, err := k.d.Call(ctx, "crew.renew", k.scope, k.run, epoch)
 	if codeOf(err) == crew.CodeStaleEpoch {
 		k.set(CrewLost)
+		return true
 	}
 	return err == nil
 }
@@ -187,6 +189,19 @@ func (k *keeper) call(ctx context.Context, verb string, params ...any) (any, err
 		k.set(CrewLost)
 	}
 	return v, err
+}
+
+// report sends what happened in the session, to a daemon that keeps it; it reports whether all is sent.
+func (k *keeper) report(ctx context.Context) bool {
+	k.mu.Lock()
+	store := k.store
+	k.mu.Unlock()
+	if k.journal == nil || k.d.Protocol() < ReportsSince || store != k.d.StoreID() || !k.journal.belongs(store) {
+		return k.journal == nil
+	}
+	return k.journal.report(ctx, func(ctx context.Context, verb string, params ...any) (any, error) {
+		return k.d.CallStore(ctx, store, verb, params...) // the keeper's loop may connect again meanwhile
+	})
 }
 
 // sure is nil when the daemon says that the scope is the session's still.

@@ -152,8 +152,7 @@ func TestAJobForAWindowThatIsGone(t *testing.T) {
 		t.Run(how, func(t *testing.T) {
 			d := newPlayed()
 			proc, _ := crew.ProcRef(os.Getpid())
-			v := &serving{begun: make(chan Alone, 10), ended: make(chan Alone, 10)}
-			s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, Alone: v.run, AloneAfter: time.Millisecond, LetGo: time.Millisecond})
+			s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, LetGo: time.Millisecond})
 			w := s.window(false, nil)
 			s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
 			go func() { _, _ = w.CrewCall(t.Context(), "mail.fallbacks", int64(25000)) }()
@@ -172,7 +171,7 @@ func TestAJobForAWindowThatIsGone(t *testing.T) {
 			case "it left":
 				next = s.window(false, nil)
 			case "nobody came":
-				a := s.alone("served", v.begun)
+				a := Alone{h: s.h, run: &aloneRun{}} // not one that began before the window came, and is over
 				ask = func() (any, error) {
 					return a.Call(t.Context(), "mail.fallbacks", keptScope, "mine", int64(1), int64(25000))
 				}
@@ -259,8 +258,7 @@ func TestAJobOfACrewThatWasLetGo(t *testing.T) {
 	for _, alone := range []bool{false, true} {
 		d := newPlayed()
 		proc, _ := crew.ProcRef(os.Getpid())
-		v := &serving{begun: make(chan Alone, 10), ended: make(chan Alone, 10)}
-		s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, Alone: v.run, AloneAfter: time.Millisecond})
+		s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc})
 		w := s.window(false, nil)
 		s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
 		go func() { <-d.asking; d.due <- map[string]any{"id": "j1"} }()
@@ -278,7 +276,7 @@ func TestAJobOfACrewThatWasLetGo(t *testing.T) {
 		var got any
 		var err error
 		if alone {
-			got, err = s.alone("served", v.begun).Call(t.Context(), "mail.fallbacks", keptScope, "mine", int64(1), int64(25000))
+			got, err = (Alone{h: s.h, run: &aloneRun{}}).Call(t.Context(), "mail.fallbacks", keptScope, "mine", int64(1), int64(25000))
 		} else {
 			got, err = s.window(false, nil).CrewCall(t.Context(), "mail.fallbacks", int64(25000))
 		}

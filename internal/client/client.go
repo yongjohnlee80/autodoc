@@ -715,6 +715,24 @@ func (s *Session) CallAt(ctx context.Context, gen uint64, method string, params 
 	return s.callOn(ctx, cli, false, method, params...)
 }
 
+// ErrOtherStore is a call not made: the daemon that answers serves another store than the one it was for.
+var ErrOtherStore = errors.New("client: the daemon serves another store")
+
+// CallStore is Call on a daemon that serves store, or nothing: the client is taken with the check, under
+// the session's one lock, and the call is made on that client. It is always the primary's.
+func (s *Session) CallStore(ctx context.Context, store, method string, params ...any) (any, error) {
+	s.mu.Lock()
+	cli, same := s.client, s.storeID == store
+	s.mu.Unlock()
+	switch {
+	case cli == nil:
+		return nil, errNotConnected
+	case !same:
+		return nil, ErrOtherStore
+	}
+	return s.callOn(ctx, cli, false, method, params...)
+}
+
 // callOn makes a call on cli, or on the polling connection when apart, between the tests' seams.
 func (s *Session) callOn(ctx context.Context, cli *golibrpc.Client, apart bool, method string, params ...any) (any, error) {
 	if s.beforeCall != nil {

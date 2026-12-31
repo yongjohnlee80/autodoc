@@ -240,6 +240,9 @@ func (w *Window) listen() {
 // Crew is what the session's crew is to it now.
 func (w *Window) Crew() Crew { w.mu.Lock(); defer w.mu.Unlock(); return w.crew }
 
+// Tell says where the session is now, and what to call it when it has no name yet.
+func (w *Window) Tell(f Facts) { w.out.send(told(kindFacts, 0, f)) }
+
 // WaitCrew waits until the crew is held or lost: right after a host's start, it is neither yet.
 func (w *Window) WaitCrew(ctx context.Context) (Crew, error) {
 	for {

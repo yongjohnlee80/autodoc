@@ -72,7 +72,7 @@ func TestTheAgentsAreServedWhileNoWindowIsThere(t *testing.T) {
 	s.alone("served again", v.begun)
 
 	v.hold = make(chan struct{})
-	s.h.end()
+	s.h.end("by the user")
 	select {
 	case <-s.over:
 		t.Error("the host was over before what it had begun")
