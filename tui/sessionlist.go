@@ -266,7 +266,7 @@ func (l *sessionList) show(i int) {
 		if seq != l.detail {
 			return
 		}
-		if a.Err() != nil {
+		if a.Err() != nil && feature.Code(a.Err()) != worksession.CodeNoSession { // an empty one of this window's has no history
 			l.h.set("App.sessionsDetail", a.Err().Error())
 			return
 		}
