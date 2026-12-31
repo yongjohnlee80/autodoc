@@ -1355,6 +1355,42 @@
         <source>This window's crew scope is held, but not listed for a successor: %1</source>
         <translation>此窗口持有团队作用域，但未为后继窗口登记：%1</translation>
     </message>
+    <message id="autodoc.crew.rejoin_no_profile">
+        <source>%1 still runs in this session, but its profile is gone. It is left running.</source>
+        <translation>%1 仍在此会话中运行，但其配置文件已不存在。它将继续运行。</translation>
+    </message>
+    <message id="autodoc.crew.session_busy_title">
+        <source>Take this session over?</source>
+        <translation>接管此会话吗？</translation>
+    </message>
+    <message id="autodoc.crew.session_busy_text">
+        <source>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</source>
+        <translation>另一个窗口正在使用会话 %1。接管后，其中的代理继续运行并显示在这里；另一个窗口将放开它们。</translation>
+    </message>
+    <message id="autodoc.crew.session_take">
+        <source>&amp;Take it over</source>
+        <translation>接管(&amp;T)</translation>
+    </message>
+    <message id="autodoc.crew.session_leave">
+        <source>&amp;Leave it there</source>
+        <translation>保持不变(&amp;L)</translation>
+    </message>
+    <message id="autodoc.crew.session_taken">
+        <source>Another window took the session %1 over. Its agents run on there.</source>
+        <translation>另一个窗口接管了会话 %1。其中的代理在那里继续运行。</translation>
+    </message>
+    <message id="autodoc.crew.session_gone">
+        <source>The process of the session %1 has ended, and its agents with it.</source>
+        <translation>会话 %1 的进程已结束，其中的代理也随之结束。</translation>
+    </message>
+    <message id="autodoc.crew.session_shell">
+        <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
+        <translation>此会话中有一个终端仍在运行。打开终端面板即可查看。</translation>
+    </message>
+    <message id="autodoc.crew.session_shells">
+        <source>%1 terminals run on in this session. Open the terminal panel to see them.</source>
+        <translation>此会话中有 %1 个终端仍在运行。打开终端面板即可查看。</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 已启动，但无法显示其标签页：%2</translation>

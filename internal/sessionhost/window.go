@@ -1,6 +1,7 @@
 package sessionhost
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yongjohnlee80/golib/server/rpc"
 	"github.com/yongjohnlee80/golib/tui/widget/terminal"
 )
 
@@ -36,13 +38,17 @@ type Window struct {
 	out     *sender
 	letGo   func()
 
-	mu      sync.Mutex
-	mirrors map[uint32]*Mirror
-	opens   map[uint32]chan opened
-	ids     map[uint32]uint32 // of what was opened, by the order's number
-	last    uint32
-	why     error // why it is attached no more
-	done    chan struct{}
+	mu          sync.Mutex
+	mirrors     map[uint32]*Mirror
+	opens       map[uint32]chan opened
+	asks        map[uint32]chan crewAnswer
+	ids         map[uint32]uint32 // of what was opened, by the order's number
+	last        uint32
+	crew        Crew
+	crewChanged func(Crew)
+	crewNews    chan struct{} // closed at each change of crew
+	why         error         // why it is attached no more
+	done        chan struct{}
 }
 
 // Attach asks the host at the other end of c for the session. takeover is that the user agreed to
@@ -53,7 +59,7 @@ func Attach(c net.Conn, product string, takeover bool, letGo func()) (*Window, e
 	if letGo == nil {
 		letGo = func() {}
 	}
-	w := &Window{conn: c, letGo: letGo, mirrors: map[uint32]*Mirror{}, opens: map[uint32]chan opened{}, ids: map[uint32]uint32{}, done: make(chan struct{})}
+	w := &Window{conn: c, letGo: letGo, mirrors: map[uint32]*Mirror{}, opens: map[uint32]chan opened{}, asks: map[uint32]chan crewAnswer{}, crewNews: make(chan struct{}), ids: map[uint32]uint32{}, done: make(chan struct{})}
 	if err := w.greet(product, takeover); err != nil {
 		_ = c.Close()
 		return nil, err
@@ -76,7 +82,11 @@ func (w *Window) greet(product string, takeover bool) error {
 	}
 	switch f.kind {
 	case kindWelcome:
-		return f.read(&w.welcome)
+		if err := f.read(&w.welcome); err != nil {
+			return err
+		}
+		w.crew = w.welcome.Crew
+		return nil
 	case kindRefused:
 		var no refusal
 		if err := f.read(&no); err != nil {
@@ -178,6 +188,31 @@ func (w *Window) listen() {
 					w.out.send(frame{kind: kindLetGo})
 				}()
 			}
+		case kindCrewIs:
+			var c Crew
+			if f.read(&c) == nil {
+				w.mu.Lock()
+				w.crew = c
+				close(w.crewNews)
+				w.crewNews = make(chan struct{})
+				changed := w.crewChanged
+				w.mu.Unlock()
+				if changed != nil {
+					changed(c)
+				}
+			}
+		case kindCrewed:
+			var a crewAnswer
+			if f.read(&a) != nil {
+				continue
+			}
+			w.mu.Lock()
+			answer := w.asks[a.No]
+			delete(w.asks, a.No)
+			w.mu.Unlock()
+			if answer != nil {
+				answer <- a
+			}
 		case kindOpened:
 			var o opened
 			if f.read(&o) != nil {
@@ -199,6 +234,65 @@ func (w *Window) listen() {
 				m.take(f)
 			}
 		}
+	}
+}
+
+// Crew is what the session's crew is to it now.
+func (w *Window) Crew() Crew { w.mu.Lock(); defer w.mu.Unlock(); return w.crew }
+
+// WaitCrew waits until the crew is held or lost: right after a host's start, it is neither yet.
+func (w *Window) WaitCrew(ctx context.Context) (Crew, error) {
+	for {
+		w.mu.Lock()
+		c, news := w.crew, w.crewNews
+		w.mu.Unlock()
+		if c.State == CrewHeld || c.State == CrewLost {
+			return c, nil
+		}
+		select {
+		case <-news:
+		case <-w.done:
+			return c, w.Err()
+		case <-ctx.Done():
+			return c, ErrCrewAway
+		}
+	}
+}
+
+// OnCrew has fn told of each change of Crew, off the caller's goroutine; fn must not wait.
+func (w *Window) OnCrew(fn func(Crew)) { w.mu.Lock(); defer w.mu.Unlock(); w.crewChanged = fn }
+
+// CrewCall asks the daemon, by way of the host, for one of the crew's host verbs in the session's
+// scope: params are what comes after the scope, the run token and the epoch, which are the host's. The
+// daemon's refusals come back as its own errors. An error without a code may have been done all the same.
+func (w *Window) CrewCall(ctx context.Context, verb string, params ...any) (any, error) {
+	answer := make(chan crewAnswer, 1)
+	w.mu.Lock()
+	if w.why != nil {
+		defer w.mu.Unlock()
+		return nil, w.why
+	}
+	w.last++
+	no := w.last
+	w.asks[no] = answer
+	w.mu.Unlock()
+	w.out.send(told(kindCrew, 0, crewAsk{No: no, Verb: verb, Params: params}))
+	select {
+	case a := <-answer:
+		switch {
+		case a.Code != 0:
+			return nil, &rpc.Error{Code: a.Code, Message: a.Err}
+		case a.Err != "":
+			return nil, errors.New(a.Err)
+		}
+		return whole(a.Result), nil
+	case <-w.done:
+		return nil, w.Err()
+	case <-ctx.Done():
+		w.mu.Lock()
+		delete(w.asks, no)
+		w.mu.Unlock()
+		return nil, ctx.Err()
 	}
 }
 

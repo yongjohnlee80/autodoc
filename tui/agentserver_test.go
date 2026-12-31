@@ -12,11 +12,11 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/golib/tui/pty"
 	"github.com/yongjohnlee80/golib/tui/widget/terminal"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
-	"github.com/yongjohnlee80/autodoc/tui/agents"
 )
 
 // TestTheServerIsStartedWithTheCLIsEnvironment, end to end through runAgent: a crew Codex agent's
@@ -142,7 +142,7 @@ func TestACellsServersEndWithIt(t *testing.T) {
 		dir, socket := serverDir(t)
 		endsWithTheTest(t, socket)
 		childFile := filepath.Join(dir, "child.pid")
-		s, err := agents.StartAgentServer([]string{"sh", "-c", `touch "$1"; sleep 300 & echo $! > "$2"; while :; do sleep 1; done`, "sh", socket, childFile}, socket, dir, os.Environ(), defaultSeams.serverReady)
+		s, err := agentserver.Start(agentserver.Plan{Argv: []string{"sh", "-c", `touch "$1"; sleep 300 & echo $! > "$2"; while :; do sleep 1; done`, "sh", socket, childFile}, Socket: socket, Ready: defaultSeams.serverReady}, dir, os.Environ())
 		if err != nil {
 			t.Fatal(err)
 		}

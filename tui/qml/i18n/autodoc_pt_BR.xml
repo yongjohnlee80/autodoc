@@ -1355,6 +1355,42 @@
         <source>This window's crew scope is held, but not listed for a successor: %1</source>
         <translation>O escopo de equipe desta janela está retido, mas não registrado para um sucessor: %1</translation>
     </message>
+    <message id="autodoc.crew.rejoin_no_profile">
+        <source>%1 still runs in this session, but its profile is gone. It is left running.</source>
+        <translation>%1 ainda está em execução nesta sessão, mas o perfil dele não existe mais. Ele continua em execução.</translation>
+    </message>
+    <message id="autodoc.crew.session_busy_title">
+        <source>Take this session over?</source>
+        <translation>Assumir esta sessão?</translation>
+    </message>
+    <message id="autodoc.crew.session_busy_text">
+        <source>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</source>
+        <translation>Outra janela tem a sessão %1. Se você a assumir, os agentes dela continuam em execução e aparecem aqui; a outra janela os solta.</translation>
+    </message>
+    <message id="autodoc.crew.session_take">
+        <source>&amp;Take it over</source>
+        <translation>Assumir (&amp;t)</translation>
+    </message>
+    <message id="autodoc.crew.session_leave">
+        <source>&amp;Leave it there</source>
+        <translation>Deixar &amp;lá</translation>
+    </message>
+    <message id="autodoc.crew.session_taken">
+        <source>Another window took the session %1 over. Its agents run on there.</source>
+        <translation>Outra janela assumiu a sessão %1. Os agentes dela continuam em execução lá.</translation>
+    </message>
+    <message id="autodoc.crew.session_gone">
+        <source>The process of the session %1 has ended, and its agents with it.</source>
+        <translation>O processo da sessão %1 terminou, e os agentes dela também.</translation>
+    </message>
+    <message id="autodoc.crew.session_shell">
+        <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
+        <translation>Um terminal continua em execução nesta sessão. Abra o painel do terminal para vê-lo.</translation>
+    </message>
+    <message id="autodoc.crew.session_shells">
+        <source>%1 terminals run on in this session. Open the terminal panel to see them.</source>
+        <translation>%1 terminais continuam em execução nesta sessão. Abra o painel do terminal para vê-los.</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 iniciou, mas sua aba não pôde ser mostrada: %2</translation>

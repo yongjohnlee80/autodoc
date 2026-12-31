@@ -32,9 +32,24 @@ type terminals struct {
 	// shellSpawn is a test's stand-in for a shell tab's program (seams.shellSpawn); nil, or one
 	// answering nil, is the user's shell
 	shellSpawn func() func(pty.Cmd) (terminal.TerminalProcess, error)
+	// work, when not nil, is the session whose own process the shells live in (worksession.go)
+	work shellSession
 	// activity is a test's stand-in for what a tab's shell is doing (closeShell); nil, the panel's
 	// own (golib's TerminalTabs.Activity)
 	activity func(terminal.TerminalTabID) terminal.TerminalActivity
+}
+
+// shellSession is a session whose own process the shells live in, as the terminal panel uses it.
+type shellSession interface {
+	runShell(c pty.Cmd, label string) (terminal.TerminalProcess, error)
+	runningShells() []runningShell
+	goesOn() bool
+}
+
+// runningShell is a shell that runs in the session, and how to show it.
+type runningShell struct {
+	label string
+	show  func() terminal.TerminalProcess
 }
 
 // terminalRuntimeHost is the PanelHost with the terminal panel's tabs (feature/terminalpanel.go).
@@ -354,7 +369,22 @@ func (t *terminals) openTerminalPanel() {
 		t.c.Keep(panel.Select(id))
 		return
 	}
-	t.newShell()
+	if !t.rejoin() {
+		t.newShell()
+	}
+}
+
+// rejoin gives each shell that runs on in the session its tab again, once, and reports whether there
+// was one. The panel must be open: a tab shows nothing before its panel is there.
+func (t *terminals) rejoin() bool {
+	if t.work == nil {
+		return false
+	}
+	shells := t.work.runningShells()
+	for _, s := range shells {
+		t.addShell(func(feature.TerminalPanel) string { return s.label }, feature.TerminalConfig{Start: func(pty.Cmd) (terminal.TerminalProcess, error) { return s.show(), nil }})
+	}
+	return len(shells) > 0
 }
 
 // panel is the terminal's tabs, its strip's + and menu given (feature/tabmenus.go): a rebuilt parent has
@@ -426,7 +456,18 @@ func (t *terminals) newShell() {
 	if t.shellSpawn != nil {
 		config.Start = t.shellSpawn()
 	}
-	t.startTab(shellLabel, config,
+	label := shellLabel
+	if t.work != nil && config.Start == nil {
+		name := ""
+		label = func(panel feature.TerminalPanel) string { name = shellLabel(panel); return name } // before its start, which reads it
+		config.Start = func(c pty.Cmd) (terminal.TerminalProcess, error) { return t.work.runShell(c, name) }
+	}
+	t.addShell(label, config)
+}
+
+// addShell adds a shell's tab, and starts it.
+func (t *terminals) addShell(label func(feature.TerminalPanel) string, config feature.TerminalConfig) {
+	t.startTab(label, config,
 		func(err error) string {
 			return t.c.Trf("autodoc.notice.terminal.the_terminal_could_not_add_a_shell", err.Error())
 		},
@@ -693,6 +734,9 @@ func (h *Host) paneHasKeyboard(id string) bool {
 // as a notice, as it may be an error. golib's Terminal says it in an App.Update, where closing the
 // drawer may move the keyboard.
 func (t *terminals) shellExited(id terminal.TerminalTabID, code int) {
+	if t.work != nil && t.work.goesOn() { // it didn't exit: another window has it now
+		code = 0
+	}
 	if code != 0 {
 		t.c.Notify(t.c.Trf("autodoc.notice.terminal.the_terminal_s_shell_exited", strconv.Itoa(code)))
 	}

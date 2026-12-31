@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -92,6 +93,9 @@ func (s *fakeSeams) SetupRun() func(kind, dir string, command, environ []string)
 func (s *fakeSeams) Spawn() func(pty.Cmd) (terminal.TerminalProcess, error) { return s.spawn }
 func (s *fakeSeams) CommandCheck() func(shell usershell.Shell, command string, env []string) error {
 	return s.commandCheck
+}
+func (*fakeSeams) Hosted() func(pty.Cmd, HostedAgent, agentserver.Plan) (terminal.TerminalProcess, error) {
+	return nil
 }
 func (s *fakeSeams) CodexHere() func(environ []string, args ...string) error { return s.codexHere }
 func (s *fakeSeams) PromptsReported() func(kind string, reported bool) bool  { return s.promptsReported }

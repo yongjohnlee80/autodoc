@@ -64,3 +64,57 @@ window gets that screen once, and then the bytes that follow it.
 - **What is typed waits in a queue for each program,** so that one that doesn't read holds up nobody.
 
 In the code: `held`, `errands`, `feed` and `inputQueue` in `internal/sessionhost/terminal.go`, `sender.go`.
+
+## The host keeps the session's crew scope
+
+Decided 2026-12-31. The daemon ends every agent's session when the scope's host is gone. So the
+session's process is the host, not the window, and it [keeps the scope](crew.md#a-kept-scope).
+
+- **It claims once, and from then on only renews.** A claim after a daemon was away would take back
+  what the user let go meanwhile. A renewal is refused then, and the crew is lost to the session until
+  the user says otherwise. The programs run on.
+- **The run token never leaves it.** A window asks it to register an agent or to end one, and it puts
+  the scope, the token and the epoch in front. It passes on no other verb.
+- **An agent's session ends with its program,** a window there or not. One that was registered for a
+  window that went before it started the program is ended too, also when the registration's answer was lost.
+- **A daemon that is older, or serves another store, is waited out:** it refuses everything of a kept
+  scope, which says nothing about who owns it.
+- **It starts no daemon.** It uses one that answers.
+- **An agent's own server is its to run,** a Codex agent's app-server: started before the agent, in the
+  agent's environment, and ended with it, as a window does for its own agents (`internal/agentserver`).
+
+In the code: `internal/sessionhost/keeper.go`, `hostcrew.go`, `app/sessionhost.go`
+
+## Terminals live on as agents do
+
+Decided 2026-12-31. A shell tab's program runs in the session's process as well, so a build or a server
+started there goes on without the window. The next window says how many there are, and gives them their
+tabs when the terminal panel is opened: it doesn't open by itself. A Lua shell is a part of the window,
+and ends with it.
+
+In the code: `tui/terminal.go` (`rejoin`), `tui/worksession.go`
+
+## While no window is there
+
+Decided 2026-12-31. An agent that works on without a window must still hear of its mail and its tasks.
+So the session's process takes both then: the crew's fallback jobs, a line that says mail waits, and the
+tasks assigned to its agents from outside.
+
+A fallback job is the session's until it is reported done, whoever was given it. When its holder goes, a
+window that quit or lost the session, whoever asks next is given it as it was. Nothing is typed twice: a
+record is written before the first key, and window and session read the same records. A job that was begun
+and never ended is reported as unknown, and the user is given its text. Before a kept job is handed out the
+daemon is asked whether the scope is still the session's; one that was let go gives nothing.
+
+- **By the window's own code,** over a core that shows nothing. An agent is told the same, by the same
+  rules, whoever tells it, and there is one set of rules to keep right.
+- **Text is typed as one paste,** only into an agent that has started and whose program takes a paste.
+  Nothing in it can end the paste or act as a key.
+- **Enter is pressed only when the agent's prompts are reported and none shows.** What can't be found out
+  counts as a prompt that shows. The line then stays typed, for the user's Enter.
+- **Not beside a window.** It begins three seconds after the last one went, so a restart needs none of
+  it, and takes nothing new once one comes. What it had begun, it finishes: a job is handed out once, and
+  the records of what was typed and read are the window's, so nothing is said twice.
+- **The end of a session** waits two seconds at most for what was begun.
+
+In the code: `tui/crew/background.go`, `internal/sessionhost/alone.go`
