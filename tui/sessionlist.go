@@ -180,7 +180,7 @@ func readAnswer(v, out any) error {
 // not told is told before.
 func (h *Host) sessionsKnown(ctx context.Context) ([]store.WorkSession, error) {
 	if h.sessionDir != "" {
-		_ = sessionhost.ReportLeft(ctx, h.sessionDir, h.session.Call) // tried again at the next listing
+		_ = sessionhost.ReportLeft(ctx, h.sessionDir, h.session) // tried again at the next listing
 	}
 	v, err := h.session.Call(ctx, "session.list", agents.HostProduct)
 	if err != nil {
