@@ -140,6 +140,8 @@ type Host struct {
 	// the preferences (prefs.go), and the panels open now (panels.go)
 	prefs      prefs
 	wsNames    map[string]string // the names workspaces had in this run, each to the one it has now (workspacerename.go)
+	evMissed   bool              // events were missed, so the next listing is taken as it is (renameUnheard)
+	wsTook     map[string]int    // the names this window's own renames gave, less those the log has told of (events.go)
 	wsRenames  []wsRename        // the renames, in order: what a request under way is held against (wsHeld)
 	prefWrites []prefWrite       // the first being written, unless prefsHeld (prefs.go)
 	prefsHeld  bool              // the first is for one store, and none is adopted: adoptGrants writes it

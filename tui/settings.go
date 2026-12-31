@@ -898,9 +898,19 @@ func (h *Host) settingsTabMoved(i int) { h.settingsTab = i }
 
 // renameWorkspaceRow gives the listed workspace name the name to at once, before the relisting
 // answers: a Delete… or Edit… asked for meanwhile acts on the workspace as it is now named, and
-// wsRefOf finds its root under the new name (an agent's switch, agentswitch.go).
+// wsRefOf finds its root under the new name (an agent's switch, agentswitch.go). A name is one
+// workspace's, so another that had it is gone, heard of or not: its row goes, and its files are
+// settled now, while their name still tells them from the renamed one's. name not listed is a rename the listing told of
+// first: to is its own row then.
 func (h *Host) renameWorkspaceRow(name, to string) {
 	list := slices.Clone(h.workspaces.All())
+	if name != to && h.rootOf(name) != "" {
+		list = slices.DeleteFunc(list, func(w wsInfo) bool { return w.name == to })
+		h.keepDraftsOf(to)
+		if h.ws == to {
+			h.entered = false // the relisting enters the one that has the name now
+		}
+	}
 	for i := range list {
 		if list[i].name == name {
 			list[i].name = to
@@ -917,6 +927,9 @@ func (h *Host) saved(name string, c map[string]any) {
 	if n, ok := c["name"].(string); ok {
 		to = n
 		h.renameWorkspaceRow(name, to)
+		if to != name {
+			h.tookName(to, 1)
+		}
 		if h.ws == name {
 			// the same workspace under another name: the open file stays open
 			h.ws = to
