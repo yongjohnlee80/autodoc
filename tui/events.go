@@ -84,6 +84,7 @@ func (h *Host) pollEvents(gen uint64) {
 		switch {
 		case errors.Is(a.err, errEventsExpired):
 			h.evCursor = a.cursor
+			h.evMissed = true // a rename may be among them, never to be heard: the listing is all there is
 			h.loadWorkspaces()
 			if h.product != nil { // a grants.changed may be among the events missed
 				h.loadGrants()

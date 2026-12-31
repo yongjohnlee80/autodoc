@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,6 +66,10 @@ func (h *Host) loadWorkspaces() {
 			h.failed(h.tr("autodoc.notice.workspace.workspaces"), a.Err())
 			return
 		}
+		if h.entered && !h.evMissed && h.renameUnheard(a.Value) {
+			return
+		}
+		h.evMissed = false
 		pick := -1
 		for i, w := range a.Value {
 			if w.state == "ready" && (pick < 0 || w.name == h.ws) {
@@ -98,6 +103,14 @@ func (h *Host) loadWorkspaces() {
 		}
 		h.sayKB()
 	})
+}
+
+// renameUnheard is whether list has the workspace in use under another name: its rename is not heard of
+// yet. It is not gone, as its name alone would have it, and its files are to follow it: the event log, or
+// the answer to this window's own rename, says so within the second, and has the workspaces listed again.
+func (h *Host) renameUnheard(list []wsInfo) bool {
+	at, ok := h.activeWorkspaceInfo()
+	return ok && at.id != 0 && slices.ContainsFunc(list, func(w wsInfo) bool { return w.id == at.id && w.name != at.name })
 }
 
 // showWorkspaceRows shows list in the picker and the manager, and the settings of the manager's

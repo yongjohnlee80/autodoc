@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -626,4 +627,46 @@ func TestANameTakenFromOneRemoved(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestAListingAheadOfTheRename: another client renames the workspace in use, and a listing says so before
+// the event log does. The file open in it, unsaved, waits for the rename and follows it, and is no draft.
+// With events missed, no rename will be heard, and the listing is taken at its word.
+func TestAListingAheadOfTheRename(t *testing.T) {
+	t.Parallel()
+	root := fileDir(t, "a.md", "a\n")
+	d := startManaged(t, map[string]string{"ka": root})
+	g := &held{}
+	sess := NewSession(d.sock, nil)
+	sess.SetBeforeCall(g.wait)
+	r := runTUI(t, sess, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && len(r.h.files.Paths) > 0 })
+	})
+	onLoop(r, func() bool { core{r.h}.OpenRef("ka", "a.md"); return true })
+	r.waitFile(t, "a.md")
+	onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), "1"); return true })
+	other := anotherClient(t, d.sock)
+	rename := func(from, to string, missed bool) {
+		t.Helper()
+		g.shut("sys.events")
+		if _, err := other.Call(context.Background(), "workspace.rename", from, to); err != nil {
+			t.Fatal(err)
+		}
+		onLoop(r, func() bool { r.h.evMissed = missed; r.h.loadWorkspaces(); return true })
+		r.waitWithin(t, "listed", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.wsListing == 0 }) })
+	}
+	at := func() string {
+		return onLoop(r, func() string { return fmt.Sprint(r.h.ws, " ", r.h.file.open, " ", r.h.file.dirty) })
+	}
+	rename("ka", "kb", false)
+	if got := at(); got != "ka true true" && got != "kb true true" { // a poll may have been out already
+		t.Errorf("listed ahead of the rename: %s", got)
+	}
+	g.open("sys.events")
+	r.waitWithin(t, "the rename", daemonWait, func() bool { return at() == "kb true true" })
+	stillSaves(t, r, root, "a.md")
+	rename("kb", "kc", true)
+	r.waitWithin(t, "the listing's word", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.ws == "kc" }) })
+	g.open("sys.events")
 }
