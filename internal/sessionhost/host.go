@@ -92,8 +92,8 @@ func (h *Host) Serve(ln net.Listener) error {
 			}
 			if !errors.Is(err, net.ErrClosed) {
 				// out of file handles, say: the programs run on, and a window can come later
-				// NOTE: timed, since nothing says when a connection can be taken again
 				select {
+				// NOTE: timed, since nothing says when a connection can be taken again
 				case <-time.After(acceptAgain):
 				case <-h.done:
 				}
