@@ -1531,6 +1531,26 @@
         <source>Open a session</source>
         <translation>세션 열기</translation>
     </message>
+    <message id="autodoc.crew.session_again_title">
+        <source>Open this session again?</source>
+        <translation>이 세션을 다시 열까요?</translation>
+    </message>
+    <message id="autodoc.crew.session_again_text">
+        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
+        <translation>%1 세션은 끝났습니다. 새 세션이 작업 공간과 파일을 엽니다. 에이전트는 새로 시작할 수 있으며, 이전 대화는 남아 있지 않습니다.</translation>
+    </message>
+    <message id="autodoc.crew.session_again_start">
+        <source>&amp;Start its agents</source>
+        <translation>에이전트 시작(&amp;s)</translation>
+    </message>
+    <message id="autodoc.crew.session_again_files">
+        <source>Open &amp;without agents</source>
+        <translation>에이전트 없이 열기(&amp;w)</translation>
+    </message>
+    <message id="autodoc.crew.session_no_profile">
+        <source>%1 has no agent profile any more: it is not started.</source>
+        <translation>%1의 에이전트 프로필이 더 이상 없어 시작하지 않습니다.</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>이 세션에서 터미널 하나가 계속 실행 중입니다. 터미널 패널을 열면 볼 수 있습니다.</translation>

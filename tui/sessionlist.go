@@ -23,8 +23,34 @@ import (
 // EnvSessionNext is the session that a relaunched AutoDoc opens, over the flags it was started with.
 const EnvSessionNext = "AUTODOC_SESSION_NEXT"
 
-// RelaunchIn is ErrRelaunch, into the session of that id.
-type RelaunchIn struct{ Session string }
+// RelaunchIn is ErrRelaunch, into the session of that id; or into a new one that opens what From had open,
+// and starts its agents when Agents says so.
+type RelaunchIn struct {
+	Session string
+	From    string
+	Agents  bool
+}
+
+// Next is it as EnvSessionNext says it, and ReadNext reads that.
+func (r RelaunchIn) Next() string {
+	switch {
+	case r.From == "":
+		return r.Session
+	case r.Agents:
+		return "again:" + r.From
+	}
+	return "files:" + r.From
+}
+
+func ReadNext(s string) RelaunchIn {
+	if id, ok := strings.CutPrefix(s, "again:"); ok {
+		return RelaunchIn{From: id, Agents: true}
+	}
+	if id, ok := strings.CutPrefix(s, "files:"); ok {
+		return RelaunchIn{From: id}
+	}
+	return RelaunchIn{Session: s}
+}
 
 func (RelaunchIn) Error() string        { return ErrRelaunch.Error() }
 func (RelaunchIn) Is(target error) bool { return target == ErrRelaunch }
@@ -259,20 +285,38 @@ func (l *sessionList) enter(i int) {
 		l.h.closeDialog("sessions")
 		return
 	case w.State != store.WorkLive:
-		l.h.set("App.sessionsStatus", l.h.tr("autodoc.crew.session_is_over"))
+		l.again(w)
 		return
 	case l.h.work != nil && w.ID == l.h.work.id:
 		l.h.closeDialog("sessions")
 		return
 	}
+	l.leaveFor(w.ID, sessionFrom{})
+}
+
+// leaveFor starts AutoDoc again in session id, or in a new one made from another.
+func (l *sessionList) leaveFor(id string, from sessionFrom) {
 	l.h.closeDialog("sessions")
 	l.h.guardAll(l.h.askBefore("quit"), func() {
 		if l.h.work != nil && len(l.h.runningInSession()) == 0 {
 			l.h.work.end() // as at quitting: nothing runs, so nothing is kept
 		}
-		l.h.nextSession = w.ID
+		l.h.nextSession, l.h.nextFrom = id, from
 		l.h.relaunching.Store(true)
 		l.h.p.Quit()
+	})
+}
+
+// again asks how to open w, which is over: its files, with its agents started anew or without.
+func (l *sessionList) again(w store.WorkSession) {
+	l.h.ask(feature.Question{
+		Title:   l.h.tr("autodoc.crew.session_again_title"),
+		Text:    l.h.trf("autodoc.crew.session_again_text", w.Name),
+		Yes:     l.h.tr("autodoc.crew.session_again_start"),
+		Other:   l.h.tr("autodoc.crew.session_again_files"),
+		No:      l.h.tr("autodoc.crew.session_quit_cancel"),
+		OnYes:   func() { l.leaveFor("", sessionFrom{id: w.ID, agents: true}) },
+		OnOther: func() { l.leaveFor("", sessionFrom{id: w.ID}) },
 	})
 }
 
@@ -381,6 +425,8 @@ func (h *Host) learnSessionName(told string) {
 // which goes on meanwhile.
 func (h *Host) relaunched() error {
 	switch {
+	case h.nextFrom.id != "":
+		return RelaunchIn{From: h.nextFrom.id, Agents: h.nextFrom.agents}
 	case h.nextSession != "":
 		return RelaunchIn{Session: h.nextSession}
 	case h.work != nil && !h.work.ends() && !errors.Is(h.work.gone(), sessionhost.ErrTaken):

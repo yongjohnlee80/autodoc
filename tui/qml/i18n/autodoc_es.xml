@@ -1531,6 +1531,26 @@
         <source>Open a session</source>
         <translation>Abrir una sesión</translation>
     </message>
+    <message id="autodoc.crew.session_again_title">
+        <source>Open this session again?</source>
+        <translation>¿Abrir esta sesión de nuevo?</translation>
+    </message>
+    <message id="autodoc.crew.session_again_text">
+        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
+        <translation>%1 ha terminado. Una sesión nueva abre su espacio de trabajo y sus archivos. Sus agentes pueden iniciarse de nuevo: lo que dijeron antes se ha perdido.</translation>
+    </message>
+    <message id="autodoc.crew.session_again_start">
+        <source>&amp;Start its agents</source>
+        <translation>Iniciar su&amp;s agentes</translation>
+    </message>
+    <message id="autodoc.crew.session_again_files">
+        <source>Open &amp;without agents</source>
+        <translation>Abrir sin agentes (&amp;w)</translation>
+    </message>
+    <message id="autodoc.crew.session_no_profile">
+        <source>%1 has no agent profile any more: it is not started.</source>
+        <translation>%1 ya no tiene perfil de agente: no se inicia.</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>Una terminal sigue en marcha en esta sesión. Abra el panel de la terminal para verla.</translation>

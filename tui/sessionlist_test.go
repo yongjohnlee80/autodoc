@@ -12,6 +12,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/store"
 	"github.com/yongjohnlee80/autodoc/core/worksession"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
+	"github.com/yongjohnlee80/golib/tui/decl/decltest"
 )
 
 // TestTheListOfSessions: the live ones first, each with what happened in it; Rename keeps the name; one
@@ -86,7 +87,9 @@ func TestTheListOfSessions(t *testing.T) {
 	run("show", 1)
 	sees("the other's history", "2026-03-02 13:00  session ended asked")
 	run("enter", 1)
-	sees("that it is over", "That session is over")
+	sees("how to open one that is over", "Open this session again?", "garden is over")
+	r.keys(t, decltest.Type("c")...)
+	r.waitWithin(t, "the question gone", daemonWait, func() bool { return !strings.Contains(r.s.String(), "Open this session again?") })
 	run("rename", 0)
 	sees("the question for a name", "Rename this session")
 	run("named", "  pantry ")

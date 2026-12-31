@@ -31,7 +31,7 @@ func afterRun(err error) error {
 	env := os.Environ()
 	var in tui.RelaunchIn
 	if errors.As(err, &in) { // the arguments may name another session, or a new one
-		env = append(env, tui.EnvSessionNext+"="+in.Session)
+		env = append(env, tui.EnvSessionNext+"="+in.Next())
 	}
 	if xerr := execProgram(exe, os.Args, env); xerr != nil {
 		return fmt.Errorf("starting the updated AutoDoc (%s): %w", exe, xerr)

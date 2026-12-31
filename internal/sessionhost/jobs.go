@@ -21,12 +21,20 @@ type job struct {
 	by   any
 }
 
-func jobID(v any) string {
+func jobID(v any) string { return jobText(v, "id") }
+
+// jobText is a text of a job's, "" when it has none.
+func jobText(v any, name string) string {
 	m, _ := v.(map[string]any)
-	if m["id"] == nil {
-		return ""
-	}
-	return fmt.Sprint(m["id"])
+	s, _ := m[name].(string)
+	return s
+}
+
+// jobTries is how many leases the job had before this one: the higher, the later.
+func jobTries(v any) int64 {
+	m, _ := v.(map[string]any)
+	n, _ := m["tries"].(int64)
+	return n
 }
 
 // has is whether by may still be handed something, with the lock held.
@@ -58,10 +66,8 @@ func (h *Host) askCrew(ctx context.Context, by any, verb string, params ...any) 
 		m, _ := v.(map[string]any)
 		jobs, _ := m["jobs"].([]any)
 		h.hand(by, jobs)
-	case verb == "mail.fallback_done" && len(params) > 0 && (err == nil || codeOf(err) != 0): // a report that got no answer may be lost
-		h.mu.Lock()
-		delete(h.jobs, fmt.Sprint(params[0]))
-		h.mu.Unlock()
+	case verb == "mail.fallback_done" && len(params) > 1 && (err == nil || codeOf(err) != 0): // a report that got no answer may be lost
+		h.reported(fmt.Sprint(params[0]), fmt.Sprint(params[1]))
 	}
 	return v, err
 }
@@ -101,9 +107,21 @@ func (h *Host) hand(by any, jobs []any) {
 		h.jobs = map[string]job{}
 	}
 	for _, j := range jobs {
-		if id := jobID(j); id != "" {
-			h.jobs[id] = job{what: j, by: by}
+		id := jobID(j)
+		if was, ok := h.jobs[id]; id == "" || ok && jobTries(was.what) > jobTries(j) {
+			continue // an older lease, whose answer comes late
 		}
+		h.jobs[id] = job{what: j, by: by}
+	}
+}
+
+// reported forgets job id, reported under lease. A lease that lapsed is reported late, when the job was
+// leased anew, maybe to another holder: that one is still to be reported.
+func (h *Host) reported(id, lease string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if j, ok := h.jobs[id]; ok && jobText(j.what, "lease") == lease {
+		delete(h.jobs, id)
 	}
 }
 

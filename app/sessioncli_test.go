@@ -73,6 +73,11 @@ func TestARelaunchNamesItsSession(t *testing.T) {
 	if !slices.Contains(got, tui.EnvSessionNext+"=abc") {
 		t.Error("the session isn't named")
 	}
+	for _, in := range []tui.RelaunchIn{{Session: "abc"}, {From: "abc"}, {From: "abc", Agents: true}} {
+		if back := tui.ReadNext(in.Next()); back != in {
+			t.Errorf("%+v is read back as %+v", in, back)
+		}
+	}
 	_ = afterRun(tui.ErrRelaunch)
 	if slices.ContainsFunc(got, func(v string) bool { return strings.HasPrefix(v, tui.EnvSessionNext+"=") }) {
 		t.Error("a session is named that nobody chose")

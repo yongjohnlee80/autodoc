@@ -35,6 +35,7 @@ type workSession struct {
 	id       string
 	stateDir string
 	start    func(ctx context.Context, id, scope string) error // starts its process
+	from     sessionFrom                                       // whose layout it opens with; its own when none is named
 	choose   bool                                              // the user is asked for another, when one is live. The loop's
 
 	attaching sync.Mutex // one attach at a time
@@ -475,6 +476,7 @@ func (h *Host) tellSession() {
 	}
 	if w, _ := h.work.now(); w != nil {
 		name := h.ws + ", " + time.Now().Format("2 Jan 15:04")
+		defer h.layOut() // the workspace is entered, maybe last of all
 		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID})
 		if h.sessionName == "" {
 			h.learnSessionName(name)

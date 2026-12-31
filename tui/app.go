@@ -286,6 +286,8 @@ type Host struct {
 	relaunchAfterRestart bool
 	sessionList          *sessionList // Go › Sessions (sessionlist.go)
 	nextSession          string       // the session to relaunch in, chosen in the list (sessionlist.go)
+	layoutAsked          bool         // the session's layout was asked for (sessionlayout.go)
+	nextFrom             sessionFrom  // what a relaunch opens anew, for a session that is over
 	sessionName          string       // this window's session's, in the status line
 	sessionDir           string       // Options.sessionDir
 	relaunching          atomic.Bool  // set on the loop; read after it has stopped (Run, tests)
@@ -824,6 +826,7 @@ func (h *Host) rejoinAgents() {
 			}
 		}
 	}
+	h.layOut()
 }
 
 // stopping is the program's end beginning, before a terminal is closed: agents that live in a

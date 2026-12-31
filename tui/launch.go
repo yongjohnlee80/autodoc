@@ -43,6 +43,10 @@ type LaunchOptions struct {
 	// to, any other is started. AskSession is a new one, or one that is live, as the user says.
 	// "" is EnvSessionHost's, if any.
 	Session string
+	// SessionFrom is a session that is over, whose files the new one opens; SessionAgents starts its
+	// agents too.
+	SessionFrom   string
+	SessionAgents bool
 	// Version is the program's own, for Help › About.
 	Version string
 	// BuildDate is the day the build was made (YYYY-MM-DD), beside the version in Help › About;
@@ -197,6 +201,9 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 	opts.sessionDir = stateDir
 	if opts.work, err = workSessionOf(cmp.Or(o.Session, os.Getenv(EnvSessionHost)), stateDir, configPath, agentBase(opts.AgentDir)); err != nil {
 		return err
+	}
+	if opts.work != nil {
+		opts.work.from = sessionFrom{id: o.SessionFrom, agents: o.SessionAgents}
 	}
 	host, err := New(session, opts)
 	if err != nil {

@@ -1531,6 +1531,26 @@
         <source>Open a session</source>
         <translation>セッションを開く</translation>
     </message>
+    <message id="autodoc.crew.session_again_title">
+        <source>Open this session again?</source>
+        <translation>このセッションをもう一度開きますか？</translation>
+    </message>
+    <message id="autodoc.crew.session_again_text">
+        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
+        <translation>%1 は終了しています。新しいセッションでワークスペースとファイルを開きます。エージェントは新しく開始でき、以前の会話は残っていません。</translation>
+    </message>
+    <message id="autodoc.crew.session_again_start">
+        <source>&amp;Start its agents</source>
+        <translation>エージェントを開始(&amp;s)</translation>
+    </message>
+    <message id="autodoc.crew.session_again_files">
+        <source>Open &amp;without agents</source>
+        <translation>エージェントなしで開く(&amp;w)</translation>
+    </message>
+    <message id="autodoc.crew.session_no_profile">
+        <source>%1 has no agent profile any more: it is not started.</source>
+        <translation>%1 のエージェントプロファイルはもうありません。開始しません。</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>このセッションでは 1 個のターミナルが動き続けています。ターミナルパネルを開くと表示されます。</translation>

@@ -18,6 +18,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/rpc"
+	"github.com/yongjohnlee80/autodoc/tui"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 )
 
@@ -94,7 +95,10 @@ type sessionFlags struct {
 
 // open is the session's id, and the workspace to open: workspace, else the session's own.
 func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (id, ws string, err error) {
+	anew := tui.ReadNext(f.next).From
 	switch {
+	case anew != "":
+		f.name = anew
 	case f.next != "":
 		f.name = f.next
 	case f.fresh && f.name != "":
@@ -113,7 +117,7 @@ func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (i
 	if err != nil {
 		return "", "", err
 	}
-	if w.State != store.WorkLive && f.next != "" { // it ended meanwhile: nothing ran in it
+	if anew != "" || w.State != store.WorkLive && f.next != "" { // or it ended meanwhile: nothing ran in it
 		return sessionhost.NewID(), cmp.Or(w.Workspace, workspace), nil
 	}
 	if w.State != store.WorkLive {

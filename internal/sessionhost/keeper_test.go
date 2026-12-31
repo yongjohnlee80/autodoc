@@ -11,6 +11,7 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 	"github.com/yongjohnlee80/autodoc/core/crew/crewtest"
+	"github.com/yongjohnlee80/autodoc/core/mail"
 	"github.com/yongjohnlee80/golib/server/rpc"
 )
 
@@ -19,20 +20,21 @@ type played struct {
 	m   *crew.Manager
 	mem *crewtest.Mem
 
-	mu       sync.Mutex
-	up       bool
-	done     chan struct{}
-	protocol int64
-	store    string
-	lose     int // so many answers are lost, after the daemon did what was asked
-	claims   int
-	session  map[string]any // the last report's
-	history  []string       // the events kept, each once
-	last     int64
-	refuse   bool          // reports fail
-	asked    []any         // the last crew.adopt or inbox.forward, as it came
-	asking   chan struct{} // told of each mail.fallbacks
-	due      chan any      // the job it answers
+	mu        sync.Mutex
+	up        bool
+	done      chan struct{}
+	protocol  int64
+	store     string
+	lose      int // so many answers are lost, after the daemon did what was asked
+	claims    int
+	session   map[string]any // the last report's
+	history   []string       // the events kept, each once
+	last      int64
+	refuse    bool          // reports fail
+	asked     []any         // the last crew.adopt or inbox.forward, as it came
+	asking    chan struct{} // told of each mail.fallbacks
+	due       chan any      // the job it answers
+	leaseLost bool          // it refuses a fallback's report
 }
 
 func (d *played) set(fn func()) { d.mu.Lock(); defer d.mu.Unlock(); fn() }
@@ -119,6 +121,11 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 		out = map[string]any{"last": last}
 	case "mail.fallback_done":
 		out = map[string]any{}
+		d.set(func() {
+			if d.leaseLost {
+				err = &rpc.Error{Code: mail.CodeLeaseLost, Message: "the lease is lost"}
+			}
+		})
 	case "crew.adopt", "inbox.forward":
 		d.set(func() { d.asked = append([]any{verb}, p...) })
 	case "crew.release":
