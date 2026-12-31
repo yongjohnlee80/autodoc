@@ -32,9 +32,7 @@ type savedAs struct {
 	gen  uint64
 }
 
-// bufferAs is b as a feature names it now. A file whose place on disk cannot be looked up now, its
-// workspace's row gone or under a name the buffer does not have yet, is where it was: what became of
-// the workspace is told once the buffer itself has followed.
+// bufferAs is b as a feature names it now.
 func (h *Host) bufferAs(b *openBuffer) feature.Buffer {
 	as := feature.Buffer{N: b.n, Kind: h.kindOf(&b.file)}
 	if b.file.open {
@@ -42,9 +40,6 @@ func (h *Host) bufferAs(b *openBuffer) feature.Buffer {
 			as.Ref = feature.FileRef{WS: b.file.ws, Path: b.file.path}
 		}
 		as.Abs = h.pathOnDisk(b.file.ws, b.file.path)
-		if p := h.published[b.n]; as.Abs == "" && p.open && p.as.Ref == as.Ref {
-			as.Abs = p.as.Abs
-		}
 	}
 	return as
 }
