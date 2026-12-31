@@ -47,6 +47,7 @@ type openBuffer struct {
 	waiting bool
 	tellGen uint64
 	saved   *savedAs
+	marked  *feature.Buffer // what its features' marks were set for (featuremarks.go), nil for none
 	// following the disk (diskwatch.go): its folder's watch and its file's name there; diskGen the
 	// debounce of its checks; saving and recheck hold a check while a save is out; saves counts
 	// the saves started, so a check that began before one is stale
