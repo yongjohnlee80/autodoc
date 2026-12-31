@@ -65,7 +65,7 @@ type keeper struct {
 	mu    sync.Mutex
 	state CrewState
 	epoch int64             // 0 before the first claim is answered
-	store string            // the store it was claimed in, or without a crew the first one met: another one is not asked
+	store string            // the store it was claimed in: another one is not asked. Without a crew, the one that answers
 	owed  map[string]string // the ends not told yet, by agent session
 	// with no scope of its own yet it claims the first of pick's that is free, else fresh, and tells picked
 	pick   func() []string
@@ -156,10 +156,8 @@ func (k *keeper) have(ctx context.Context) bool {
 	epoch, store, lost := k.epoch, k.store, k.state == CrewLost
 	if k.state == CrewNone {
 		defer k.mu.Unlock()
-		if k.store == "" && k.d.Protocol() >= ReportsSince { // the first that keeps sessions
-			k.store = k.d.StoreID()
-		}
-		return k.store != "" && k.store == k.d.StoreID()
+		k.store = k.d.StoreID() // whose the journal is, it knows itself: the first one's that keeps sessions
+		return k.d.Protocol() >= ReportsSince
 	}
 	k.mu.Unlock()
 	if k.d.Protocol() < KeepsSince || store != "" && store != k.d.StoreID() {
