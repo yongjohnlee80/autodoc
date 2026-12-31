@@ -3,6 +3,8 @@ package crew
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -172,5 +174,29 @@ func TestAWindowComesWhileALineIsTyped(t *testing.T) {
 	}
 	if got := q.done(); !slices.Equal(got, []string{"paste junie: mail waits", "enter", "reported delivered"}) {
 		t.Errorf("it did %q", got)
+	}
+}
+
+// TestAJobThatAnotherBegan is typed by nobody else: what its record says is reported, and one that was
+// only begun is unknown, since the agent lives on and may not have it.
+func TestAJobThatAnotherBegan(t *testing.T) {
+	for record, want := range map[string]string{fallbackTyping: "reported unknown", "delivered": "reported delivered", "typed_not_sent": "reported typed_not_sent"} {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, ".crew-fallbacks"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".crew-fallbacks", "j1"), []byte(record), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		q := &quarters{row: junie(map[string]any{"prompts_reported": true}), jobs: handedOut("j1")}
+		ctx, cancel := context.WithCancel(t.Context())
+		over := make(chan struct{})
+		go func() { Background(ctx, q, "autodoc:s", dir); close(over) }()
+		q.until(t, "reported")
+		cancel()
+		<-over
+		if got := q.done(); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s: it did %q, want %q", record, got, want)
+		}
 	}
 }

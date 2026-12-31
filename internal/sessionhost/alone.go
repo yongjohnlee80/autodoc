@@ -12,7 +12,10 @@ import (
 
 // Alone is the session as it is while no window is there: what serves its agents then
 // (Options.Alone) calls the daemon through it, and types.
-type Alone struct{ h *Host }
+type Alone struct {
+	h   *Host
+	run *aloneRun
+}
 
 // ErrNoPaste is a program that takes no bracketed paste: text that nobody typed would reach it as keys.
 var ErrNoPaste = errors.New("its program takes no paste")
@@ -35,10 +38,7 @@ func (a Alone) Call(ctx context.Context, verb string, params ...any) (any, error
 	ctx, cancel := context.WithTimeout(ctx, crewCallWait)
 	defer cancel()
 	v, err, ok := CrewCallAs(verb, params, a.h.crew.is, func(verb string, tail []any) (any, error) {
-		if jobs := a.h.leftJobs(verb); jobs != nil {
-			return jobs, nil
-		}
-		return a.h.crew.call(ctx, verb, tail...)
+		return a.h.askCrew(ctx, a.run, verb, tail...)
 	})
 	if ok {
 		return v, err
@@ -133,8 +133,8 @@ func (a Alone) Enter(codename string) error {
 const aloneAfter = 3 * time.Second
 
 // serveAlone runs Options.Alone whenever no window is there, until the host is done. A window that
-// comes ends it, and it ends when what it had begun is done, beside the window: a job is handed out
-// once, so the two take none twice.
+// comes ends it, and it ends when what it had begun is done, beside the window: a job is one holder's
+// until that one is gone, so the two take none twice.
 func (h *Host) serveAlone(ctx context.Context) {
 	var stop context.CancelFunc
 	for ctx.Err() == nil {
@@ -149,7 +149,14 @@ func (h *Host) serveAlone(ctx context.Context) {
 				var c context.Context
 				c, stop = context.WithCancel(ctx)
 				h.served.Add(1)
-				go func() { defer h.served.Done(); h.opts.Alone(c, Alone{h}) }()
+				go func() {
+					defer h.served.Done()
+					run := &aloneRun{}
+					h.opts.Alone(c, Alone{h: h, run: run})
+					h.mu.Lock()
+					run.over = true
+					h.mu.Unlock()
+				}()
 				continue
 			case <-moved:
 				continue

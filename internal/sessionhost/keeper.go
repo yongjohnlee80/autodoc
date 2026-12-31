@@ -200,6 +200,25 @@ func (k *keeper) report(ctx context.Context) bool {
 	return k.journal.report(ctx, k.d.Call)
 }
 
+// sure is nil when the daemon says that the scope is the session's still.
+func (k *keeper) sure(ctx context.Context) error {
+	k.mu.Lock()
+	epoch, state := k.epoch, k.state
+	k.mu.Unlock()
+	if state == CrewHeld {
+		_, err := k.d.Call(ctx, "crew.renew", k.scope, k.run, epoch)
+		if codeOf(err) != crew.CodeStaleEpoch {
+			return err
+		}
+		k.set(CrewLost)
+		state = CrewLost
+	}
+	if state == CrewLost {
+		return ErrCrewLost
+	}
+	return ErrCrewAway
+}
+
 // ended says that agent session id is over: now, or once the daemon is back.
 func (k *keeper) ended(id, why string) {
 	k.mu.Lock()

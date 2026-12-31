@@ -43,6 +43,7 @@ func (h *Host) checkRegistrations() {
 			h.kinds = kind.Registrations{Chunked: slices.Sorted(maps.Keys(a.Value.Chunkers)), Derived: slices.Sorted(maps.Keys(a.Value.Formats))}
 			h.compareRegistrations()
 		}
+		h.tellBuffers(nil) // a file may be read as another kind by them
 		if h.file.open {
 			h.readPage() // a page opened before they came, or under another build's, reads by them now
 			h.page.Kind = h.pageKind()

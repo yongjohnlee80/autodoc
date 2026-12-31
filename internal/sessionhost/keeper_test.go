@@ -117,6 +117,8 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 			last = d.last
 		})
 		out = map[string]any{"last": last}
+	case "mail.fallback_done":
+		out = map[string]any{}
 	case "crew.adopt", "inbox.forward":
 		d.set(func() { d.asked = append([]any{verb}, p...) })
 	case "crew.release":

@@ -367,6 +367,9 @@ func (c sessionCore) SessionScope() string { return c.s.scope() }
 // SessionGoesOn is that this window doesn't have the session any more, whose agents go on.
 func (c sessionCore) SessionGoesOn() bool { return c.s.goesOn() }
 
+// SessionLost is the same: what this window is given of the session's from then on is another's.
+func (c sessionCore) SessionLost() bool { return c.s.goesOn() }
+
 // SessionSays says why the session isn't this window's, and reports whether it did or somebody else
 // has: another window has it, which the user is asked about, once. On the loop.
 func (c sessionCore) SessionSays(err error) bool {
