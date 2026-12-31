@@ -1,6 +1,7 @@
 package sessionhost
 
 import (
+	"errors"
 	"net"
 	"sort"
 	"sync"
@@ -22,6 +23,9 @@ type Options struct {
 	start  func(pty.Cmd) (program, error) // a test's; nil starts a pseudo-terminal
 	behind int                            // a test's; 0 is maxBehind
 }
+
+// acceptAgain is how long a host waits after a connection it could not take.
+const acceptAgain = 100 * time.Millisecond
 
 // Host keeps one session's terminals. Serve runs it.
 type Host struct {
@@ -85,6 +89,10 @@ func (h *Host) Serve(ln net.Listener) error {
 				h.finish()
 				return nil
 			default:
+			}
+			if !errors.Is(err, net.ErrClosed) {
+				time.Sleep(acceptAgain) // out of file handles, say: the programs run on, and a window can come later
+				continue
 			}
 			h.end()
 			h.finish()

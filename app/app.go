@@ -188,6 +188,8 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 	restart := fs.Bool("restart", false, "--print-endpoint and --print-daemon: stop the daemon serving this store and start this build in its place")
 	instance := fs.String("instance", "", "--print-daemon --restart: stop the daemon only while it is this run, its hello's instance; exit 2, with nothing stopped, when another run holds the store")
 	serves := fs.Int64("serves", 0, "--print-daemon --restart: stop nothing unless this build serves this protocol; exit 3, with nothing stopped, when it does not")
+	session := fs.String("session-host", "", "hold the terminals of the session with this id, for the windows that attach to it: AutoDoc starts it itself")
+	sessionProduct := fs.String("session-product", "autodoc", "--session-host: the product whose windows may attach")
 	standby := fs.Int64("standby", 0, "--serve: for a restart. Exit 3 unless this build serves this protocol; else print ready and wait, serving nothing, until stdin says serve")
 	fs.Bool("check-workspaces", false, "report every workspace whose root holds AutoDoc's own config, state or data folder, or lies inside one, as the daemon serving the store lists them; JSON out, exit 1 when one does, 2 when no daemon serves the store")
 	fs.Bool("check-store", false, "check the store: SQLite's integrity_check and foreign_key_check, and every sealed secret opened with its key; JSON out, exit 1 on a problem. The daemon serving it checks it when one runs")
@@ -343,6 +345,14 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 			}
 			return serveExit(stderr, runServe(ctx, *configPath, stderr, b, prof.p, level), prof)
 		}},
+		{flag: "session-host", run: func(string) int {
+			ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+			defer stop()
+			if err := runSessionHost(ctx, *configPath, *session, *sessionProduct); err != nil {
+				return failed(err, 1)
+			}
+			return 0
+		}},
 		{flag: "server", arg: true, flagsAfter: true, oneOf: []string{"check", "health"}, run: func(cfg string) int {
 			level, err := logLevelFlag(*logLevel)
 			if err != nil {
@@ -407,6 +417,7 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 		{flags: []string{"debug"}, modes: []string{"ui", "gui"}},
 		{flags: []string{"profile"}, modes: []string{"ui", "gui", "serve"}},
 		{flags: []string{"standby"}, modes: []string{"serve"}},
+		{flags: []string{"session-product"}, modes: []string{"session-host"}},
 		{flags: []string{"log-level"}, modes: []string{"serve", "server"}},
 	}
 	m, arg, code, ok := choose(fs, args, modes, companions)
