@@ -83,12 +83,12 @@ func TestEveryThemeGolibShipsIsOnTheThemeMenu(t *testing.T) {
 	if amp < 0 || amp+1 >= len(label) {
 		t.Fatalf("%s's menu label %q has no access key", last, label)
 	}
-	r.keys(t, key(rune(strings.ToLower(label[amp+1 : amp+2])[0])))
+	r.s.KeysAsync(t, key(rune(strings.ToLower(label[amp+1 : amp+2])[0]))) // handled once the whole layout is loaded anew
 	r.waitWithin(t, "tui.theme = "+last, daemonWait, func() bool {
 		m, err := d.db.Preferences(context.Background())
 		return err == nil && m["tui.theme"] == last
 	})
-	r.s.WaitFor(t, "the menu's check on "+last, func(string) bool {
+	r.waitWithin(t, "the menu's check on "+last, daemonWait, func() bool {
 		return onLoop(r, func() bool {
 			m := r.h.builtinThemeRows()
 			for i := range m.Len() {
@@ -111,7 +111,7 @@ func TestSepiaIsOnTheThemeMenu(t *testing.T) {
 	r.s.WaitForText(t, "Editor mode") // the menu open before its next key
 	r.keys(t, key('t'))
 	r.s.WaitForText(t, "Sepia")
-	r.keys(t, key('s'))
+	r.s.KeysAsync(t, key('s')) // handled once the whole layout is loaded anew
 	r.waitWithin(t, "tui.theme = sepia", daemonWait, func() bool {
 		m, err := d.db.Preferences(context.Background())
 		return err == nil && m["tui.theme"] == "sepia"
