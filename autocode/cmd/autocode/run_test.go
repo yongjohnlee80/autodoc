@@ -99,12 +99,24 @@ func onScreen(t *testing.T, dir string) screen {
 	return screen{b, t, end}
 }
 
-// firstRun answers Yes, Vim, to the question a first run asks. It is under a start page, and over anything else.
+// firstRun answers Yes, Vim, to the question a first run asks, and waits until the answer is stored: a window
+// ended before that asks again the next time. It is under a start page, and over anything else.
 func (s screen) firstRun() {
 	s.t.Helper()
 	s.shows("Do you use Vim?")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyTab}, tuicore.KeyEvent{Code: tuicore.KeyEnter})
 	s.lacks("Do you use Vim?")
+	exe, err := os.Executable()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	var out []byte
+	for end := time.Now().Add(60 * time.Second); !bytes.Contains(out, []byte("tui.editor.keymap")); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			s.t.Fatalf("the answer was not stored; the preferences: %s (%v)", out, err)
+		}
+		out, err = exec.Command(exe, "--call", "preference.list").CombinedOutput() // as the installed autodoc (daemon)
+	}
 }
 
 func (s screen) keys(ks ...tuicore.KeyEvent) {
