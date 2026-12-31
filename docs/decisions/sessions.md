@@ -3,7 +3,7 @@
 A session is the agents and terminals somebody works with, kept together. These are the decisions
 behind the process that holds one, so that it can go on when the window is closed or crashes.
 
-The process is there and tested; the interface doesn't use it yet. Until it does, agents and
+A window opens in a session unless it is told not to (On by default, at the end). Without one, agents and
 terminals belong to the window, and end with it.
 
 ## A session's terminals live in a process of their own
@@ -191,3 +191,16 @@ ever.
   profile is gone is named, and not started.
 
 In the code: `tui/sessionlayout.go`
+
+## On by default
+
+Decided 2026-12-31. A window opens in a session unless `[sessions] enabled = false` says otherwise. Until
+something runs, nothing of it is seen but its name in the status line. The flags `--new` and `--session` are
+for one start, whatever the setting is. Another program built on AutoDoc's window decides for itself.
+
+- **An agent keeps its folder and its address from one session to the next.** The session's process claims a
+  crew scope as a window does: the oldest one listed that is free, else a new one, which it lists. It keeps
+  it for life. So an agent's trust, settings and earlier conversations are where they were, and two sessions
+  at once have two. The id still names the session, and only that.
+- **A window that can't have a session goes on without one.** Its process is started before the window shows.
+  When it can't be, the user is told why, once, and agents and terminals are the window's.

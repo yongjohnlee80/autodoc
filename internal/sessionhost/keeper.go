@@ -2,6 +2,8 @@ package sessionhost
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"sync"
 	"time"
@@ -51,7 +53,7 @@ var ErrNoCrew = errors.New("this session has no crew")
 
 // keeper is a session's connection to the daemon, which is told what happens in it (journal). It holds a session's crew scope for as long as the session lives, with a window or without: it
 // claims it once, to keep, and from then on only renews it. A claim would take back what the user let
-// go meanwhile; a renewal is refused then. The run token stays here. Without a scope nothing is claimed.
+// go meanwhile; a renewal is refused then. The run token stays here. In a session without a crew nothing is claimed.
 type keeper struct {
 	d                Daemon
 	scope, run, proc string
@@ -63,19 +65,27 @@ type keeper struct {
 	mu    sync.Mutex
 	state CrewState
 	epoch int64             // 0 before the first claim is answered
-	store string            // the store it was claimed in, or without a scope the first one met: another one is not asked
+	store string            // the store it was claimed in, or without a crew the first one met: another one is not asked
 	owed  map[string]string // the ends not told yet, by agent session
-	undos [][]any           // registrations that may have been made, and are wanted no more
-	wake  chan struct{}     // holds one: something is owed
+	// with no scope of its own yet it claims the first of pick's that is free, else fresh, and tells picked
+	pick   func() []string
+	picked func(scope string)
+	fresh  string
+	trying string        // the one whose claim got no answer: asked first, for it may be the session's already
+	undos  [][]any       // registrations that may have been made, and are wanted no more
+	wake   chan struct{} // holds one: something is owed
+}
+
+// newScope is a scope that nobody has claimed, named as a window's is.
+func newScope() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return "autodoc:" + hex.EncodeToString(b)
 }
 
 func newKeeper(d Daemon, scope, run, proc string, changed func(Crew)) *keeper {
-	state := CrewAway
-	if scope == "" {
-		state = CrewNone
-	}
-	return &keeper{d: d, scope: scope, run: run, proc: proc, changed: changed, renew: renewEvery, again: againAfter,
-		state: state, owed: map[string]string{}, wake: make(chan struct{}, 1)}
+	return &keeper{d: d, scope: scope, fresh: newScope(), run: run, proc: proc, changed: changed, renew: renewEvery, again: againAfter,
+		state: CrewAway, owed: map[string]string{}, wake: make(chan struct{}, 1)}
 }
 
 func (k *keeper) set(s CrewState) {
@@ -161,19 +171,7 @@ func (k *keeper) have(ctx context.Context) bool {
 	if epoch == 0 {
 		// One gap: let go between a claim whose answer was lost and this one, it is claimed again. No
 		// agent can be registered by then.
-		v, err := k.d.Call(ctx, "crew.claim", k.scope, k.run, k.proc, true)
-		if err != nil {
-			return false // its answer may be lost: claimed again as it was, it is the same claim
-		}
-		m, _ := v.(map[string]any)
-		epoch, ok := m["epoch"].(int64)
-		if !ok {
-			return false
-		}
-		k.mu.Lock()
-		k.epoch, k.store = epoch, k.d.StoreID()
-		k.mu.Unlock()
-		return true
+		return k.claim(ctx)
 	}
 	_, err := k.d.Call(ctx, "crew.renew", k.scope, k.run, epoch)
 	if codeOf(err) == crew.CodeStaleEpoch {
@@ -181,6 +179,43 @@ func (k *keeper) have(ctx context.Context) bool {
 		return true
 	}
 	return err == nil
+}
+
+// claim is the first claim: of the scope that the host was given, or of one that an earlier window or session
+// listed and nobody has now, the oldest first, as a window claims its own; so an agent has the folder, and
+// the address, that it had before. With none free it is a new one.
+func (k *keeper) claim(ctx context.Context) bool {
+	names := []string{k.scope}
+	if k.scope == "" {
+		names = nil
+		if k.trying != "" {
+			names = append(names, k.trying)
+		}
+		if k.pick != nil {
+			names = append(names, k.pick()...)
+		}
+		names = append(names, k.fresh)
+	}
+	for _, scope := range names {
+		v, err := k.d.Call(ctx, "crew.claim", scope, k.run, k.proc, true)
+		if codeOf(err) == crew.CodeScopeBusy {
+			continue // another window's, or another session's
+		}
+		m, _ := v.(map[string]any)
+		epoch, ok := m["epoch"].(int64)
+		if err != nil || !ok {
+			k.trying = scope // its answer may be lost: claimed again as it was, it is the same claim
+			return false
+		}
+		k.mu.Lock()
+		k.scope, k.epoch, k.store = scope, epoch, k.d.StoreID()
+		k.mu.Unlock()
+		if k.picked != nil {
+			k.picked(scope)
+		}
+		return true
+	}
+	return false
 }
 
 // call is one of the crew's host verbs for the session's scope: params are what comes after the scope,

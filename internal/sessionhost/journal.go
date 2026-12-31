@@ -135,6 +135,24 @@ func (j *journal) add(what, who, detail string) {
 	j.wake()
 }
 
+// scoped is that the session has its crew's scope now.
+func (j *journal) scoped(scope string) {
+	if j == nil {
+		return
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if scope == "" || scope == j.rec.Scope {
+		return
+	}
+	j.rec.Scope = scope
+	if j.told {
+		j.changed = true
+		rec := j.rec
+		j.write(line{Session: &rec})
+	}
+}
+
 // settle has the daemon told from now on, once the session is named and used. The lock is held.
 func (j *journal) settle() {
 	if j.told || !j.named || !j.used {
@@ -143,6 +161,16 @@ func (j *journal) settle() {
 	j.told, j.changed = true, true
 	rec := j.rec
 	j.write(line{Session: &rec})
+}
+
+// empty is that the daemon was never to be told of the session: nobody can miss it.
+func (j *journal) empty() bool {
+	if j == nil {
+		return false
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return !j.told
 }
 
 // text is s as the daemon keeps one.

@@ -1559,6 +1559,10 @@
         <source>The workspace %1, where the session was, is gone. This is %2.</source>
         <translation>El espacio de trabajo %1, donde estaba la sesión, ya no existe. Este es %2.</translation>
     </message>
+    <message id="autodoc.crew.session_none">
+        <source>This window has no session, so its agents and terminals end with it: %1</source>
+        <translation>Esta ventana no tiene sesión, así que sus agentes y terminales terminan con ella: %1</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>Una terminal sigue en marcha en esta sesión. Abra el panel de la terminal para verla.</translation>

@@ -207,6 +207,12 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 	if opts.work, err = workSessionOf(cmp.Or(o.Session, os.Getenv(EnvSessionHost)), stateDir, configPath, agentBase(opts.AgentDir)); err != nil {
 		return err
 	}
+	none := ""
+	if opts.work != nil {
+		if err := opts.work.first(ctx); err != nil {
+			opts.work, none = nil, err.Error()
+		}
+	}
 	if opts.work != nil {
 		opts.work.from = sessionFrom{id: o.SessionFrom, agents: o.SessionAgents, instead: o.SessionInstead}
 	}
@@ -214,7 +220,7 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 	if err != nil {
 		return err
 	}
-	host.workspaceGone = o.WorkspaceGone
+	host.workspaceGone, host.sessionNone = o.WorkspaceGone, none
 	return host.Run(ctx)
 }
 

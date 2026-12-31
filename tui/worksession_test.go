@@ -35,7 +35,7 @@ func heldSession(t *testing.T, sock <-chan string) (ws func() *workSession, over
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	over = make(chan struct{})
 	started := false
-	start := func(ctx context.Context, id, scope string) error {
+	start := func(ctx context.Context, id string) error {
 		if started {
 			return sessionhost.ErrRuns
 		}
@@ -49,7 +49,7 @@ func heldSession(t *testing.T, sock <-chan string) (ws func() *workSession, over
 		}
 		d := client.NewSession(<-sock, nil).As("autodoc-session")
 		proc, _ := crew.ProcRef(os.Getpid())
-		h := sessionhost.New(sessionhost.Options{Session: id, Product: agents.HostProduct, Daemon: d, Scope: scope, Proc: proc})
+		h := sessionhost.New(sessionhost.Options{Session: id, Product: agents.HostProduct, Daemon: d, Scope: "autodoc:session-" + id, Proc: proc})
 		go func() { _ = h.Serve(ln); d.Close(); close(over) }()
 		return nil
 	}
@@ -428,13 +428,13 @@ func TestASessionStartedAgainIsAnother(t *testing.T) {
 	proc, _ := crew.ProcRef(os.Getpid())
 	var hosts sync.WaitGroup
 	defer hosts.Wait()
-	start := func(_ context.Context, id, scope string) error {
+	start := func(_ context.Context, id string) error {
 		ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), id+".sock"), nil)
 		if err != nil {
 			return err
 		}
 		d := client.NewSession(<-sock, nil).As("autodoc-session")
-		h := sessionhost.New(sessionhost.Options{Session: id, Product: agents.HostProduct, Daemon: d, Scope: scope, Proc: proc, Journal: filepath.Join(sessionhost.Folder(dir), id+".events")})
+		h := sessionhost.New(sessionhost.Options{Session: id, Product: agents.HostProduct, Daemon: d, Scope: "autodoc:session-" + id, Proc: proc, Journal: filepath.Join(sessionhost.Folder(dir), id+".events")})
 		hosts.Add(1)
 		go func() { defer hosts.Done(); _ = h.Serve(ln); d.Close() }()
 		return nil
@@ -571,7 +571,7 @@ func TestASessionThatAnswersBadly(t *testing.T) {
 		}
 	}()
 	started := false
-	s := &workSession{id: "odd", stateDir: dir, start: func(context.Context, string, string) error { started = true; return nil }}
+	s := &workSession{id: "odd", stateDir: dir, start: func(context.Context, string) error { started = true; return nil }}
 	if _, err := s.attached(t.Context()); err == nil || started || s.ID() != "odd" {
 		t.Errorf("it answers %v, another was started: %v, its id is %q", err, started, s.ID())
 	}
@@ -629,8 +629,7 @@ func TestARunThatEndsWithNoWordKeepsTheSession(t *testing.T) {
 }
 
 // TestAWindowWithoutACrewHasItsSession: another program's window attaches as it starts, with no daemon there;
-// again when the session's process is gone; and once another window that has the session has left. Its
-// session's process is given no crew scope.
+// again when the session's process is gone; and once another window that has the session has left.
 func TestAWindowWithoutACrewHasItsSession(t *testing.T) {
 	dir, err := os.MkdirTemp("", "ws") // short: a socket's path is
 	if err != nil {
@@ -641,18 +640,16 @@ func TestAWindowWithoutACrewHasItsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
-	var scopes []string
 	fails := 1 // the first start fails
 	var hosts sync.WaitGroup
 	defer hosts.Wait()
-	start := func(_ context.Context, id, scope string) error {
+	start := func(_ context.Context, id string) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if fails > 0 {
 			fails--
 			return errors.New("no room for a process")
 		}
-		scopes = append(scopes, scope)
 		ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), id+".sock"), nil)
 		if err != nil {
 			return err
@@ -691,12 +688,33 @@ func TestAWindowWithoutACrewHasItsSession(t *testing.T) {
 	}
 	onLoop(r, func() bool { work.leave(); return true })
 	r2.waitWithin(t, "the session, once the first window left it", daemonWait, has(other))
-	mu.Lock()
-	defer mu.Unlock()
-	if !slices.Equal(scopes, []string{"", ""}) {
-		t.Errorf("the processes were given the scopes %q", scopes)
-	}
 	if x, _ := other.now(); x != nil {
 		x.End()
 	}
+}
+
+// TestAWindowWhoseSessionCantBegin is told so before it shows, and one whose session runs starts none.
+func TestAWindowWhoseSessionCantBegin(t *testing.T) {
+	no := errors.New("no process can be started here")
+	s := &workSession{id: "a", fresh: true, stateDir: t.TempDir(), start: func(context.Context, string) error { return no }}
+	if err := s.first(t.Context()); !errors.Is(err, no) {
+		t.Errorf("it says %v", err)
+	}
+	sock := make(chan string, 1)
+	sock <- filepath.Join(t.TempDir(), "nobody.sock")
+	session, _ := heldSession(t, sock)
+	one := session()
+	if err := one.first(t.Context()); err != nil || one.ID() != "trial" {
+		t.Fatalf("the first start: %v, as %s", err, one.ID())
+	}
+	two := session()
+	two.start = func(context.Context, string) error { return no }
+	if err := two.first(t.Context()); err != nil || two.ID() != "trial" {
+		t.Errorf("one that runs: %v, as %s", err, two.ID())
+	}
+	w, err := one.attached(t.Context())
+	if err != nil || one.ID() != "trial" {
+		t.Fatalf("the window has it: %v, as %s", err, one.ID())
+	}
+	w.End()
 }

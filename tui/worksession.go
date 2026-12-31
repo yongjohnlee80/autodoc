@@ -24,8 +24,7 @@ import (
 
 // EnvSessionHost names the session in whose own process this window runs its agents
 // (docs/decisions/sessions.md): one that runs is attached to, else a new one is started, with an id of its
-// own (autodoc session list). It is for trying
-// that out, until AutoDoc asks which session to open. Unset, agents are the window's, as ever.
+// own (autodoc session list). It goes over [sessions] enabled; --session, --new and a relaunch go over it.
 const EnvSessionHost = "AUTODOC_SESSION_HOST"
 
 // AskSession stands for a new session, unless the user chooses one that is live as AutoDoc starts.
@@ -35,14 +34,14 @@ const AskSession = "?"
 // attach may take a while, and run off the loop.
 type workSession struct {
 	stateDir string
-	start    func(ctx context.Context, id, scope string) error // starts its process
-	from     sessionFrom                                       // whose layout it opens with; its own when none is named
-	crewless bool                                              // its window has no crew, and it keeps none
-	choose   bool                                              // the user is asked for another, when one is live. The loop's
+	start    func(ctx context.Context, id string) error // starts its process
+	from     sessionFrom                                // whose layout it opens with; its own when none is named
+	choose   bool                                       // the user is asked for another, when one is live. The loop's
 
 	attaching sync.Mutex // one attach at a time
 	mu        sync.Mutex
 	id        string // its process's: one that is started has a new one (attached)
+	has       string // its crew scope, as its process said last
 	fresh     bool   // id is new, and no process was started under it yet
 	w         *sessionhost.Window
 	agents    []agents.RunningAgent // the agents that ran at the attach and have no tab yet
@@ -87,8 +86,8 @@ func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, err
 		}
 		args = append(args, "--session-agents", agentDir)
 	}
-	return &workSession{id: id, stateDir: stateDir, choose: choose, start: func(ctx context.Context, id, scope string) error {
-		return sessionhost.Start(ctx, sessionhost.Launch{Exe: exe, Args: append(slices.Clone(args), "--session-host", id, "--session-scope", scope),
+	return &workSession{id: id, fresh: choose, stateDir: stateDir, choose: choose, start: func(ctx context.Context, id string) error {
+		return sessionhost.Start(ctx, sessionhost.Launch{Exe: exe, Args: append(slices.Clone(args), "--session-host", id),
 			StateDir: stateDir, Session: id, Product: agents.HostProduct})
 	}}, nil
 }
@@ -102,12 +101,43 @@ const attachEvery = 30 * time.Second
 // ID is the session's, which changes when its process is gone and another is started.
 func (s *workSession) ID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.id }
 
-// scope is the crew scope the session's process keeps, "" for none.
+// scope is the crew scope that the session's process has, "" before it has one.
 func (s *workSession) scope() string {
-	if s.crewless {
-		return ""
+	w, _ := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if w != nil {
+		if has := w.Crew().Scope; has != "" {
+			s.has = has
+		}
 	}
-	return "autodoc:session-" + s.ID()
+	return s.has
+}
+
+// begin starts the session's process, under an id of its own.
+func (s *workSession) begin(ctx context.Context) error {
+	s.mu.Lock()
+	if !s.fresh { // no process answers under it: it is over, and what is kept of it is its own
+		s.id = sessionhost.NewID()
+	}
+	s.fresh = false
+	id := s.id
+	s.mu.Unlock()
+	return s.start(ctx, id)
+}
+
+// beginWait is how long a window waits for its session's first process before it goes on without one.
+const beginWait = 10 * time.Second
+
+// first starts the session's process before the window shows, unless it runs already. An error is that this
+// system can't have one: the window then goes on without a session, as AutoDoc did before there were any.
+func (s *workSession) first(ctx context.Context) error {
+	if sessionhost.Runs(ctx, s.stateDir, s.ID()) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, beginWait)
+	defer cancel()
+	return s.begin(ctx)
 }
 
 // attached is the attachment, made when there is none yet: the session's process is started when it
@@ -126,13 +156,7 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 		return nil, err // it is there, and doesn't answer as it should: it is tried again, with no other beside it
 	}
 	if err != nil && !attachRefused(err) {
-		s.mu.Lock()
-		if !s.fresh { // no process answers under it: it is over, and what is kept of it is its own
-			s.id = sessionhost.NewID()
-		}
-		s.fresh = false
-		s.mu.Unlock()
-		if err = s.start(ctx, s.ID(), s.scope()); err == nil || errors.Is(err, sessionhost.ErrRuns) {
+		if err = s.begin(ctx); err == nil || errors.Is(err, sessionhost.ErrRuns) {
 			w, err = s.connect(ctx, take)
 		}
 	}
@@ -343,6 +367,13 @@ func (s *workSession) untabbedNames() (out []string) {
 
 // gone is why the session isn't this window's any more, nil while it is.
 func (s *workSession) gone() error { _, err := s.now(); return err }
+
+// sayNoSession tells the user why this window has no session, though it was to have one.
+func (h *Host) sayNoSession() {
+	if h.sessionNone != "" {
+		h.p.Post(func() { h.notify(h.trf("autodoc.crew.session_none", h.sessionNone)) })
+	}
+}
 
 // goesOn is that the session goes on without this window, which left it or lost it.
 func (s *workSession) goesOn() bool { _, err := s.now(); return err != nil }
