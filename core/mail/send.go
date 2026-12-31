@@ -253,7 +253,12 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 // received is true, and nothing changes, when the recipient leased or acked it first.
 func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bool, err error) {
 	err = m.store.Write(ctx, func(tx Tx) error {
-		received, handed = false, false
+		received, handed = false, true // until it is known that nothing is left, nobody may send it again
+		// by its id: an adoption meanwhile gave it another recipient
+		d, ok, err := tx.Delivery(d.ID)
+		if err != nil || !ok {
+			return err
+		}
 		takes, err := takesFallbacks(tx, d.Recipient)
 		if err != nil {
 			return err
@@ -271,12 +276,13 @@ func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bo
 		if err != nil {
 			return err
 		}
-		cur, ok, err := tx.DeliveryOf(d.Message, d.Recipient)
+		cur, ok, err := tx.Delivery(d.ID)
 		if err != nil || !ok {
 			return err
 		}
 		received = cur.State == Leased || cur.State == Acked
-		handed = cur.State == Queued || cur.State == Withdrawn && cur.Why == WhyFallback
+		// merged: the recipient had a copy of its own already
+		handed = cur.State == Queued || cur.State == Merged || cur.State == Withdrawn && cur.Why == WhyFallback
 		return nil
 	})
 	return received, handed, err

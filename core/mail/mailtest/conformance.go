@@ -90,6 +90,7 @@ func Run(t *testing.T, h Harness) {
 		{"TheFeedReadsAJobAndItsHost", testTheFeedReadsAJobAndItsHost},
 		{"AReadersUnrungSendWaitsForIt", testAReadersUnrungSendWaitsForIt},
 		{"AnAdmittedSendOutlivesItsRecipientsSession", testAnAdmittedSendOutlivesItsRecipientsSession},
+		{"ASendAdoptedWhileItRingsIsHandedOver", testASendAdoptedWhileItRingsIsHandedOver},
 		{"ANoticeEndsWithItsSession", testANoticeEndsWithItsSession},
 		{"ANoticeDoesNotFollowItsMailToAnotherAgent", testANoticeDoesNotFollowItsMailToAnotherAgent},
 		{"AHostTypesOneNoticeAndTheMailStays", testAHostTypesOneNoticeAndTheMailStays},

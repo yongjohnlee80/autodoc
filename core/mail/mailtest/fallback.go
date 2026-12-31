@@ -1151,3 +1151,45 @@ func testANoticeDoesNotFollowItsMailToAnotherAgent(t *testing.T, h Harness) {
 		t.Fatalf("zed's receive: %+v %v, want the mail", in.Items, err)
 	}
 }
+
+// A send to fire whose mail moves to another agent (an adoption) while its doorbell fails is handed
+// over: it waits there, or is merged into the copy that agent had. The window never sends it again.
+func testASendAdoptedWhileItRingsIsHandedOver(t *testing.T, h Harness) {
+	for _, had := range []bool{false, true} {
+		r := newFallbackRig(t, h)
+		r.reachable()
+		zed, err := r.cm.Register(r.ctx, crew.Registration{Scope: "autodoc:w", Run: r.run, Epoch: r.epoch, Codename: "zed",
+			Kind: r.kind, Workspace: "w", Instance: "z1", Secret: strings.Repeat("z", 40)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var moved error
+		r.bell.mu.Lock()
+		r.bell.err = errors.New("the socket refused")
+		r.bell.during = func() {
+			stored := r.st.Inspect.Deliveries() // before the write: it takes the store's lock
+			moved = r.st.Mail.Write(r.ctx, func(tx mail.Tx) error {
+				var from string
+				for _, d := range stored {
+					from = d.Recipient
+					if had { // zed has a copy of its own
+						d.ID, d.Recipient, d.Seq = "zeds-own", zed.Profile, 1
+						if err := tx.PutDelivery(d); err != nil {
+							return err
+						}
+					}
+				}
+				return r.mm.MergeDeliveries(tx, from, zed.Profile)
+			})
+		}
+		r.bell.mu.Unlock()
+		sent, err := r.mm.SendAsUser(r.ctx, "autodoc:w", r.run, r.epoch, mail.Send{To: []string{"gold"}, Body: "b", Key: "k", Fire: true})
+		if moved != nil || !errors.Is(err, mail.ErrHandedOver) || len(sent.Deliveries) != 1 {
+			t.Fatalf("adopted while it rang (a copy there %v): %+v %v (the move: %v), want handed over", had, sent, err, moved)
+		}
+		want := map[bool]string{false: mail.Queued, true: mail.Merged}[had]
+		if d := r.delivery(sent.Deliveries[0].ID); d.State != want {
+			t.Fatalf("the delivery moved (a copy there %v): %+v, want it %s", had, d, want)
+		}
+	}
+}
