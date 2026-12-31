@@ -3,6 +3,7 @@
 package proctree
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"syscall"
@@ -60,3 +61,6 @@ func (t *Tree) stop(kill bool) {
 
 // close has nothing to let go.
 func (t *Tree) close() {}
+
+// made is Made: core/crew reads /proc or the kernel's table itself.
+func made(int) (string, bool, error) { return "", false, errors.ErrUnsupported }
