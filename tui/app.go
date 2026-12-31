@@ -157,9 +157,13 @@ type Host struct {
 	prefsLoading                   int
 	prefsSetMeanwhile              map[string]string
 	prefsReread                    bool
-	connected                      bool   // to the daemon: the status line shows while not (prefs.go)
-	connecting                     bool   // a Connect is out: one at a time (session.go)
-	projectGen                     uint64 // one more each time another program's project moves (productproject.go)
+	connected                      bool              // to the daemon: the status line shows while not (prefs.go)
+	connecting                     bool              // a Connect is out: one at a time (session.go)
+	published                      map[int]published // the buffers' watchers (bufferwatch.go)
+	telling, tellAgain             bool
+	reading                        *bufferRead // the read that has them told now, if one has
+	tellsBuffers                   bool        // the program runs: the watchers are told from here on (attach)
+	projectGen                     uint64      // one more each time another program's project moves (productproject.go)
 	kbSaid                         saidKB
 	rechecked                      uint64 // the connection whose open files were checked with no workspace entered
 	mismatchOpen, mismatchRecovery bool
@@ -706,6 +710,10 @@ func (h *Host) attach(p *tuidecl.Program) error {
 	// Layout › on the explorer's and the todos' tabs (tilelayout.go)
 	p.Post(h.attachTabViewMenus)
 	p.Post(h.keysChanged) // the user's keymap.xml, read as the program was built: the cards name its keys
+	p.Post(func() {       // the first draft, with the host whole and on its loop; before the store is asked, so before Started
+		h.tellsBuffers = true
+		h.tellBuffers(nil)
+	})
 	p.Post(h.start)
 	p.Post(func() {
 		for _, err := range h.themeCatalog.Problems {

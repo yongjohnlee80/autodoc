@@ -70,7 +70,7 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 	d, r, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, options(), map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
 	sock <- d.sock
 	r.waitWithin(t, "the window holds the session's scope", daemonWait, func() bool {
-		s, _, _ := onLoop3(r)
+		s, _, _ := heldScope(r)
 		return s == "autodoc:session-trial"
 	})
 	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[0]); return err == nil })
@@ -154,7 +154,7 @@ func TestAnotherWindowTakesTheSession(t *testing.T) {
 	}
 	d, one, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, options(), map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
 	sock <- d.sock
-	one.waitWithin(t, "the window holds the session's scope", daemonWait, func() bool { _, _, ok := onLoop3(one); return ok })
+	one.waitWithin(t, "the window holds the session's scope", daemonWait, func() bool { _, _, ok := heldScope(one); return ok })
 	onLoop(one, func() bool { _, err := one.h.agents.StartInstance(one.h.agents.Profiles()[0]); return err == nil })
 	one.waitAgentStarted(t, "scribe")
 	one.waitWithin(t, "its crew session", agentStartWait, func() bool { return len(liveAgents(t, m)) == 1 })
@@ -207,7 +207,7 @@ func TestAgentsOfACrewThatWasLetGo(t *testing.T) {
 	}
 	d, r, _ := runSetupTUIOn(t, agentDir, []agents.AgentProfile{scribe, critic}, "", nil, options(), map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
 	sock <- d.sock
-	r.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := onLoop3(r); return ok })
+	r.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := heldScope(r); return ok })
 	for i, name := range []string{"scribe", "critic"} {
 		onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[i]); return err == nil })
 		r.waitAgentStarted(t, name)
@@ -252,7 +252,7 @@ func TestAgentsOfACrewThatWasLetGo(t *testing.T) {
 	again.End()
 }
 
-func onLoop3(r *running) (scope string, epoch int64, ok bool) {
+func heldScope(r *running) (scope string, epoch int64, ok bool) {
 	onLoop(r, func() bool { scope, epoch, ok = r.h.crew.Held(); return ok })
 	return
 }

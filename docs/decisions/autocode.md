@@ -23,7 +23,8 @@ In the code: `autocode/go.mod`, `autocode/cmd/autocode`, `.github/workflows/rele
 ## Its layout is AutoDoc's, and more
 
 AutoCode's screen is the layout of the AutoDoc it is linked with, and a few pieces put in at named
-places as the program starts. A copy would go stale, and would name commands that the AutoDoc a
+places as the program starts. The menu entries that do nothing in AutoCode yet, the agents' and the
+Inbox's, are left out by name in the same way. A copy would go stale, and would name commands that the AutoDoc a
 release is built on may not have. A place that is gone, or there twice, is an error in the tests and
 at the start.
 
