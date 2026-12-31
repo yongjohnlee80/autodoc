@@ -301,7 +301,11 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = again()
-	s.shows("open a project", root, "up-42")
+	s.shows("open a project", "The folder ") // is gone: the path takes more than a line
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
+	s.lacks("open a project")
+	s.types(" `")
+	s.shows("up-42")
 	s.end()
 	if out := cli("end", "the greeter"); !strings.Contains(out, "the greeter has ended") || len(running(t)) != 0 {
 		t.Errorf("ended: %q, and %v run", out, running(t))
