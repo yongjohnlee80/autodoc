@@ -246,10 +246,21 @@ func launchProduct(ctx context.Context, o LaunchOptions) error {
 		return p.installed().version(ctx)
 	}
 	opts.AboutInfo = AboutInfo{Version: o.Version, BuildDate: o.BuildDate, Config: p.ConfigDir, Plugins: filepath.Join(p.ConfigDir, "plugins")}
+	none := ""
+	if opts.work, err = p.workSession(o.Session); err != nil {
+		return err
+	}
+	if opts.work != nil {
+		opts.sessionDir = p.StateDir
+		if err := opts.work.first(ctx); err != nil {
+			opts.work, none = nil, err.Error()
+		}
+	}
 	host, err := New(productSession(p), productOptions(opts, p))
 	if err != nil {
 		return err
 	}
+	host.sessionNone = none
 	return host.Run(ctx)
 }
 

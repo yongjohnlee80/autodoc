@@ -186,7 +186,7 @@ func (h *Host) sessionsKnown(ctx context.Context) ([]store.WorkSession, error) {
 	if h.sessionDir != "" {
 		_ = sessionhost.ReportLeft(ctx, h.sessionDir, h.session) // tried again at the next listing
 	}
-	v, err := h.session.Call(ctx, "session.list", agents.HostProduct)
+	v, err := h.session.Call(ctx, "session.list", h.programName())
 	if err != nil {
 		return nil, err
 	}
@@ -206,12 +206,20 @@ func (h *Host) sessionsKnown(ctx context.Context) ([]store.WorkSession, error) {
 	return out, nil
 }
 
+// programName is the program whose sessions this window lists: AutoDoc's or another's own.
+func (h *Host) programName() string {
+	if h.product != nil {
+		return h.product.Name
+	}
+	return agents.HostProduct
+}
+
 // ownRow is this window's session, which the daemon isn't told of while it is empty; nil for none.
 func (h *Host) ownRow() *store.WorkSession {
 	if h.work == nil || !h.ownSession(h.work.ID()) {
 		return nil
 	}
-	return &store.WorkSession{ID: h.work.ID(), Product: agents.HostProduct, Name: h.sessionName, Workspace: h.ws, WorkspaceUID: h.wsUID,
+	return &store.WorkSession{ID: h.work.ID(), Product: h.programName(), Name: h.sessionName, Workspace: h.ws, WorkspaceUID: h.wsUID,
 		State: store.WorkLive, LastAttached: time.Now().UnixNano()}
 }
 

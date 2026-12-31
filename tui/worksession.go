@@ -34,6 +34,7 @@ const AskSession = "?"
 // attach may take a while, and run off the loop.
 type workSession struct {
 	stateDir string
+	product  string                                     // whose windows may attach
 	start    func(ctx context.Context, id string) error // starts its process
 	from     sessionFrom                                // whose layout it opens with; its own when none is named
 	choose   bool                                       // the user is asked for another, when one is live. The loop's
@@ -86,7 +87,7 @@ func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, err
 		}
 		args = append(args, "--session-agents", agentDir)
 	}
-	return &workSession{id: id, fresh: choose, stateDir: stateDir, choose: choose, start: func(ctx context.Context, id string) error {
+	return &workSession{id: id, fresh: choose, stateDir: stateDir, product: agents.HostProduct, choose: choose, start: func(ctx context.Context, id string) error {
 		return sessionhost.Start(ctx, sessionhost.Launch{Exe: exe, Args: append(slices.Clone(args), "--session-host", id),
 			StateDir: stateDir, Session: id, Product: agents.HostProduct})
 	}}, nil
@@ -188,7 +189,7 @@ const leaving = 2 * time.Second
 
 func (s *workSession) connect(ctx context.Context, take bool) (*sessionhost.Window, error) {
 	for end := time.Now().Add(leaving); ; {
-		w, err := sessionhost.Connect(ctx, s.stateDir, s.ID(), agents.HostProduct, take, nil)
+		w, err := sessionhost.Connect(ctx, s.stateDir, s.ID(), cmp.Or(s.product, agents.HostProduct), take, nil)
 		if !errors.Is(err, sessionhost.ErrBusy) || time.Now().After(end) {
 			return w, err
 		}

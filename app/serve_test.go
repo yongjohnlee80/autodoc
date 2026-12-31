@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -621,6 +622,11 @@ func TestMain(m *testing.M) {
 	lateWakers = nil
 	if how := os.Getenv(badStandbyEnv); how != "" {
 		badStandby(how) // a next daemon that never gets ready (standby_test.go)
+	}
+	if slices.Contains(os.Args, tui.SessionStateFlag) { // a session's process, whose environment is cleared
+		_ = os.Setenv("AUTODOC_TEST_MAIN", "1") // for the autodoc it asks, this binary again
+		code, _ := ProductSession(context.Background(), "standin", os.Args[1:], os.Stderr)
+		os.Exit(code)
 	}
 	if os.Getenv("AUTODOC_TEST_MAIN") == "1" {
 		// with the arguments the spawn gave: --serve --config <file>; or a cell's (runWindow)
