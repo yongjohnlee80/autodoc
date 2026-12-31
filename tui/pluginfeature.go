@@ -401,7 +401,7 @@ func (c core) Theme() string                            { return c.h.theme }
 // ReadAbsolute and WriteAbsolute are a file anywhere on the daemon's disk, by its absolute path:
 // the host's readFile and writeFile (file.read, file.write) for a feature, as {content, version}.
 func (c core) ReadAbsolute(ctx context.Context, path string) ([]byte, string, error) {
-	res, err := c.h.readFile(ctx, "", path, false)
+	res, err := c.h.readOutside(ctx, path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -410,7 +410,7 @@ func (c core) ReadAbsolute(ctx context.Context, path string) ([]byte, string, er
 	return b, feature.Str(m, "version"), nil
 }
 func (c core) WriteAbsolute(ctx context.Context, path string, content []byte, version string) (string, error) {
-	res, err := c.h.writeFile(ctx, "", path, content, version, false)
+	res, err := c.h.writeOutside(ctx, path, content, version)
 	if err != nil {
 		return "", err
 	}
