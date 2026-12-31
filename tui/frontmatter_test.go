@@ -116,7 +116,7 @@ func TestAFileFromAnotherWorkspaceIsCheckedAgainstItsOwnSchema(t *testing.T) {
 	mu.Lock()
 	before = len(checkedIn)
 	mu.Unlock()
-	r.h.p.Post(func() { r.h.saved("finance", map[string]any{"schema": suggestedSchema}) })
+	r.h.p.Post(func() { r.h.saved(r.h.wsHeld("finance"), map[string]any{"schema": suggestedSchema}) })
 	r.s.WaitFor(t, "the memo checked for finance's new schema", func(string) bool {
 		mu.Lock()
 		defer mu.Unlock()
