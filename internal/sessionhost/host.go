@@ -50,6 +50,11 @@ type Host struct {
 	conns     map[net.Conn]bool
 	idle      *time.Timer
 	done      chan struct{} // closed once the host is to end
+
+	// alive counts the programs, each from before its start until nothing of it is left, whoever has
+	// or had its terminal: the host ends after the last. It is added to only with mu held and the
+	// host not ending, so never once finish waits.
+	alive sync.WaitGroup
 }
 
 // attachment is one window's hold of the session. What it orders is taken only while the host's at
@@ -137,7 +142,9 @@ func (h *Host) Serve(ln net.Listener) error {
 	}
 }
 
-// finish hangs up what still runs, all at once, and waits for it.
+// finish hangs up what still runs, all at once, and waits for it: for what a window closed just before
+// too, and for a start that is still under way. A program that ignores the hang-up is killed only after
+// a grace period, which this process must be there for.
 func (h *Host) finish() {
 	h.mu.Lock()
 	var all []*held
@@ -148,15 +155,13 @@ func (h *Host) finish() {
 		_ = c.Close()
 	}
 	h.mu.Unlock()
-	var wg sync.WaitGroup
 	for _, t := range all {
-		wg.Add(1)
 		go func() {
-			defer wg.Done()
+			defer h.alive.Done()
 			t.hangUp()
 		}()
 	}
-	wg.Wait()
+	h.alive.Wait()
 }
 
 func (h *Host) end() {
@@ -357,7 +362,8 @@ func (h *Host) order(a *attachment, f frame) bool {
 		if f.read(&o) != nil {
 			return false
 		}
-		return h.open(a, o)
+		go h.open(a, o) // a slow start holds up nothing else that the window says
+		return true
 	case kindCrew:
 		var ask crewAsk
 		if f.read(&ask) != nil {
@@ -374,22 +380,26 @@ func (h *Host) order(a *attachment, f frame) bool {
 	h.holding(a, func() {
 		t := h.terminals[f.term]
 		if t == nil {
+			if f.kind == kindShow { // or its mirror would wait for it as long as the window has the session
+				a.out.send(told(kindEnded, f.term, ended{Code: -1}))
+			}
 			return
 		}
 		switch f.kind {
 		case kindShow:
 			f := a.out.feed(t)
-			t.jobs.ask(func(e *errands) { e.show = f })
+			t.jobs.ask(t, func(e *errands) { e.show = f })
 		case kindInput:
 			t.in.add(f.body)
 		case kindResize:
 			var s size
 			if f.read(&s) == nil {
-				t.jobs.ask(func(e *errands) { e.size = &s })
+				t.jobs.ask(t, func(e *errands) { e.size = &s })
 			}
 		case kindClose:
 			delete(h.terminals, f.term)
 			go func() { // the hang-up has a grace period
+				defer h.alive.Done()
 				t.hangUp()
 				h.look()
 			}()
@@ -400,15 +410,16 @@ func (h *Host) order(a *attachment, f frame) bool {
 
 // open starts a program for a's window. Starting takes time, so it is done without the lock; one that
 // has started when the window has the session no more is hung up again, and was never the session's.
-func (h *Host) open(a *attachment, o opening) bool {
+func (h *Host) open(a *attachment, o opening) {
 	var id uint32
-	if !h.holding(a, func() { h.last++; id = h.last }) {
-		return true
+	if !h.holding(a, func() { h.last++; id = h.last; h.alive.Add(1) }) {
+		return
 	}
 	t, err := startTerminal(id, o.Plan, h.opts.start)
 	if err != nil {
+		h.alive.Done()
 		a.out.send(told(kindOpened, 0, opened{No: o.No, Err: err.Error()}))
-		return true
+		return
 	}
 	kept := h.holding(a, func() {
 		h.terminals[id] = t
@@ -416,8 +427,9 @@ func (h *Host) open(a *attachment, o opening) bool {
 		a.out.send(told(kindOpened, id, opened{No: o.No}))
 	})
 	if !kept {
+		defer h.alive.Done()
 		t.hangUp()
-		return true
+		return
 	}
 	go func() {
 		<-t.done
@@ -426,5 +438,4 @@ func (h *Host) open(a *attachment, o opening) bool {
 		}
 		h.look()
 	}()
-	return true
 }

@@ -1,6 +1,8 @@
 package agents
 
 import (
+	"errors"
+
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/golib/tui/widget/terminal"
 )
@@ -32,13 +34,15 @@ func hostedOf(i *AgentInstance) HostedAgent {
 // Rejoin gives each agent that runs in the session its tab again, on the loop. One whose profile is
 // gone is left running and said: nobody but the user ends it.
 func (a *Agents) Rejoin(running []RunningAgent) {
-	panel, err := a.Runtime()
-	if err != nil {
-		if len(running) > 0 {
-			a.c.Keep(err)
-		}
+	if len(running) == 0 {
 		return
 	}
+	panel, err := a.Runtime()
+	if err != nil {
+		a.c.Keep(err)
+		return
+	}
+	a.c.OpenDrawer("agent") // a tab starts nothing, and shows nothing, before its panel is there
 	for _, r := range running {
 		if a.stopping || a.instances[r.Codename] != nil {
 			continue
@@ -66,15 +70,29 @@ func (a *Agents) Rejoin(running []RunningAgent) {
 		a.instanceOrder = append(a.instanceOrder, p.Codename)
 		a.republishLaunch(instance)
 		a.start(panel, instance, func(err error) {
-			instance.show = nil // a next start is one
-			a.republishLaunch(instance)
-			if err != nil {
+			if errors.Is(err, ErrAgentStale) {
+				return
+			}
+			if err != nil { // its next start shows it still: the program runs, and a second one must not
 				a.c.Notify(a.c.Trf("autodoc.crew.tab_not_shown", p.Name, err.Error()))
 				return
 			}
+			instance.show = nil // from now on a start is one
+			a.republishLaunch(instance)
 			instance.session = r.Session
 			a.listAgents()
 		})
 	}
 	a.listAgents()
+}
+
+// RunningCodenames are the agents whose program runs, in the order of their tabs.
+func (a *Agents) RunningCodenames() []string {
+	var out []string
+	for _, code := range a.instanceOrder {
+		if i := a.instances[code]; i != nil && i.running {
+			out = append(out, code)
+		}
+	}
+	return out
 }

@@ -84,7 +84,10 @@ type Launch struct {
 	StateDir string
 	Session  string
 	Product  string
-	Environ  []string // what the host's own few variables are taken from (CleanEnviron); nil is this process's
+	// Shared, when not nil, is told that the host has no memory group of its own, and why: it is in
+	// this process's, or in that of whoever started it. The host's log says it too.
+	Shared  func(why error)
+	Environ []string // what the host's own few variables are taken from (CleanEnviron); nil is this process's
 }
 
 // ErrRuns is a start of a session that has its host already.
@@ -109,10 +112,20 @@ func Start(ctx context.Context, l Launch) error {
 	}
 	argv := append([]string{l.Exe}, l.Args...)
 	if apart := proctree.Apart(l.Product+"-session-"+l.Session, argv); apart != nil {
-		if err := l.start(ctx, apart); err == nil || ctx.Err() != nil {
+		err := l.start(ctx, apart)
+		if err == nil || ctx.Err() != nil {
 			return err
 		}
-		// no systemd answers for this user, as in a container: the host is as good, short of its own scope
+		// no systemd answers for this user, as in a container, or it refuses: the host is as good, but
+		// for its scope
+		why := fmt.Errorf("it runs in the memory group it was started from: %w", err)
+		if log, err := os.OpenFile(logPath(l.StateDir, l.Session), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			_, _ = fmt.Fprintln(log, why)
+			_ = log.Close()
+		}
+		if l.Shared != nil {
+			l.Shared(why)
+		}
 	}
 	return l.start(ctx, argv)
 }

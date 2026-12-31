@@ -152,10 +152,10 @@ type refusal struct {
 // Plan is a program to start, as the window worked it out. Env is all of its environment.
 type Plan struct {
 	Label string   `json:"label"`
-	Path  string   `json:"path"`
-	Args  []string `json:"args,omitempty"`
-	Env   []string `json:"env"`
-	Dir   string   `json:"dir"`
+	Path  string   `json:"-"` // planBytes
+	Args  []string `json:"-"` // planBytes
+	Env   []string `json:"-"` // planBytes
+	Dir   string   `json:"-"` // planBytes
 	Rows  int      `json:"rows"`
 	Cols  int      `json:"cols"`
 	// Crew is the agent's crew session, "" for none: the host tells the daemon when the program ends.
@@ -184,6 +184,53 @@ type crewAnswer struct {
 	Result any    `json:"result,omitempty"`
 	Code   int64  `json:"code,omitempty"` // the daemon's; 0 with Err is that no answer came
 	Err    string `json:"err,omitempty"`
+}
+
+// planBytes is a Plan as it goes over the connection: a path, an argument or a variable is any bytes,
+// and JSON's text would change those that are no UTF-8.
+type planBytes struct {
+	Path []byte   `json:"path"`
+	Args [][]byte `json:"args,omitempty"`
+	Env  [][]byte `json:"env"`
+	Dir  []byte   `json:"dir"`
+}
+
+type planRest Plan // without its methods
+
+type planWire struct {
+	planRest
+	planBytes
+}
+
+func bytesOf(all []string) [][]byte {
+	out := make([][]byte, len(all))
+	for i, s := range all {
+		out[i] = []byte(s)
+	}
+	return out
+}
+
+func stringsOf(all [][]byte) []string {
+	out := make([]string, len(all))
+	for i, b := range all {
+		out[i] = string(b)
+	}
+	return out
+}
+
+func (p Plan) MarshalJSON() ([]byte, error) {
+	w := planWire{planRest(p), planBytes{Path: []byte(p.Path), Args: bytesOf(p.Args), Env: bytesOf(p.Env), Dir: []byte(p.Dir)}}
+	return json.Marshal(w)
+}
+
+func (p *Plan) UnmarshalJSON(b []byte) error {
+	var w planWire
+	if err := json.Unmarshal(b, &w); err != nil {
+		return err
+	}
+	*p = Plan(w.planRest)
+	p.Path, p.Args, p.Env, p.Dir = string(w.planBytes.Path), stringsOf(w.planBytes.Args), stringsOf(w.planBytes.Env), string(w.planBytes.Dir)
+	return nil
 }
 
 // opening is a Plan with the number its answer carries.
