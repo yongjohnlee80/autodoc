@@ -1383,6 +1383,10 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>세션 %1의 프로세스가 끝났고, 에이전트도 함께 끝났습니다.</translation>
     </message>
+    <message id="autodoc.crew.session_shell">
+        <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
+        <translation>이 세션에서 터미널 하나가 계속 실행 중입니다. 터미널 패널을 열면 볼 수 있습니다.</translation>
+    </message>
     <message id="autodoc.crew.session_shells">
         <source>%1 terminals run on in this session. Open the terminal panel to see them.</source>
         <translation>이 세션에서 터미널 %1개가 계속 실행 중입니다. 터미널 패널을 열면 볼 수 있습니다.</translation>

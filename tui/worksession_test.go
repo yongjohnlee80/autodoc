@@ -55,7 +55,8 @@ func heldSession(t *testing.T, sock <-chan string) (ws func() *workSession, over
 // keys. Closing it there ends it, and its crew session.
 func TestAgentsOutliveTheirWindow(t *testing.T) {
 	heardDir, agentDir := t.TempDir(), agentsFolder(t)
-	profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, heardDir), "scribe")}}
+	agent := hearingAgent(t, heardDir)
+	profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(agent, "scribe")}, {Name: "Critic", Codename: "critic", Command: agentCall(agent, "critic")}}
 	mem := crewtest.NewMem(time.Now)
 	m := crew.New(mem)
 	sock := make(chan string, 1)
@@ -114,6 +115,13 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 	r.keys(t, decltest.Type("hello again")...)
 	r.waitWithin(t, "what is typed", agentStartWait, func() bool { return strings.Contains(heardRaw(heardDir, "scribe"), "hello again") })
 
+	// and an agent that this window starts itself, in the same crew scope and epoch
+	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[1]); return err == nil })
+	r.waitWithin(t, "a second agent, in the crew", agentStartWait, func() bool { return len(liveAgents(t, m)) == 2 })
+	r.waitAgentStarted(t, "critic")
+	if err := onLoop(r, func() error { return r.h.agents.RemoveInstance("critic") }); err != nil {
+		t.Fatal(err)
+	}
 	if err := onLoop(r, func() error { return r.h.agents.RemoveInstance("scribe") }); err != nil {
 		t.Fatal(err)
 	}
@@ -181,48 +189,67 @@ func TestAnotherWindowTakesTheSession(t *testing.T) {
 	two.waitWithin(t, "the session's end said", daemonWait, func() bool { return two.noticed("The process of the session trial has ended") })
 }
 
-// TestAShellOutlivesItsWindow: with what it was doing, and it is back once the next window opens its
-// terminal panel, not before. Closed there, it is gone.
-func TestAShellOutlivesItsWindow(t *testing.T) {
+// TestAgentsOfACrewThatWasLetGo have their tabs in the next window all the same, and a start of one that
+// runs shows it, and never a second one.
+func TestAgentsOfACrewThatWasLetGo(t *testing.T) {
+	heardDir, agentDir := t.TempDir(), agentsFolder(t)
+	agent := hearingAgent(t, heardDir)
+	scribe := agents.AgentProfile{Name: "Scribe", Codename: "scribe", Command: agentCall(agent, "scribe")}
+	critic := agents.AgentProfile{Name: "Critic", Codename: "critic", Command: agentCall(agent, "critic")}
 	m := crew.New(crewtest.NewMem(time.Now))
 	sock := make(chan string, 1)
 	session, _ := heldSession(t, sock)
 	options := func() Options {
-		return Options{seams: seamsWithEnv(t, nil, "PATH="+programsPath(), "SHELL=/bin/sh", "PS1=$ "), work: session()}
+		s := seamsWithEnv(t, nil, "PATH="+programsPath())
+		s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+		s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
+		return Options{seams: s, work: session()}
 	}
-	agentDir := agentsFolder(t)
-	d, r, _ := runSetupTUIOn(t, agentDir, nil, "", nil, options(), map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
+	d, r, _ := runSetupTUIOn(t, agentDir, []agents.AgentProfile{scribe, critic}, "", nil, options(), map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
 	sock <- d.sock
-	onLoop(r, func() bool { r.h.terminals.openTerminalPanel(); return true })
-	r.waitWithin(t, "the shell", agentStartWait, func() bool { return strings.Contains(r.s.String(), "$") })
-	r.keys(t, append(decltest.Type("left=over; echo said $((40+2))"), enter())...)
-	r.waitWithin(t, "its answer", agentStartWait, func() bool { return strings.Contains(r.s.String(), "said 42") })
+	r.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := onLoop3(r); return ok })
+	for i, name := range []string{"scribe", "critic"} {
+		onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[i]); return err == nil })
+		r.waitAgentStarted(t, name)
+	}
+	r.waitWithin(t, "their crew sessions", agentStartWait, func() bool { return len(liveAgents(t, m)) == 2 })
 	onLoop(r, func() bool { r.h.p.Quit(); return true })
 	<-r.s.Quit()
 	r.h.reg.Stopped()
-
+	if err := m.LetGo(context.Background(), "autodoc:session-trial", 1); err != nil {
+		t.Fatal(err)
+	}
+	// the critic's profile is gone meanwhile
+	if err := d.db.SetPreference(context.Background(), agents.PrefAgentProfiles, agents.AgentProfilesJSON([]agents.AgentProfile{scribe})); err != nil {
+		t.Fatal(err)
+	}
 	opt := options()
 	opt.AgentDir, opt.ConfigPath = agentDir, agentConfig
 	r = runTUI(t, NewSession(d.sock, nil), opt)
 	r.connected(t)
-	r.waitWithin(t, "word of the shell", daemonWait, func() bool { return r.noticed("1 terminals run on in this session") })
-	if strings.Contains(r.s.String(), "said 42") {
-		t.Error("the terminal panel opened by itself")
+	r.waitWithin(t, "the scribe's tab", agentStartWait, func() bool { return len(onLoop(r, r.h.agents.RunningCodenames)) == 1 })
+	r.waitAgentStarted(t, "scribe")
+	r.waitWithin(t, "word of the critic", daemonWait, func() bool { return r.noticed("critic still runs in this session") })
+	terminals := func() int { w, _ := r.h.work.now(); return len(w.Terminals()) }
+	if n := terminals(); n != 2 {
+		t.Fatalf("the session has %d terminals", n)
 	}
-	onLoop(r, func() bool { r.h.terminals.openTerminalPanel(); return true })
-	r.waitWithin(t, "the shell as it was", agentStartWait, func() bool { return strings.Contains(r.s.String(), "said 42") })
-	r.keys(t, append(decltest.Type("echo still $left"), enter())...)
-	r.waitWithin(t, "the same shell", agentStartWait, func() bool { return strings.Contains(r.s.String(), "still over") })
-	if n := onLoop(r, func() int { p, _ := r.h.terminals.panel(); return len(p.Tabs()) }); n != 1 {
-		t.Errorf("the panel has %d tabs", n)
+	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(critic); return err == nil }) // its profile is back
+	r.waitWithin(t, "the critic's tab", agentStartWait, func() bool { return len(onLoop(r, r.h.agents.RunningCodenames)) == 2 })
+	r.waitAgentStarted(t, "critic")
+	w, err := r.h.work.now()
+	if err != nil {
+		t.Fatal(err)
 	}
-	r.keys(t, append(decltest.Type("exit"), enter())...)
-	r.waitWithin(t, "its end", agentStartWait, func() bool {
-		return onLoop(r, func() bool { p, _ := r.h.terminals.panel(); return len(p.Tabs()) == 0 })
-	})
-	if w, err := r.h.work.now(); err == nil {
-		w.End()
+	w.Leave()
+	again, err := sessionhost.Connect(context.Background(), r.h.work.stateDir, "trial", agents.HostProduct, true, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if ts := again.Terminals(); len(ts) != 2 {
+		t.Errorf("a second copy was started: %+v", ts)
+	}
+	again.End()
 }
 
 func onLoop3(r *running) (scope string, epoch int64, ok bool) {

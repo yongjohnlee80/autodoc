@@ -624,9 +624,12 @@ func newHost(session *Session, opt Options) *Host {
 		h.seams.agentHosted, h.terminals.work = h.work.run, h.work
 		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }
 		h.agents.GoOn = sessionCore{core{h}, h.work}.SessionGoesOn
-		hooks.OnClaim = func() {
-			h.crewInbox.RecheckFallbacks()
-			h.rejoinAgents()
+		h.work.joined = func() { core{h}.Post(h.rejoinAgents) }
+		h.agents.Untabbed = func(codename string) (agents.RunningAgent, bool) {
+			if r := h.work.untabbed(codename); len(r) > 0 {
+				return r[0], true
+			}
+			return agents.RunningAgent{}, false
 		}
 		h.crew = crew.NewHost(sessionCore{core{h}, h.work}, h.seams.env, opt.AgentDir, hooks)
 	} else {
@@ -793,12 +796,16 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 // read their profiles, whichever comes last.
 func (h *Host) rejoinAgents() {
 	if h.work != nil && h.luaPrefsRead {
-		h.agents.Rejoin(h.work.running())
+		h.work.stillUntabbed(h.agents.Rejoin(h.work.untabbed("")))
 		if n := h.work.waitingShells(); n > 0 {
 			if h.panelOpen["terminal"] {
 				h.terminals.rejoin()
 			} else {
-				h.notify(h.trf("autodoc.crew.session_shells", n))
+				if n == 1 {
+					h.notify(h.tr("autodoc.crew.session_shell"))
+				} else {
+					h.notify(h.trf("autodoc.crew.session_shells", n))
+				}
 			}
 		}
 	}

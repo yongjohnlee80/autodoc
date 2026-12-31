@@ -1415,6 +1415,10 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>The process of the session %1 has ended, and its agents with it.</translation>
     </message>
+    <message id="autodoc.crew.session_shell">
+        <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
+        <translation>A terminal runs on in this session. Open the terminal panel to see it.</translation>
+    </message>
     <message id="autodoc.crew.session_shells">
         <source>%1 terminals run on in this session. Open the terminal panel to see them.</source>
         <translation>%1 terminals run on in this session. Open the terminal panel to see them.</translation>
