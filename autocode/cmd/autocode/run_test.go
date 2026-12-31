@@ -244,7 +244,7 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	s.firstRun()
 	s.shows("greeter/", "bee.txt")
 	s.types(" `")
-	s.shows("$")
+	s.until("prompt", func(at string) bool { return strings.Contains(at, "│$") || strings.Contains(at, "│#") }) // root's is #
 	s.types("echo up-$((40+2))")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEnter})
 	s.shows("up-42")
