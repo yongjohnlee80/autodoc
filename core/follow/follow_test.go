@@ -75,15 +75,26 @@ func (m *model) fail(err error) {
 }
 
 func (m *model) Touch(p string) {
+	m.mu.Lock()
+	m.touched[p]++
+	m.mu.Unlock()
+	m.look(p, 0)
+}
+
+// look reads p, whose reads failed so many times before. One that fails is unknown: what is indexed stays, and
+// p is read again later, as the indexer does (core/index, RetryDelay). Windows refuses to open a file that is
+// being made, a symlink above all, and no event tells when it is there.
+func (m *model) look(p string, failed int) {
 	fi, err := m.fsys.Stat(context.Background(), p)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.touched[p]++
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		delete(m.docs, p)
 	case err != nil:
-		// unknown: keep what is indexed
+		if failed < 50 { // a second: a test whose reads fail for good doesn't leave this running
+			time.AfterFunc(20*time.Millisecond, func() { m.look(p, failed+1) })
+		}
 	case !fi.IsRegular() || !match(p):
 		delete(m.docs, p)
 	default:
