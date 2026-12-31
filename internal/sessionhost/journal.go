@@ -29,6 +29,9 @@ type Facts struct {
 	WorkspaceUID string `json:"workspace_uid"`
 	Workspace    string `json:"workspace"`
 	Folder       string `json:"folder"`
+	// Used is that the session is worth a place in the list though nothing has run in it: a file is open,
+	// or the user named it.
+	Used bool `json:"used,omitempty"`
 }
 
 // record is a session as it is reported.
@@ -66,7 +69,9 @@ type journal struct {
 	mu      sync.Mutex
 	rec     record
 	store   string // the store whose daemon is told, "" while none was: no other is
-	told    bool   // a window said its facts: before that there is nothing to call the session by
+	named   bool   // a window said its facts: before that there is nothing to call the session by
+	used    bool   // something ran in it, or a window said that it is used
+	told    bool   // both: only then is the daemon told of it, so an empty one leaves nothing in the list
 	changed bool   // rec isn't reported as it is
 	last    int64
 	waits   []event
@@ -122,8 +127,22 @@ func (j *journal) add(what, who, detail string) {
 	e := event{No: j.last, At: time.Now().UnixNano(), What: what, Who: text(who, 500), Detail: text(detail, 500)}
 	j.waits = append(j.waits, e)
 	j.write(line{Event: &e})
+	if strings.HasSuffix(what, "_started") {
+		j.used = true
+		j.settle()
+	}
 	j.mu.Unlock()
 	j.wake()
+}
+
+// settle has the daemon told from now on, once the session is named and used. The lock is held.
+func (j *journal) settle() {
+	if j.told || !j.named || !j.used {
+		return
+	}
+	j.told, j.changed = true, true
+	rec := j.rec
+	j.write(line{Session: &rec})
 }
 
 // text is s as the daemon keeps one.
@@ -142,7 +161,8 @@ func (j *journal) tell(f Facts) {
 	}
 	f.Name, f.Workspace, f.WorkspaceUID, f.Folder = text(f.Name, 500), text(f.Workspace, 500), text(f.WorkspaceUID, 500), text(f.Folder, 4000)
 	j.mu.Lock()
-	first, was := !j.told, j.rec.Facts
+	first, was, used := !j.named, j.rec.Facts, f.Used
+	f.Used = false // it is of the journal, not of what is kept
 	if !first {
 		f.Name = was.Name
 	}
@@ -151,11 +171,13 @@ func (j *journal) tell(f Facts) {
 	}
 	j.rec.Facts = f
 	moved := !first && (was.WorkspaceUID != f.WorkspaceUID || was.Workspace != f.Workspace || was.Folder != f.Folder)
-	if first || moved {
-		j.told, j.changed = true, true
+	j.named, j.used = true, j.used || used
+	if j.told && moved {
+		j.changed = true
 		rec := j.rec
 		j.write(line{Session: &rec})
 	}
+	j.settle()
 	j.mu.Unlock()
 	if moved {
 		j.add("workspace_changed", "", f.Workspace)
@@ -329,7 +351,7 @@ func readJournal(path string) (*journal, error) {
 			j.store = l.Store
 		case l.Session != nil:
 			j.rec, j.changed = *l.Session, true
-			j.told = j.rec.Name != ""
+			j.told = j.rec.Name != "" // written once it was named and used
 		case l.Event != nil:
 			j.waits = append(j.waits, *l.Event)
 			j.last = l.Event.No

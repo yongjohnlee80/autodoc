@@ -537,13 +537,22 @@ func (h *Host) tellSession() {
 		return
 	}
 	if w, _ := h.work.now(); w != nil {
+		used := h.sessionUsed == h.work.ID()
 		name := h.ws + ", " + time.Now().Format("2 Jan 15:04")
 		defer h.layOut() // the workspace is entered, maybe last of all
-		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID})
+		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID, Used: used})
 		if id := h.work.ID(); h.sessionNamed != id { // another process's is another session, with a name of its own
 			h.sessionNamed, h.sessionName = id, ""
 			h.learnSessionName(name)
 		}
+	}
+}
+
+// useSession says that the session is used: from then on the daemon knows it, and lists it.
+func (h *Host) useSession() {
+	if id := h.work.ID(); h.sessionUsed != id {
+		h.sessionUsed = id
+		h.tellSession()
 	}
 }
 

@@ -544,6 +544,9 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 		if prev != nil && prev.Doc != docKey(feature.FileRef{WS: ws, Path: p}) {
 			h.jumps.Push(*prev) // a jump: the place left, once the new document is shown
 		}
+		f := h.layoutComing[b]
+		back := f.Path == p && (f.WS == ws || f.UID != "" && f.UID == h.uidOf(ws)) // a session brings it back: nobody opened it now
+		delete(h.layoutComing, b)
 		h.show(b, ws, p, a.content, a.version, raw) // the recent files note it (recent.go: Shown)
 		if b == h.active {
 			h.land(land, feature.FileRef{WS: ws, Path: p}, a.content)
@@ -552,7 +555,9 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 		if ws == "" && !h.inProject(p) {
 			h.notify(h.trf("autodoc.notice.files.it_is_in_no_workspace_no_search_links_backlinks", p))
 		}
-		h.focusEditor()
+		if !back { // else the keyboard stays where it is: in an agent, say, whose panel the page would cover
+			h.focusEditor()
+		}
 	})
 }
 

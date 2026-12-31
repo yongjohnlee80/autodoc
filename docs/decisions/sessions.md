@@ -138,6 +138,10 @@ session; the row is what is known of it, also after it ended.
 - **Only the daemon writes to the store.** The process sends, as every client does.
 - **A session is lost** when its process is known to be dead and never said that it ended: another boot,
   or no such process. One that was taken for lost and speaks is live again.
+- **An empty session is not kept.** The daemon hears of one once something ran in it, a file was open, or the
+  user named it. So the list holds what somebody may look for.
+- **Two of one name are told apart** by a number: a name is made from the minute, and `autodoc session` takes
+  names.
 - **The name is the user's.** It is made from the workspace and the time, and a report never changes it.
 - **Sessions are kept for good, events for as long as `[sessions] keep_events` says,** 90 days unless it is
   set. A live session's events never go.
