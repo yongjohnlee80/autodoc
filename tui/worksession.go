@@ -147,10 +147,6 @@ func (s *workSession) leave() {
 	}
 }
 
-// relayed are the verbs whose params begin with the scope, the run token and the epoch: the session's
-// process puts its own there.
-var relayed = []string{"crew.register", "crew.exit", "mail.fallbacks", "mail.fallback_done", "inbox.send"}
-
 // call is a crew verb of the window's, done as the session's; ok is false for one that isn't.
 func (s *workSession) call(ctx context.Context, verb string, params []any) (v any, err error, ok bool) {
 	switch {
@@ -182,10 +178,12 @@ func (s *workSession) call(ctx context.Context, verb string, params []any) (v an
 		return map[string]any{}, nil, true
 	case verb == "crew.release": // the session goes on
 		return map[string]any{}, nil, true
-	case slices.Contains(relayed, verb) && len(params) >= 3:
-		params = params[3:]
-	case (verb == "crew.adopt" || verb == "crew.discard") && len(params) == 4: // from, to, run, epoch
+	case !slices.Contains(sessionhost.CrewVerbs, verb):
+		return nil, nil, false
+	case sessionhost.NamesOther(verb) && len(params) == 4: // from, to, run, epoch
 		params = params[:1]
+	case len(params) >= 3: // scope, run, epoch: the session's process puts its own there
+		params = params[3:]
 	default:
 		return nil, nil, false
 	}

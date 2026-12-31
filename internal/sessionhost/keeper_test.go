@@ -25,6 +25,7 @@ type played struct {
 	store    string
 	lose     int // so many answers are lost, after the daemon did what was asked
 	claims   int
+	asked    []any // the last crew.adopt or inbox.forward, as it came
 }
 
 func (d *played) set(fn func()) { d.mu.Lock(); defer d.mu.Unlock(); fn() }
@@ -83,6 +84,8 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 		out = map[string]any{"session": r.Session, "profile": r.Profile}
 	case "crew.exit":
 		err = d.m.Exit(ctx, str(0), str(1), epoch, str(3), str(4))
+	case "crew.adopt", "inbox.forward":
+		d.set(func() { d.asked = append([]any{verb}, p...) })
 	case "crew.release":
 		err = d.m.Release(ctx, str(0), str(1), epoch)
 	default:

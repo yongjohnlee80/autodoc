@@ -177,7 +177,7 @@ func (k *keeper) call(ctx context.Context, verb string, params ...any) (any, err
 		return nil, ErrCrewAway
 	}
 	params = append([]any{k.scope, k.run, epoch}, params...)
-	if (verb == "crew.adopt" || verb == "crew.discard") && len(params) == 4 { // these name the other scope first
+	if NamesOther(verb) && len(params) == 4 { // these name the other scope first
 		params = []any{params[3], k.scope, k.run, epoch}
 	}
 	v, err := k.d.Call(ctx, verb, params...)

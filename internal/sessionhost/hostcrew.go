@@ -10,9 +10,16 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/crew"
 )
 
-// crewVerbs are the crew's host verbs that a window may ask for. The scope itself is the host's alone
-// to claim, renew and release.
-var crewVerbs = []string{"crew.register", "crew.exit", "mail.fallbacks", "mail.fallback_done", "inbox.send", "crew.adopt", "crew.discard"}
+// CrewVerbs are the crew's host verbs that a window may ask for: every one that carries the run token,
+// but the four by which a scope is claimed, renewed, released and taken over, which are the host's alone.
+// A session's window sends each of them here, or it would name a run that holds nothing (app's test
+// reads the contracts for one that is missing). Each begins with the scope, the run and the epoch; crew.adopt
+// and crew.discard name the other scope before them.
+var CrewVerbs = []string{"crew.register", "crew.exit", "crew.wait", "crew.bridge_kill", "crew.adopt", "crew.discard",
+	"mail.fallbacks", "mail.fallback_done", "inbox.send", "inbox.forward"}
+
+// NamesOther is whether verb names another scope before the session's.
+func NamesOther(verb string) bool { return verb == "crew.adopt" || verb == "crew.discard" }
 
 const (
 	crewCallWait    = 40 * time.Second // for one verb's answer: longer than the longest wait for mail
@@ -58,7 +65,7 @@ func (h *Host) crewCall(a *attachment, ask crewAsk) {
 	err := fmt.Errorf("a window may not ask for %s", ask.Verb)
 	if h.crew == nil {
 		err = ErrCrewAway
-	} else if slices.Contains(crewVerbs, ask.Verb) {
+	} else if slices.Contains(CrewVerbs, ask.Verb) {
 		ctx, cancel := context.WithTimeout(context.Background(), crewCallWait)
 		v, err = h.crew.call(ctx, ask.Verb, params...)
 		cancel()

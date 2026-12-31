@@ -3,6 +3,7 @@ package sessionhost
 import (
 	"errors"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -74,6 +75,23 @@ func TestWhatAWindowMayAskOfTheCrew(t *testing.T) {
 		if _, err := w.CrewCall(t.Context(), verb); err == nil {
 			t.Errorf("%s is asked", verb)
 		}
+	}
+	for _, ask := range [][]any{
+		{"crew.adopt", "autodoc:other", keptScope, s.h.crew.run, int64(1)},
+		{"inbox.forward", keptScope, s.h.crew.run, int64(1), "store", int64(7), "task"},
+	} {
+		verb, tail := ask[0].(string), ask[4:]
+		if NamesOther(verb) {
+			tail = ask[1:2]
+		}
+		if _, err := w.CrewCall(t.Context(), verb, tail...); err != nil {
+			t.Error(err)
+		}
+		d.set(func() {
+			if !reflect.DeepEqual(d.asked, ask) {
+				t.Errorf("the daemon was asked %v, want %v", d.asked, ask)
+			}
+		})
 	}
 	s.register(w, "gold")
 	other := registering("gold")
