@@ -130,6 +130,7 @@ type welcome struct {
 type Terminal struct {
 	ID    uint32 `json:"id"`
 	Label string `json:"label"`
+	About string `json:"about,omitempty"` // the Plan's
 	Ended bool   `json:"ended,omitempty"`
 	Code  int    `json:"code,omitempty"`
 }
@@ -159,6 +160,8 @@ type Plan struct {
 	Cols  int      `json:"cols"`
 	// Crew is the agent's crew session, "" for none: the host tells the daemon when the program ends.
 	Crew string `json:"crew,omitempty"`
+	// About is the window's own word on the program, kept for the next one as it is: never a secret.
+	About string `json:"about,omitempty"`
 }
 
 // Crew is what the session's crew is to it: its scope and epoch are there once it was claimed.

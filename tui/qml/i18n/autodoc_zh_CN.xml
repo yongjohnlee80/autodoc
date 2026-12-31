@@ -1355,6 +1355,10 @@
         <source>This window's crew scope is held, but not listed for a successor: %1</source>
         <translation>此窗口持有团队作用域，但未为后继窗口登记：%1</translation>
     </message>
+    <message id="autodoc.crew.rejoin_no_profile">
+        <source>%1 still runs in this session, but its profile is gone. It is left running.</source>
+        <translation>%1 仍在此会话中运行，但其配置文件已不存在。它将继续运行。</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 已启动，但无法显示其标签页：%2</translation>

@@ -83,6 +83,9 @@ type AgentSeams interface {
 	Spawn() func(pty.Cmd) (terminal.TerminalProcess, error)
 	CommandCheck() func(shell usershell.Shell, command string, env []string) error
 	CodexHere() func(environ []string, args ...string) error
+	// Hosted, when not nil, starts an agent's program in a session's own process, where it goes on
+	// without this window (docs/decisions/sessions.md).
+	Hosted() func(pty.Cmd, HostedAgent) (terminal.TerminalProcess, error)
 	PromptsReported() func(kind string, reported bool) bool
 	AgentBin() string
 }

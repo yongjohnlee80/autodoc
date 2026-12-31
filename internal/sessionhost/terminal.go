@@ -35,6 +35,7 @@ type program interface {
 type held struct {
 	id    uint32
 	label string
+	about string
 	prog  program
 
 	mu  sync.Mutex // the screen, and what is sent of it: a cut between them is a cut between two bytes
@@ -56,7 +57,7 @@ func startTerminal(id uint32, p Plan, start func(pty.Cmd) (program, error)) (*he
 	if err != nil {
 		return nil, err
 	}
-	t := &held{id: id, label: p.Label, prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
+	t := &held{id: id, label: p.Label, about: p.About, prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
 	t.scr = vt.New(p.Rows, p.Cols, vt.WithReply(func(b []byte) { t.in.add(b) }))
 	go t.run()
 	go t.jobs.run(t)
@@ -98,7 +99,7 @@ func (t *held) run() {
 }
 
 func (t *held) info() Terminal {
-	i := Terminal{ID: t.id, Label: t.label}
+	i := Terminal{ID: t.id, Label: t.label, About: t.about}
 	if code := t.over.Load(); code != nil {
 		i.Ended, i.Code = true, *code
 	}

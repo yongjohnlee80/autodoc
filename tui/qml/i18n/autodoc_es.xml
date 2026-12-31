@@ -1355,6 +1355,10 @@
         <source>This window's crew scope is held, but not listed for a successor: %1</source>
         <translation>El ámbito de equipo de esta ventana está tomado, pero no anotado para un sucesor: %1</translation>
     </message>
+    <message id="autodoc.crew.rejoin_no_profile">
+        <source>%1 still runs in this session, but its profile is gone. It is left running.</source>
+        <translation>%1 sigue en marcha en esta sesión, pero su perfil ya no existe. Se deja en marcha.</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 se inició, pero su pestaña no se pudo mostrar: %2</translation>

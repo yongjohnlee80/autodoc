@@ -1,0 +1,151 @@
+package tui
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/core/crew/crewtest"
+	"github.com/yongjohnlee80/autodoc/internal/client"
+	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
+	"github.com/yongjohnlee80/autodoc/internal/usershell"
+	"github.com/yongjohnlee80/autodoc/tui/agents"
+)
+
+// heldSession is a session whose process this test plays, on the daemon at sock: the host is the real
+// one, its connections and its programs too. over is closed once it has ended.
+func heldSession(t *testing.T, sock *string) (ws func() *workSession, over chan struct{}) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "ws") // short: a socket's path is
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	over = make(chan struct{})
+	started := false
+	start := func(ctx context.Context, id, scope string) error {
+		if started {
+			return sessionhost.ErrRuns
+		}
+		started = true
+		if err := os.MkdirAll(sessionhost.Folder(dir), 0o700); err != nil {
+			return err
+		}
+		ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), id+".sock"), nil)
+		if err != nil {
+			return err
+		}
+		d := client.NewSession(*sock, nil).As("autodoc-session")
+		proc, _ := crew.ProcRef(os.Getpid())
+		h := sessionhost.New(sessionhost.Options{Session: id, Product: agents.HostProduct, Daemon: d, Scope: scope, Proc: proc})
+		go func() { _ = h.Serve(ln); d.Close(); close(over) }()
+		return nil
+	}
+	return func() *workSession { return &workSession{id: "trial", stateDir: dir, start: start} }, over
+}
+
+// TestAgentsOutliveTheirWindow: an agent started in a session's own process goes on when its window
+// quits, with its crew session and its credential, and the next window has its tab, its screen and its
+// keys. Closing it there ends it, and its crew session.
+func TestAgentsOutliveTheirWindow(t *testing.T) {
+	heardDir, agentDir := t.TempDir(), agentsFolder(t)
+	profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, heardDir), "scribe")}}
+	mem := crewtest.NewMem(time.Now)
+	m := crew.New(mem)
+	var sock string
+	session, over := heldSession(t, &sock)
+	options := func() Options {
+		s := seamsFor(t)
+		s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+		s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
+		return Options{seams: s, work: session()}
+	}
+	sock = filepath.Join(shortDir(t), "d.sock")
+	_, r, _ := runSetupTUIOn(t, agentDir, profiles, "scribe", nil, options(), map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, sockAt: sock})
+	r.waitWithin(t, "the window holds the session's scope", daemonWait, func() bool {
+		s, _, _ := onLoop3(r)
+		return s == "autodoc:session-trial"
+	})
+	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[0]); return err == nil })
+	r.waitAgentStarted(t, "scribe")
+	r.waitWithin(t, "its crew session", agentStartWait, func() bool { return len(liveAgents(t, m)) == 1 })
+	contexts := func() []string {
+		var out []string
+		_ = filepath.WalkDir(agentDir, func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.Contains(p, ".autodoc-crew") {
+				out = append(out, p)
+			}
+			return nil
+		})
+		return out
+	}
+	before := contexts()
+	if len(before) == 0 {
+		t.Fatal("no context file: the test looks in the wrong place")
+	}
+
+	onLoop(r, func() bool { r.h.p.Quit(); return true })
+	r.waitWithin(t, "the window gone", daemonWait, func() bool { w, _ := r.h.work.now(); return w == nil })
+	r.h.reg.Stopped()
+	time.Sleep(100 * time.Millisecond) // for what a quit might end
+	if live := liveAgents(t, m); len(live) != 1 {
+		t.Fatalf("after the window quit the crew has %v", live)
+	}
+	if after := contexts(); len(after) != len(before) {
+		t.Fatalf("its context files were %v, and are %v", before, after)
+	}
+
+	opt := options()
+	opt.AgentDir, opt.ConfigPath = agentDir, agentConfig
+	r = runTUI(t, NewSession(sock, nil), opt)
+	r.connected(t)
+	r.waitWithin(t, "its tab in the next window", agentStartWait, func() bool {
+		return onLoop(r, func() bool { i := r.h.agents.Instance("scribe"); return i != nil && i.Running() })
+	})
+	onLoop(r, func() bool { r.h.openDrawer("agent"); return true })
+	r.waitAgentStarted(t, "scribe") // what it wrote for the first window
+	onLoop(r, func() bool {
+		i := r.h.agents.Instance("scribe")
+		return i.SendForTest("typed in the second window") == nil
+	})
+	r.waitWithin(t, "what is typed", agentStartWait, func() bool { return strings.Contains(heardRaw(heardDir, "scribe"), "typed in the second window") })
+
+	onLoop(r, func() bool { r.h.agents.StopAllAgents(); return true })
+	r.waitWithin(t, "its crew session's end", agentStartWait, func() bool { return len(liveAgents(t, m)) == 0 })
+	w, err := r.h.work.now()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.End()
+	select {
+	case <-over:
+	case <-time.After(10 * time.Second):
+		t.Error("the session's process did not end")
+	}
+}
+
+func onLoop3(r *running) (scope string, epoch int64, ok bool) {
+	onLoop(r, func() bool { scope, epoch, ok = r.h.crew.Held(); return ok })
+	return
+}
+
+// liveAgents are the crew's agents with a live session.
+func liveAgents(t *testing.T, m *crew.Manager) []string {
+	t.Helper()
+	l, err := m.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range l {
+		if e.Presence != crew.PresenceEnded {
+			out = append(out, e.Codename)
+		}
+	}
+	return out
+}

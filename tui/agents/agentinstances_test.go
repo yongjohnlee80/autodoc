@@ -93,9 +93,10 @@ func (s *fakeSeams) Spawn() func(pty.Cmd) (terminal.TerminalProcess, error) { re
 func (s *fakeSeams) CommandCheck() func(shell usershell.Shell, command string, env []string) error {
 	return s.commandCheck
 }
-func (s *fakeSeams) CodexHere() func(environ []string, args ...string) error { return s.codexHere }
-func (s *fakeSeams) PromptsReported() func(kind string, reported bool) bool  { return s.promptsReported }
-func (s *fakeSeams) AgentBin() string                                        { return s.agentBin }
+func (*fakeSeams) Hosted() func(pty.Cmd, HostedAgent) (terminal.TerminalProcess, error) { return nil }
+func (s *fakeSeams) CodexHere() func(environ []string, args ...string) error            { return s.codexHere }
+func (s *fakeSeams) PromptsReported() func(kind string, reported bool) bool             { return s.promptsReported }
+func (s *fakeSeams) AgentBin() string                                                   { return s.agentBin }
 
 // fakeSeamsOf is the fake seams a cell made a's agents with (testAgents): a cell sets its own hook
 // there before the agents use it.

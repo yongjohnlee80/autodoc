@@ -1355,6 +1355,10 @@
         <source>This window's crew scope is held, but not listed for a successor: %1</source>
         <translation>O escopo de equipe desta janela está retido, mas não registrado para um sucessor: %1</translation>
     </message>
+    <message id="autodoc.crew.rejoin_no_profile">
+        <source>%1 still runs in this session, but its profile is gone. It is left running.</source>
+        <translation>%1 ainda está em execução nesta sessão, mas o perfil dele não existe mais. Ele continua em execução.</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 iniciou, mas sua aba não pôde ser mostrada: %2</translation>

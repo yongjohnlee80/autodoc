@@ -1355,6 +1355,10 @@
         <source>This window's crew scope is held, but not listed for a successor: %1</source>
         <translation>이 창의 크루 범위를 보유하고 있지만 후속 창을 위해 기록되지 않았습니다: %1</translation>
     </message>
+    <message id="autodoc.crew.rejoin_no_profile">
+        <source>%1 still runs in this session, but its profile is gone. It is left running.</source>
+        <translation>%1이(가) 이 세션에서 아직 실행 중이지만 프로필이 없습니다. 그대로 실행해 둡니다.</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1이(가) 시작되었지만 탭을 표시할 수 없습니다: %2</translation>

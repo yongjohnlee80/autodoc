@@ -12,10 +12,10 @@ import (
 
 // crewVerbs are the crew's host verbs that a window may ask for. The scope itself is the host's alone
 // to claim, renew and release.
-var crewVerbs = []string{"crew.register", "crew.exit"}
+var crewVerbs = []string{"crew.register", "crew.exit", "mail.fallbacks", "mail.fallback_done", "inbox.send", "crew.adopt", "crew.discard"}
 
 const (
-	crewCallWait    = 20 * time.Second // for one verb's answer
+	crewCallWait    = 40 * time.Second // for one verb's answer: longer than the longest wait for mail
 	crewReleaseWait = 2 * time.Second  // for the release at the end: a daemon that doesn't answer holds up no end
 	instanceParam   = 3                // where crew.register's instance is, after the scope, the run and the epoch
 )

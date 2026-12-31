@@ -46,7 +46,8 @@ type Window struct {
 	last        uint32
 	crew        Crew
 	crewChanged func(Crew)
-	why         error // why it is attached no more
+	crewNews    chan struct{} // closed at each change of crew
+	why         error         // why it is attached no more
 	done        chan struct{}
 }
 
@@ -58,7 +59,7 @@ func Attach(c net.Conn, product string, takeover bool, letGo func()) (*Window, e
 	if letGo == nil {
 		letGo = func() {}
 	}
-	w := &Window{conn: c, letGo: letGo, mirrors: map[uint32]*Mirror{}, opens: map[uint32]chan opened{}, asks: map[uint32]chan crewAnswer{}, ids: map[uint32]uint32{}, done: make(chan struct{})}
+	w := &Window{conn: c, letGo: letGo, mirrors: map[uint32]*Mirror{}, opens: map[uint32]chan opened{}, asks: map[uint32]chan crewAnswer{}, crewNews: make(chan struct{}), ids: map[uint32]uint32{}, done: make(chan struct{})}
 	if err := w.greet(product, takeover); err != nil {
 		_ = c.Close()
 		return nil, err
@@ -192,6 +193,8 @@ func (w *Window) listen() {
 			if f.read(&c) == nil {
 				w.mu.Lock()
 				w.crew = c
+				close(w.crewNews)
+				w.crewNews = make(chan struct{})
 				changed := w.crewChanged
 				w.mu.Unlock()
 				if changed != nil {
@@ -236,6 +239,25 @@ func (w *Window) listen() {
 
 // Crew is what the session's crew is to it now.
 func (w *Window) Crew() Crew { w.mu.Lock(); defer w.mu.Unlock(); return w.crew }
+
+// WaitCrew waits until the crew is held or lost: right after a host's start, it is neither yet.
+func (w *Window) WaitCrew(ctx context.Context) (Crew, error) {
+	for {
+		w.mu.Lock()
+		c, news := w.crew, w.crewNews
+		w.mu.Unlock()
+		if c.State == CrewHeld || c.State == CrewLost {
+			return c, nil
+		}
+		select {
+		case <-news:
+		case <-w.done:
+			return c, w.Err()
+		case <-ctx.Done():
+			return c, ErrCrewAway
+		}
+	}
+}
 
 // OnCrew has fn told of each change of Crew, off the caller's goroutine; fn must not wait.
 func (w *Window) OnCrew(fn func(Crew)) { w.mu.Lock(); defer w.mu.Unlock(); w.crewChanged = fn }

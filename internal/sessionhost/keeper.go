@@ -176,7 +176,11 @@ func (k *keeper) call(ctx context.Context, verb string, params ...any) (any, err
 	case CrewAway:
 		return nil, ErrCrewAway
 	}
-	v, err := k.d.Call(ctx, verb, append([]any{k.scope, k.run, epoch}, params...)...)
+	params = append([]any{k.scope, k.run, epoch}, params...)
+	if (verb == "crew.adopt" || verb == "crew.discard") && len(params) == 4 { // these name the other scope first
+		params = []any{params[3], k.scope, k.run, epoch}
+	}
+	v, err := k.d.Call(ctx, verb, params...)
 	if codeOf(err) == crew.CodeStaleEpoch { // sooner than the next renewal finds it
 		k.set(CrewLost)
 	}

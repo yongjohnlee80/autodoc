@@ -1,0 +1,237 @@
+package tui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	corecrew "github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
+	"github.com/yongjohnlee80/autodoc/tui/agents"
+	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
+	"github.com/yongjohnlee80/golib/tui/pty"
+	"github.com/yongjohnlee80/golib/tui/widget/terminal"
+)
+
+// EnvSessionHost names the session in whose own process this window runs its agents
+// (docs/decisions/sessions.md): one that runs is attached to, any other is started. It is for trying
+// that out, until AutoDoc asks which session to open. Unset, agents are the window's, as ever.
+const EnvSessionHost = "AUTODOC_SESSION_HOST"
+
+// workSession is the window's hold of that session. Its methods are safe on any goroutine; those that
+// attach may take a while, and run off the loop.
+type workSession struct {
+	id       string
+	stateDir string
+	start    func(ctx context.Context, id, scope string) error // starts its process
+
+	attaching sync.Mutex // one attach at a time
+	mu        sync.Mutex
+	w         *sessionhost.Window
+	shown     bool  // its running agents were given their tabs: once, since the list is the attach's
+	why       error // why there is no window any more: it left, or another took it. It isn't attached again
+}
+
+// workSessionOf is session id's, nil for none, whose process this program's own binary runs.
+func workSessionOf(id, stateDir, configPath string) (*workSession, error) {
+	if id == "" {
+		return nil, nil
+	}
+	if err := sessionhost.CheckID(id); err != nil {
+		return nil, fmt.Errorf("%s: %w", EnvSessionHost, err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	args := []string{}
+	if configPath != "" {
+		if configPath, err = filepath.Abs(configPath); err != nil {
+			return nil, err
+		}
+		args = append(args, "--config", configPath)
+	}
+	return &workSession{id: id, stateDir: stateDir, start: func(ctx context.Context, id, scope string) error {
+		return sessionhost.Start(ctx, sessionhost.Launch{Exe: exe, Args: append(slices.Clone(args), "--session-host", id, "--session-scope", scope),
+			StateDir: stateDir, Session: id, Product: agents.HostProduct})
+	}}, nil
+}
+
+// crewWait is how long a claim waits for the session's process to have its scope.
+const crewWait = 10 * time.Second
+
+func (s *workSession) scope() string { return "autodoc:session-" + s.id }
+
+// attached is the attachment, made when there is none yet: the session's process is started when it
+// doesn't run. One that ended is not made again: the window has left, or another has the session.
+func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error) {
+	s.attaching.Lock()
+	defer s.attaching.Unlock()
+	if w, err := s.now(); w != nil || err != nil {
+		return w, err
+	}
+	w, err := sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, false, nil)
+	if err != nil && !attachRefused(err) {
+		if err = s.start(ctx, s.id, s.scope()); err == nil || errors.Is(err, sessionhost.ErrRuns) {
+			w, err = sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, false, nil)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.why != nil { // it left meanwhile
+		w.Leave()
+		return nil, s.why
+	}
+	s.w = w
+	return w, nil
+}
+
+// attachRefused is an answer of the session's process: it runs, and another start changes nothing.
+func attachRefused(err error) bool {
+	var p *sessionhost.ProtocolError
+	return errors.Is(err, sessionhost.ErrBusy) || errors.Is(err, sessionhost.ErrProduct) || errors.Is(err, sessionhost.ErrEnding) || errors.As(err, &p)
+}
+
+// now is the attachment there is; both nil before the first.
+func (s *workSession) now() (*sessionhost.Window, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.w != nil {
+		if err := s.w.Err(); err != nil {
+			s.w, s.why = nil, err
+		}
+	}
+	return s.w, s.why
+}
+
+// leave lets the session go on without this window: the programs' terminals are closed afterwards,
+// and end nothing.
+func (s *workSession) leave() {
+	s.mu.Lock()
+	w := s.w
+	s.w = nil
+	if s.why == nil {
+		s.why = sessionhost.ErrLeft
+	}
+	s.mu.Unlock()
+	if w != nil {
+		w.Leave()
+	}
+}
+
+// relayed are the verbs whose params begin with the scope, the run token and the epoch: the session's
+// process puts its own there.
+var relayed = []string{"crew.register", "crew.exit", "mail.fallbacks", "mail.fallback_done", "inbox.send"}
+
+// call is a crew verb of the window's, done as the session's; ok is false for one that isn't.
+func (s *workSession) call(ctx context.Context, verb string, params []any) (v any, err error, ok bool) {
+	switch {
+	case verb == "crew.claim":
+		w, err := s.attached(ctx)
+		if err != nil {
+			return nil, err, true
+		}
+		ctx, cancel := context.WithTimeout(ctx, crewWait)
+		defer cancel()
+		c, err := w.WaitCrew(ctx)
+		if err != nil {
+			return nil, err, true
+		}
+		if c.State == sessionhost.CrewLost {
+			return nil, &golibrpc.Error{Code: corecrew.CodeScopeBusy, Message: sessionhost.ErrCrewLost.Error()}, true
+		}
+		return map[string]any{"epoch": c.Epoch}, nil, true
+	case verb == "crew.renew": // its process renews: this only asks how it stands
+		w, err := s.now()
+		switch {
+		case err != nil:
+			return nil, err, true
+		case w == nil:
+			return nil, sessionhost.ErrCrewAway, true
+		case w.Crew().State == sessionhost.CrewLost:
+			return nil, &golibrpc.Error{Code: corecrew.CodeStaleEpoch, Message: sessionhost.ErrCrewLost.Error()}, true
+		}
+		return map[string]any{}, nil, true
+	case verb == "crew.release": // the session goes on
+		return map[string]any{}, nil, true
+	case slices.Contains(relayed, verb) && len(params) >= 3:
+		params = params[3:]
+	case (verb == "crew.adopt" || verb == "crew.discard") && len(params) == 4: // from, to, run, epoch
+		params = params[:1]
+	default:
+		return nil, nil, false
+	}
+	w, err := s.now()
+	if err != nil {
+		return nil, err, true
+	}
+	if w == nil {
+		return nil, sessionhost.ErrCrewAway, true
+	}
+	v, err = w.CrewCall(ctx, verb, params...)
+	return v, err, true
+}
+
+// run starts an agent's program in the session.
+func (s *workSession) run(c pty.Cmd, p agents.HostedAgent) (terminal.TerminalProcess, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), crewWait)
+	defer cancel()
+	w, err := s.attached(ctx)
+	if err != nil {
+		return nil, err
+	}
+	about, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	return w.Open(sessionhost.Plan{Label: p.Codename, Path: c.Path, Args: c.Args, Env: c.Env, Dir: c.Dir,
+		Rows: max(c.Rows, 1), Cols: max(c.Cols, 1), Crew: p.Session.ID, About: string(about)})
+}
+
+// running are the agents that run in the session, each with how to show it.
+func (s *workSession) running() []agents.RunningAgent {
+	w, _ := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if w == nil || s.shown {
+		return nil
+	}
+	s.shown = true
+	var out []agents.RunningAgent
+	for _, t := range w.Terminals() {
+		var p agents.HostedAgent
+		if t.Ended || json.Unmarshal([]byte(t.About), &p) != nil || p.Codename == "" {
+			continue
+		}
+		out = append(out, agents.RunningAgent{HostedAgent: p, Show: func() (terminal.TerminalProcess, error) { return w.Show(t.ID), nil }})
+	}
+	return out
+}
+
+// sessionCore is a core whose crew calls are the session's.
+type sessionCore struct {
+	core
+	s *workSession
+}
+
+func (c sessionCore) Call(ctx context.Context, verb string, params ...any) (any, error) {
+	if v, err, ok := c.s.call(ctx, verb, params); ok {
+		return v, err
+	}
+	return c.core.Call(ctx, verb, params...)
+}
+
+// SessionScope is the scope the crew host claims, and no other (tui/crew's sessionScoped).
+func (c sessionCore) SessionScope() string { return c.s.scope() }
+
+// SessionGoesOn is that this window doesn't have the session any more, whose agents go on.
+func (c sessionCore) SessionGoesOn() bool { w, _ := c.s.now(); return w == nil }

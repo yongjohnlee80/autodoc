@@ -84,6 +84,7 @@ func (h *Host) answersRead() {
 		return
 	}
 	h.luaPrefsRead = true
+	h.rejoinAgents() // the session's, whose profiles are known now
 	h.askLuaGrants()   // a gated script's question waits for the answers already given
 	h.decideLaunches() // so does a plugin's start with AutoDoc (pluginlaunch.go)
 }
