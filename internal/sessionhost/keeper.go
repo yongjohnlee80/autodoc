@@ -39,6 +39,7 @@ const (
 	CrewAway CrewState = "away" // no daemon that serves it answers: the scope is the session's still
 	CrewHeld CrewState = "held"
 	CrewLost CrewState = "lost" // the user let it go: nothing is claimed again without the user
+	CrewNone CrewState = ""     // the session has no crew: its program runs no agents. It stays so
 )
 
 // ErrCrewAway is a crew call while no daemon serves the session's scope.
@@ -47,9 +48,12 @@ var ErrCrewAway = errors.New("the crew is not available now")
 // ErrCrewLost is one after the scope was let go.
 var ErrCrewLost = errors.New("this session's crew was let go")
 
-// keeper holds a session's crew scope for as long as the session lives, with a window or without: it
+// ErrNoCrew is one in a session that has no crew.
+var ErrNoCrew = errors.New("this session has no crew")
+
+// keeper is a session's connection to the daemon, which is told what happens in it (journal). It holds a session's crew scope for as long as the session lives, with a window or without: it
 // claims it once, to keep, and from then on only renews it. A claim would take back what the user let
-// go meanwhile; a renewal is refused then. The run token stays here.
+// go meanwhile; a renewal is refused then. The run token stays here. In a session without a crew nothing is claimed.
 type keeper struct {
 	d                Daemon
 	scope, run, proc string
@@ -61,7 +65,7 @@ type keeper struct {
 	mu    sync.Mutex
 	state CrewState
 	epoch int64             // 0 before the first claim is answered
-	store string            // the store it was claimed in: another one is not asked
+	store string            // the store it was claimed in: another one is not asked. Without a crew, the one that answers
 	owed  map[string]string // the ends not told yet, by agent session
 	// with no scope of its own yet it claims the first of pick's that is free, else fresh, and tells picked
 	pick   func() []string
@@ -87,8 +91,8 @@ func newKeeper(d Daemon, scope, run, proc string, changed func(Crew)) *keeper {
 func (k *keeper) set(s CrewState) {
 	k.mu.Lock()
 	was := k.state
-	if was == CrewLost {
-		s = CrewLost // it is not found again by itself
+	if was == CrewLost || was == CrewNone {
+		s = was // it is not found again by itself
 	}
 	k.state = s
 	k.mu.Unlock()
@@ -150,6 +154,11 @@ func (k *keeper) hold(ctx context.Context) {
 func (k *keeper) have(ctx context.Context) bool {
 	k.mu.Lock()
 	epoch, store, lost := k.epoch, k.store, k.state == CrewLost
+	if k.state == CrewNone {
+		defer k.mu.Unlock()
+		k.store = k.d.StoreID() // report looks whether it keeps sessions, and whether the journal is its
+		return true
+	}
 	k.mu.Unlock()
 	if k.d.Protocol() < KeepsSince || store != "" && store != k.d.StoreID() {
 		return false
@@ -214,6 +223,8 @@ func (k *keeper) call(ctx context.Context, verb string, params ...any) (any, err
 	state, epoch := k.state, k.epoch
 	k.mu.Unlock()
 	switch state {
+	case CrewNone:
+		return nil, ErrNoCrew
 	case CrewLost:
 		return nil, ErrCrewLost
 	case CrewAway:
@@ -256,8 +267,11 @@ func (k *keeper) sure(ctx context.Context) error {
 		k.set(CrewLost)
 		state = CrewLost
 	}
-	if state == CrewLost {
+	switch state {
+	case CrewLost:
 		return ErrCrewLost
+	case CrewNone:
+		return ErrNoCrew
 	}
 	return ErrCrewAway
 }

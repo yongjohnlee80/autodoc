@@ -95,6 +95,9 @@ func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, err
 // crewWait is how long a claim waits for the session's process to have its scope.
 const crewWait = 10 * time.Second
 
+// attachEvery is how often a window without a crew tries again to attach: as often as a claim is.
+const attachEvery = 30 * time.Second
+
 // ID is the session's, which changes when its process is gone and another is started.
 func (s *workSession) ID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.id }
 
@@ -484,7 +487,7 @@ func (c sessionCore) askToTake(name string) {
 			c.s.mu.Lock()
 			c.s.take = true
 			c.s.mu.Unlock()
-			c.h.crew.Connected() // the claim attaches
+			c.h.attachSession()
 		},
 	})
 }
@@ -615,7 +618,43 @@ func (h *Host) endedSession(err error) {
 		return
 	}
 	h.notify(h.trf("autodoc.crew.session_gone", cmp.Or(h.sessionName, h.work.ID())))
-	h.crew.Connected() // its scope is free: a new process has it, with no agent in it yet
+	h.attachSession() // its scope is free: a new process has it, with no agent in it yet
+}
+
+// crewless is whether this window has no crew: another program's, which runs no agents.
+func (h *Host) crewless() bool { return h.product != nil }
+
+// attachSession has the window attach to its session. The crew's claim does, in a window that has one; in
+// another the window itself does, tried again as often as the claim is: also when another window has the
+// session, which may leave it. It needs no daemon: the session's process is asked.
+func (h *Host) attachSession() {
+	if !h.crewless() {
+		h.crew.Connected()
+		return
+	}
+	if h.work == nil || h.attaching {
+		return
+	}
+	h.attaching = true
+	core{h}.Go(func(ctx context.Context) any {
+		_, err := h.work.attached(ctx)
+		return feature.Answered(true, err)
+	}, func(v any) {
+		h.attaching = false
+		a, ok := v.(feature.AnswerOf[bool])
+		switch {
+		case !ok, h.work.goesOn(): // it panicked, which is said there; or the session was left, or taken
+			return
+		case a.Err() == nil:
+			h.attachFails = false
+			return
+		}
+		if !(sessionCore{core{h}, h.work}).SessionSays(a.Err()) && !h.attachFails { // once an outage
+			h.attachFails = true
+			h.failed(h.tr("autodoc.dialog.sessions.title"), a.Err())
+		}
+		core{h}.After(h.attachEvery, h.attachSession)
+	})
 }
 
 // agentBase is the folder of the agents' folders for dir, as the agents read it.
