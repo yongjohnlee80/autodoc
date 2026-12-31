@@ -88,6 +88,8 @@ func (h *Host) crewCall(a *attachment, ask crewAsk) {
 	err := fmt.Errorf("a window may not ask for %s", ask.Verb)
 	if h.crew == nil {
 		err = ErrCrewAway
+	} else if jobs := h.leftJobs(ask.Verb); jobs != nil {
+		v, err = jobs, nil
 	} else if slices.Contains(CrewVerbs, ask.Verb) {
 		ctx, cancel := context.WithTimeout(context.Background(), crewCallWait)
 		v, err = h.crew.call(ctx, ask.Verb, params...)
@@ -124,12 +126,43 @@ func (h *Host) crewCall(a *attachment, ask crewAsk) {
 	if kept {
 		return
 	}
+	if err == nil {
+		h.keepJobs(ask.Verb, v)
+	}
 	if session != "" {
 		h.crew.ended(session, crew.EndedStartFailed)
 	}
 	if unsure {
 		h.crew.undo(params)
 	}
+}
+
+// keepJobs keeps the jobs of an answer that could not be handed over: the window that asked is gone.
+// The daemon leased them to this scope, and offers one again only as one that somebody may have done.
+func (h *Host) keepJobs(verb string, v any) {
+	m, _ := v.(map[string]any)
+	jobs, _ := m["jobs"].([]any)
+	if verb != "mail.fallbacks" || len(jobs) == 0 {
+		return
+	}
+	h.mu.Lock()
+	h.jobs = append(h.jobs, jobs...)
+	h.mu.Unlock()
+}
+
+// leftJobs gives them to whoever asks next, a window or what serves the session without one; nil is none.
+func (h *Host) leftJobs(verb string) any {
+	if verb != "mail.fallbacks" {
+		return nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	jobs := h.jobs
+	h.jobs = nil
+	if len(jobs) == 0 {
+		return nil
+	}
+	return map[string]any{"jobs": jobs}
 }
 
 // endCrewOf ends what was registered for a's window and never got a program: nobody starts it now.

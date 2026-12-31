@@ -66,6 +66,7 @@ type Host struct {
 	// host not ending, so never once finish waits.
 	alive sync.WaitGroup
 
+	jobs   []any         // the crew's jobs that were handed out to a window that is gone
 	moved  chan struct{} // closed, and made anew, each time at changes
 	served sync.WaitGroup
 	noted  sync.WaitGroup // the programs whose end isn't in the journal yet

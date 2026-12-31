@@ -65,7 +65,7 @@ func (s *Store) ReportWorkSession(ctx context.Context, w WorkSession, events []W
 			row.LastAttached = max(w.LastAttached, w.Created)
 		case err != nil:
 			return err
-		case row.Product != w.Product:
+		case row.Product != w.Product, row.Created != w.Created: // an id that is used again is another session's
 			return ErrWorkSession
 		}
 		row.WorkspaceUID, row.Workspace, row.Folder, row.Scope, row.Proc = w.WorkspaceUID, w.Workspace, w.Folder, w.Scope, w.Proc

@@ -33,10 +33,23 @@ type terminals struct {
 	// answering nil, is the user's shell
 	shellSpawn func() func(pty.Cmd) (terminal.TerminalProcess, error)
 	// work, when not nil, is the session whose own process the shells live in (worksession.go)
-	work *workSession
+	work shellSession
 	// activity is a test's stand-in for what a tab's shell is doing (closeShell); nil, the panel's
 	// own (golib's TerminalTabs.Activity)
 	activity func(terminal.TerminalTabID) terminal.TerminalActivity
+}
+
+// shellSession is a session whose own process the shells live in, as the terminal panel uses it.
+type shellSession interface {
+	runShell(c pty.Cmd, label string) (terminal.TerminalProcess, error)
+	runningShells() []runningShell
+	goesOn() bool
+}
+
+// runningShell is a shell that runs in the session, and how to show it.
+type runningShell struct {
+	label string
+	show  func() terminal.TerminalProcess
 }
 
 // terminalRuntimeHost is the PanelHost with the terminal panel's tabs (feature/terminalpanel.go).

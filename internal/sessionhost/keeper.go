@@ -142,6 +142,8 @@ func (k *keeper) have(ctx context.Context) bool {
 		return true // nothing is asked for it any more
 	}
 	if epoch == 0 {
+		// One gap: let go between a claim whose answer was lost and this one, it is claimed again. No
+		// agent can be registered by then.
 		v, err := k.d.Call(ctx, "crew.claim", k.scope, k.run, k.proc, true)
 		if err != nil {
 			return false // its answer may be lost: claimed again as it was, it is the same claim

@@ -35,6 +35,9 @@ func (a Alone) Call(ctx context.Context, verb string, params ...any) (any, error
 	ctx, cancel := context.WithTimeout(ctx, crewCallWait)
 	defer cancel()
 	v, err, ok := CrewCallAs(verb, params, a.h.crew.is, func(verb string, tail []any) (any, error) {
+		if jobs := a.h.leftJobs(verb); jobs != nil {
+			return jobs, nil
+		}
 		return a.h.crew.call(ctx, verb, tail...)
 	})
 	if ok {

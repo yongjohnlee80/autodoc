@@ -143,3 +143,47 @@ func TestTheEndOfASessionGivesItsScopeBack(t *testing.T) {
 		t.Errorf("it took %v", took)
 	}
 }
+
+// TestAJobForAWindowThatIsGone is kept for whoever asks next: the next window, one that took the
+// session over, and what serves the agents without one. It is given once.
+func TestAJobForAWindowThatIsGone(t *testing.T) {
+	jobs := func(v any) []any { m, _ := v.(map[string]any); l, _ := m["jobs"].([]any); return l }
+	for _, how := range []string{"it left", "it was taken over", "nobody came"} {
+		t.Run(how, func(t *testing.T) {
+			d := newPlayed()
+			proc, _ := crew.ProcRef(os.Getpid())
+			v := &serving{begun: make(chan Alone, 10), ended: make(chan Alone, 10)}
+			s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, Alone: v.run, AloneAfter: time.Millisecond, LetGo: time.Millisecond})
+			w := s.window(false, nil)
+			s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
+			go func() { _, _ = w.CrewCall(t.Context(), "mail.fallbacks", int64(25000)) }()
+			<-d.asking
+			var next *Window
+			if how == "it was taken over" {
+				next = s.window(true, nil)
+			} else {
+				w.Leave()
+				s.until("the host without a window", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return s.h.at == nil })
+			}
+			d.due <- "j1"
+			s.until("the job kept", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return len(s.h.jobs) == 1 })
+			ask := func() (any, error) { return next.CrewCall(t.Context(), "mail.fallbacks", int64(25000)) }
+			switch how {
+			case "it left":
+				next = s.window(false, nil)
+			case "nobody came":
+				a := s.alone("served", v.begun)
+				ask = func() (any, error) {
+					return a.Call(t.Context(), "mail.fallbacks", keptScope, "mine", int64(1), int64(25000))
+				}
+			}
+			if got, err := ask(); err != nil || len(jobs(got)) != 1 || jobs(got)[0] != "j1" {
+				t.Fatalf("whoever asks next gets %v, %v", got, err)
+			}
+			go func() { <-d.asking; d.due <- "j2" }()
+			if got, err := ask(); err != nil || len(jobs(got)) != 1 || jobs(got)[0] != "j2" {
+				t.Errorf("then it gets %v, %v", got, err)
+			}
+		})
+	}
+}

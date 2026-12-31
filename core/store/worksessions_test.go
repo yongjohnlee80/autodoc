@@ -127,6 +127,11 @@ func TestTheListOfWorkSessions(t *testing.T) {
 			t.Errorf("with a limit of %d: %v, %v; want %v", limit, got, err, want)
 		}
 	}
+	again := work("old")
+	again.Created = 7
+	if _, err := s.ReportWorkSession(ctx, again, nil); !errors.Is(err, ErrWorkSession) {
+		t.Errorf("another session under an old id: %v", err)
+	}
 	stolen := work("theirs")
 	if _, err := s.ReportWorkSession(ctx, stolen, nil); !errors.Is(err, ErrWorkSession) {
 		t.Errorf("another product's session reported: %v", err)

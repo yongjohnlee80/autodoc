@@ -29,8 +29,10 @@ type played struct {
 	session  map[string]any // the last report's
 	history  []string       // the events kept, each once
 	last     int64
-	refuse   bool  // reports fail
-	asked    []any // the last crew.adopt or inbox.forward, as it came
+	refuse   bool          // reports fail
+	asked    []any         // the last crew.adopt or inbox.forward, as it came
+	asking   chan struct{} // told of each mail.fallbacks
+	due      chan any      // the job it answers
 }
 
 func (d *played) set(fn func()) { d.mu.Lock(); defer d.mu.Unlock(); fn() }
@@ -92,6 +94,9 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 		out = map[string]any{"session": r.Session, "profile": r.Profile}
 	case "crew.exit":
 		err = d.m.Exit(ctx, str(0), str(1), epoch, str(3), str(4))
+	case "mail.fallbacks": // it waits for a job, as the daemon does, whoever has gone meanwhile
+		d.asking <- struct{}{}
+		return map[string]any{"jobs": []any{<-d.due}}, nil
 	case "session.report":
 		var last int64
 		d.set(func() {
@@ -153,7 +158,7 @@ func keeping(t *testing.T, d *played) (*keeper, func(string, func() bool)) {
 
 func newPlayed() *played {
 	mem := crewtest.NewMem(time.Now)
-	return &played{m: crew.New(mem, crew.WithSessionEnder(&crewtest.Enders{})), mem: mem, up: true, protocol: ReportsSince, store: "store-1"}
+	return &played{m: crew.New(mem, crew.WithSessionEnder(&crewtest.Enders{})), mem: mem, asking: make(chan struct{}, 10), due: make(chan any), up: true, protocol: ReportsSince, store: "store-1"}
 }
 
 func (k *keeper) at(s CrewState) func() bool {

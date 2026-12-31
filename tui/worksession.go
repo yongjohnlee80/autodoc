@@ -36,14 +36,16 @@ type workSession struct {
 	attaching sync.Mutex // one attach at a time
 	mu        sync.Mutex
 	w         *sessionhost.Window
-	shown     bool           // its running agents were given their tabs: once, since the list is the attach's
-	shells    []runningShell // the shells that ran at the attach and have no tab yet
-	why       error          // why there is no window any more: it left, or another took it. It isn't attached again
-	take      bool           // the user agreed to take it from the window that has it
-	asked     bool           // and was asked, on the loop
+	agents    []agents.RunningAgent // the agents that ran at the attach and have no tab yet
+	shells    []runningShell        // the shells that ran at the attach and have no tab yet
+	why       error                 // why there is no window any more: it left, or another took it. It isn't attached again
+	take      bool                  // the user agreed to take it from the window that has it
+	asked     bool                  // and was asked, on the loop
 	// ended is told that the session's window is over though this one didn't leave: another took it, or
 	// its process is gone. Set before the program runs; called off the loop.
 	ended func(error)
+	// joined is told of each attach, however the crew is. Set before the program runs; called off the loop.
+	joined func()
 }
 
 // workSessionOf is session id's, nil for none, whose process this program's own binary runs.
@@ -93,10 +95,10 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 	s.mu.Lock()
 	take := s.take
 	s.mu.Unlock()
-	w, err := sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, take, nil)
+	w, err := s.connect(ctx, take)
 	if err != nil && !attachRefused(err) {
 		if err = s.start(ctx, s.id, s.scope()); err == nil || errors.Is(err, sessionhost.ErrRuns) {
-			w, err = sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, take, nil)
+			w, err = s.connect(ctx, take)
 		}
 	}
 	if err != nil {
@@ -108,7 +110,10 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 		w.Leave()
 		return nil, s.why
 	}
-	s.w, s.take, s.shells = w, false, shellsOf(w)
+	s.w, s.take, s.shells, s.agents = w, false, shellsOf(w), agentsOf(w)
+	if s.joined != nil {
+		go s.joined()
+	}
 	go func() {
 		<-w.Done()
 		if err := w.Err(); s.ended != nil && !errors.Is(err, sessionhost.ErrLeft) {
@@ -116,6 +121,25 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 		}
 	}()
 	return w, nil
+}
+
+// leaving is how long a window that has just closed may still be the session's: its process hears of it a
+// moment later, and a restart is quicker.
+const leaving = 2 * time.Second
+
+func (s *workSession) connect(ctx context.Context, take bool) (*sessionhost.Window, error) {
+	for end := time.Now().Add(leaving); ; {
+		w, err := sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, take, nil)
+		if !errors.Is(err, sessionhost.ErrBusy) || time.Now().After(end) {
+			return w, err
+		}
+		select {
+		// NOTE: can't announce: a window that is refused hears nothing more from the session
+		case <-time.After(50 * time.Millisecond):
+		case <-ctx.Done():
+			return nil, err
+		}
+	}
 }
 
 // attachRefused is an answer of the session's process: it runs, and another start changes nothing.
@@ -192,6 +216,14 @@ func (s *workSession) call(ctx context.Context, verb string, params []any) (v an
 
 // run starts an agent's program in the session.
 func (s *workSession) run(c pty.Cmd, p agents.HostedAgent, server agentserver.Plan) (terminal.TerminalProcess, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), crewWait)
+	defer cancel()
+	if _, err := s.attached(ctx); err != nil {
+		return nil, err
+	}
+	if r := s.untabbed(p.Codename); len(r) > 0 { // attached only now, it runs there already: never a second one
+		return r[0].Show()
+	}
 	about, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
@@ -213,12 +245,6 @@ func (s *workSession) open(c pty.Cmd, plan sessionhost.Plan) (terminal.TerminalP
 
 // aboutShell is what a shell's terminal says of itself: no agent, and no more.
 const aboutShell = "shell"
-
-// runningShell is a shell that runs in the session, and how to show it.
-type runningShell struct {
-	label string
-	show  func() terminal.TerminalProcess
-}
 
 func shellsOf(w *sessionhost.Window) []runningShell {
 	var out []runningShell
@@ -257,15 +283,7 @@ func (s *workSession) runShell(c pty.Cmd, label string) (terminal.TerminalProces
 	return s.open(c, sessionhost.Plan{Label: label, About: aboutShell})
 }
 
-// running are the agents that run in the session, each with how to show it.
-func (s *workSession) running() []agents.RunningAgent {
-	w, _ := s.now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if w == nil || s.shown {
-		return nil
-	}
-	s.shown = true
+func agentsOf(w *sessionhost.Window) []agents.RunningAgent {
 	var out []agents.RunningAgent
 	for _, t := range w.Terminals() {
 		var p agents.HostedAgent
@@ -275,6 +293,32 @@ func (s *workSession) running() []agents.RunningAgent {
 		out = append(out, agents.RunningAgent{HostedAgent: p, Show: func() (terminal.TerminalProcess, error) { return w.Show(t.ID), nil }})
 	}
 	return out
+}
+
+// untabbed gives up the agents that run in the session and have no tab: all, or the one of codename.
+func (s *workSession) untabbed(codename string) (out []agents.RunningAgent) {
+	if w, _ := s.now(); w == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var rest []agents.RunningAgent
+	for _, a := range s.agents {
+		if codename == "" || a.Codename == codename {
+			out = append(out, a)
+		} else {
+			rest = append(rest, a)
+		}
+	}
+	s.agents = rest
+	return out
+}
+
+// stillUntabbed takes back those that got no tab.
+func (s *workSession) stillUntabbed(left []agents.RunningAgent) {
+	s.mu.Lock()
+	s.agents = append(s.agents, left...)
+	s.mu.Unlock()
 }
 
 // sessionCore is a core whose crew calls are the session's.
@@ -326,6 +370,26 @@ func (c sessionCore) SessionSays(err error) bool {
 		},
 	})
 	return true
+}
+
+// tellSession says where the session is now, and what to call it when it has no name yet: its
+// workspace and the time. On the loop.
+func (h *Host) tellSession() {
+	if h.work == nil || !h.entered {
+		return
+	}
+	if w, _ := h.work.now(); w != nil {
+		w.Tell(sessionhost.Facts{Name: h.ws + ", " + time.Now().Format("2 Jan 15:04"), Workspace: h.ws, WorkspaceUID: h.wsUID})
+	}
+}
+
+// joinedSession is each attach's, on the loop.
+func (h *Host) joinedSession() {
+	h.tellSession()
+	h.rejoinAgents()
+	core{h}.Go(func(ctx context.Context) any { // what the sessions that are gone had not told: tried again at the next attach
+		return sessionhost.ReportLeft(ctx, h.work.stateDir, h.session.Call)
+	}, func(any) {})
 }
 
 // endedSession says that the session is this window's no more, on the loop.

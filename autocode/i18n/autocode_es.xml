@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="es">
+<context>
+    <name>autocode</name>
+    <message id="autocode.menu.project">
+        <source>&amp;Project</source>
+        <translation>&amp;Proyecto</translation>
+    </message>
+    <message id="autocode.menu.open">
+        <source>&amp;Open…</source>
+        <translation>&amp;Abrir…</translation>
+    </message>
+    <message id="autocode.menu.tree">
+        <source>&amp;Tree</source>
+        <translation>Á&amp;rbol</translation>
+    </message>
+    <message id="autocode.menu.kb">
+        <source>&amp;KB…</source>
+        <translation>&amp;KB…</translation>
+    </message>
+    <message id="autocode.tree.heading">
+        <source> project </source>
+        <translation> proyecto </translation>
+    </message>
+    <message id="autocode.start.title">
+        <source>open a project</source>
+        <translation>abrir un proyecto</translation>
+    </message>
+    <message id="autocode.start.label">
+        <source>Filter, or a folder's path</source>
+        <translation>Filtro, o la ruta de una carpeta</translation>
+    </message>
+    <message id="autocode.start.recent">
+        <source>OPENED BEFORE</source>
+        <translation>ABIERTOS ANTES</translation>
+    </message>
+    <message id="autocode.start.accept">
+        <source>&amp;Open</source>
+        <translation>&amp;Abrir</translation>
+    </message>
+    <message id="autocode.start.opening">
+        <source>open %1</source>
+        <translation>abrir %1</translation>
+    </message>
+</context>
+</TS>

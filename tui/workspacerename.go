@@ -200,7 +200,10 @@ func (w wsHold) heed(err error) bool {
 	if w.h.wsRefused == nil {
 		w.h.wsRefused = map[string]int{}
 	}
-	if w.h.wsRefused[w.uid]++; w.h.wsRefused[w.uid] > wsRefusals {
+	if !w.void() { // of those out together as the name moved, one: the first to be heard makes the others void
+		w.h.wsRefused[w.uid]++
+	}
+	if w.h.wsRefused[w.uid] > wsRefusals {
 		delete(w.h.wsRefused, w.uid)
 		return false
 	}

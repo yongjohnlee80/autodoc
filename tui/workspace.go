@@ -226,6 +226,7 @@ func (h *Host) enter(name string) {
 	h.refreshSearch()
 	h.listFiles()
 	h.poll()
+	h.tellSession()
 	h.reg.Entered(name)
 }
 

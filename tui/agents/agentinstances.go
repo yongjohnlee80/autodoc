@@ -216,7 +216,7 @@ func (a *Agents) syncInstances() {
 			}
 			found = true
 			if tab.Running && tab.Generation != instance.generation {
-				instance.token = fmt.Sprintf("agent-%d", agentIncarnation.Add(1))
+				instance.token = newToken()
 			}
 			instance.running, instance.generation = tab.Running && !instance.closing, tab.Generation
 		}
@@ -302,6 +302,14 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 	if instance != nil && (instance.running || instance.starting) {
 		return instance, a.selectInstance(instance)
 	}
+	if instance == nil && a.Untabbed != nil { // it runs in the session already: it is shown, and never started twice
+		if r, ok := a.Untabbed(p.Codename); ok {
+			if err := a.rejoin(panel, r, p); err != nil {
+				return nil, err
+			}
+			return a.instances[p.Codename], nil
+		}
+	}
 	if instance != nil && !instance.profile.sameLaunch(p) {
 		return nil, fmt.Errorf("close the old agent tab before starting its edited command: %w", ErrAgentStale)
 	}
@@ -377,7 +385,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		// once its session's context is written, and a refused registration starts nothing. The
 		// answer is checked before either: a tab closed or restarted meanwhile, or a window whose
 		// scope, epoch or daemon changed, ends the session instead
-		instance.token = fmt.Sprintf("agent-%d", agentIncarnation.Add(1))
+		instance.token = newToken()
 		instance.starting = true
 		token := instance.token
 		stale := func() bool {
@@ -409,7 +417,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		a.listAgents()
 		return instance, nil
 	}
-	instance.token = fmt.Sprintf("agent-%d", agentIncarnation.Add(1))
+	instance.token = newToken()
 	// started off the loop: its tab is shown at once, saying it is starting, and a start that fails
 	// says so when it lands, as a start answered at once did
 	a.start(panel, instance, func(err error) {
@@ -779,8 +787,12 @@ func (a *Agents) tellNotStarted(instance *AgentInstance) {
 }
 
 func (a *Agents) instanceExited(instance *AgentInstance, code int) {
-	instance.context = "" // its session ends with it: a next start registers a new one
+	goesOn := a.GoOn != nil && a.GoOn() // it didn't exit: another window has it now, which is said once for all
+	instance.context = ""               // its session ends with it: a next start registers a new one
 	a.republishLaunch(instance)
+	if goesOn {
+		instance.session = CrewSession{}
+	}
 	if instance.session.ID != "" && !a.stopping { // stopping: the window's release ends every session
 		s := instance.session
 		if a.mayBeStarting(instance) {
@@ -806,7 +818,7 @@ func (a *Agents) instanceExited(instance *AgentInstance, code int) {
 		a.agentRunning, a.agentRunningLabel = "", ""
 	}
 	a.listAgents()
-	if a.GoOn != nil && a.GoOn() { // it didn't exit: another window has it now, which is said once for all
+	if goesOn {
 		return
 	}
 	name := instance.profile.Name
