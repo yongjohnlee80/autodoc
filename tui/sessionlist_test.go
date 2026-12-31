@@ -188,8 +188,7 @@ func TestALayoutWhoseOneFileIsGone(t *testing.T) {
 // TestAFileASessionBringsBackTakesNoKeyboard: it loads after the agent has its tab, and the user may be typing to
 // that already. One that the user opens takes the keyboard to the page, as ever.
 func TestAFileASessionBringsBackTakesNoKeyboard(t *testing.T) {
-	agent, _ := recordingAgent(t, true)
-	_, r, _ := runSetupTUIIn(t, t.TempDir(), []agents.AgentProfile{{Name: "one", Command: agents.ShellQuote(agent), Codename: "one"}}, "one", nil, Options{},
+	_, r, _ := runSetupTUIIn(t, t.TempDir(), []agents.AgentProfile{{Name: "one", Command: agentCall(hearingAgent(t, t.TempDir()), "one"), Codename: "one"}}, "one", nil, Options{},
 		map[string][]string{"kb": {"a.md", "a\n", "b.md", "b\n"}})
 	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
 	r.waitWithin(t, "one running, with the keyboard", agentStartWait, func() bool {
