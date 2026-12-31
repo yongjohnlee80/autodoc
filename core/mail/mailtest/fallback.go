@@ -743,7 +743,7 @@ func testTheUsersUnrungSendIsAJobOfAHostThatTakesThem(t *testing.T, h Harness) {
 // whether its host holds its scope; once its host's lease lapses, the host is away. A delivered
 // job reads done and journals fallback_done; a job the daemon has no row of is ErrNoJob.
 func testTheFeedReadsAJobAndItsHost(t *testing.T, h Harness) {
-	r := newFallbackRig(t, h)
+	r := newKindFallbackRig(t, h, crew.KindCodex, crew.WithStarted(crewtest.NewClock().Now())) // older than a lease by the end
 	r.poll()
 	r.send()
 	r.clock.Advance(30 * time.Second)

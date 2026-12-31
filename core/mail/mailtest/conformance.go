@@ -131,6 +131,8 @@ func (g *guard) Fire(ctx context.Context, profile string) (bool, error) {
 }
 
 // Reachable is crew's own, against the rig's session, endpoint and wake rows.
+func (g *guard) HostPresent(h crew.Host, now time.Time) bool { return g.crew.HostPresent(h, now) }
+
 func (g *guard) Reachable(tx crew.Tx, profile string) (bool, error) {
 	return g.crew.Reachable(tx, profile)
 }
@@ -1082,6 +1084,10 @@ func (c *lazyCrew) Authenticate(tx crew.Tx, credential string) (crew.Session, er
 
 func (c *lazyCrew) Fire(ctx context.Context, profile string) (bool, error) {
 	return c.m.Fire(ctx, profile)
+}
+
+func (c *lazyCrew) HostPresent(h crew.Host, now time.Time) bool {
+	return c.m.HostPresent(h, now)
 }
 
 func (c *lazyCrew) Reachable(tx crew.Tx, profile string) (bool, error) {
