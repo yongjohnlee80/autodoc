@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -1114,6 +1115,39 @@ func TestADeletionIsOfTheOneAskedAbout(t *testing.T) {
 	r.waitNoticed(t, "deleted workspace kb")
 	r.waitWithin(t, "kb gone", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.rootOf("kb") == "" && r.h.rootOf("ka") == next })
+	})
+}
+
+// TestARenameToANameStillListed: this window renames ka to kb, and its list still has another as kb, which was
+// renamed or removed since. Whose kb is, the next listing says: what is asked by either name before it is held
+// for it, and what was asked before is void.
+func TestARenameToANameStillListed(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kb": fileDir(t, "b.md", "b\n")})
+	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "ka"})
+	r.waitWithin(t, "both listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("kb") != "" && r.h.wsListing == 0 && !r.h.wsUnsettled })
+	})
+	type names struct {
+		Before, After map[string]bool // void, by the name asked by
+		Was           string          // the name ka is listed by
+	}
+	got := onLoop(r, func() names {
+		before := map[string]wsHold{"ka": r.h.wsHeld("ka"), "kb": r.h.wsHeld("kb")}
+		r.h.saved(before["ka"], map[string]any{"name": "kb"})
+		n := names{Before: map[string]bool{}, After: map[string]bool{}}
+		for ws, held := range before {
+			n.Before[ws], n.After[ws] = held.void(), r.h.wsHeld(ws).void()
+		}
+		n.Was, _ = before["ka"].now()
+		return n
+	})
+	all := map[string]bool{"ka": true, "kb": true}
+	if want := (names{Before: all, After: all, Was: "ka"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("until the listing: %+v, want %+v", got, want)
+	}
+	r.waitWithin(t, "settled by the listing", daemonWait, func() bool {
+		return onLoop(r, func() bool { return !r.h.wsUnsettled && r.h.wsListing == 0 && !r.h.wsHeld("ka").void() })
 	})
 }
 
