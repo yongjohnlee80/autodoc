@@ -18,6 +18,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
 	"github.com/yongjohnlee80/autodoc/internal/profiling"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
@@ -247,11 +248,18 @@ func launchProduct(ctx context.Context, o LaunchOptions) error {
 	}
 	opts.AboutInfo = AboutInfo{Version: o.Version, BuildDate: o.BuildDate, Config: p.ConfigDir, Plugins: filepath.Join(p.ConfigDir, "plugins")}
 	none := ""
+	if p.Sessions && o.Session != "" && o.Session != AskSession && o.SessionFrom == "" && !sessionhost.Runs(ctx, p.StateDir, o.Session) {
+		o.SessionFrom, o.SessionInstead = o.Session, true // over meanwhile: a new one opens with its files
+	}
+	if o.SessionFrom != "" {
+		o.Session = sessionhost.NewID()
+	}
 	if opts.work, err = p.workSession(o.Session); err != nil {
 		return err
 	}
 	if opts.work != nil {
 		opts.sessionDir = p.StateDir
+		opts.work.from = sessionFrom{id: o.SessionFrom, instead: o.SessionInstead}
 		if err := opts.work.first(ctx); err != nil {
 			opts.work, none = nil, err.Error()
 		}

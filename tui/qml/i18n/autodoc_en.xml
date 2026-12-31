@@ -1411,6 +1411,10 @@
         <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
         <translation>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</translation>
     </message>
+    <message id="autodoc.crew.session_again_text_plain">
+        <source>%1 is over. A new session opens its files.</source>
+        <translation>%1 is over. A new session opens its files.</translation>
+    </message>
     <message id="autodoc.crew.session_again_title">
         <source>Open this session again?</source>
         <translation>Open this session again?</translation>
@@ -1418,6 +1422,10 @@
     <message id="autodoc.crew.session_busy_text">
         <source>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</source>
         <translation>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</translation>
+    </message>
+    <message id="autodoc.crew.session_busy_text_plain">
+        <source>Another window has the session %1. If you take it over, its terminals run on and are shown here; the other window lets them go.</source>
+        <translation>Another window has the session %1. If you take it over, its terminals run on and are shown here; the other window lets them go.</translation>
     </message>
     <message id="autodoc.crew.session_busy_title">
         <source>Take this session over?</source>
@@ -1427,9 +1435,17 @@
         <source>It is this window's: AutoDoc closes too. Its agents and terminals are stopped. What they wrote to files stays.</source>
         <translation>It is this window's: AutoDoc closes too. Its agents and terminals are stopped. What they wrote to files stays.</translation>
     </message>
+    <message id="autodoc.crew.session_end_here_text_plain">
+        <source>It is this window's, which closes too. Its terminals are stopped. What they wrote to files stays.</source>
+        <translation>It is this window's, which closes too. Its terminals are stopped. What they wrote to files stays.</translation>
+    </message>
     <message id="autodoc.crew.session_end_text">
         <source>Its agents and terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
         <translation>Its agents and terminals are stopped. What they wrote to files stays, and its history stays in this list.</translation>
+    </message>
+    <message id="autodoc.crew.session_end_text_plain">
+        <source>Its terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
+        <translation>Its terminals are stopped. What they wrote to files stays, and its history stays in this list.</translation>
     </message>
     <message id="autodoc.crew.session_end_title">
         <source>End %1?</source>
@@ -1479,6 +1495,10 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>The process of the session %1 has ended, and its agents with it.</translation>
     </message>
+    <message id="autodoc.crew.session_gone_plain">
+        <source>The process of the session %1 has ended, and its terminals with it.</source>
+        <translation>The process of the session %1 has ended, and its terminals with it.</translation>
+    </message>
     <message id="autodoc.crew.session_instead">
         <source>The session is over. This is a new one, with its files.</source>
         <translation>The session is over. This is a new one, with its files.</translation>
@@ -1506,6 +1526,10 @@
     <message id="autodoc.crew.session_none">
         <source>This window has no session, so its agents and terminals end with it: %1</source>
         <translation>This window has no session, so its agents and terminals end with it: %1</translation>
+    </message>
+    <message id="autodoc.crew.session_none_plain">
+        <source>This window has no session, so its terminals end with it: %1</source>
+        <translation>This window has no session, so its terminals end with it: %1</translation>
     </message>
     <message id="autodoc.crew.session_one_terminal">
         <source>a terminal</source>
@@ -1566,6 +1590,10 @@
     <message id="autodoc.crew.session_taken">
         <source>Another window took the session %1 over. Its agents run on there.</source>
         <translation>Another window took the session %1 over. Its agents run on there.</translation>
+    </message>
+    <message id="autodoc.crew.session_taken_plain">
+        <source>Another window took the session %1 over. Its terminals run on there.</source>
+        <translation>Another window took the session %1 over. Its terminals run on there.</translation>
     </message>
     <message id="autodoc.crew.session_terminals">
         <source>%1 terminals</source>

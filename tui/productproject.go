@@ -140,6 +140,7 @@ func (c core) ProjectMoved() {
 	h.showTitle()
 	h.setDirty(h.file.dirty) // the status line's middle: a file is of this project, or of none, by the folder
 	h.p.Post(h.sayKB)
+	h.tellSession()
 }
 
 // errWorkspaceNotReady is a workspace that cannot be entered: not listed, or not served.

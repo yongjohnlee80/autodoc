@@ -1367,6 +1367,10 @@
         <source>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</source>
         <translation>另一个窗口正在使用会话 %1。接管后，其中的代理继续运行并显示在这里；另一个窗口将放开它们。</translation>
     </message>
+    <message id="autodoc.crew.session_busy_text_plain">
+        <source>Another window has the session %1. If you take it over, its terminals run on and are shown here; the other window lets them go.</source>
+        <translation>另一个窗口正在使用会话 %1。接管后，其中的终端继续运行并显示在这里；另一个窗口将放开它们。</translation>
+    </message>
     <message id="autodoc.crew.session_take">
         <source>&amp;Take it over</source>
         <translation>接管(&amp;T)</translation>
@@ -1379,9 +1383,17 @@
         <source>Another window took the session %1 over. Its agents run on there.</source>
         <translation>另一个窗口接管了会话 %1。其中的代理在那里继续运行。</translation>
     </message>
+    <message id="autodoc.crew.session_taken_plain">
+        <source>Another window took the session %1 over. Its terminals run on there.</source>
+        <translation>另一个窗口接管了会话 %1。其中的终端在那里继续运行。</translation>
+    </message>
     <message id="autodoc.crew.session_gone">
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>会话 %1 的进程已结束，其中的代理也随之结束。</translation>
+    </message>
+    <message id="autodoc.crew.session_gone_plain">
+        <source>The process of the session %1 has ended, and its terminals with it.</source>
+        <translation>会话 %1 的进程已结束，其中的终端也随之结束。</translation>
     </message>
     <message id="autodoc.crew.session_quit_title">
         <source>Keep this session live?</source>
@@ -1467,9 +1479,17 @@
         <source>Its agents and terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
         <translation>其代理和终端将停止。它们写入文件的内容会保留，历史记录也留在此列表中。</translation>
     </message>
+    <message id="autodoc.crew.session_end_text_plain">
+        <source>Its terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
+        <translation>其终端将停止。它们写入文件的内容会保留，历史记录也留在此列表中。</translation>
+    </message>
     <message id="autodoc.crew.session_end_here_text">
         <source>It is this window's: AutoDoc closes too. Its agents and terminals are stopped. What they wrote to files stays.</source>
         <translation>这是此窗口的会话：AutoDoc 也会关闭。其代理和终端将停止，写入文件的内容会保留。</translation>
+    </message>
+    <message id="autodoc.crew.session_end_here_text_plain">
+        <source>It is this window's, which closes too. Its terminals are stopped. What they wrote to files stays.</source>
+        <translation>这是此窗口的会话：窗口也会关闭。其终端将停止，写入文件的内容会保留。</translation>
     </message>
     <message id="autodoc.crew.session_state_here">
         <source>this window</source>
@@ -1539,6 +1559,10 @@
         <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
         <translation>%1 已结束。新会话会打开它的工作区和文件。可以重新启动其代理：之前的对话已不存在。</translation>
     </message>
+    <message id="autodoc.crew.session_again_text_plain">
+        <source>%1 is over. A new session opens its files.</source>
+        <translation>%1 已结束。新会话会打开它的文件。</translation>
+    </message>
     <message id="autodoc.crew.session_again_start">
         <source>&amp;Start its agents</source>
         <translation>启动代理(&amp;S)</translation>
@@ -1562,6 +1586,10 @@
     <message id="autodoc.crew.session_none">
         <source>This window has no session, so its agents and terminals end with it: %1</source>
         <translation>此窗口没有会话，其代理和终端会随窗口结束：%1</translation>
+    </message>
+    <message id="autodoc.crew.session_none_plain">
+        <source>This window has no session, so its terminals end with it: %1</source>
+        <translation>此窗口没有会话，其终端会随窗口结束：%1</translation>
     </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>

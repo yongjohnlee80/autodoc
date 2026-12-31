@@ -48,3 +48,23 @@ func ProductSession(ctx context.Context, name string, args []string, stderr io.W
 	}
 	return 0, true
 }
+
+// nextOf is the variable in which the program called name tells the one that takes its place which session
+// to open: tui.EnvSessionNext is AutoDoc's.
+func nextOf(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '_'
+	}, strings.ToUpper(name)) + "_SESSION_NEXT"
+}
+
+// ProductNext is the session that the program called name was started again to open, and its folder, which
+// goes before the arguments' own; false for any other start. It is said once: the variable is taken out, so
+// that no program started here has it, and AutoDoc's own with it.
+func ProductNext(name string) (tui.RelaunchIn, bool) {
+	s := os.Getenv(nextOf(name))
+	_, _ = os.Unsetenv(nextOf(name)), os.Unsetenv(tui.EnvSessionNext)
+	return tui.ReadNext(s), s != ""
+}

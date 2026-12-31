@@ -372,7 +372,9 @@ func (s *workSession) gone() error { _, err := s.now(); return err }
 // sayNoSession tells the user why this window has no session, though it was to have one.
 func (h *Host) sayNoSession() {
 	if h.sessionNone != "" {
-		h.p.Post(func() { h.notify(h.trf("autodoc.crew.session_none", h.sessionNone)) })
+		h.p.Post(func() {
+			h.notify(h.trf(h.plain("autodoc.crew.session_none", "autodoc.crew.session_none_plain"), h.sessionNone))
+		})
 	}
 }
 
@@ -480,7 +482,7 @@ func (c sessionCore) SessionSays(err error) bool {
 func (c sessionCore) askToTake(name string) {
 	c.AskWhenFree(feature.Question{
 		Title: c.Tr("autodoc.crew.session_busy_title"),
-		Text:  c.Trf("autodoc.crew.session_busy_text", name),
+		Text:  c.Trf(c.h.plain("autodoc.crew.session_busy_text", "autodoc.crew.session_busy_text_plain"), name),
 		Yes:   c.Tr("autodoc.crew.session_take"),
 		No:    c.Tr("autodoc.crew.session_leave"),
 		Still: func() bool { w, err := c.s.now(); return w == nil && err == nil }, // the other left meanwhile, and this one has it
@@ -573,16 +575,20 @@ func (h *Host) endWork() {
 }
 
 // tellSession says where the session is now, and what to call it when it has no name yet: its
-// workspace and the time. On the loop.
+// workspace, or its project's folder, and the time. On the loop.
 func (h *Host) tellSession() {
-	if h.work == nil || !h.entered {
+	if h.work == nil || !h.entered && h.product.project() == "" {
 		return
 	}
 	if w, _ := h.work.now(); w != nil {
 		used := h.sessionUsed == h.work.ID()
-		name := h.ws + ", " + time.Now().Format("2 Jan 15:04")
+		where, folder := h.ws, h.product.project()
+		if folder != "" {
+			where = filepath.Base(folder)
+		}
+		name := where + ", " + time.Now().Format("2 Jan 15:04")
 		defer h.layOut() // the workspace is entered, maybe last of all
-		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID, Used: used})
+		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID, Folder: folder, Used: used})
 		if id := h.work.ID(); h.sessionNamed != id { // another process's is another session, with a name of its own
 			h.sessionNamed, h.sessionName = id, ""
 			h.learnSessionName(name)
@@ -614,16 +620,24 @@ func (h *Host) joinedSession() {
 // endedSession says that the session is this window's no more, on the loop.
 func (h *Host) endedSession(err error) {
 	if errors.Is(err, sessionhost.ErrTaken) {
-		h.notify(h.trf("autodoc.crew.session_taken", cmp.Or(h.sessionName, h.work.ID())))
+		h.notify(h.trf(h.plain("autodoc.crew.session_taken", "autodoc.crew.session_taken_plain"), cmp.Or(h.sessionName, h.work.ID())))
 		h.nameSession("") // the status line names this window's own
 		return
 	}
-	h.notify(h.trf("autodoc.crew.session_gone", cmp.Or(h.sessionName, h.work.ID())))
+	h.notify(h.trf(h.plain("autodoc.crew.session_gone", "autodoc.crew.session_gone_plain"), cmp.Or(h.sessionName, h.work.ID())))
 	h.attachSession() // its scope is free: a new process has it, with no agent in it yet
 }
 
 // crewless is whether this window has no crew: another program's, which runs no agents.
 func (h *Host) crewless() bool { return h.product != nil }
+
+// plain is id, a text that names the agents, or in a window without any the one that doesn't.
+func (h *Host) plain(id, without string) string {
+	if h.crewless() {
+		return without
+	}
+	return id
+}
 
 // attachSession has the window attach to its session. The crew's claim does, in a window that has one; in
 // another the window itself does, tried again as often as the claim is: also when another window has the

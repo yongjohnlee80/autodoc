@@ -3,8 +3,10 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,5 +103,26 @@ func TestASessionsProcessIsAskedFor(t *testing.T) {
 		if code, ran := ProductSession(context.Background(), "standin", c.args, &said); code != c.code || ran != c.ran || ran == (said.Len() == 0) {
 			t.Errorf("%q: %d, %v, %q", c.args, code, ran, said.String())
 		}
+	}
+}
+
+// TestAnotherProgramIsToldItsNextSession in a variable of its own, once, with the folder.
+func TestAnotherProgramIsToldItsNextSession(t *testing.T) {
+	was := execProgram
+	defer func() { execProgram = was }()
+	var got []string
+	execProgram = func(_ string, _, env []string) error { got = env; return errors.New("not replaced") }
+	in := tui.RelaunchIn{Session: "abc", Folder: "/home/a b/greeter"}
+	_ = afterRunOf(nextOf("stand-in"), in)
+	if !slices.Contains(got, "STAND_IN_SESSION_NEXT="+in.Next()) || slices.Contains(got, tui.EnvSessionNext+"="+in.Next()) {
+		t.Error("the session isn't named in the program's own variable, or in AutoDoc's too")
+	}
+	t.Setenv(nextOf("stand-in"), in.Next())
+	t.Setenv(tui.EnvSessionNext, "autodocs")
+	if next, ok := ProductNext("stand-in"); !ok || next != in {
+		t.Errorf("read back as %+v, %v", next, ok)
+	}
+	if next, ok := ProductNext("stand-in"); ok || next != (tui.RelaunchIn{}) || os.Getenv(tui.EnvSessionNext) != "" {
+		t.Errorf("read twice: %+v", next)
 	}
 }

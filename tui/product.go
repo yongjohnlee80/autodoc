@@ -310,11 +310,11 @@ func (l leftOut) Panels() []feature.PanelSpec {
 	return nil
 }
 
-// notAProducts is whether f is a feature another program's window leaves out: the agents, their crew
-// and their sessions, whose scopes and mail are AutoDoc's windows'.
+// notAProducts is whether f is a feature another program's window leaves out: the agents and their crew,
+// whose scopes and mail are AutoDoc's windows', and the sessions when it has none.
 func (h *Host) notAProducts(f feature.Feature) bool {
 	return f == feature.Feature(h.agents) || f == feature.Feature(h.crew) || f == feature.Feature(h.crewInbox) || f == feature.Feature(h.inboxView) ||
-		f == feature.Feature(h.sessionList)
+		f == feature.Feature(h.sessionList) && !h.product.Sessions
 }
 
 // releaseVersion is the version the update check compares with AutoDoc's latest release; "" for
