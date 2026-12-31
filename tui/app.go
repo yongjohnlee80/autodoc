@@ -141,15 +141,16 @@ type Host struct {
 	prefs prefs
 	// whose files (workspacerename.go): the UID of the workspace in use, the UID each name that was lost
 	// was of, the names lost so far in order, and what waits for the listing on its way
-	wsUID       string
-	wsWas       map[string]string
-	wsMoved     []string
-	wsUnsettled bool
-	wsUnlisted  bool // the listing that was to say it failed, and is asked for again
-	wsWaits     []func()
-	wsRefused   map[string]int // the refusals in a row of each workspace's requests, by its UID (heed)
-	prefWrites  []prefWrite    // the first being written, unless prefsHeld (prefs.go)
-	prefsHeld   bool           // the first is for one store, and none is adopted: adoptGrants writes it
+	wsUID            string
+	wsWas            map[string]string
+	wsMoved          []string
+	wsUnsettled      bool
+	wsUnlisted       bool // the listing that was to say it failed, and is asked for again
+	wsWaits          []func()
+	wsExplainNothing string         // the names that were listed for a refusal and did not explain it (failed)
+	wsRefused        map[string]int // the refusals in a row of each workspace's requests, by its UID (heed)
+	prefWrites       []prefWrite    // the first being written, unless prefsHeld (prefs.go)
+	prefsHeld        bool           // the first is for one store, and none is adopted: adoptGrants writes it
 	// prefsLoading counts the preference.lists in flight; prefsSetMeanwhile is what was stored since
 	// the first began, and what was still being written as it began, laid over each answer
 	// (loadPrefs); prefsReread reads the list once more after the last answers: the store refused a

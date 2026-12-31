@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/yongjohnlee80/autodoc/rpc"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -126,6 +127,16 @@ func (h *Host) nameMoved(names ...string) { h.wsMoved = append(h.wsMoved, names.
 func (h *Host) namesMayHaveMoved(names ...string) {
 	h.nameMoved(names...)
 	h.wsUnsettled = true
+}
+
+// wsNames are the names in list, each with who has it: the same as long as nobody was named, renamed, added
+// or removed.
+func wsNames(list []wsInfo) string {
+	var b strings.Builder
+	for _, w := range list {
+		b.WriteString(w.name + "\x00" + w.uid + "\n")
+	}
+	return b.String()
 }
 
 // wsNow is the name the workspace once called name has now: name itself while one is listed by it, or

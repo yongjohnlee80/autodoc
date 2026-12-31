@@ -181,11 +181,23 @@ func (h *Host) bounded(ctx context.Context, method string, params []any) ([]any,
 	return params, nil
 }
 
-// failed shows a failed call on the status line; but for one that found no workspace by a name while the
-// listing that says what the names are now is on its way: what follows the page asks again by that.
+// failed shows a failed call on the status line. One that found no workspace by a name may only have used a
+// name that has moved, which the window has not heard of: the workspaces are listed first, and it is told
+// when their names are as they were, so nothing else explains it. Meanwhile, and for one that fails while
+// they are being listed, nothing is said: what follows the page asks again by the name there is.
 func (h *Host) failed(what string, err error) {
-	if h.wsUnsettled && feature.Code(err) == rpc.CodeNoSuchWorkspace {
-		return
+	tell := func() { h.notify(h.trf("autodoc.notice.session.text", what, feature.WireMessage(err))) }
+	switch names := wsNames(h.workspaces.All()); {
+	case feature.Code(err) != rpc.CodeNoSuchWorkspace, names == h.wsExplainNothing:
+		tell()
+	case !h.wsUnsettled:
+		h.wsWaits = append(h.wsWaits, func() {
+			if wsNames(h.workspaces.All()) == names {
+				h.wsExplainNothing = names // told at once from here on, and nothing listed for it again
+				tell()
+			}
+		})
+		h.namesMayHaveMoved()
+		h.loadWorkspaces()
 	}
-	h.notify(h.trf("autodoc.notice.session.text", what, feature.WireMessage(err)))
 }

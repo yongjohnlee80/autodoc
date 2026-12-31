@@ -1366,6 +1366,9 @@ func TestARenameNotHeardOfYet(t *testing.T) {
 		b, _ := os.ReadFile(filepath.Join(mine, "a.md"))
 		return string(b) == "1mine a\n" && onLoop(r, func() bool { return r.h.file.ws == "kb" && !r.h.file.dirty })
 	})
+	r.waitWithin(t, "no listing on its way", daemonWait, func() bool { // it would tell of the names made next
+		return onLoop(r, func() bool { return !r.h.wsUnsettled && r.h.wsListing == 0 })
+	})
 	made([]any{"workspace.remove", "ka"}, []any{"workspace.rename", "kb", "kc"}, []any{"workspace.add", "kb", theirs})
 	onLoop(r, func() bool { core{r.h}.OpenRef("kb", "b.md"); return true })
 	r.waitWithin(t, "b.md", daemonWait, func() bool {
@@ -1534,6 +1537,45 @@ func TestAFilesListingIsWordOfARename(t *testing.T) {
 		return onLoop(r, func() bool { return r.h.ws == "kb" && len(r.h.files.Paths) > 0 })
 	})
 	r.saidNoneOf(t, "no such workspace")
+}
+
+// TestAFailureByAMovedNameIsNotTold: a request of the page's fails, since nobody has the name of its workspace.
+// The workspaces are listed: one was renamed, so nothing is said. With the names as they were, it is told,
+// and again when it happens again, with nothing more listed for it.
+func TestAFailureByAMovedNameIsNotTold(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n")})
+	sess := gatedSession(d.sock)
+	var listed atomic.Int64
+	sess.SetAfterCall(func(method string) {
+		if method == "workspace.list" {
+			listed.Add(1)
+		}
+	})
+	r := runTUI(t, sess.Session, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && !r.h.wsUnsettled })
+	})
+	sess.hush(t)
+	defer sess.hear()
+	refused := &golibrpc.Error{Code: rpc.CodeNoSuchWorkspace, Message: "no such workspace"}
+	fail := func(what string) { onLoop(r, func() bool { core{r.h}.Failed(what, refused); return true }) }
+	if _, err := anotherClient(t, d.sock).Call(context.Background(), "workspace.rename", "ka", "kb"); err != nil {
+		t.Fatal(err)
+	}
+	fail("moved")
+	r.waitWithin(t, "kb, and the names settled", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.ws == "kb" && !r.h.wsUnsettled && r.h.wsListing == 0 })
+	})
+	r.saidNoneOf(t, "no such workspace")
+	fail("not moved")
+	r.waitNoticed(t, "not moved: no such workspace")
+	was := listed.Load()
+	fail("again")
+	r.waitNoticed(t, "again: no such workspace")
+	if n := listed.Load(); n != was {
+		t.Errorf("listed %d times more for a failure the names do not explain", n-was)
+	}
 }
 
 // TestARefusalThatStaysIsAFailure: the daemon refuses a workspace that it lists as it was, each time: the
