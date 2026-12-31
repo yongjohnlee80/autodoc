@@ -222,6 +222,48 @@ func TestAPickThatIsNoKBTypeSaysWhy(t *testing.T) {
 	}
 }
 
+// TestAPartialKBTypeFollowsARename: the added workspace is renamed by another client before the window reads it
+// back. The dialog opens again under the name it has, and Save finishes the type there and renames nothing.
+func TestAPartialKBTypeFollowsARename(t *testing.T) {
+	d := startManaged(t, map[string]string{"kb": fileDir(t, "a.md", "# A\n")})
+	sess, other := NewSession(d.sock, nil), anotherClient(t, d.sock)
+	sess.SetAfterCall(func(method string) {
+		if method == "workspace.add" {
+			if _, err := other.Call(context.Background(), "workspace.rename", "zk", "zz"); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	r := runTUI(t, sess, Options{})
+	r.s.WaitFor(t, "the workspaces", func(string) bool { return len(r.listed()) > 0 })
+	r.h.kbStage = stagedAs(t, testKBType(t, 0))
+	root := t.TempDir()
+	if err := os.Symlink(t.TempDir(), filepath.Join(root, "permanent")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	r.openAdd(t)
+	r.pickKB(t, 2)
+	r.saveForm(func(f *settingsForm) { f.name, f.root = "zk", root })
+	r.s.WaitForText(t, "workspace settings · zz")
+	r.s.WaitForText(t, "stopped part way")
+	if strings.Contains(r.s.String(), "zk") {
+		t.Errorf("the dialog still has the name it was added under:\n%s", r.s.String())
+	}
+	if err := os.Remove(filepath.Join(root, "permanent")); err != nil {
+		t.Fatal(err)
+	}
+	r.saveForm(func(*settingsForm) {})
+	r.s.WaitFor(t, "the type finished", func(string) bool {
+		_, err := os.Stat(filepath.Join(root, "permanent", "ABOUT.md"))
+		return err == nil
+	})
+	r.s.WaitFor(t, "the resume dropped", func(string) bool { return onLoop(r, func() bool { return r.h.kbResume == nil }) })
+	ws, err := d.db.Workspaces(context.Background())
+	if err != nil || !slices.ContainsFunc(ws, func(w store.WorkspaceInfo) bool { return w.Name == "zz" }) {
+		t.Errorf("the stored workspaces are %+v (%v), want zz among them, as it was renamed", ws, err)
+	}
+}
+
 // A type whose files stop part way reopens the dialog on the workspace it added, saying what
 // landed, with no second add; that dialog's Save finishes the type there, and nowhere else.
 func TestAPartialKBTypeReopensOnTheAddedWorkspace(t *testing.T) {

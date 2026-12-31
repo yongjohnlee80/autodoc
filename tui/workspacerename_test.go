@@ -1372,6 +1372,7 @@ func TestARenameNotHeardOfYet(t *testing.T) {
 
 // TestASaveThatWaitsGivesWayToTheNext: a save is refused by the old name and waits for the names, and the user
 // types on and saves again. One write goes out once they are known, the newer, and no conflict is asked about.
+// What the first was to go on with, a close say, the newer goes on with, once.
 func TestASaveThatWaitsGivesWayToTheNext(t *testing.T) {
 	t.Parallel()
 	mine := fileDir(t, "a.md", "a\n")
@@ -1400,8 +1401,17 @@ func TestASaveThatWaitsGivesWayToTheNext(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.waitWithin(t, "the rename heard of", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.wsUnsettled }) })
+	var then atomic.Int64
 	for n := range int64(2) {
-		onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), "2"); r.h.save(); return true })
+		onLoop(r, func() bool {
+			_, _ = r.h.core.Insert(r.h.core.Cursor(), "2")
+			if n > 0 {
+				r.h.save()
+				return true
+			}
+			r.h.writeAs(r.h.authorityNow(), r.h.active, r.h.core.Value(), r.h.file.version, func() { then.Add(1) })
+			return true
+		})
 		r.waitWithin(t, "refused, and waiting", daemonWait, func() bool {
 			return wrote.Load() == n+1 && onLoop(r, func() bool { return !r.h.active.saving })
 		})
@@ -1417,6 +1427,13 @@ func TestASaveThatWaitsGivesWayToTheNext(t *testing.T) {
 	}
 	if n := wrote.Load(); n != 3 {
 		t.Errorf("%d writes went out, want two refused and one more", n)
+	}
+	onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), "3"); r.h.save(); return true })
+	r.waitWithin(t, "saved once more", daemonWait, func() bool {
+		return wrote.Load() == 4 && onLoop(r, func() bool { return !r.h.file.dirty && !r.h.active.saving })
+	})
+	if n := then.Load(); n != 1 {
+		t.Errorf("what the first save was to go on with ran %d times, want once", n)
 	}
 }
 
