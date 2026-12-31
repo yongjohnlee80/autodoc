@@ -333,11 +333,12 @@ func (h *Host) diskSoon(b *openBuffer) {
 // diskSnap is what a check reads of b, taken on the loop: the worker never reads b. abs is the
 // file's path on disk, hint the latest move of it the todo feed read (nil for none).
 type diskSnap struct {
-	ws, path, abs string
-	raw           bool
-	version       string
-	saves         uint64
-	hint          *crew.TodoFileChange
+	of        wsHold
+	path, abs string
+	raw       bool
+	version   string
+	saves     uint64
+	hint      *crew.TodoFileChange
 }
 
 // diskRead is a check's read of the file through the daemon; missing, fate is what became of its
@@ -351,9 +352,9 @@ type diskRead struct {
 
 // readDisk reads snap's file as a load does.
 func readDisk(ctx context.Context, h *Host, snap diskSnap) diskRead {
-	res, err := h.readFile(ctx, snap.ws, snap.path, snap.raw)
+	res, err := h.readFile(ctx, snap.of, snap.path, snap.raw)
 	if feature.Code(err) == rpc.CodeNotFound {
-		return diskRead{missing: true, fate: h.taskFateOf(ctx, snap.ws, snap.path, snap.abs, snap.raw, snap.hint)}
+		return diskRead{missing: true, fate: h.taskFateOf(ctx, snap.of, snap.path, snap.abs, snap.raw, snap.hint)}
 	}
 	if err != nil {
 		return diskRead{err: err}
@@ -375,12 +376,12 @@ func (h *Host) diskCheck(b *openBuffer) {
 	}
 	tk, held := h.bufferTicket(b, false), h.wsHeld(b.file.ws) // a switch of buffer or workspace does not drop it
 	abs := h.pathOnDisk(b.file.ws, b.file.path)
-	snap := diskSnap{ws: b.file.ws, path: b.file.path, abs: abs, raw: b.file.raw, version: b.file.version, saves: b.saves, hint: h.todoMoveOf(abs)}
+	snap := diskSnap{of: held, path: b.file.path, abs: abs, raw: b.file.raw, version: b.file.version, saves: b.saves, hint: h.todoMoveOf(abs)}
 	do(h, func(ctx context.Context) diskRead { return readDisk(ctx, h, snap) }, func(r diskRead) {
 		switch {
 		case !tk.Current(), !b.file.open, b.file.path != snap.path, b.file.ws != held.name():
 			// b closed, reloaded or re-homed meanwhile: its own next event checks it
-		case held.void():
+		case held.heed(r.err), held.void():
 			h.diskSoon(b) // its workspace renamed while this read was out
 		case b.saves != snap.saves, b.file.version != snap.version:
 			h.diskSoon(b) // a save started or landed while this read was out: stale; one fresh check
