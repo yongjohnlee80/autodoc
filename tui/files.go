@@ -1412,6 +1412,7 @@ func (h *Host) quit() { h.guardAll(h.askBefore("quit"), h.p.Quit) }
 // listFiles reads every file of the workspace in use, in path order.
 func (h *Host) listFiles() {
 	tk, ws := h.ticket(&h.listSeq, feature.TicketWorkspace), h.ws
+	held := h.wsHeld(ws)
 	do(h, func(ctx context.Context) feature.AnswerOf[[]string] {
 		paths, err := explorer.ListAll(ctx, h.call, ws)
 		return feature.Answered(paths, err)
@@ -1422,6 +1423,7 @@ func (h *Host) listFiles() {
 		if a.Err() != nil {
 			// a daemon still warming up can fail a listing; an empty list would stay empty until a
 			// file changed, so try again, a little later each time, while nothing newer has asked
+			held.heed(a.Err()) // no workspace by that name: it has another by now, and the names are listed
 			if h.listRetry == 0 {
 				h.failed("files", a.Err())
 			}

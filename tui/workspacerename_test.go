@@ -1247,6 +1247,30 @@ func TestARenameNotHeardOfYet(t *testing.T) {
 	}
 }
 
+// TestAFilesListingIsWordOfARename: the workspace in use is renamed, the window has not heard of it, and asks
+// for its files. The answer, that nobody has the name, is no failure to tell of: the name it has now is found.
+func TestAFilesListingIsWordOfARename(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n")})
+	sess := gatedSession(d.sock)
+	r := runTUI(t, sess.Session, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && len(r.h.files.Paths) > 0 })
+	})
+	sess.hush(t)
+	defer sess.hear()
+	if _, err := anotherClient(t, d.sock).Call(context.Background(), "workspace.rename", "ka", "kb"); err != nil {
+		t.Fatal(err)
+	}
+	onLoop(r, func() bool { r.h.setFiles(nil); r.h.listFiles(); return true })
+	r.waitWithin(t, "kb's files", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.ws == "kb" && len(r.h.files.Paths) > 0 })
+	})
+	if n := r.said("no such workspace"); n != 0 {
+		t.Errorf("a failure was told of %d times", n)
+	}
+}
+
 // TestARefusalThatStaysIsAFailure: the daemon refuses a workspace that it lists as it was, each time: the
 // open is asked for again a few times, and then told as failed.
 func TestARefusalThatStaysIsAFailure(t *testing.T) {
