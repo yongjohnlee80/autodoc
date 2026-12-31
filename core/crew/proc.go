@@ -47,6 +47,11 @@ func procDead(s string) bool {
 	return procs.dead(p)
 }
 
+// ProcMade says when the process pid was made, in whatever count tells it from a later one with that pid, and
+// whether nobody has the pid or its process has ended. The program sets it before anything here runs, for a
+// system that this package can't read itself (proc_other.go); on Linux and macOS it is not asked.
+var ProcMade func(pid int) (at string, gone bool, err error)
+
 // procReader reads the running system; tests replace procs.
 type procReader interface {
 	dead(p procRef) bool
