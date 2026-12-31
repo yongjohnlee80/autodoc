@@ -15,7 +15,8 @@ import (
 // the daemon serves each while it exists). The settings are one dialog: settings.go.
 
 type wsInfo struct {
-	id                                 int64 // the store's own id, which a rename keeps (0 from a daemon before it)
+	id                                 int64  // the store's own id, which a rename keeps (0 from a daemon before it)
+	uid                                string // who it is, whatever its name; "" for one with none
 	name, root, state, embeddingPolicy string
 	sectionTokens                      int64
 	include, exclude                   []string
@@ -51,7 +52,7 @@ func workspacePatterns(value any) []string {
 // else the first that is. The latest listing wins: an earlier one answering after it (read before
 // a rename, say, which keeps the workspace and so the epoch) is dropped, never shown over it.
 func (h *Host) loadWorkspaces() {
-	tk := h.ticket(&h.wsListSeq, feature.TicketWorkspace)
+	tk, gen := h.ticket(&h.wsListSeq, feature.TicketWorkspace), h.session.Gen()
 	h.wsListing++
 	do(h, func(ctx context.Context) feature.AnswerOf[[]wsInfo] {
 		list, err := h.listWorkspaces(ctx)
@@ -59,26 +60,42 @@ func (h *Host) loadWorkspaces() {
 	}, func(a feature.AnswerOf[[]wsInfo]) {
 		h.wsListing--
 		if !tk.Current() {
+			if h.wsUnsettled && h.wsListing == 0 && h.session.Gen() == gen {
+				h.loadWorkspaces() // another workspace was entered meanwhile: what the names are now is still to be said
+			}
 			return
 		}
 		if a.Err() != nil {
-			h.failed(h.tr("autodoc.notice.workspace.workspaces"), a.Err())
+			// no listing is no word on any workspace: all stays as it is, and what waits for one waits on,
+			// for the next, asked for in a while; the failure is told of once
+			if !h.wsUnlisted {
+				h.failed(h.tr("autodoc.notice.workspace.workspaces"), a.Err())
+			}
+			if h.wsUnsettled {
+				h.wsUnlisted = true
+				h.after(eventsEvery, func() {
+					if h.wsUnsettled && h.wsListing == 0 && h.session.Gen() == gen {
+						h.loadWorkspaces()
+					}
+				})
+			}
 			return
 		}
+		named := h.wsUID == "" && h.ws != "" // known by its name alone
+		h.takeWorkspaces(a.Value)
 		pick := -1
 		for i, w := range a.Value {
 			if w.state == "ready" && (pick < 0 || w.name == h.ws) {
 				pick = i
 			}
 		}
-		h.showWorkspaceRows(a.Value)
 		h.noteTodoExcluded(a.Value)
-		if h.ws != "" && (pick < 0 || a.Value[pick].name != h.ws) {
+		if named && h.rootOf(h.ws) == "" {
 			h.keepDraftOnLeave() // the workspace in use is not served now: its unsaved text stays, as a draft
 		}
 		if pick < 0 {
 			h.leaveWorkspace()
-			h.ws = ""
+			h.ws, h.wsUID = "", ""
 			h.resetFiles()
 			if h.product != nil {
 				h.reg.NoWorkspace()
@@ -182,7 +199,7 @@ func (h *Host) enter(name string) {
 	if !again {
 		h.leaveWorkspace()
 	}
-	h.ws, h.entered = name, true
+	h.ws, h.wsUID, h.entered = name, h.uidOf(name), true
 	h.resetFiles()
 	h.focusSent = time.Time{}
 	if h.remember != nil {
@@ -250,7 +267,7 @@ func (h *Host) listWorkspaces(ctx context.Context) ([]wsInfo, error) {
 	var out []wsInfo
 	for _, w := range feature.AsList(res) {
 		m := feature.AsMap(w)
-		out = append(out, wsInfo{id: feature.Num(m, "id"), name: feature.Str(m, "name"), root: feature.Str(m, "root"), state: feature.Str(m, "state"), sectionTokens: feature.Num(m, "section_tokens"),
+		out = append(out, wsInfo{id: feature.Num(m, "id"), uid: feature.Str(m, "uid"), name: feature.Str(m, "name"), root: feature.Str(m, "root"), state: feature.Str(m, "state"), sectionTokens: feature.Num(m, "section_tokens"),
 			embeddingPolicy: feature.Str(m, "embedding_policy"), include: workspacePatterns(m["include"]), exclude: workspacePatterns(m["exclude"]),
 			schema: readSchemaInfo(m["schema"]), textExtensions: workspacePatterns(m["text_extensions"]),
 			provider: feature.Str(m, "provider"), providerErr: feature.Str(m, "provider_error"), db: readDatabasesInfo(m["databases"]),
@@ -336,14 +353,25 @@ func (h *Host) startRemoveWorkspace(i int) {
 	if !ok {
 		return
 	}
+	held := h.wsHeld(w.name)
 	h.ask(feature.Question{Title: h.tr("autodoc.question.workspace.delete_the_workspace"), Text: h.trf("autodoc.question.workspace.delete_the_workspace_its_index_goes_the_files_se", w.name, w.root),
-		No: h.tr("autodoc.question.workspace.no_keep_it"), Yes: h.tr("autodoc.question.workspace.yes_delete_it"), OnYes: func() { h.removeWorkspaceConfirmed(w.name) }})
+		No: h.tr("autodoc.question.workspace.no_keep_it"), Yes: h.tr("autodoc.question.workspace.yes_delete_it"), OnYes: func() {
+			if now, ok := held.now(); ok { // the one that was asked about, whatever its name by now
+				h.removeWorkspaceConfirmed(now)
+			}
+		}})
 }
 
-// removeWorkspaceConfirmed deletes the workspace; when it is the one in use, unsaved changes are
-// asked about first, and another workspace, if any, is entered.
+// removeWorkspaceConfirmed deletes the workspace, asking first about unsaved changes to its files; when
+// it is the one in use, another workspace, if any, is entered.
 func (h *Host) removeWorkspaceConfirmed(name string) {
+	held := h.wsHeld(name)
 	remove := func() {
+		now, ok := held.now()
+		if !ok {
+			return // gone while it was asked about
+		}
+		name = now // never another's that has the name since
 		do(h, func(ctx context.Context) error {
 			_, err := h.call(ctx, "workspace.remove", name)
 			return err
@@ -352,25 +380,20 @@ func (h *Host) removeWorkspaceConfirmed(name string) {
 				h.failed(h.trf("autodoc.notice.workspace.delete", name), err)
 				return
 			}
-			if h.ws == name {
-				h.keepDraftOnLeave() // its buffers: each asked about first, so only Stay-free ones are left
-				h.ws, h.entered = "", false
-			}
+			// the listing settles its buffers: each was asked about first, so only Stay-free ones are left. By
+			// now the name may be another's
+			h.namesMayHaveMoved(name)
 			h.notify(h.trf("autodoc.notice.workspace.deleted_workspace_its_files_stay", name))
 			h.loadWorkspaces()
 		})
 	}
-	if h.ws == name {
-		var its []*openBuffer
-		for _, b := range h.buffers {
-			if b.file.open && b.file.ws == name {
-				its = append(its, b)
-			}
+	var its []*openBuffer
+	for _, b := range h.buffers {
+		if b.file.open && b.file.ws == name {
+			its = append(its, b)
 		}
-		h.guardEach(its, h.askBefore("delete_workspace"), remove)
-		return
 	}
-	remove()
+	h.guardEach(its, h.askBefore("delete_workspace"), remove)
 }
 
 // noteTodoExcluded says once a session, for each workspace whose excludes keep a todo store out of

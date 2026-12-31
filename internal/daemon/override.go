@@ -146,7 +146,7 @@ func (m *Workspaces) restartOne(name string, s *served) {
 	m.restarting[name] = true
 	m.mu.Unlock()
 	s.halt()
-	next := m.serve(s.id, s.spec())
+	next := m.serve(s.id, s.uid, s.spec())
 	m.mu.Lock()
 	m.served[name] = next
 	delete(m.restarting, name)
