@@ -69,7 +69,7 @@ func TestTheNextFallbackIsReadFromTheDueMailNotEveryMessage(t *testing.T) {
 		began := time.Now()
 		if err := st.Mail().Write(ctx, func(tx mail.Tx) error {
 			var err error
-			at, has, err = tx.NextFallbackAt(int64(time.Minute), int64(10*time.Minute))
+			at, has, err = tx.NextFallbackAt(int64(time.Minute), int64(10*time.Minute), int64(30*time.Minute))
 			return err
 		}); err != nil {
 			t.Fatal(err)

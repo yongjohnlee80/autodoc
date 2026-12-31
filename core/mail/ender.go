@@ -26,7 +26,7 @@ func mailTx(tx crew.Tx) (Tx, error) {
 // EndSessionDeliveries is what follows a session's end, in the write that ended it
 // (docs/decisions/crew.md#scopes-and-fenced-ownership): every unhandled delivery bound to it fails
 // (session_ended), and each sender is told. Its profile's unbound leases lapse as any lease does,
-// and go to the profile's next session.
+// and go to the profile's next session. The notices typed to s, or waiting to be, end with it.
 func (m *Manager) EndSessionDeliveries(ctx crew.Tx, s crew.Session, why string) error {
 	tx, err := mailTx(ctx)
 	if err != nil {
@@ -39,6 +39,16 @@ func (m *Manager) EndSessionDeliveries(ctx crew.Tx, s crew.Session, why string) 
 	for _, d := range ds {
 		d.Lease, d.LeaseUntil = "", nil
 		if err := m.end(tx, d, Failed, WhySessionEnded); err != nil {
+			return err
+		}
+	}
+	// what still waits, unbound, goes to the profile's next session, which was told of none of it
+	left, err := tx.Unhandled(s.Profile)
+	if err != nil {
+		return err
+	}
+	for _, d := range left {
+		if err := endNoticeOf(tx, d); err != nil {
 			return err
 		}
 	}
@@ -67,6 +77,9 @@ func (m *Manager) MergeDeliveries(ctx crew.Tx, from, into string) error {
 	}
 	woke := false
 	for _, d := range ds {
+		if err := endNoticeOf(tx, d); err != nil { // from's host's to type: into's agent is told anew
+			return err
+		}
 		switch {
 		case d.Session != "":
 			d.Lease, d.LeaseUntil = "", nil
