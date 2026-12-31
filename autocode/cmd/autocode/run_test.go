@@ -268,7 +268,9 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		return s
 	}
 	s = again()
-	s.shows("greeter/", "bee.txt", "up-42")
+	s.shows("greeter/", "bee.txt", "terminal runs on in this session")
+	s.types(" `")
+	s.shows("up-42")
 	s.end()
 
 	cli := func(args ...string) string {
