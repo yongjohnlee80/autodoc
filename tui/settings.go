@@ -762,6 +762,15 @@ func (h *Host) saveSettings(f settingsForm) {
 		return
 	}
 	name := base.w.name
+	if u := h.uidOf(name); u != "" && base.w.uid != "" && u != base.w.uid { // the name is another's by now
+		now, ok := nameOf(h.workspaces.All(), base.w.uid)
+		if !ok {
+			refuse(errors.New(h.trf("autodoc.text.workspace.the_workspace_is_gone", name)))
+			return
+		}
+		name = now
+	}
+	held := h.wsHeld(name)
 	resume := h.kbResume
 	if resume != nil && resume.ws != name {
 		resume = nil // a resume belongs to the workspace it added, and to no other
@@ -789,7 +798,7 @@ func (h *Host) saveSettings(f settingsForm) {
 		if resume != nil && h.kbResume == resume {
 			h.dropKBType()
 		}
-		h.saved(name, c)
+		h.saved(held, c)
 	})
 }
 
@@ -896,22 +905,39 @@ func (h *Host) settingsTabNow() int { return h.settingsTab }
 
 func (h *Host) settingsTabMoved(i int) { h.settingsTab = i }
 
-// saved follows a configure: the workspace in use keeps being used under a new name, a new schema
-// checks the open file when it is that file's own workspace's, and the manager and the explorer
-// are listed again.
-func (h *Host) saved(name string, c map[string]any) {
+// renamedHere is this window's own rename answered. What became of both names the listing says, which is
+// asked for next: the daemon let the name to go because the workspace that had it was removed or renamed,
+// and more may have changed since. But where nothing was heard of since it was sent, and none is listed by
+// the new name, the workspace is listed by it at once: a Delete… or Edit… asked for meanwhile acts on it as
+// it is now named, and wsRefOf finds its root (an agent's switch, agentswitch.go). It touches no other.
+func (h *Host) renamedHere(held wsHold, to string) {
+	if held.uid != "" && !held.void() && !h.wsUnsettled && !slices.ContainsFunc(h.workspaces.All(), func(w wsInfo) bool { return w.name == to }) {
+		list := slices.Clone(h.workspaces.All())
+		for i := range list {
+			if list[i].uid == held.uid {
+				list[i].name = to
+			}
+		}
+		h.takeWorkspaces(list)
+	}
+	h.namesMayHaveMoved(held.ws, to)
+	if held.uid == "" && h.ws == held.ws { // known by its name alone: no listing says it is the same
+		h.ws = to
+		h.showWhere("")
+		h.kbRenamed(held.ws, to)
+	}
+}
+
+// saved follows a configure of the workspace held was made for as it was sent: the workspace in use keeps
+// being used under a new name, a new schema checks the open file when it is that file's own workspace's,
+// and the manager and the explorer are listed again.
+func (h *Host) saved(held wsHold, c map[string]any) {
+	name := held.ws
 	to := name
 	if n, ok := c["name"].(string); ok {
 		to = n
 		if to != name {
-			// The listing below says what became of both names. This answer cannot: the daemon let the name
-			// go because the workspace that had it was removed or renamed, and more may have changed since.
-			h.namesMayHaveMoved(name, to)
-			if h.ws == name && h.wsUID == "" { // known by its name alone: no listing says it is the same
-				h.ws = to
-				h.showWhere("")
-				h.kbRenamed(name, to)
-			}
+			h.renamedHere(held, to)
 		}
 	}
 	h.notify(h.trf("autodoc.notice.settings.saved", to, changed(core{h}, c)))

@@ -63,7 +63,7 @@ func TestAnOpenFileFollowsItsRenamedWorkspace(t *testing.T) {
 					t.Error(err)
 				}
 				if here {
-					r.h.saved("ka", map[string]any{"name": "ka2"})
+					r.h.saved(r.h.wsHeld("ka"), map[string]any{"name": "ka2"})
 				} else {
 					r.h.applyEvents([]peerEvent{{seq: 1, kind: "workspace.renamed", workspace: "ka", client: "another", detail: "ka2"}})
 				}
@@ -776,7 +776,7 @@ func TestANameTakenFromOneRemoved(t *testing.T) {
 							r.lists(t)
 						}
 						if own {
-							onLoop(r, func() bool { r.h.saved("kb", map[string]any{"name": "ka"}); return true })
+							onLoop(r, func() bool { r.h.saved(r.h.wsHeld("kb"), map[string]any{"name": "ka"}); return true })
 						}
 						sess.hear()
 					}
@@ -1022,8 +1022,9 @@ func TestNoWordOfAWorkspaceSettlesNothing(t *testing.T) {
 }
 
 // TestALateAnswerIsNoWordOfTheNamesNow: this window renames ka to kb, and deletes kd, and before the answers
-// reach it others have taken both names, which a listing has told it. The answers come then: the files of
-// each workspace stay as they are, the new ones' too.
+// reach it another client has renamed kb to kc and made new workspaces by the names ka and kd, which a
+// listing has told it. The answers come then: the files of each workspace stay as they are, the new ones'
+// too, and kc is not kb again for a moment.
 func TestALateAnswerIsNoWordOfTheNamesNow(t *testing.T) {
 	t.Parallel()
 	mine, next := fileDir(t, "a.md", "mine a\n"), fileDir(t, "a.md", "next a\n")
@@ -1055,13 +1056,15 @@ func TestALateAnswerIsNoWordOfTheNamesNow(t *testing.T) {
 	case <-time.After(daemonWait):
 		t.Fatal("nothing was deleted")
 	}
+	sent := onLoop(r, func() wsHold { return r.h.wsHeld("ka") })
 	do(sess, "workspace.rename", "ka", "kb")
+	do(other, "workspace.rename", "kb", "kc")
 	do(other, "workspace.add", "ka", next)
 	do(other, "workspace.add", "kd", fileDir(t, "d.md", "new d\n"))
 	r.lists(t)
 	r.openWith(t, "ka", "a.md", "2")
 	r.openWith(t, "kd", "d.md", "3")
-	want := []string{"ka:a.md 2next a\n", "kb:a.md 1mine a\n", "kd:d.md 3new d\n"}
+	want := []string{"ka:a.md 2next a\n", "kc:a.md 1mine a\n", "kd:d.md 3new d\n"}
 	settled := func(when string) {
 		t.Helper()
 		r.waitWithin(t, "settled, "+when, daemonWait, func() bool { return onLoop(r, func() bool { return !r.h.wsUnsettled && r.h.wsListing == 0 }) })
@@ -1070,7 +1073,13 @@ func TestALateAnswerIsNoWordOfTheNamesNow(t *testing.T) {
 		}
 	}
 	settled("before the answers")
-	onLoop(r, func() bool { r.h.saved("ka", map[string]any{"name": "kb"}); return true })
+	if at := onLoop(r, func() string {
+		r.h.saved(sent, map[string]any{"name": "kb"})
+		now, _ := sent.now()
+		return now
+	}); at != "kc" {
+		t.Errorf("the rename's answer has the workspace listed as %q, want kc as it was", at)
+	}
 	settled("the rename's answer")
 	g.open("workspace.remove")
 	r.waitNoticed(t, "deleted workspace kd")
@@ -1106,6 +1115,45 @@ func TestADeletionIsOfTheOneAskedAbout(t *testing.T) {
 	r.waitWithin(t, "kb gone", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.rootOf("kb") == "" && r.h.rootOf("ka") == next })
 	})
+}
+
+// TestSettingsAreOfTheOneTheyWereOpenedFor: while the settings of ka are open, ka is renamed kb and another
+// takes its name. Saved, they are kb's, and the other's are as they were.
+func TestSettingsAreOfTheOneTheyWereOpenedFor(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
+	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "kd"})
+	r.waitWithin(t, "both listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("ka") != "" && r.h.wsListing == 0 })
+	})
+	r.h.p.Post(r.h.manageWorkspaces)
+	r.s.WaitForText(t, "Advanced…")
+	r.openSettings(t, "ka", 0)
+	other, next := anotherClient(t, d.sock), fileDir(t, "a.md", "next\n")
+	for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", next}} {
+		if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.waitWithin(t, "the names listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.rootOf("kb") != "" && r.h.rootOf("ka") == next })
+	})
+	r.saveForm(func(f *settingsForm) { f.section = "777" })
+	r.waitWithin(t, "saved", daemonWait, func() bool {
+		return onLoop(r, func() bool {
+			for _, w := range r.h.workspaces.All() {
+				if w.name == "kb" && w.sectionTokens == 777 {
+					return true
+				}
+			}
+			return false
+		})
+	})
+	if onLoop(r, func() bool {
+		return slices.ContainsFunc(r.h.workspaces.All(), func(w wsInfo) bool { return w.name != "kb" && w.sectionTokens == 777 })
+	}) {
+		t.Error("another workspace's settings were saved over")
+	}
 }
 
 // TestARenameNotHeardOfYet: the workspace is renamed, and another is made by its name with files at the

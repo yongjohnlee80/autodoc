@@ -13,7 +13,7 @@ import (
 // under way (wsHold), and a place noted by a name (wsWas).
 //
 // Only a listing says who has which name (takeWorkspaces). The event log, and the answer to this window's own
-// rename or removal, say that something changed, and have the workspaces listed again. So it does not matter in what order a rename, a removal and a listing are heard of, which
+// rename or removal, say that something changed, and have the workspaces listed again (but see renamedHere). So it does not matter in what order a rename, a removal and a listing are heard of, which
 // workspace the window is in, or whether the connection was away as it happened.
 //
 // A document's request gives the UID beside the name (readFile, writeFile), and the daemon refuses it, with
