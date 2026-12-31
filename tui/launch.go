@@ -49,6 +49,9 @@ type LaunchOptions struct {
 	SessionAgents bool
 	// SessionInstead is that SessionFrom was to be gone back to, and is over: the user is told.
 	SessionInstead bool
+	// WorkspaceGone is the workspace that the session was in, when the daemon has it no more: the user is
+	// told, in the one that opens.
+	WorkspaceGone string
 	// Version is the program's own, for Help › About.
 	Version string
 	// BuildDate is the day the build was made (YYYY-MM-DD), beside the version in Help › About;
@@ -211,6 +214,7 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 	if err != nil {
 		return err
 	}
+	host.workspaceGone = o.WorkspaceGone
 	return host.Run(ctx)
 }
 

@@ -31,7 +31,8 @@ type sessionLayout struct {
 }
 
 type layoutFile struct {
-	WS   string `json:"ws,omitempty"` // "" is a file outside every workspace, by its absolute path
+	WS   string `json:"ws,omitempty"`  // "" is a file outside every workspace, by its absolute path
+	UID  string `json:"uid,omitempty"` // the workspace's, whatever its name is by then
 	Path string `json:"path"`
 	Raw  bool   `json:"raw,omitempty"`
 }
@@ -48,8 +49,10 @@ type sessionFrom struct {
 func (h *Host) layout() sessionLayout {
 	l := sessionLayout{Shown: -1, Agents: h.agents.RunningCodenames()}
 	for _, b := range h.buffers {
-		f := layoutFile{WS: b.file.ws, Path: b.file.path, Raw: b.file.raw}
-		if !b.file.open { // one that the layout opened and that is still read; one that can't be read loses its tab
+		f := layoutFile{WS: b.file.ws, UID: h.uidOf(b.file.ws), Path: b.file.path, Raw: b.file.raw}
+		if b.file.open {
+			delete(h.layoutComing, b)
+		} else { // one that the layout opened and that is still read; one that can't be read loses its tab
 			f = h.layoutComing[b]
 		}
 		if f.Path == "" || len(l.Files) == layoutFiles {
@@ -77,6 +80,10 @@ func (h *Host) layOut() {
 		h.work.from.instead = false
 		h.notify(h.tr("autodoc.crew.session_instead"))
 	}
+	if h.workspaceGone != "" {
+		h.notify(h.trf("autodoc.crew.session_no_workspace", h.workspaceGone, h.ws))
+		h.workspaceGone = ""
+	}
 	from := h.work.from
 	if from.id == "" {
 		from.id = h.work.ID()
@@ -101,7 +108,7 @@ func (h *Host) layOut() {
 		if from.id != h.work.ID() {
 			a.Value = "" // it is another's: this session has none yet
 		}
-		h.keepLayout(a.Value)
+		h.keepLayout(h.work.ID(), a.Value)
 	})
 }
 
@@ -111,12 +118,19 @@ func (h *Host) openLayout(l sessionLayout, starts bool) {
 	h.layoutComing = map[*openBuffer]layoutFile{}
 	for i, f := range l.Files {
 		ref := feature.FileRef{WS: h.wsNow(f.WS), Path: f.Path}
+		if f.UID != "" {
+			now, ok := nameOf(h.workspaces.All(), f.UID)
+			if !ok {
+				continue // its workspace is gone
+			}
+			ref.WS = now
+		}
 		b := h.bufferOf(ref)
 		if b == nil {
 			if b = h.active; b == nil || h.layoutComing[b].Path != "" || b.file.open || b.file.dirty || h.core.Value() != "" {
 				b = h.newBuffer()
 			}
-			h.layoutComing[b] = layoutFile{WS: ref.WS, Path: ref.Path, Raw: f.Raw}
+			h.layoutComing[b] = layoutFile{WS: ref.WS, UID: f.UID, Path: ref.Path, Raw: f.Raw}
 			b.file.raw = f.Raw
 			h.activate(b)
 			h.loadInto(b, ref.WS, ref.Path, nil, f.Raw, nil)
@@ -144,26 +158,30 @@ func (h *Host) openLayout(l sessionLayout, starts bool) {
 	}
 }
 
-// keepLayout has the daemon keep what is open whenever it changed; kept is what it has.
-func (h *Host) keepLayout(kept string) {
+// keepLayout has the daemon keep what is open whenever it changed; kept is what session id has. One that
+// takes its place, when its process is gone, has none.
+func (h *Host) keepLayout(id, kept string) {
 	core{h}.After(h.layoutEvery, func() {
 		if h.work.goesOn() || h.work.ends() {
 			return
 		}
+		if now := h.work.ID(); now != id {
+			id, kept = now, ""
+		}
 		b, err := json.Marshal(h.layout())
 		now := string(b)
 		if err != nil || now == kept {
-			h.keepLayout(kept)
+			h.keepLayout(id, kept)
 			return
 		}
 		do(h, func(ctx context.Context) feature.AnswerOf[string] {
-			_, err := h.session.Call(ctx, "session.layout", h.work.ID(), now)
+			_, err := h.session.Call(ctx, "session.layout", id, now)
 			return feature.Answered(now, err)
 		}, func(a feature.AnswerOf[string]) {
 			if a.Err() == nil { // else it is tried again: the daemon may not know the session yet
 				kept = now
 			}
-			h.keepLayout(kept)
+			h.keepLayout(id, kept)
 		})
 	})
 }

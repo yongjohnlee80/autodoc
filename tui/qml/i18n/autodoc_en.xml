@@ -1499,6 +1499,10 @@
         <source>%1 has no agent profile any more: it is not started.</source>
         <translation>%1 has no agent profile any more: it is not started.</translation>
     </message>
+    <message id="autodoc.crew.session_no_workspace">
+        <source>The workspace %1, where the session was, is gone. This is %2.</source>
+        <translation>The workspace %1, where the session was, is gone. This is %2.</translation>
+    </message>
     <message id="autodoc.crew.session_one_terminal">
         <source>a terminal</source>
         <translation>a terminal</translation>

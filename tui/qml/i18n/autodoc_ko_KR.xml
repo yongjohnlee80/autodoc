@@ -1555,6 +1555,10 @@
         <source>The session is over. This is a new one, with its files.</source>
         <translation>그 세션은 끝났습니다. 그 파일을 연 새 세션입니다.</translation>
     </message>
+    <message id="autodoc.crew.session_no_workspace">
+        <source>The workspace %1, where the session was, is gone. This is %2.</source>
+        <translation>세션이 있던 작업 공간 %1은(는) 더 이상 없습니다. 여기는 %2입니다.</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>이 세션에서 터미널 하나가 계속 실행 중입니다. 터미널 패널을 열면 볼 수 있습니다.</translation>

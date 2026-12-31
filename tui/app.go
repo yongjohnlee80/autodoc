@@ -288,8 +288,10 @@ type Host struct {
 	nextSession          string                     // the session to relaunch in, chosen in the list (sessionlist.go)
 	layoutEvery          time.Duration              // layoutEvery; a test's is shorter
 	layoutComing         map[*openBuffer]layoutFile // the files that the layout opened, by their buffers
+	workspaceGone        string                     // the workspace the session was in, which the daemon has no more; said at the start
 	layoutAsked          bool                       // the session's layout was asked for (sessionlayout.go)
 	nextFrom             sessionFrom                // what a relaunch opens anew, for a session that is over
+	sessionNamed         string                     // the session that sessionName is of
 	sessionName          string                     // this window's session's, in the status line
 	sessionDir           string                     // Options.sessionDir
 	relaunching          atomic.Bool                // set on the loop; read after it has stopped (Run, tests)
@@ -842,12 +844,21 @@ func (h *Host) stopping() {
 	h.reg.Stopping()
 }
 
+// stopped is each feature's end, after the loop. A session that the user didn't end is let go before it,
+// also when the loop ended with no word (a panic): what is cleared up then is this window's alone.
+func (h *Host) stopped() {
+	if h.work != nil && !h.work.ends() {
+		h.work.leave()
+	}
+	h.reg.Stopped()
+	h.endWork()
+}
+
 // Run runs the program until it quits; the session and every background call end with it.
 func (h *Host) Run(ctx context.Context) error {
 	defer h.cancel()
 	defer h.session.Close()
-	defer h.endWork()
-	defer h.reg.Stopped() // after the loop: what each feature started stopped, bounded, before the session ends
+	defer h.stopped() // after the loop: what each feature started stopped, bounded, before the session ends
 	h.sayLastCrash()
 	var err, keepErr error
 	withStackRoom(func() { // a fault on the loop is a panic to contain, or to end on with the work kept

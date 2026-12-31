@@ -155,3 +155,32 @@ func TestWhatIsOpenIsKeptWithItsSession(t *testing.T) {
 		return err == nil && strings.Contains(w.Layout, "c.md") && !strings.Contains(w.Layout, "gone.md") && !strings.Contains(w.Layout, "nobody")
 	})
 }
+
+// TestALayoutWhoseOneFileIsGone doesn't ask for it at every return; and files of a workspace that has
+// another name by now are found by who it is.
+func TestALayoutWhoseOneFileIsGone(t *testing.T) {
+	d := startDaemonWith(t, "", map[string][]string{"kb": {"a.md", "text a\n", "b.md", "text b\n"}}, daemonOpts{ids: true})
+	r := attached(t, d)
+	// b.md is there: under its workspace's name of now, it would be found
+	files := func() []layoutFile { return onLoop(r, func() []layoutFile { return r.h.layout().Files }) }
+	onLoop(r, func() bool {
+		r.h.openLayout(sessionLayout{Files: []layoutFile{{WS: "kb", Path: "gone.md"}}}, false)
+		return true
+	})
+	r.waitWithin(t, "nothing left to come", daemonWait, func() bool { return len(files()) == 0 })
+	uid := onLoop(r, func() string { return r.h.uidOf("kb") })
+	if uid == "" {
+		t.Fatal("the workspace has no uid: this shows nothing")
+	}
+	onLoop(r, func() bool {
+		r.h.openLayout(sessionLayout{Files: []layoutFile{{WS: "its old name", UID: uid, Path: "a.md"}, {WS: "kb", UID: "another", Path: "b.md"}}}, false)
+		return true
+	})
+	r.waitWithin(t, "the file by its workspace's uid", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.file.path == "a.md" && r.h.file.ws == "kb" })
+	})
+	time.Sleep(100 * time.Millisecond) // b.md, if it is asked for, is read by then
+	if got := files(); len(got) != 1 || got[0].UID != uid {
+		t.Errorf("the layout is %+v", got)
+	}
+}

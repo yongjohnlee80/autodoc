@@ -176,12 +176,21 @@ func TestAnotherWindowTakesTheSession(t *testing.T) {
 	two.waitWithin(t, "the agent in the window that took it", agentStartWait, func() bool {
 		return onLoop(two, func() bool { return len(two.h.agents.RunningCodenames()) == 1 })
 	})
-	one.waitWithin(t, "the other window's word", daemonWait, func() bool { return one.noticed("Another window took the session trial over") })
+	one.waitWithin(t, "the other window's word", daemonWait, func() bool { return one.noticed("Another window took the session kb, ") })
 	one.waitWithin(t, "its tabs' end", daemonWait, func() bool {
 		return onLoop(one, func() bool { return len(one.h.agents.RunningCodenames()) == 0 })
 	})
-	if one.noticed("exited") {
+	one.waitWithin(t, "its tab gone", daemonWait, func() bool {
+		return !strings.Contains(one.s.String(), "× scribe") && !strings.Contains(one.s.String(), "scribe !")
+	})
+	if one.noticed("exited") || strings.Contains(one.s.String(), "process exited") || strings.Contains(one.s.String(), "Cleanup failed") {
 		t.Error("the window says that an agent exited that goes on")
+	}
+	if id := one.h.work.ID(); onLoop(one, func() bool { return one.h.ownSession(id) }) || !onLoop(two, func() bool { return two.h.ownSession(id) }) {
+		t.Error("the session is not that of the window that took it, and of no other")
+	}
+	if name := onLoop(one, func() string { return one.h.sessionName }); name != "" {
+		t.Errorf("the status line of the first names %q still", name)
 	}
 	if live := liveAgents(t, m); len(live) != 1 {
 		t.Errorf("the crew has %v", live)
@@ -191,7 +200,7 @@ func TestAnotherWindowTakesTheSession(t *testing.T) {
 	if w, err := two.h.work.now(); err == nil {
 		w.End()
 	}
-	two.waitWithin(t, "the session's end said", daemonWait, func() bool { return two.noticed("The process of the session trial has ended") })
+	two.waitWithin(t, "the session's end said", daemonWait, func() bool { return two.noticed("The process of the session kb, ") })
 }
 
 // TestAgentsOfACrewThatWasLetGo have their tabs in the next window all the same, and a start of one that
@@ -447,6 +456,12 @@ func TestASessionStartedAgainIsAnother(t *testing.T) {
 		return out
 	}
 	r.waitWithin(t, "the first in the store", daemonWait, func() bool { return len(states()) == 1 })
+	onLoop(r, func() bool { r.h.layoutEvery = 20 * time.Millisecond; r.h.openPath("a.md"); return true })
+	laid := func(id string) bool {
+		w, _, err := db.WorkSession(context.Background(), id)
+		return err == nil && strings.Contains(w.Layout, "a.md")
+	}
+	r.waitWithin(t, "what is open in the first", agentStartWait, func() bool { return laid(work.ID()) })
 	first := work.ID()
 	if first == "asked" || states()[first] != store.WorkLive {
 		t.Fatalf("the first is %q, the store has %v", first, states())
@@ -457,6 +472,7 @@ func TestASessionStartedAgainIsAnother(t *testing.T) {
 	r.waitWithin(t, "the second in the store", agentStartWait, func() bool { return len(states()) == 2 })
 	second := work.ID()
 	r.waitWithin(t, "the end of the first", daemonWait, func() bool { return states()[first] == store.WorkEnded })
+	r.waitWithin(t, "the same, open in the second, though nothing changed", agentStartWait, func() bool { return laid(second) })
 	if second == first || states()[second] != store.WorkLive {
 		t.Errorf("the second is %q, the store has %v", second, states())
 	}
@@ -551,4 +567,50 @@ func TestASessionThatAnswersBadly(t *testing.T) {
 	if !started || s.ID() == "odd" {
 		t.Errorf("with nobody there, one was started: %v, its id is %q", started, s.ID())
 	}
+}
+
+// TestARunThatEndsWithNoWordKeepsTheSession: a loop that ends on a panic tells no feature that it stops.
+// The session goes on all the same, and its agents' credentials are not this window's to clear up.
+func TestARunThatEndsWithNoWordKeepsTheSession(t *testing.T) {
+	agentDir := agentsFolder(t)
+	m := crew.New(crewtest.NewMem(time.Now))
+	sock := make(chan string, 1)
+	session, over := heldSession(t, sock)
+	s := seamsWithEnv(t, nil, "PATH="+programsPath())
+	s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+	s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
+	profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, t.TempDir()), "scribe")}}
+	d, r, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, Options{seams: s, work: session()}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
+	sock <- d.sock
+	r.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := heldScope(r); return ok })
+	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[0]); return err == nil })
+	r.waitAgentStarted(t, "scribe")
+	r.waitWithin(t, "its crew session", agentStartWait, func() bool { return len(liveAgents(t, m)) == 1 })
+	contexts := func() (n int) {
+		_ = filepath.WalkDir(agentDir, func(p string, e os.DirEntry, err error) error {
+			if err == nil && !e.IsDir() && strings.Contains(p, ".autodoc-crew") {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+	before := contexts()
+	if before == 0 {
+		t.Fatal("the agent has no credential: this shows nothing")
+	}
+	onLoop(r, func() bool { r.h.stopped(); return true }) // and Stopping never ran
+	if n := contexts(); n != before || len(liveAgents(t, m)) != 1 {
+		t.Errorf("of %d credentials %d are left, the crew has %v", before, n, liveAgents(t, m))
+	}
+	select {
+	case <-over:
+		t.Error("the session ended")
+	case <-time.After(300 * time.Millisecond):
+	}
+	w, err := session().attached(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.End()
 }

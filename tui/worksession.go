@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -264,7 +265,23 @@ func (s *workSession) open(c pty.Cmd, plan sessionhost.Plan) (terminal.TerminalP
 		return nil, err
 	}
 	plan.Path, plan.Args, plan.Env, plan.Dir, plan.Rows, plan.Cols = c.Path, c.Args, c.Env, c.Dir, max(c.Rows, 1), max(c.Cols, 1)
-	return w.Open(plan)
+	m, err := w.Open(plan)
+	if err != nil {
+		return nil, err
+	}
+	return ours{m}, nil
+}
+
+// ours is a session's program as a tab of this window has it. When the session is another's its end here is
+// no failure, which the tab would say: the program goes on.
+type ours struct{ *sessionhost.Mirror }
+
+func (o ours) Wait() (int, error) {
+	code, err := o.Mirror.Wait()
+	if errors.Is(err, sessionhost.ErrTaken) || errors.Is(err, sessionhost.ErrLeft) {
+		err = nil
+	}
+	return code, err
 }
 
 // aboutShell is what a shell's terminal says of itself: no agent, and no more.
@@ -274,7 +291,7 @@ func shellsOf(w *sessionhost.Window) []runningShell {
 	var out []runningShell
 	for _, t := range w.Terminals() {
 		if t.About == aboutShell && !t.Ended {
-			out = append(out, runningShell{label: t.Label, show: func() terminal.TerminalProcess { return w.Show(t.ID) }})
+			out = append(out, runningShell{label: t.Label, show: func() terminal.TerminalProcess { return ours{w.Show(t.ID)} }})
 		}
 	}
 	return out
@@ -332,7 +349,7 @@ func agentsOf(w *sessionhost.Window) []agents.RunningAgent {
 		if t.Ended || json.Unmarshal([]byte(t.About), &p) != nil || p.Codename == "" {
 			continue
 		}
-		out = append(out, agents.RunningAgent{HostedAgent: p, Show: func() (terminal.TerminalProcess, error) { return w.Show(t.ID), nil }})
+		out = append(out, agents.RunningAgent{HostedAgent: p, Show: func() (terminal.TerminalProcess, error) { return ours{w.Show(t.ID)}, nil }})
 	}
 	return out
 }
@@ -413,9 +430,15 @@ func (c sessionCore) SessionSays(err error) bool {
 	if asked {
 		return true
 	}
+	c.h.askSessionName(c.s.ID(), func(name string) { c.askToTake(name) })
+	return true
+}
+
+// askToTake asks whether to take the session, called name, from the window that has it.
+func (c sessionCore) askToTake(name string) {
 	c.AskWhenFree(feature.Question{
 		Title: c.Tr("autodoc.crew.session_busy_title"),
-		Text:  c.Trf("autodoc.crew.session_busy_text", c.s.ID()),
+		Text:  c.Trf("autodoc.crew.session_busy_text", name),
 		Yes:   c.Tr("autodoc.crew.session_take"),
 		No:    c.Tr("autodoc.crew.session_leave"),
 		Still: func() bool { w, err := c.s.now(); return w == nil && err == nil }, // the other left meanwhile, and this one has it
@@ -426,7 +449,11 @@ func (c sessionCore) SessionSays(err error) bool {
 			c.h.crew.Connected() // the claim attaches
 		},
 	})
-	return true
+}
+
+// ownSession is whether id is the session that this window has: not one that another took from it.
+func (h *Host) ownSession(id string) bool {
+	return h.work != nil && id == h.work.ID() && h.work.gone() == nil
 }
 
 // quitSession quits, unsaved text settled: a session in which something runs is asked about first, and
@@ -513,7 +540,8 @@ func (h *Host) tellSession() {
 		name := h.ws + ", " + time.Now().Format("2 Jan 15:04")
 		defer h.layOut() // the workspace is entered, maybe last of all
 		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID})
-		if h.sessionName == "" {
+		if id := h.work.ID(); h.sessionNamed != id { // another process's is another session, with a name of its own
+			h.sessionNamed, h.sessionName = id, ""
 			h.learnSessionName(name)
 		}
 	}
@@ -535,10 +563,11 @@ func (h *Host) joinedSession() {
 // endedSession says that the session is this window's no more, on the loop.
 func (h *Host) endedSession(err error) {
 	if errors.Is(err, sessionhost.ErrTaken) {
-		h.notify(h.trf("autodoc.crew.session_taken", h.work.ID()))
+		h.notify(h.trf("autodoc.crew.session_taken", cmp.Or(h.sessionName, h.work.ID())))
+		h.nameSession("") // the status line names this window's own
 		return
 	}
-	h.notify(h.trf("autodoc.crew.session_gone", h.work.ID()))
+	h.notify(h.trf("autodoc.crew.session_gone", cmp.Or(h.sessionName, h.work.ID())))
 	h.crew.Connected() // its scope is free: a new process has it, with no agent in it yet
 }
 

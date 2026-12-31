@@ -27,6 +27,7 @@ func runUI(ctx context.Context, configPath, dev, workspace string, which session
 	}
 	o := launchOptions(configPath, dev, in.workspace, b)
 	o.Session, o.SessionFrom, o.SessionAgents, o.SessionInstead = in.id, in.from, in.agents, in.instead
+	o.WorkspaceGone = in.gone
 	mode := "ui"
 	if window {
 		mode = "gui"

@@ -831,7 +831,10 @@ func (a *Agents) instanceExited(instance *AgentInstance, code int) {
 		a.agentRunning, a.agentRunningLabel = "", ""
 	}
 	a.listAgents()
-	if goesOn {
+	if goesOn { // its tab goes too: it would say that the agent has ended
+		if err := a.RemoveInstance(instance.profile.Codename); err != nil {
+			a.c.Keep(err)
+		}
 		return
 	}
 	name := instance.profile.Name

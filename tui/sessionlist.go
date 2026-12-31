@@ -97,7 +97,7 @@ func newSessionList(h *Host) *sessionList {
 			return feature.RowOf{"key": "", "name": "+ " + h.tr("autodoc.crew.session_new"), "workspace": "", "state": "", "last": ""}
 		}
 		state := h.tr(sessionStates[w.State])
-		if h.work != nil && w.ID == h.work.ID() {
+		if h.ownSession(w.ID) {
 			state = h.tr("autodoc.crew.session_state_here")
 		}
 		return feature.RowOf{"key": w.ID, "name": w.Name, "workspace": w.Workspace, "state": state, "last": sessionTime(w.LastAttached)}
@@ -154,7 +154,7 @@ func (l *sessionList) atStart() {
 // offered are the sessions offered as AutoDoc starts: those that are live, and a new one.
 func (l *sessionList) offered(all []store.WorkSession) []store.WorkSession {
 	out := slices.DeleteFunc(slices.Clone(all), func(w store.WorkSession) bool {
-		return w.State != store.WorkLive || l.h.work != nil && w.ID == l.h.work.ID()
+		return w.State != store.WorkLive || l.h.ownSession(w.ID)
 	})
 	return append(out, store.WorkSession{})
 }
@@ -287,7 +287,7 @@ func (l *sessionList) enter(i int) {
 	case w.State != store.WorkLive:
 		l.again(w)
 		return
-	case l.h.work != nil && w.ID == l.h.work.ID():
+	case l.h.ownSession(w.ID):
 		l.h.closeDialog("sessions")
 		return
 	}
@@ -298,7 +298,7 @@ func (l *sessionList) enter(i int) {
 func (l *sessionList) leaveFor(id string, from sessionFrom) {
 	l.h.closeDialog("sessions")
 	l.h.guardAll(l.h.askBefore("quit"), func() {
-		if l.h.work != nil && len(l.h.runningInSession()) == 0 {
+		if l.h.work != nil && l.h.ownSession(l.h.work.ID()) && len(l.h.runningInSession()) == 0 {
 			l.h.work.end() // as at quitting: nothing runs, so nothing is kept
 		}
 		l.h.nextSession, l.h.nextFrom = id, from
@@ -345,7 +345,7 @@ func (l *sessionList) named(name string) {
 			l.h.set("App.sessionsStatus", a.Err().Error())
 			return
 		}
-		if l.h.work != nil && id == l.h.work.ID() {
+		if l.h.ownSession(id) {
 			l.h.nameSession(name)
 		}
 		l.load()
@@ -362,7 +362,7 @@ func (l *sessionList) end(i int) {
 		l.h.set("App.sessionsStatus", l.h.tr("autodoc.crew.session_is_over"))
 		return
 	}
-	own := l.h.work != nil && w.ID == l.h.work.ID()
+	own := l.h.ownSession(w.ID)
 	text := "autodoc.crew.session_end_text"
 	if own {
 		text = "autodoc.crew.session_end_here_text"
@@ -400,24 +400,36 @@ func (h *Host) nameSession(name string) {
 	h.setWhere(h.where)
 }
 
-// learnSessionName reads the name the session has: the user's, when it was given one. told is the one
-// this window gave it, which it has when the daemon doesn't know the session yet.
+// learnSessionName has the status line say the name that this window's session has: the user's, when it was
+// given one. told is the one this window gave it, which it has when the daemon doesn't know it yet.
 func (h *Host) learnSessionName(told string) {
+	id := h.work.ID()
+	h.askSessionName(id, func(name string) {
+		if id != h.work.ID() {
+			return
+		}
+		if name == id {
+			name = told
+		}
+		h.nameSession(name)
+	})
+}
+
+// askSessionName tells then, on the loop, what session id is called, its id when that isn't known.
+func (h *Host) askSessionName(id string, then func(name string)) {
 	do(h, func(ctx context.Context) feature.AnswerOf[string] {
-		v, err := h.session.Call(ctx, "session.history", h.work.ID())
+		v, err := h.session.Call(ctx, "session.history", id)
 		var a struct{ Session store.WorkSession }
 		if err == nil {
 			err = readAnswer(v, &a)
 		}
 		return feature.Answered(a.Session.Name, err)
 	}, func(a feature.AnswerOf[string]) {
-		if a.Err() != nil || a.Value == "" {
-			if h.sessionName == "" {
-				h.nameSession(told)
-			}
-			return
+		name := a.Value
+		if a.Err() != nil || name == "" {
+			name = id
 		}
-		h.nameSession(a.Value)
+		then(name)
 	})
 }
 

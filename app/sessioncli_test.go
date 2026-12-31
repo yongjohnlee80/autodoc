@@ -92,8 +92,8 @@ func TestARelaunchOpensWhateverBecameOfItsSession(t *testing.T) {
 	go func() { _ = h.Serve(ln); close(over) }()
 	was := sessionWorkspace
 	defer func() { sessionWorkspace = was }()
-	known := ""
-	sessionWorkspace = func(context.Context, string, string) string { return known }
+	known, lost := "", ""
+	sessionWorkspace = func(context.Context, string, string) (string, string) { return known, lost }
 	open := func(next string) opening {
 		o, err := sessionFlags{next: next, fresh: true, name: "x"}.open(t.Context(), conf, "arguments")
 		if err != nil {
@@ -107,6 +107,10 @@ func TestARelaunchOpensWhateverBecameOfItsSession(t *testing.T) {
 	known = "kb"
 	if o := open("abc"); o != (opening{id: "abc", workspace: "kb"}) {
 		t.Errorf("one that runs: %+v", o)
+	}
+	known, lost = "", "kb"
+	if o := open("abc"); o != (opening{id: "abc", gone: "kb"}) {
+		t.Errorf("one whose workspace is gone: %+v", o)
 	}
 	if o := open("gone"); o.from != "gone" || !o.instead || o.id == "gone" || sessionhost.CheckID(o.id) != nil {
 		t.Errorf("one that is gone: %+v", o)

@@ -1555,6 +1555,10 @@
         <source>The session is over. This is a new one, with its files.</source>
         <translation>A sessão terminou. Esta é uma nova, com os arquivos dela.</translation>
     </message>
+    <message id="autodoc.crew.session_no_workspace">
+        <source>The workspace %1, where the session was, is gone. This is %2.</source>
+        <translation>O espaço de trabalho %1, onde a sessão estava, não existe mais. Este é %2.</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>Um terminal continua em execução nesta sessão. Abra o painel do terminal para vê-lo.</translation>
