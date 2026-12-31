@@ -1,7 +1,9 @@
 package sessionhost
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -158,6 +160,23 @@ func TestWhatIsLeftGoesToItsOwnStore(t *testing.T) {
 	other := newPlayed()
 	other.store = "store-2"
 	exists := func() bool { _, err := os.Stat(path); return err == nil }
+	if err := os.WriteFile(path, kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// its process listens no more, and lives: it is ending, and writes its last events still
+	if err := ReportLeft(t.Context(), dir, d); err != nil || len(d.kept()) != 0 || !exists() {
+		t.Errorf("while its process lives: %q, %v; the file is there: %v", d.kept(), err, exists())
+	}
+	gone := exec.Command(os.Args[0], "-test.run=^$")
+	if err := gone.Start(); err != nil {
+		t.Fatal(err)
+	}
+	dead, err := crew.ProcRef(gone.Process.Pid)
+	_ = gone.Wait()
+	if err != nil {
+		t.Skipf("no process can be named here: %v", err)
+	}
+	kept = bytes.ReplaceAll(kept, []byte(proc), []byte(dead))
 	if err := os.WriteFile(path, kept, 0o600); err != nil {
 		t.Fatal(err)
 	}

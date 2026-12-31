@@ -5,11 +5,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 	"github.com/yongjohnlee80/autodoc/core/crew/crewtest"
+	"github.com/yongjohnlee80/autodoc/core/module"
+	"github.com/yongjohnlee80/autodoc/core/store"
+	"github.com/yongjohnlee80/autodoc/core/worksession"
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
@@ -47,7 +51,7 @@ func heldSession(t *testing.T, sock <-chan string) (ws func() *workSession, over
 		go func() { _ = h.Serve(ln); d.Close(); close(over) }()
 		return nil
 	}
-	return func() *workSession { return &workSession{id: "trial", stateDir: dir, start: start} }, over
+	return func() *workSession { return &workSession{id: "trial", fresh: !started, stateDir: dir, start: start} }, over
 }
 
 // TestAgentsOutliveTheirWindow: an agent started in a session's own process goes on when its window
@@ -271,4 +275,76 @@ func liveAgents(t *testing.T, m *crew.Manager) []string {
 		}
 	}
 	return out
+}
+
+// TestASessionStartedAgainIsAnother: a session that is ended elsewhere, while its window stays, is over,
+// with its history; the one that the window starts in its place has an id and a history of its own.
+func TestASessionStartedAgainIsAnother(t *testing.T) {
+	db, err := openDaemonStoreAt(t, filepath.Join(t.TempDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	dir, err := os.MkdirTemp("", "ws") // short: a socket's path is
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.MkdirAll(sessionhost.Folder(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sock := make(chan string, 2)
+	proc, _ := crew.ProcRef(os.Getpid())
+	var hosts sync.WaitGroup
+	defer hosts.Wait()
+	start := func(_ context.Context, id, scope string) error {
+		ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), id+".sock"), nil)
+		if err != nil {
+			return err
+		}
+		d := client.NewSession(<-sock, nil).As("autodoc-session")
+		h := sessionhost.New(sessionhost.Options{Session: id, Product: agents.HostProduct, Daemon: d, Scope: scope, Proc: proc, Journal: filepath.Join(sessionhost.Folder(dir), id+".events")})
+		hosts.Add(1)
+		go func() { defer hosts.Done(); _ = h.Serve(ln); d.Close() }()
+		return nil
+	}
+	work := &workSession{id: "asked", stateDir: dir, start: start} // no process of that name runs
+	d, r, _ := runSetupTUIOn(t, agentsFolder(t), nil, "", nil, Options{seams: seamsWithEnv(t, nil, "PATH="+programsPath()), work: work},
+		map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: crew.New(crewtest.NewMem(time.Now)), ids: true,
+			modules: []module.Module{worksession.New(db, func(string) bool { return false })}})
+	sock <- d.sock
+	sock <- d.sock
+	states := func() map[string]string {
+		l, err := db.WorkSessions(context.Background(), agents.HostProduct, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, w := range l {
+			out[w.ID] = w.State
+		}
+		return out
+	}
+	r.waitWithin(t, "the first in the store", daemonWait, func() bool { return len(states()) == 1 })
+	first := work.ID()
+	if first == "asked" || states()[first] != store.WorkLive {
+		t.Fatalf("the first is %q, the store has %v", first, states())
+	}
+	if err := sessionhost.End(context.Background(), dir, first); err != nil {
+		t.Fatal(err)
+	}
+	r.waitWithin(t, "the second in the store", agentStartWait, func() bool { return len(states()) == 2 })
+	second := work.ID()
+	r.waitWithin(t, "the end of the first", daemonWait, func() bool { return states()[first] == store.WorkEnded })
+	if second == first || states()[second] != store.WorkLive {
+		t.Errorf("the second is %q, the store has %v", second, states())
+	}
+	if _, events, err := db.WorkSession(context.Background(), second); err != nil || len(events) == 0 || events[0].What != store.WorkMade || events[0].No != 1 {
+		t.Errorf("the second's history is %+v, %v", events, err)
+	}
+	w, err := work.now()
+	if w == nil {
+		t.Fatal(err)
+	}
+	w.End()
 }

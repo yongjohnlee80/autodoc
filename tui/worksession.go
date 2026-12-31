@@ -22,19 +22,21 @@ import (
 )
 
 // EnvSessionHost names the session in whose own process this window runs its agents
-// (docs/decisions/sessions.md): one that runs is attached to, any other is started. It is for trying
+// (docs/decisions/sessions.md): one that runs is attached to, else a new one is started, with an id of its
+// own (autodoc session list). It is for trying
 // that out, until AutoDoc asks which session to open. Unset, agents are the window's, as ever.
 const EnvSessionHost = "AUTODOC_SESSION_HOST"
 
 // workSession is the window's hold of that session. Its methods are safe on any goroutine; those that
 // attach may take a while, and run off the loop.
 type workSession struct {
-	id       string
 	stateDir string
 	start    func(ctx context.Context, id, scope string) error // starts its process
 
 	attaching sync.Mutex // one attach at a time
 	mu        sync.Mutex
+	id        string // its process's: one that is started has a new one (attached)
+	fresh     bool   // id is new, and no process was started under it yet
 	w         *sessionhost.Window
 	agents    []agents.RunningAgent // the agents that ran at the attach and have no tab yet
 	shells    []runningShell        // the shells that ran at the attach and have no tab yet
@@ -82,7 +84,10 @@ func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, err
 // crewWait is how long a claim waits for the session's process to have its scope.
 const crewWait = 10 * time.Second
 
-func (s *workSession) scope() string { return "autodoc:session-" + s.id }
+// ID is the session's, which changes when its process is gone and another is started.
+func (s *workSession) ID() string { s.mu.Lock(); defer s.mu.Unlock(); return s.id }
+
+func (s *workSession) scope() string { return "autodoc:session-" + s.ID() }
 
 // attached is the attachment, made when there is none yet: the session's process is started when it
 // doesn't run. One that ended is not made again: the window has left, or another has the session.
@@ -97,7 +102,13 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 	s.mu.Unlock()
 	w, err := s.connect(ctx, take)
 	if err != nil && !attachRefused(err) {
-		if err = s.start(ctx, s.id, s.scope()); err == nil || errors.Is(err, sessionhost.ErrRuns) {
+		s.mu.Lock()
+		if !s.fresh { // no process answers under it: it is over, and what is kept of it is its own
+			s.id = sessionhost.NewID()
+		}
+		s.fresh = false
+		s.mu.Unlock()
+		if err = s.start(ctx, s.ID(), s.scope()); err == nil || errors.Is(err, sessionhost.ErrRuns) {
 			w, err = s.connect(ctx, take)
 		}
 	}
@@ -129,7 +140,7 @@ const leaving = 2 * time.Second
 
 func (s *workSession) connect(ctx context.Context, take bool) (*sessionhost.Window, error) {
 	for end := time.Now().Add(leaving); ; {
-		w, err := sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, take, nil)
+		w, err := sessionhost.Connect(ctx, s.stateDir, s.ID(), agents.HostProduct, take, nil)
 		if !errors.Is(err, sessionhost.ErrBusy) || time.Now().After(end) {
 			return w, err
 		}
@@ -361,7 +372,7 @@ func (c sessionCore) SessionSays(err error) bool {
 	}
 	c.AskWhenFree(feature.Question{
 		Title: c.Tr("autodoc.crew.session_busy_title"),
-		Text:  c.Trf("autodoc.crew.session_busy_text", c.s.id),
+		Text:  c.Trf("autodoc.crew.session_busy_text", c.s.ID()),
 		Yes:   c.Tr("autodoc.crew.session_take"),
 		No:    c.Tr("autodoc.crew.session_leave"),
 		Still: func() bool { w, err := c.s.now(); return w == nil && err == nil }, // the other left meanwhile, and this one has it
@@ -398,10 +409,10 @@ func (h *Host) joinedSession() {
 // endedSession says that the session is this window's no more, on the loop.
 func (h *Host) endedSession(err error) {
 	if errors.Is(err, sessionhost.ErrTaken) {
-		h.notify(h.trf("autodoc.crew.session_taken", h.work.id))
+		h.notify(h.trf("autodoc.crew.session_taken", h.work.ID()))
 		return
 	}
-	h.notify(h.trf("autodoc.crew.session_gone", h.work.id))
+	h.notify(h.trf("autodoc.crew.session_gone", h.work.ID()))
 	h.crew.Connected() // its scope is free: a new process has it, with no agent in it yet
 }
 
