@@ -98,6 +98,68 @@ const (
 	PrefUpdatedAt PreferenceField = "updated_at"
 )
 
+// WorkSession is a work session as the store knows it (worksessions.go). Times are Unix nanoseconds.
+type WorkSession struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Product      string `json:"product"`
+	WorkspaceUID string `json:"workspace_uid"`
+	Workspace    string `json:"workspace"`
+	Folder       string `json:"folder"`
+	Scope        string `json:"scope"`
+	Proc         string `json:"-"` // its process's reference (crew.ProcRef), "" when unknown
+	State        string `json:"state"`
+	Created      int64  `json:"created"`
+	LastAttached int64  `json:"last_attached"`
+	Ended        *int64 `json:"ended,omitempty"`
+	Why          string `json:"why,omitempty"`
+	Layout       string `json:"layout,omitempty"`
+	LastEvent    int64  `json:"-"` // the highest event number taken, whatever events are left
+}
+
+// WorkField names a work_session column.
+type WorkField string
+
+const (
+	WorkID           WorkField = "id"
+	WorkName         WorkField = "name"
+	WorkProduct      WorkField = "product"
+	WorkWorkspaceUID WorkField = "workspace_uid"
+	WorkWorkspace    WorkField = "workspace"
+	WorkFolder       WorkField = "folder"
+	WorkScope        WorkField = "scope"
+	WorkProc         WorkField = "proc"
+	WorkState        WorkField = "state"
+	WorkCreated      WorkField = "created"
+	WorkLastAttached WorkField = "last_attached"
+	WorkEndedAt      WorkField = "ended"
+	WorkWhy          WorkField = "why"
+	WorkLayout       WorkField = "layout"
+	WorkLastEvent    WorkField = "last_event"
+)
+
+// WorkEvent is something that happened in a work session, numbered by its process.
+type WorkEvent struct {
+	Session string `json:"-"`
+	No      int64  `json:"no"`
+	At      int64  `json:"at"`
+	What    string `json:"what"`
+	Who     string `json:"who,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+// WorkEventField names a work_session_event column.
+type WorkEventField string
+
+const (
+	WorkEventSession WorkEventField = "session"
+	WorkEventNo      WorkEventField = "no"
+	WorkEventAt      WorkEventField = "at"
+	WorkEventWhat    WorkEventField = "what"
+	WorkEventWho     WorkEventField = "who"
+	WorkEventDetail  WorkEventField = "detail"
+)
+
 // Grant is one grant of a program that is not AutoDoc: holder may use capability in product.
 type Grant struct{ Product, Holder, Capability string }
 
@@ -318,6 +380,7 @@ const (
 	ByPath noSort = "path"
 	BySeq  noSort = "seq"
 	ByKey  noSort = "key"
+	ByUse  noSort = "use"
 )
 
 // tables is every declaration, bound to one connection (a dao.Schema is).
@@ -335,6 +398,8 @@ type tables struct {
 	connections *dao.Schema[*Connection, ConnectionField, noSort, int64]
 	models      *dao.Schema[*Model, ModelField, noSort, string]
 	events      *dao.Schema[*Event, EventField, noSort, int64]
+	works       *dao.Schema[*WorkSession, WorkField, noSort, string]
+	workEvents  *dao.Schema[*WorkEvent, WorkEventField, noSort, string]
 	grants      *dao.Schema[*Grant, GrantField, noSort, string]
 	grantRevs   *dao.Schema[*GrantRev, GrantRevField, noSort, string]
 	declared    []any // every package's own declared tables (declare.go)
@@ -524,6 +589,41 @@ func newTables(c dao.DataConn) *tables {
 				EventAt:        col("event", EventAt, func(e *Event) any { return &e.At }),
 			}),
 			dao.SortMap[*Event, EventField, noSort, int64](map[noSort]string{BySeq: `"event"."seq"`})),
+		works: dao.New[*WorkSession, WorkField, noSort, string](c,
+			dao.Table[*WorkSession, WorkField, noSort, string]("work_session"),
+			dao.Fields[*WorkSession, WorkField, noSort, string](map[WorkField]dao.Field[*WorkSession]{
+				WorkID:           col("work_session", WorkID, func(w *WorkSession) any { return &w.ID }),
+				WorkName:         col("work_session", WorkName, func(w *WorkSession) any { return &w.Name }),
+				WorkProduct:      col("work_session", WorkProduct, func(w *WorkSession) any { return &w.Product }),
+				WorkWorkspaceUID: col("work_session", WorkWorkspaceUID, func(w *WorkSession) any { return &w.WorkspaceUID }),
+				WorkWorkspace:    col("work_session", WorkWorkspace, func(w *WorkSession) any { return &w.Workspace }),
+				WorkFolder:       col("work_session", WorkFolder, func(w *WorkSession) any { return &w.Folder }),
+				WorkScope:        col("work_session", WorkScope, func(w *WorkSession) any { return &w.Scope }),
+				WorkState:        col("work_session", WorkState, func(w *WorkSession) any { return &w.State }),
+				WorkProc:         col("work_session", WorkProc, func(w *WorkSession) any { return &w.Proc }),
+				WorkCreated:      col("work_session", WorkCreated, func(w *WorkSession) any { return &w.Created }),
+				WorkLastAttached: col("work_session", WorkLastAttached, func(w *WorkSession) any { return &w.LastAttached }),
+				WorkEndedAt:      col("work_session", WorkEndedAt, func(w *WorkSession) any { return &w.Ended }),
+				WorkWhy:          col("work_session", WorkWhy, func(w *WorkSession) any { return &w.Why }),
+				WorkLayout:       col("work_session", WorkLayout, func(w *WorkSession) any { return &w.Layout }),
+				WorkLastEvent:    col("work_session", WorkLastEvent, func(w *WorkSession) any { return &w.LastEvent }),
+			}),
+			dao.ID[*WorkSession, WorkField, noSort, string](WorkID),
+			dao.Conflict[*WorkSession, WorkField, noSort, string](WorkID),
+			dao.SortMap[*WorkSession, WorkField, noSort, string](map[noSort]string{ByUse: `"work_session"."last_attached"`})),
+		// The events' key is two columns, so there is no dao.ID.
+		workEvents: dao.New[*WorkEvent, WorkEventField, noSort, string](c,
+			dao.Table[*WorkEvent, WorkEventField, noSort, string]("work_session_event"),
+			dao.Fields[*WorkEvent, WorkEventField, noSort, string](map[WorkEventField]dao.Field[*WorkEvent]{
+				WorkEventSession: col("work_session_event", WorkEventSession, func(e *WorkEvent) any { return &e.Session }),
+				WorkEventNo:      col("work_session_event", WorkEventNo, func(e *WorkEvent) any { return &e.No }),
+				WorkEventAt:      col("work_session_event", WorkEventAt, func(e *WorkEvent) any { return &e.At }),
+				WorkEventWhat:    col("work_session_event", WorkEventWhat, func(e *WorkEvent) any { return &e.What }),
+				WorkEventWho:     col("work_session_event", WorkEventWho, func(e *WorkEvent) any { return &e.Who }),
+				WorkEventDetail:  col("work_session_event", WorkEventDetail, func(e *WorkEvent) any { return &e.Detail }),
+			}),
+			dao.Conflict[*WorkEvent, WorkEventField, noSort, string](WorkEventSession, WorkEventNo),
+			dao.SortMap[*WorkEvent, WorkEventField, noSort, string](map[noSort]string{ByKey: `"work_session_event"."no"`})),
 		// Neither grants table has a key of one column that a caller names, so neither has a dao.ID.
 		grants: dao.New[*Grant, GrantField, noSort, string](c,
 			dao.Table[*Grant, GrantField, noSort, string]("product_grant"),

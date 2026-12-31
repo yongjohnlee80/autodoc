@@ -628,7 +628,7 @@ func newHost(session *Session, opt Options) *Host {
 		h.seams.agentHosted, h.terminals.work = h.work.run, h.work
 		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }
 		h.agents.GoOn = sessionCore{core{h}, h.work}.SessionGoesOn
-		h.work.joined = func() { core{h}.Post(h.rejoinAgents) }
+		h.work.joined = func() { core{h}.Post(h.joinedSession) }
 		h.agents.Untabbed = func(codename string) (agents.RunningAgent, bool) {
 			if r := h.work.untabbed(codename); len(r) > 0 {
 				return r[0], true

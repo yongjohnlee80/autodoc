@@ -2,7 +2,7 @@
 -- go generate ./rpc (internal/contractsgen). Do not edit; autodoc --contracts prints the same.
 -- autodoc.contract binds them as functions; the plugin and the binary ship from one commit.
 return {
-  protocol = 59,
+  protocol = 60,
   min_protocol = 12,
   verbs = {
     ["crew.access"] = {
@@ -884,6 +884,50 @@ return {
       result = "{hits: [{path, breadcrumb, snippet, byte_start, byte_end, line_start?, line_end?, relevance, score, via, rank_score?, superseded_by?, generation, hold}], mode_used, semantic, rank, stages, semantic_error?}",
       doc = "The search, ranked: see search.query above.",
     },
+    ["session.history"] = {
+      since = 60, scope = "local-peer", audience = "user",
+      params = {
+        { name = "id", type = "string" }
+      },
+      result = "{session, events[{no, at, what, who?, detail?}]}",
+      doc = "One work session, and what happened in it.",
+    },
+    ["session.layout"] = {
+      since = 60, scope = "local-peer", audience = "user",
+      params = {
+        { name = "id", type = "string" },
+        { name = "layout", type = "string" }
+      },
+      result = "{}",
+      doc = "Keep what is open in a work session, and where.",
+    },
+    ["session.list"] = {
+      since = 60, scope = "local-peer", audience = "user",
+      params = {
+        { name = "product", type = "string" },
+        { name = "over", type = "int", optional = true }
+      },
+      result = "[{id, name, product, workspace_uid, workspace, folder, scope, state, created, last_attached, ended?, why?, layout?}]",
+      doc = "A product's work sessions: every live one first, then those that ended or were lost, the last used first.",
+    },
+    ["session.rename"] = {
+      since = 60, scope = "local-peer", audience = "user",
+      params = {
+        { name = "id", type = "string" },
+        { name = "name", type = "string" }
+      },
+      result = "{}",
+      doc = "Give a work session the user's name.",
+    },
+    ["session.report"] = {
+      since = 60, scope = "local-peer", audience = "user",
+      params = {
+        { name = "session", type = "map" },
+        { name = "events", type = "[]map" }
+      },
+      result = "{last}",
+      doc = "What a work session's process says of it: what it is now, and what happened. last is the highest event kept: it needs no sending again.",
+    },
     ["sys.capabilities"] = {
       since = 9, scope = "global", audience = "agent",
       params = {},
@@ -1347,6 +1391,7 @@ return {
     { code = -32135, name = "inbox.unreachable", next = "type the text into its prompt, or send without fire to leave it queued" },
     { code = -32136, name = "inbox.handed_over", next = "send it no other way: it reaches the agent once" },
     { code = -32137, name = "inbox.no_job", next = "a feed change names a job the daemon still has: read the feed again" },
+    { code = -32140, name = "session.not_found", next = "list them: session.list" },
     { code = -32601, name = "rpc.method_not_found", next = "the verb is unknown, or newer than the session's protocol: sys.capabilities lists the verbs it may call" },
     { code = -32602, name = "rpc.invalid_params", next = "the message says which param and why; check the verb's contract. A reindex refused with held: … names the way out" },
     { code = -32603, name = "rpc.internal", next = "a failure the daemon's log details: retry, or report it" },

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -233,6 +234,48 @@ func TestReplaceOutlivesAConsoleBreak(t *testing.T) {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 37 {
 		t.Errorf("the process that replaced itself ended with %v (%#x); want the program's exit code, 37", err, uint32(cmd.ProcessState.ExitCode()))
+	}
+}
+
+// TestOneProcessWaitsHoweverManyFollow: three programs run in each other's place, and the first process alone
+// waits for them: each is started by it, the one before has ended by then, and the last one's exit code is
+// what is seen outside. None is told of the pipe by its environment once it runs.
+func TestOneProcessWaitsHoweverManyFollow(t *testing.T) {
+	const run = "-test.run=^TestOneProcessWaitsHoweverManyFollow$"
+	const last = 4
+	if v := os.Getenv("PROCTREE_CHAIN"); v != "" {
+		n, before, _ := strings.Cut(v, " ")
+		i, _ := strconv.Atoi(n)
+		was, _ := strconv.Atoi(before)
+		_, told := os.LookupEnv(envWaiter)
+		fmt.Printf("chain %d parent %d before-alive %v told %v\n", i, os.Getppid(), i > 2 && Alive(was), told)
+		if i == last {
+			os.Exit(37)
+		}
+		if i == 1 {
+			fmt.Printf("waiter %d\n", os.Getpid())
+		}
+		err := Replace(os.Args[0], []string{os.Args[0], run}, procenv.Env(os.Environ()).With(fmt.Sprintf("PROCTREE_CHAIN=%d %d", i+1, os.Getpid())))
+		fmt.Println("Replace returned:", err)
+		os.Exit(9)
+	}
+	cmd := exec.Command(os.Args[0], run)
+	cmd.Env = append(os.Environ(), "PROCTREE_CHAIN=1 0")
+	b, err := cmd.Output()
+	out := string(b)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 37 {
+		t.Errorf("ended with %v; want the last program's exit code, 37", err)
+	}
+	_, after, ok := strings.Cut(out, "waiter ")
+	pid, _, _ := strings.Cut(after, "\n")
+	if !ok {
+		t.Fatalf("the first said nothing: %q", out)
+	}
+	for i := 2; i <= last; i++ {
+		if want := fmt.Sprintf("chain %d parent %s before-alive false told false", i, strings.TrimSpace(pid)); !strings.Contains(out, want) {
+			t.Errorf("want %q in\n%s", want, out)
+		}
 	}
 }
 

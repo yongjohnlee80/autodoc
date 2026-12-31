@@ -87,7 +87,7 @@ func newStage(t *testing.T, o Options) *stage {
 		t.Fatal(err)
 	}
 	go func() { _ = s.h.Serve(ln); close(s.over) }()
-	t.Cleanup(func() { s.h.end(); s.wait("the host's end", s.over) })
+	t.Cleanup(func() { s.h.end("by the user"); s.wait("the host's end", s.over) })
 	return s
 }
 
@@ -604,6 +604,8 @@ func TestWhatWaitsForASlowWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.jobs.close()
+	h.jobs = newErrands() // nobody does these: this test alone draws the screen
 	f := &feed{t: h, most: 100, ready: func() {}}
 	h.show(f)
 	drawn := func() frame { // as its errands do once next asked
