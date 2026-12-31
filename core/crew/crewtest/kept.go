@@ -15,7 +15,7 @@ func runKept(t *testing.T, setup func(t *testing.T) (*crew.Manager, crew.Store, 
 	const scope, other = "autodoc:kept", "autodoc:other"
 	alive, err := crew.ProcRef(os.Getpid())
 	named := err == nil // this system can name a process
-	const dead = "another-boot:1:1:1"
+	dead := alive + "1" // of another time with this pid: whoever had it is gone
 
 	state := func(t *testing.T, store crew.Store) string {
 		t.Helper()
