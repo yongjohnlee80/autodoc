@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/app"
+	"github.com/yongjohnlee80/autodoc/tui"
 	tuicore "github.com/yongjohnlee80/golib/tui"
 )
 
@@ -21,6 +22,9 @@ import (
 const asAutodoc = "AUTOCODE_TEST_AS_AUTODOC"
 
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == tui.SessionHostFlag { // a session's process: AutoCode's own binary
+		os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	}
 	if os.Getenv(asAutodoc) != "" {
 		os.Exit(app.Main(context.Background(), os.Args[1:], app.Options{Version: "v0.0.0-test"}))
 	}
@@ -74,7 +78,13 @@ type screen struct {
 
 func onScreen(t *testing.T, dir string) screen {
 	t.Helper()
-	o, err := options(dir, false)
+	return onScreenIn(t, dir, tui.RelaunchIn{})
+}
+
+// onScreenIn is onScreen after a relaunch into next.
+func onScreenIn(t *testing.T, dir string, next tui.RelaunchIn) screen {
+	t.Helper()
+	o, err := options(dir, false, next)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,4 +225,67 @@ func TestTheStartPage(t *testing.T) {
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEnter})
 	s.firstRun()
 	s.shows("typed/", "only.txt")
+}
+
+// TestATerminalGoesOnWithoutTheWindow: a program in a terminal outlives the window, and the next one,
+// started again into the session, has it back, in the session's project whatever folder the arguments
+// name. When that folder is gone, the start page has it. The commands of a terminal find, name, tell and
+// end the session with no window.
+func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the shell's own words, and a folder that a program is in is taken away")
+	}
+	home(t)
+	daemon(t)
+	t.Setenv("SHELL", "/bin/sh")
+	dir := filepath.Join(t.TempDir(), "greeter")
+	write(t, filepath.Join(dir, "bee.txt"))
+	s := onScreen(t, dir)
+	s.firstRun()
+	s.shows("greeter/", "bee.txt")
+	s.types(" `")
+	s.shows("$")
+	s.types("echo up-$((40+2))")
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEnter})
+	s.shows("up-42")
+	s.end()
+	ids := running(t)
+	if len(ids) != 1 {
+		t.Fatalf("after the window the sessions that run are %v, want one", ids)
+	}
+	other := t.TempDir()
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := tui.RelaunchIn{Session: ids[0], Folder: root}
+	s = onScreenIn(t, other, next)
+	s.shows("greeter/", "bee.txt", "up-42")
+	s.end()
+
+	cli := func(args ...string) string {
+		t.Helper()
+		var out, errs bytes.Buffer
+		if code := run(append([]string{"session"}, args...), &out, &errs); code != 0 {
+			t.Fatalf("session %q: exit %d: %s", args, code, errs.String())
+		}
+		return out.String()
+	}
+	if l := cli("list"); !strings.Contains(l, "PROJECT") || !strings.Contains(l, root) || !strings.Contains(l, ids[0]) {
+		t.Errorf("the list:\n%s", l)
+	}
+	cli("rename", ids[0], "the greeter")
+	if h := cli("history", "the greeter"); !strings.Contains(h, ids[0]) || !strings.Contains(h, "terminal started") {
+		t.Errorf("the history:\n%s", h)
+	}
+
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	s = onScreenIn(t, other, next)
+	s.shows("open a project", root, "up-42")
+	s.end()
+	if out := cli("end", "the greeter"); !strings.Contains(out, "the greeter has ended") || len(running(t)) != 0 {
+		t.Errorf("ended: %q, and %v run", out, running(t))
+	}
 }
