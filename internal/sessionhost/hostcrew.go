@@ -44,6 +44,13 @@ func (h *Host) keepCrew() (stop func()) {
 	}
 	return func() {
 		notAlone()
+		served := make(chan struct{})
+		go func() { h.served.Wait(); close(served) }()
+		select {
+		case <-served: // what was typed is reported, while the scope is still ours
+		// NOTE: timed, since a question to the daemon may stay open for longer than anybody waits for an end
+		case <-time.After(crewReleaseWait):
+		}
 		last, done := context.WithTimeout(ctx, crewReleaseWait)
 		_ = h.crew.release(last) // ends its agents' sessions too
 		done()

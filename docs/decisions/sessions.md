@@ -84,3 +84,22 @@ session's process is the host, not the window, and it [keeps the scope](crew.md#
   agent's environment, and ended with it, as a window does for its own agents (`internal/agentserver`).
 
 In the code: `internal/sessionhost/keeper.go`, `hostcrew.go`, `app/sessionhost.go`
+
+## While no window is there
+
+Decided 2026-12-31. An agent that works on without a window must still hear of its mail and its tasks.
+So the session's process takes both then: the crew's fallback jobs, a line that says mail waits, and the
+tasks assigned to its agents from outside.
+
+- **By the window's own code,** over a core that shows nothing. An agent is told the same, by the same
+  rules, whoever tells it, and there is one set of rules to keep right.
+- **Text is typed as one paste,** only into an agent that has started and whose program takes a paste.
+  Nothing in it can end the paste or act as a key.
+- **Enter is pressed only when the agent's prompts are reported and none shows.** What can't be found out
+  counts as a prompt that shows. The line then stays typed, for the user's Enter.
+- **Not beside a window.** It begins three seconds after the last one went, so a restart needs none of
+  it, and takes nothing new once one comes. What it had begun, it finishes: a job is handed out once, and
+  the records of what was typed and read are the window's, so nothing is said twice.
+- **The end of a session** waits two seconds at most for what was begun.
+
+In the code: `tui/crew/background.go`, `internal/sessionhost/alone.go`
