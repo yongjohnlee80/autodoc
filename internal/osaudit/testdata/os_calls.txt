@@ -53,6 +53,12 @@ core/fsbounds/os_unix.go	syscall	Stat_t
 core/fsbounds/os_windows.go	import	golang.org/x/sys/windows
 core/fsbounds/os_windows.go	os-file	windows
 examples/surface-go/main.go	os-file	linux
+internal/agentserver/server_other.go	os-file	unix
+internal/agentserver/server_unix.go	os-file	unix
+internal/agentserver/server_unix.go	syscall	Kill
+internal/agentserver/server_unix.go	syscall	SIGKILL
+internal/agentserver/server_unix.go	syscall	SIGTERM
+internal/agentserver/server_unix.go	syscall	SysProcAttr
 plugin/stdio_other.go	os-file	unix
 plugin/stdio_unix.go	os-file	unix
 plugin/stdio_unix.go	syscall	Close
@@ -65,12 +71,6 @@ plugin/surface_linux.go	os-file	linux
 plugin/surface_other.go	os-file	linux
 plugin/surfaceconn_linux.go	import	golang.org/x/sys/unix
 plugin/surfaceconn_linux.go	os-file	linux
-tui/agents/agentserver.go	os-file	unix
-tui/agents/agentserver.go	syscall	Kill
-tui/agents/agentserver.go	syscall	SIGKILL
-tui/agents/agentserver.go	syscall	SIGTERM
-tui/agents/agentserver.go	syscall	SysProcAttr
-tui/agents/agentserver_other.go	os-file	unix
 tui/detach_other.go	os-file	unix
 tui/detach_other.go	syscall	SysProcAttr
 tui/detach_unix.go	os-file	unix

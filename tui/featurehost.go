@@ -58,9 +58,13 @@ func (h *Host) features() []feature.Feature {
 	fs = append(fs, &htmlPaneCells{h: h})                                                                                             // the HTML preview pane on a terminal (htmlpane_cells.go)
 	fs = append(fs, h.relationViewFeatures()...)                                                                                      // the GUI's GlobeMap and Mindmap (relationmap.go)
 	fs = append(fs, system.NewProfiling(core{h}, h.profiler, func(ctx context.Context, p string) error { return h.browser(ctx, p) })) // System › Profiling (profiling.go)
-	fs = append(fs, crew.NewBridges(core{h}, h.crew))                                                                                 // System › Crew Bridges (crewbridges.go)
-	fs = append(fs, h.inboxView)                                                                                                      // SPC a i, :inbox (crewinboxview.go)
-	fs = append(fs, h.grantsView)                                                                                                     // Go › Agent permissions, :permissions (grants.go)
+	bridges := crew.NewBridges(core{h}, h.crew)                                                                                       // System › Crew Bridges (crewbridges.go)
+	if h.work != nil {
+		bridges = crew.NewBridges(sessionCore{core{h}, h.work}, h.crew)
+	}
+	fs = append(fs, bridges)
+	fs = append(fs, h.inboxView)  // SPC a i, :inbox (crewinboxview.go)
+	fs = append(fs, h.grantsView) // Go › Agent permissions, :permissions (grants.go)
 	fs = append(fs, h.moreFeatures...)
 	// the preferences every feature declares, read over their defaults until the store's arrive;
 	// their choosers are one feature of their own

@@ -176,3 +176,24 @@ func TestAnOlderDaemonIsAskedForJobsOnce(t *testing.T) {
 		t.Fatal("a record was written")
 	}
 }
+
+// lostSession is the core of a window whose session another has now.
+type lostSession struct{ crewCore }
+
+func (lostSession) SessionScope() string   { return "autodoc:s" }
+func (lostSession) SessionGoesOn() bool    { return true }
+func (lostSession) SessionLost() bool      { return true }
+func (lostSession) SessionSays(error) bool { return true }
+
+// TestAWindowThatLostItsSessionTakesNoJob: it leaves no record either, or the one that has the session
+// would take the job for begun.
+func TestAWindowThatLostItsSessionTakesNoJob(t *testing.T) {
+	r := newFallbackRig(t)
+	h := crewOf(r.a)
+	h.c = lostSession{h.c}
+	h.takeJob(fallbackJobsOf(map[string]any{"jobs": []any{job("j1", 0)}})[0])
+	settleMessaging(r.c, r.w)
+	if _, ok := h.fallbackRecord("j1"); ok || len(r.c.panel.pastes) != 0 || len(r.reported) != 0 {
+		t.Errorf("a record: %v, pasted %q, reported %v", ok, r.c.panel.pastes, r.reported)
+	}
+}

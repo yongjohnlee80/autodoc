@@ -1,0 +1,389 @@
+package tui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	corecrew "github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
+	"github.com/yongjohnlee80/autodoc/tui/agents"
+	"github.com/yongjohnlee80/autodoc/tui/feature"
+	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
+	"github.com/yongjohnlee80/golib/tui/pty"
+	"github.com/yongjohnlee80/golib/tui/widget/terminal"
+)
+
+// EnvSessionHost names the session in whose own process this window runs its agents
+// (docs/decisions/sessions.md): one that runs is attached to, any other is started. It is for trying
+// that out, until AutoDoc asks which session to open. Unset, agents are the window's, as ever.
+const EnvSessionHost = "AUTODOC_SESSION_HOST"
+
+// workSession is the window's hold of that session. Its methods are safe on any goroutine; those that
+// attach may take a while, and run off the loop.
+type workSession struct {
+	id       string
+	stateDir string
+	start    func(ctx context.Context, id, scope string) error // starts its process
+
+	attaching sync.Mutex // one attach at a time
+	mu        sync.Mutex
+	w         *sessionhost.Window
+	agents    []agents.RunningAgent // the agents that ran at the attach and have no tab yet
+	shells    []runningShell        // the shells that ran at the attach and have no tab yet
+	why       error                 // why there is no window any more: it left, or another took it. It isn't attached again
+	take      bool                  // the user agreed to take it from the window that has it
+	asked     bool                  // and was asked, on the loop
+	// ended is told that the session's window is over though this one didn't leave: another took it, or
+	// its process is gone. Set before the program runs; called off the loop.
+	ended func(error)
+	// joined is told of each attach, however the crew is. Set before the program runs; called off the loop.
+	joined func()
+}
+
+// workSessionOf is session id's, nil for none, whose process this program's own binary runs.
+func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, error) {
+	if id == "" {
+		return nil, nil
+	}
+	if err := sessionhost.CheckID(id); err != nil {
+		return nil, fmt.Errorf("%s: %w", EnvSessionHost, err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	args := []string{}
+	if configPath != "" {
+		if configPath, err = filepath.Abs(configPath); err != nil {
+			return nil, err
+		}
+		args = append(args, "--config", configPath)
+	}
+	if agentDir != "" {
+		if agentDir, err = filepath.Abs(agentDir); err != nil {
+			return nil, err
+		}
+		args = append(args, "--session-agents", agentDir)
+	}
+	return &workSession{id: id, stateDir: stateDir, start: func(ctx context.Context, id, scope string) error {
+		return sessionhost.Start(ctx, sessionhost.Launch{Exe: exe, Args: append(slices.Clone(args), "--session-host", id, "--session-scope", scope),
+			StateDir: stateDir, Session: id, Product: agents.HostProduct})
+	}}, nil
+}
+
+// crewWait is how long a claim waits for the session's process to have its scope.
+const crewWait = 10 * time.Second
+
+func (s *workSession) scope() string { return "autodoc:session-" + s.id }
+
+// attached is the attachment, made when there is none yet: the session's process is started when it
+// doesn't run. One that ended is not made again: the window has left, or another has the session.
+func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error) {
+	s.attaching.Lock()
+	defer s.attaching.Unlock()
+	if w, err := s.now(); w != nil || err != nil {
+		return w, err
+	}
+	s.mu.Lock()
+	take := s.take
+	s.mu.Unlock()
+	w, err := s.connect(ctx, take)
+	if err != nil && !attachRefused(err) {
+		if err = s.start(ctx, s.id, s.scope()); err == nil || errors.Is(err, sessionhost.ErrRuns) {
+			w, err = s.connect(ctx, take)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.why != nil { // it left meanwhile
+		w.Leave()
+		return nil, s.why
+	}
+	s.w, s.take, s.shells, s.agents = w, false, shellsOf(w), agentsOf(w)
+	if s.joined != nil {
+		go s.joined()
+	}
+	go func() {
+		<-w.Done()
+		if err := w.Err(); s.ended != nil && !errors.Is(err, sessionhost.ErrLeft) {
+			s.ended(err)
+		}
+	}()
+	return w, nil
+}
+
+// leaving is how long a window that has just closed may still be the session's: its process hears of it a
+// moment later, and a restart is quicker.
+const leaving = 2 * time.Second
+
+func (s *workSession) connect(ctx context.Context, take bool) (*sessionhost.Window, error) {
+	for end := time.Now().Add(leaving); ; {
+		w, err := sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, take, nil)
+		if !errors.Is(err, sessionhost.ErrBusy) || time.Now().After(end) {
+			return w, err
+		}
+		select {
+		// NOTE: can't announce: a window that is refused hears nothing more from the session
+		case <-time.After(50 * time.Millisecond):
+		case <-ctx.Done():
+			return nil, err
+		}
+	}
+}
+
+// attachRefused is an answer of the session's process: it runs, and another start changes nothing.
+func attachRefused(err error) bool {
+	var p *sessionhost.ProtocolError
+	return errors.Is(err, sessionhost.ErrBusy) || errors.Is(err, sessionhost.ErrProduct) || errors.Is(err, sessionhost.ErrEnding) || errors.As(err, &p)
+}
+
+// now is the attachment there is; both nil before the first.
+func (s *workSession) now() (*sessionhost.Window, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.w != nil {
+		if err := s.w.Err(); err != nil {
+			s.w = nil
+			if !errors.Is(err, sessionhost.ErrGone) { // a process that is gone may be started anew, and holds nothing
+				s.why = err
+			}
+		}
+	}
+	return s.w, s.why
+}
+
+// leave lets the session go on without this window: the programs' terminals are closed afterwards,
+// and end nothing.
+func (s *workSession) leave() {
+	s.mu.Lock()
+	w := s.w
+	s.w = nil
+	if s.why == nil {
+		s.why = sessionhost.ErrLeft
+	}
+	s.mu.Unlock()
+	if w != nil {
+		w.Leave()
+	}
+}
+
+// call is a crew verb of the window's, done as the session's; ok is false for one that isn't.
+func (s *workSession) call(ctx context.Context, verb string, params []any) (v any, err error, ok bool) {
+	switch {
+	case verb == "crew.claim":
+		w, err := s.attached(ctx)
+		if err != nil {
+			return nil, err, true
+		}
+		ctx, cancel := context.WithTimeout(ctx, crewWait)
+		defer cancel()
+		c, err := w.WaitCrew(ctx)
+		if err != nil {
+			return nil, err, true
+		}
+		if c.State == sessionhost.CrewLost {
+			return nil, &golibrpc.Error{Code: corecrew.CodeScopeBusy, Message: sessionhost.ErrCrewLost.Error()}, true
+		}
+		return map[string]any{"epoch": c.Epoch}, nil, true
+	}
+	w, err := s.now()
+	return sessionhost.CrewCallAs(verb, params, func() sessionhost.Crew {
+		if w == nil {
+			return sessionhost.Crew{State: sessionhost.CrewAway}
+		}
+		return w.Crew()
+	}, func(verb string, tail []any) (any, error) {
+		switch {
+		case err != nil:
+			return nil, err
+		case w == nil:
+			return nil, sessionhost.ErrCrewAway
+		}
+		return w.CrewCall(ctx, verb, tail...)
+	})
+}
+
+// run starts an agent's program in the session.
+func (s *workSession) run(c pty.Cmd, p agents.HostedAgent, server agentserver.Plan) (terminal.TerminalProcess, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), crewWait)
+	defer cancel()
+	if _, err := s.attached(ctx); err != nil {
+		return nil, err
+	}
+	if r := s.untabbed(p.Codename); len(r) > 0 { // attached only now, it runs there already: never a second one
+		return r[0].Show()
+	}
+	about, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	return s.open(c, sessionhost.Plan{Label: p.Codename, Crew: p.Session.ID, About: string(about), Server: server})
+}
+
+// open starts c in the session, as plan says it is.
+func (s *workSession) open(c pty.Cmd, plan sessionhost.Plan) (terminal.TerminalProcess, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), crewWait)
+	defer cancel()
+	w, err := s.attached(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plan.Path, plan.Args, plan.Env, plan.Dir, plan.Rows, plan.Cols = c.Path, c.Args, c.Env, c.Dir, max(c.Rows, 1), max(c.Cols, 1)
+	return w.Open(plan)
+}
+
+// aboutShell is what a shell's terminal says of itself: no agent, and no more.
+const aboutShell = "shell"
+
+func shellsOf(w *sessionhost.Window) []runningShell {
+	var out []runningShell
+	for _, t := range w.Terminals() {
+		if t.About == aboutShell && !t.Ended {
+			out = append(out, runningShell{label: t.Label, show: func() terminal.TerminalProcess { return w.Show(t.ID) }})
+		}
+	}
+	return out
+}
+
+// runningShells are the shells that ran when the window attached, each given out once.
+func (s *workSession) runningShells() []runningShell {
+	if w, _ := s.now(); w == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.shells
+	s.shells = nil
+	return out
+}
+
+// waitingShells is how many of them have no tab yet.
+func (s *workSession) waitingShells() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.shells)
+}
+
+// goesOn is that the session goes on without this window, which left it or lost it.
+func (s *workSession) goesOn() bool { _, err := s.now(); return err != nil }
+
+// runShell starts a shell in the session, in the environment it would have here.
+func (s *workSession) runShell(c pty.Cmd, label string) (terminal.TerminalProcess, error) {
+	return s.open(c, sessionhost.Plan{Label: label, About: aboutShell})
+}
+
+func agentsOf(w *sessionhost.Window) []agents.RunningAgent {
+	var out []agents.RunningAgent
+	for _, t := range w.Terminals() {
+		var p agents.HostedAgent
+		if t.Ended || json.Unmarshal([]byte(t.About), &p) != nil || p.Codename == "" {
+			continue
+		}
+		out = append(out, agents.RunningAgent{HostedAgent: p, Show: func() (terminal.TerminalProcess, error) { return w.Show(t.ID), nil }})
+	}
+	return out
+}
+
+// untabbed gives up the agents that run in the session and have no tab: all, or the one of codename.
+func (s *workSession) untabbed(codename string) (out []agents.RunningAgent) {
+	if w, _ := s.now(); w == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var rest []agents.RunningAgent
+	for _, a := range s.agents {
+		if codename == "" || a.Codename == codename {
+			out = append(out, a)
+		} else {
+			rest = append(rest, a)
+		}
+	}
+	s.agents = rest
+	return out
+}
+
+// stillUntabbed takes back those that got no tab.
+func (s *workSession) stillUntabbed(left []agents.RunningAgent) {
+	s.mu.Lock()
+	s.agents = append(s.agents, left...)
+	s.mu.Unlock()
+}
+
+// sessionCore is a core whose crew calls are the session's.
+type sessionCore struct {
+	core
+	s *workSession
+}
+
+func (c sessionCore) Call(ctx context.Context, verb string, params ...any) (any, error) {
+	if v, err, ok := c.s.call(ctx, verb, params); ok {
+		return v, err
+	}
+	return c.core.Call(ctx, verb, params...)
+}
+
+// SessionScope is the scope the crew host claims, and no other (tui/crew's sessionScoped).
+func (c sessionCore) SessionScope() string { return c.s.scope() }
+
+// SessionGoesOn is that this window doesn't have the session any more, whose agents go on.
+func (c sessionCore) SessionGoesOn() bool { return c.s.goesOn() }
+
+// SessionLost is the same: what this window is given of the session's from then on is another's.
+func (c sessionCore) SessionLost() bool { return c.s.goesOn() }
+
+// SessionSays says why the session isn't this window's, and reports whether it did or somebody else
+// has: another window has it, which the user is asked about, once. On the loop.
+func (c sessionCore) SessionSays(err error) bool {
+	if errors.Is(err, sessionhost.ErrTaken) || errors.Is(err, sessionhost.ErrLeft) {
+		return true // endedSession's to say
+	}
+	if !errors.Is(err, sessionhost.ErrBusy) {
+		return false
+	}
+	c.s.mu.Lock()
+	asked := c.s.asked
+	c.s.asked = true
+	c.s.mu.Unlock()
+	if asked {
+		return true
+	}
+	c.AskWhenFree(feature.Question{
+		Title: c.Tr("autodoc.crew.session_busy_title"),
+		Text:  c.Trf("autodoc.crew.session_busy_text", c.s.id),
+		Yes:   c.Tr("autodoc.crew.session_take"),
+		No:    c.Tr("autodoc.crew.session_leave"),
+		Still: func() bool { w, err := c.s.now(); return w == nil && err == nil }, // the other left meanwhile, and this one has it
+		OnYes: func() {
+			c.s.mu.Lock()
+			c.s.take = true
+			c.s.mu.Unlock()
+			c.h.crew.Connected() // the claim attaches
+		},
+	})
+	return true
+}
+
+// endedSession says that the session is this window's no more, on the loop.
+func (h *Host) endedSession(err error) {
+	if errors.Is(err, sessionhost.ErrTaken) {
+		h.notify(h.trf("autodoc.crew.session_taken", h.work.id))
+		return
+	}
+	h.notify(h.trf("autodoc.crew.session_gone", h.work.id))
+	h.crew.Connected() // its scope is free: a new process has it, with no agent in it yet
+}
+
+// agentBase is the folder of the agents' folders for dir, as the agents read it.
+func agentBase(dir string) string { return agents.AgentBase(nil, dir) }

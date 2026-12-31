@@ -52,6 +52,24 @@ type crewCore interface {
 	AskWhenFree(q feature.Question)
 }
 
+// sessionScoped is a core whose agents live in a session's own process (docs/decisions/sessions.md):
+// the scope is the session's, which goes on when this window quits or another takes it. Its agents'
+// sessions and credentials are then not this window's to end.
+type sessionScoped interface {
+	SessionScope() string
+	SessionGoesOn() bool
+	// SessionLost is that the session is not this holder's any more: another serves it.
+	SessionLost() bool
+	// SessionSays tells the user, on the loop, why a claim failed, when that is the session's own matter.
+	SessionSays(err error) bool
+}
+
+// goesOn is that the agents go on without this window.
+func (h *CrewHost) goesOn() bool {
+	s, ok := h.c.(sessionScoped)
+	return ok && s.SessionGoesOn()
+}
+
 // CrewHost holds the window's scope. Its fields are the loop's: work off it answers through Go.
 type CrewHost struct {
 	c   crewCore
@@ -190,7 +208,9 @@ func (h *CrewHost) claim() {
 		if r.err != nil {
 			if !h.claimFailing { // told once an outage: the retries say nothing new
 				h.claimFailing = true
-				h.c.Notify(h.c.Trf("autodoc.crew.no_scope", r.err.Error()))
+				if s, ok := h.c.(sessionScoped); !ok || !s.SessionSays(r.err) {
+					h.c.Notify(h.c.Trf("autodoc.crew.no_scope", r.err.Error()))
+				}
 			}
 			h.c.After(crewRenewEvery, h.claim) // a store or daemon failure may pass: try again
 			return
@@ -230,6 +250,13 @@ func (h *CrewHost) claimOff(ctx context.Context, held string) claimed {
 
 // claimAny is claimOff's claim: held reattached, else a listed scope or a new one.
 func (h *CrewHost) claimAny(ctx context.Context, held string) claimed {
+	if s, ok := h.c.(sessionScoped); ok {
+		epoch, err := h.claimOne(ctx, s.SessionScope())
+		if err != nil {
+			return claimed{err: err}
+		}
+		return claimed{scope: s.SessionScope(), epoch: epoch}
+	}
 	if held != "" {
 		epoch, err := h.claimOne(ctx, held)
 		if err == nil {
@@ -350,7 +377,7 @@ func (h *CrewHost) renewLater(gen uint64) {
 // The release ends every session, so no registration or exit is owed any longer.
 func (h *CrewHost) Stopped() {
 	scope, epoch, ok := h.held()
-	if !ok {
+	if _, session := h.c.(sessionScoped); !ok || session {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), crewReleaseWait)
@@ -510,6 +537,9 @@ func (h *CrewHost) publish(s agents.CrewSession) (string, error) {
 // credential; it is s's own file, so a newer session's in the folder stays. The daemon is told off
 // the loop; until it answers, the exit is owed, and settle asks again.
 func (h *CrewHost) exit(s agents.CrewSession, why string) {
+	if h.goesOn() { // its context file is still read
+		return
+	}
 	_ = corecrew.RemoveContext(s.Dir, s.ID)
 	delete(h.sessions, s.ID)
 	delete(h.regs, s.ID)

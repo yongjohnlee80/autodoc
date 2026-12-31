@@ -9,7 +9,9 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/golib/tui/pty"
 )
 
@@ -138,5 +140,49 @@ func TestAProgramThatIsNotThere(t *testing.T) {
 	s.until("the host without a window", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return s.h.at == nil })
 	if ts := s.window(false, nil).Terminals(); len(ts) != 0 {
 		t.Errorf("the session has %+v", ts)
+	}
+}
+
+// TestAnAgentsOwnServer is started before the agent and ended with it: when the agent ends, when its
+// terminal is closed, when the session ends; an agent whose server ends first is closed; and one whose
+// server doesn't come up is not started.
+func TestAnAgentsOwnServer(t *testing.T) {
+	plan := func(dir, server, agent string) Plan {
+		p := shell(t, agent)
+		p.Dir = dir
+		p.Server = agentserver.Plan{Argv: []string{"/bin/sh", "-c", server, "sh", dir + "/socket"}, Socket: dir + "/socket", Ready: 5 * time.Second}
+		return p
+	}
+	const listens = `echo $$ > server; echo "[$ONLY]" > environ; touch "$1"; while :; do sleep 0.05; done`
+	for name, over := range map[string]func(w *Window, m *Mirror, server int){
+		"the agent ends":         func(_ *Window, m *Mirror, _ int) { _, _ = m.Write([]byte("x\r")) },
+		"its terminal is closed": func(_ *Window, m *Mirror, _ int) { _ = m.Close() },
+		"the session ends":       func(w *Window, _ *Mirror, _ int) { w.End() },
+		"the server ends":        func(_ *Window, _ *Mirror, server int) { _ = syscall.Kill(server, syscall.SIGKILL) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := real(t)
+			w := s.window(false, nil)
+			dir := t.TempDir()
+			m, err := w.Open(plan(dir, listens, "[ -e socket ] && echo $$ > agent; read a"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent, server := pidIn(t, s, filepath.Join(dir, "agent")), pidIn(t, s, filepath.Join(dir, "server"))
+			if b, _ := os.ReadFile(filepath.Join(dir, "environ")); string(b) != "[this]\n" {
+				t.Errorf("the server's environment has %q", b)
+			}
+			over(w, m, server)
+			s.until("the end of both", func() bool { return !alive(agent) && !alive(server) })
+		})
+	}
+	s := real(t)
+	w := s.window(false, nil)
+	dir := t.TempDir()
+	if _, err := w.Open(plan(dir, "exit 3", "touch started")); err == nil {
+		t.Error("an agent is started without its server")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
+		t.Error("the agent ran")
 	}
 }
