@@ -184,7 +184,7 @@ func TestReplaceOutlivesAConsoleBreak(t *testing.T) {
 	const run = "-test.run=^TestReplaceOutlivesAConsoleBreak$"
 	switch os.Getenv("PROCTREE_BREAK") {
 	case "first":
-		err := Replace(os.Args[0], []string{os.Args[0], run}, procenv.Env(os.Environ()).With("PROCTREE_BREAK=second"))
+		err := Replace(os.Args[0], []string{os.Args[0], run}, procenv.Env(os.Environ()).With("PROCTREE_BREAK=second"), nil)
 		os.Stdout.WriteString("Replace returned: " + err.Error() + "\n")
 		os.Exit(9)
 	case "second":
@@ -239,7 +239,7 @@ func TestReplaceOutlivesAConsoleBreak(t *testing.T) {
 
 // TestOneProcessWaitsHoweverManyFollow: three programs run in each other's place, and the first process alone
 // waits for them: each is started by it, the one before has ended by then, and the last one's exit code is
-// what is seen outside. None is told of the pipe by its environment once it runs.
+// what is seen outside, and told of there. None is told of the pipe by its environment once it runs.
 func TestOneProcessWaitsHoweverManyFollow(t *testing.T) {
 	const run = "-test.run=^TestOneProcessWaitsHoweverManyFollow$"
 	const last = 4
@@ -248,6 +248,9 @@ func TestOneProcessWaitsHoweverManyFollow(t *testing.T) {
 		i, _ := strconv.Atoi(n)
 		was, _ := strconv.Atoi(before)
 		_, told := os.LookupEnv(envWaiter)
+		if i == last {
+			fmt.Printf("last %d\n", os.Getpid())
+		}
 		fmt.Printf("chain %d parent %d before-alive %v told %v\n", i, os.Getppid(), i > 2 && Alive(was), told)
 		if i == last {
 			os.Exit(37)
@@ -255,7 +258,8 @@ func TestOneProcessWaitsHoweverManyFollow(t *testing.T) {
 		if i == 1 {
 			fmt.Printf("waiter %d\n", os.Getpid())
 		}
-		err := Replace(os.Args[0], []string{os.Args[0], run}, procenv.Env(os.Environ()).With(fmt.Sprintf("PROCTREE_CHAIN=%d %d", i+1, os.Getpid())))
+		err := Replace(os.Args[0], []string{os.Args[0], run}, procenv.Env(os.Environ()).With(fmt.Sprintf("PROCTREE_CHAIN=%d %d", i+1, os.Getpid())),
+			func(e Ended) { fmt.Printf("told of %d: code %d, ran %v, %v\n", e.Pid, e.Code, e.Ran > 0, e.Err) })
 		fmt.Println("Replace returned:", err)
 		os.Exit(9)
 	}
@@ -276,6 +280,12 @@ func TestOneProcessWaitsHoweverManyFollow(t *testing.T) {
 		if want := fmt.Sprintf("chain %d parent %s before-alive false told false", i, strings.TrimSpace(pid)); !strings.Contains(out, want) {
 			t.Errorf("want %q in\n%s", want, out)
 		}
+	}
+	// the one that waited says how the last one ended, and nothing of those that handed over
+	_, after, _ = strings.Cut(out, "last ")
+	lastPid, _, _ := strings.Cut(after, "\n")
+	if want := fmt.Sprintf("told of %s: code 37, ran true, <nil>", strings.TrimSpace(lastPid)); !strings.Contains(out, want) || strings.Count(out, "told of ") != 1 {
+		t.Errorf("want %q, and it alone, in\n%s", want, out)
 	}
 }
 

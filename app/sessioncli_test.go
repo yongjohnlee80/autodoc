@@ -13,6 +13,7 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui"
 )
@@ -158,8 +159,11 @@ func TestARelaunchNamesItsSession(t *testing.T) {
 	was := execProgram
 	defer func() { execProgram = was }()
 	var got []string
-	execProgram = func(_ string, _, env []string) error { got = env; return errors.New("not replaced") }
-	_ = afterRun(errors.Join(tui.RelaunchIn{Session: "abc"}, errors.New("another")))
+	execProgram = func(_ string, _, env []string, _ func(proctree.Ended)) error {
+		got = env
+		return errors.New("not replaced")
+	}
+	_ = afterRun(errors.Join(tui.RelaunchIn{Session: "abc"}, errors.New("another")), "")
 	if !slices.Contains(got, tui.EnvSessionNext+"=abc") {
 		t.Error("the session isn't named")
 	}
@@ -168,7 +172,7 @@ func TestARelaunchNamesItsSession(t *testing.T) {
 			t.Errorf("%+v is read back as %+v", in, back)
 		}
 	}
-	_ = afterRun(tui.ErrRelaunch)
+	_ = afterRun(tui.ErrRelaunch, "")
 	if slices.ContainsFunc(got, func(v string) bool { return strings.HasPrefix(v, tui.EnvSessionNext+"=") }) {
 		t.Error("a session is named that nobody chose")
 	}

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/proctree"
 	"github.com/yongjohnlee80/autodoc/tui"
@@ -19,8 +21,9 @@ import (
 // execProgram replaces this process; tests stand in for it.
 var execProgram = proctree.Replace
 
-// afterRun is what a UI's run ends with: its error, unless it asked to relaunch.
-func afterRun(err error) error {
+// afterRun is what a UI's run ends with: its error, unless it asked to relaunch. dir is where the log of a
+// relaunch that went wrong goes, "" for AutoDoc's own (noteRelaunch).
+func afterRun(err error, dir string) error {
 	if !errors.Is(err, tui.ErrRelaunch) {
 		return err
 	}
@@ -33,8 +36,52 @@ func afterRun(err error) error {
 	if errors.As(err, &in) { // the arguments may name another session, or a new one
 		env = append(env, tui.EnvSessionNext+"="+in.Next())
 	}
-	if xerr := execProgram(exe, os.Args, env); xerr != nil {
+	if xerr := execProgram(exe, os.Args, env, func(e proctree.Ended) { noteRelaunch(dir, e, time.Now()) }); xerr != nil {
 		return fmt.Errorf("starting the updated AutoDoc (%s): %w", exe, xerr)
 	}
 	return nil // not reached: exec replaced the process
+}
+
+// relaunchLogName is where the process that waits for a relaunched AutoDoc says that it did not start, or
+// ended early: whoever asked for it has gone, and a window has nobody who reads its standard error.
+const relaunchLogName = "relaunch.log"
+
+// relaunchEarly is how soon an end is an early one: whoever quits that fast costs the log a line.
+const relaunchEarly = 10 * time.Second
+
+// maxRelaunchLog is the size at which the log is begun afresh.
+const maxRelaunchLog = 64 << 10
+
+// noteRelaunch writes e into the log in dir, or with none in AutoDoc's own folder, when it is worth it: the
+// program did not start, failed, or ended early. A log that can't be written has nobody to tell.
+func noteRelaunch(dir string, e proctree.Ended, now time.Time) {
+	var what string
+	switch {
+	case e.Err != nil:
+		what = "did not start: " + e.Err.Error()
+	case e.Code != 0 || e.Ran < relaunchEarly:
+		what = fmt.Sprintf("process %d ended after %v with code %d (%#x)", e.Pid, e.Ran.Round(time.Millisecond), e.Code, uint32(e.Code))
+	default:
+		return
+	}
+	if dir == "" {
+		own, err := startupLogPath()
+		if err != nil {
+			return
+		}
+		dir = filepath.Dir(own)
+	}
+	path, flag := filepath.Join(dir, relaunchLogName), os.O_APPEND
+	if st, err := os.Stat(path); err == nil && st.Size() > maxRelaunchLog {
+		flag = os.O_TRUNC
+	}
+	if os.MkdirAll(dir, 0o700) != nil {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|flag, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = fmt.Fprintf(f, "%s relaunched %s: %s\n", now.UTC().Format(time.RFC3339), e.Path, what)
+	_ = f.Close()
 }
