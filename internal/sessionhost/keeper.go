@@ -49,19 +49,20 @@ var ErrCrewLost = errors.New("this session's crew was let go")
 type keeper struct {
 	d                Daemon
 	scope, run, proc string
-	changed          func(CrewState) // told of each change, by the keeper's own goroutine
+	changed          func(Crew) // told of each change, off every lock of the keeper's
 
 	renew, again time.Duration // a test's are shorter
 
 	mu    sync.Mutex
 	state CrewState
-	epoch int64  // 0 before the first claim is answered
-	store string // the store it was claimed in: another one is not asked
-	owed  map[string]string
-	wake  chan struct{} // holds one: something is owed
+	epoch int64             // 0 before the first claim is answered
+	store string            // the store it was claimed in: another one is not asked
+	owed  map[string]string // the ends not told yet, by agent session
+	undos [][]any           // registrations that may have been made, and are wanted no more
+	wake  chan struct{}     // holds one: something is owed
 }
 
-func newKeeper(d Daemon, scope, run, proc string, changed func(CrewState)) *keeper {
+func newKeeper(d Daemon, scope, run, proc string, changed func(Crew)) *keeper {
 	return &keeper{d: d, scope: scope, run: run, proc: proc, changed: changed, renew: renewEvery, again: againAfter,
 		state: CrewAway, owed: map[string]string{}, wake: make(chan struct{}, 1)}
 }
@@ -75,8 +76,18 @@ func (k *keeper) set(s CrewState) {
 	k.state = s
 	k.mu.Unlock()
 	if s != was && k.changed != nil {
-		k.changed(s)
+		k.changed(k.is())
 	}
+}
+
+// is what the crew is to the session now.
+func (k *keeper) is() Crew {
+	if k == nil {
+		return Crew{}
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return Crew{State: k.state, Scope: k.scope, Epoch: k.epoch}
 }
 
 // keep runs until ctx ends or the scope is lost.
@@ -165,7 +176,11 @@ func (k *keeper) call(ctx context.Context, verb string, params ...any) (any, err
 	case CrewAway:
 		return nil, ErrCrewAway
 	}
-	return k.d.Call(ctx, verb, append([]any{k.scope, k.run, epoch}, params...)...)
+	v, err := k.d.Call(ctx, verb, append([]any{k.scope, k.run, epoch}, params...)...)
+	if codeOf(err) == crew.CodeStaleEpoch { // sooner than the next renewal finds it
+		k.set(CrewLost)
+	}
+	return v, err
 }
 
 // ended says that agent session id is over: now, or once the daemon is back.
@@ -173,6 +188,19 @@ func (k *keeper) ended(id, why string) {
 	k.mu.Lock()
 	k.owed[id] = why
 	k.mu.Unlock()
+	k.poke()
+}
+
+// undo ends the session that a registration made, whose answer was lost: asked again as it was, it
+// answers that session.
+func (k *keeper) undo(register []any) {
+	k.mu.Lock()
+	k.undos = append(k.undos, register)
+	k.mu.Unlock()
+	k.poke()
+}
+
+func (k *keeper) poke() {
 	select {
 	case k.wake <- struct{}{}:
 	default:
@@ -181,6 +209,23 @@ func (k *keeper) ended(id, why string) {
 
 // settle tells the daemon each end it hasn't been told, or not known to have been.
 func (k *keeper) settle(ctx context.Context) {
+	k.mu.Lock()
+	undos := k.undos
+	k.undos = nil
+	k.mu.Unlock()
+	for _, params := range undos {
+		v, err := k.call(ctx, "crew.register", params...)
+		m, _ := v.(map[string]any)
+		id, _ := m["session"].(string)
+		k.mu.Lock()
+		switch {
+		case id != "":
+			k.owed[id] = crew.EndedStartFailed
+		case codeOf(err) == 0: // no answer still; a refusal made nothing
+			k.undos = append(k.undos, params)
+		}
+		k.mu.Unlock()
+	}
 	k.mu.Lock()
 	owed := make(map[string]string, len(k.owed))
 	for id, why := range k.owed {

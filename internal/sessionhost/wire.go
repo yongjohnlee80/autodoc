@@ -1,6 +1,7 @@
 package sessionhost
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,7 @@ const (
 	kindClose                  // hang the program up, and forget it once it has ended
 	kindLetGo                  // the answer to the host's: nothing of the session's goes on here
 	kindEnd                    // end the session: every program is hung up, and the host ends
+	kindCrew                   // crewAsk; answered with kindCrewed
 )
 
 const (
@@ -47,6 +49,8 @@ const (
 	kindSized                     // size: the screen changed here
 	kindEnded                     // ended: the program is over, after all it wrote
 	kindTakeover                  // another window takes the session: let go
+	kindCrewed                    // crewAnswer
+	kindCrewIs                    // Crew: what the session's crew is to it has changed
 )
 
 // maxFrame bounds a frame's bytes: a screen with a full scrollback on a wide terminal is a few MB.
@@ -95,7 +99,9 @@ func told(k kind, term uint32, v any) frame {
 }
 
 func (f frame) read(v any) error {
-	if err := json.Unmarshal(f.body, v); err != nil {
+	d := json.NewDecoder(bytes.NewReader(f.body))
+	d.UseNumber() // a whole number stays one
+	if err := d.Decode(v); err != nil {
 		return fmt.Errorf("sessionhost: a frame of kind %d: %w", f.kind, err)
 	}
 	return nil
@@ -117,6 +123,7 @@ type welcome struct {
 	// Unanswered is that the window it was taken from did not say that it let go: what it had begun
 	// may still be done there.
 	Unanswered bool `json:"unanswered,omitempty"`
+	Crew       Crew `json:"crew"`
 }
 
 // Terminal is one of a session's terminals.
@@ -150,6 +157,30 @@ type Plan struct {
 	Dir   string   `json:"dir"`
 	Rows  int      `json:"rows"`
 	Cols  int      `json:"cols"`
+	// Crew is the agent's crew session, "" for none: the host tells the daemon when the program ends.
+	Crew string `json:"crew,omitempty"`
+}
+
+// Crew is what the session's crew is to it: its scope and epoch are there once it was claimed.
+type Crew struct {
+	State CrewState `json:"state,omitempty"` // "" is a session without a crew
+	Scope string    `json:"scope,omitempty"`
+	Epoch int64     `json:"epoch,omitempty"`
+}
+
+// crewAsk is a crew verb of a host's that the window asks for: Params are what comes after the
+// scope, the run token and the epoch, which the host puts there.
+type crewAsk struct {
+	No     uint32 `json:"no"`
+	Verb   string `json:"verb"`
+	Params []any  `json:"params"`
+}
+
+type crewAnswer struct {
+	No     uint32 `json:"no"`
+	Result any    `json:"result,omitempty"`
+	Code   int64  `json:"code,omitempty"` // the daemon's; 0 with Err is that no answer came
+	Err    string `json:"err,omitempty"`
 }
 
 // opening is a Plan with the number its answer carries.
@@ -185,4 +216,25 @@ func (f frame) screen() (rows, cols int, draw []byte, err error) {
 		return 0, 0, nil, errors.New("sessionhost: a screen without its size")
 	}
 	return int(binary.BigEndian.Uint32(f.body)), int(binary.BigEndian.Uint32(f.body[4:])), f.body[8:], nil
+}
+
+// whole is v, read from JSON, with its whole numbers as the daemon's client has them: int64.
+func whole(v any) any {
+	switch v := v.(type) {
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			return n
+		}
+		f, _ := v.Float64()
+		return f
+	case []any:
+		for i := range v {
+			v[i] = whole(v[i])
+		}
+	case map[string]any:
+		for k := range v {
+			v[k] = whole(v[k])
+		}
+	}
+	return v
 }

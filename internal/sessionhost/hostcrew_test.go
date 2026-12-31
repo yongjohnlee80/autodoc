@@ -1,0 +1,127 @@
+package sessionhost
+
+import (
+	"errors"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/golib/server/rpc"
+)
+
+func crewStage(t *testing.T) (*stage, *played, *Window) {
+	t.Helper()
+	d := newPlayed()
+	proc, _ := crew.ProcRef(os.Getpid())
+	s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc})
+	w := s.window(false, nil)
+	s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
+	return s, d, w
+}
+
+func registering(name string) []any {
+	return []any{name, "claude", "7", "i-" + name, "0123456789abcdef0123456789abcdef", false, ""}
+}
+
+func (s *stage) register(w *Window, name string) string {
+	s.t.Helper()
+	v, err := w.CrewCall(s.t.Context(), "crew.register", registering(name)...)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	m, _ := v.(map[string]any)
+	id, _ := m["session"].(string)
+	return id
+}
+
+// TestAnAgentOutlivesItsWindowInTheCrew, and its session ends with its program, a window there or not.
+func TestAnAgentOutlivesItsWindowInTheCrew(t *testing.T) {
+	s, d, w := crewStage(t)
+	if c := w.Crew(); c.Scope != keptScope || c.Epoch != 1 {
+		t.Errorf("the crew is %+v", c)
+	}
+	id := s.register(w, "gold")
+	p := plan
+	p.Crew = id
+	if _, err := w.Open(p); err != nil {
+		t.Fatal(err)
+	}
+	prog := <-s.plays
+	left := s.register(w, "vision") // never started
+	w.Leave()
+	s.until("the end of what was never started", func() bool { return !d.alive(t, left) })
+	if !d.alive(t, id) {
+		t.Fatal("the agent's session ended with the window")
+	}
+	prog.exit(0)
+	s.until("the session's end with its program", func() bool { return !d.alive(t, id) })
+	w = s.window(false, nil)
+	if c := w.Crew(); c.State != CrewHeld || c.Epoch != 1 {
+		t.Errorf("the next window finds the crew %+v", c)
+	}
+	again := registering("gold")
+	again[instanceParam] = "another"
+	if _, err := w.CrewCall(t.Context(), "crew.register", again...); err != nil {
+		t.Errorf("the codename again: %v", err)
+	}
+}
+
+// TestWhatAWindowMayAskOfTheCrew: two verbs, and the daemon's refusals as they are.
+func TestWhatAWindowMayAskOfTheCrew(t *testing.T) {
+	s, d, w := crewStage(t)
+	for _, verb := range []string{"crew.claim", "crew.release", "crew.renew", "crew.let_go", "crew.takeover", "todos.list"} {
+		if _, err := w.CrewCall(t.Context(), verb); err == nil {
+			t.Errorf("%s is asked", verb)
+		}
+	}
+	s.register(w, "gold")
+	other := registering("gold")
+	other[1] = "codex" // the same instance, as something else
+	var refused *rpc.Error
+	if _, err := w.CrewCall(t.Context(), "crew.register", other...); !errors.As(err, &refused) || refused.Code != crew.CodeInstanceReused {
+		t.Errorf("an instance used twice: %v", err)
+	}
+	if err := d.m.LetGo(t.Context(), keptScope, 1); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := w.CrewCall(t.Context(), "crew.register", registering("vision")...); err == nil {
+			t.Error("an agent is registered in a crew that was let go")
+		}
+	}
+	s.until("the window told", func() bool { return w.Crew().State == CrewLost })
+}
+
+// TestARegistrationNobodyWaitsFor is ended: its answer was lost, and then its window went.
+func TestARegistrationNobodyWaitsFor(t *testing.T) {
+	s, d, w := crewStage(t)
+	d.set(func() { d.lose = 1 })
+	if _, err := w.CrewCall(t.Context(), "crew.register", registering("gold")...); err == nil {
+		t.Fatal("the answer was not lost")
+	}
+	w.Leave()
+	s.until("the codename free", func() bool {
+		l, err := d.m.List(t.Context())
+		return err == nil && len(l) == 1 && l[0].Presence == crew.PresenceEnded
+	})
+}
+
+// TestTheEndOfASessionGivesItsScopeBack, and a daemon that is away holds up no end.
+func TestTheEndOfASessionGivesItsScopeBack(t *testing.T) {
+	s, d, w := crewStage(t)
+	id := s.register(w, "gold")
+	w.End()
+	s.wait("the host's end", s.over)
+	if kept, err := d.m.Keeps(t.Context()); err != nil || len(kept) != 0 || d.alive(t, id) {
+		t.Errorf("after the end it is kept: %+v, %v", kept, err)
+	}
+	s, d, w = crewStage(t)
+	d.down()
+	at := time.Now()
+	w.End()
+	s.wait("the host's end", s.over)
+	if took := time.Since(at); took > 5*time.Second {
+		t.Errorf("it took %v", took)
+	}
+}

@@ -76,6 +76,11 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 		out = map[string]any{"epoch": e}
 	case "crew.renew":
 		err = d.m.Renew(ctx, str(0), str(1), epoch)
+	case "crew.register":
+		prompts, _ := p[8].(bool)
+		var r crew.Registered
+		r, err = d.m.Register(ctx, crew.Registration{Scope: str(0), Run: str(1), Epoch: epoch, Codename: str(3), Kind: str(4), Workspace: str(5), Instance: str(6), Secret: str(7), Prompts: prompts})
+		out = map[string]any{"session": r.Session, "profile": r.Profile}
 	case "crew.exit":
 		err = d.m.Exit(ctx, str(0), str(1), epoch, str(3), str(4))
 	case "crew.release":
@@ -83,7 +88,7 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 	default:
 		err = errors.New("no such verb: " + verb)
 	}
-	for is, code := range map[error]int64{crew.ErrStaleEpoch: crew.CodeStaleEpoch, crew.ErrScopeBusy: crew.CodeScopeBusy, crew.ErrBadCredential: crew.CodeBadCredential} {
+	for is, code := range map[error]int64{crew.ErrStaleEpoch: crew.CodeStaleEpoch, crew.ErrScopeBusy: crew.CodeScopeBusy, crew.ErrBadCredential: crew.CodeBadCredential, crew.ErrInstanceReused: crew.CodeInstanceReused} {
 		if errors.Is(err, is) {
 			err = &rpc.Error{Code: code, Message: is.Error()}
 		}
@@ -120,7 +125,7 @@ func newPlayed() *played {
 	return &played{m: crew.New(mem, crew.WithSessionEnder(&crewtest.Enders{})), mem: mem, up: true, protocol: KeepsSince, store: "store-1"}
 }
 
-func (k *keeper) is(s CrewState) func() bool {
+func (k *keeper) at(s CrewState) func() bool {
 	return func() bool { k.mu.Lock(); defer k.mu.Unlock(); return k.state == s }
 }
 
@@ -147,7 +152,7 @@ func TestTheHostKeepsItsAgentsThroughADaemonThatGoes(t *testing.T) {
 	d := newPlayed()
 	d.lose = 2 // the first claims are answered to nobody
 	k, until := keeping(t, d)
-	until("the scope held", k.is(CrewHeld))
+	until("the scope held", k.at(CrewHeld))
 	id := d.agent(t, k, "gold")
 	for name, now := range map[string]struct{ away, back func() }{
 		"it goes":       {d.down, d.back},
@@ -155,12 +160,12 @@ func TestTheHostKeepsItsAgentsThroughADaemonThatGoes(t *testing.T) {
 		"another store": {func() { d.set(func() { d.store = "store-2" }) }, func() { d.set(func() { d.store = "store-1" }) }},
 	} {
 		now.away()
-		until(name+": away", k.is(CrewAway))
+		until(name+": away", k.at(CrewAway))
 		if _, err := k.call(t.Context(), "crew.exit", id, crew.EndedExit); !errors.Is(err, ErrCrewAway) {
 			t.Errorf("%s: a call says %v", name, err)
 		}
 		now.back()
-		until(name+": held again", k.is(CrewHeld))
+		until(name+": held again", k.at(CrewHeld))
 		if !d.alive(t, id) {
 			t.Fatalf("%s: the agent's session ended", name)
 		}
@@ -177,17 +182,17 @@ func TestWhatTheUserLetGo(t *testing.T) {
 	for _, connected := range []bool{true, false} {
 		d := newPlayed()
 		k, until := keeping(t, d)
-		until("the scope held", k.is(CrewHeld))
+		until("the scope held", k.at(CrewHeld))
 		id := d.agent(t, k, "gold")
 		if !connected {
 			d.down()
-			until("away", k.is(CrewAway))
+			until("away", k.at(CrewAway))
 		}
 		if err := d.m.LetGo(t.Context(), keptScope, 1); err != nil {
 			t.Fatal(err)
 		}
 		d.back()
-		until("lost", k.is(CrewLost))
+		until("lost", k.at(CrewLost))
 		time.Sleep(20 * time.Millisecond)
 		if kept, err := d.m.Keeps(t.Context()); err != nil || len(kept) != 0 {
 			t.Errorf("connected %v: the host took it back: %+v, %v", connected, kept, err)
@@ -205,10 +210,10 @@ func TestWhatTheUserLetGo(t *testing.T) {
 func TestAnAgentThatEndsWhileTheDaemonIsAway(t *testing.T) {
 	d := newPlayed()
 	k, until := keeping(t, d)
-	until("the scope held", k.is(CrewHeld))
+	until("the scope held", k.at(CrewHeld))
 	gone, stays := d.agent(t, k, "gold"), d.agent(t, k, "vision")
 	d.down()
-	until("away", k.is(CrewAway))
+	until("away", k.at(CrewAway))
 	k.ended(gone, crew.EndedExit)
 	d.set(func() { d.lose = 3 })
 	d.back()
