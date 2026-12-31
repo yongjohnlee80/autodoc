@@ -210,7 +210,7 @@ func TestAJobIsTheSessionsUntilItIsReported(t *testing.T) {
 				}
 				return jobs(v)
 			}
-			give := func(id string) { go func() { <-d.asking; d.due <- map[string]any{"id": id} }() }
+			give := func(id string) { go func() { <-d.asking; d.due <- map[string]any{"id": id, "lease": "lease"} }() }
 			next := func(w *Window) *Window {
 				t.Helper()
 				if how == "it was taken over" {
@@ -286,5 +286,52 @@ func TestAJobOfACrewThatWasLetGo(t *testing.T) {
 			t.Errorf("alone %v: it is given %v", alone, got)
 		}
 		s.until("the jobs forgotten", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return len(s.h.jobs) == 0 })
+	}
+}
+
+// TestAReportUnderAnOlderLease leaves the job's newer lease as it is, taken by the daemon or refused, and
+// an older offer that comes late replaces no newer one: when the newer's holder goes, the next is given it.
+func TestAReportUnderAnOlderLease(t *testing.T) {
+	offer := func(lease string, tries int64) map[string]any {
+		return map[string]any{"id": "j1", "lease": lease, "tries": tries}
+	}
+	for _, how := range []string{"refused", "taken", "an old offer"} {
+		s, d, w := crewStage(t)
+		ask := func(w *Window, due any) map[string]any {
+			t.Helper()
+			if due != nil {
+				go func() { <-d.asking; d.due <- due }()
+			}
+			v, err := w.CrewCall(t.Context(), "mail.fallbacks", int64(25000))
+			m, _ := v.(map[string]any)
+			l, _ := m["jobs"].([]any)
+			if err != nil || len(l) != 1 {
+				t.Fatalf("%s: it is given %v, %v", how, v, err)
+			}
+			return l[0].(map[string]any)
+		}
+		ask(w, offer("one", 0))
+		ask(w, offer("two", 1)) // the first lapsed
+		if how == "an old offer" {
+			ask(w, offer("one", 0))
+		} else {
+			d.set(func() { d.leaseLost = how == "refused" })
+			if _, err := w.CrewCall(t.Context(), "mail.fallback_done", "j1", "one", "delivered"); (err != nil) != (how == "refused") {
+				t.Fatalf("%s: the late report: %v", how, err)
+			}
+		}
+		next := s.window(true, nil)
+		if got := ask(next, nil); got["lease"] != "two" {
+			t.Errorf("%s: the next is given %v", how, got)
+		}
+		d.set(func() { d.leaseLost = false })
+		if _, err := next.CrewCall(t.Context(), "mail.fallback_done", "j1", "two", "delivered"); err != nil {
+			t.Fatal(err)
+		}
+		s.h.mu.Lock()
+		if len(s.h.jobs) != 0 {
+			t.Errorf("%s: after its own report it is kept: %v", how, s.h.jobs)
+		}
+		s.h.mu.Unlock()
 	}
 }
