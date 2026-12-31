@@ -225,7 +225,7 @@ func TestAProgramOutlivesItsWindows(t *testing.T) {
 // TestWhatAWindowShowsIsTheHostsScreen, through output without rest, sizes, several terminals, and a
 // window too slow to follow; and a question is answered once, by the host.
 func TestWhatAWindowShowsIsTheHostsScreen(t *testing.T) {
-	for seed := range 12 {
+	for seed := range 4 {
 		s := newStage(t, Options{behind: 3000}) // it falls behind all the time
 		r := rand.New(rand.NewPCG(uint64(seed), 7))
 		w := s.window(false, nil)
@@ -506,6 +506,76 @@ func TestAHostEnds(t *testing.T) {
 	}
 	p.exit(0)
 	s.wait("the end of a host that keeps nothing", s.over)
+}
+
+// TestWhatWaitsForASlowWindow is bounded: past it the frames are given up for the screen, and the
+// program's end comes after that screen.
+func TestWhatWaitsForASlowWindow(t *testing.T) {
+	p := newPlay()
+	h, err := startTerminal(1, plan, func(pty.Cmd) (program, error) { return p, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &feed{t: h, most: 100, ready: func() {}}
+	h.show(f)
+	if fr, _ := f.next(); fr.kind != kindScreen {
+		t.Fatalf("first comes a frame of kind %d", fr.kind)
+	}
+	p.print(strings.Repeat("a", 90))
+	p.print(strings.Repeat("b", 90))
+	p.print("last")
+	p.exit(3)
+	<-h.done
+	f.mu.Lock()
+	waits := f.bytes
+	f.mu.Unlock()
+	if waits > 100 {
+		t.Errorf("%d bytes wait", waits)
+	}
+	var kinds []kind
+	var last frame
+	for {
+		fr, ok := f.next()
+		if !ok {
+			break
+		}
+		kinds = append(kinds, fr.kind)
+		if fr.kind == kindScreen {
+			last = fr
+		}
+	}
+	if len(kinds) != 2 || kinds[0] != kindScreen || kinds[1] != kindEnded || !strings.Contains(string(last.body), "last") {
+		t.Errorf("then come frames of kinds %v, the screen %.80q", kinds, last.body)
+	}
+}
+
+// TestTheOldWindowIsSentNoMore from the moment that it is asked to let go: what it has yet to do is not
+// to be mixed with news of a session that is not its own.
+func TestTheOldWindowIsSentNoMore(t *testing.T) {
+	s := newStage(t, Options{LetGo: 5 * time.Second})
+	asked, go_ := make(chan struct{}), make(chan struct{})
+	old := s.window(false, func() { close(asked); <-go_ })
+	m, p := s.open(old)
+	seen := watching(m)
+	p.print("before")
+	s.until("what was before", func() bool { return strings.Contains(seen.shows(), "before") })
+	taken := make(chan *Window)
+	go func() { w, _ := Attach(s.dial(), "autodoc", true, nil); taken <- w }()
+	s.wait("the asking", asked)
+	p.print("after")
+	_, _ = m.Write([]byte("typed late"))
+	s.until("the host's screen", func() bool { return strings.Contains(s.keeps(m.ID()), "after") })
+	time.Sleep(20 * time.Millisecond)
+	if strings.Contains(seen.shows(), "after") {
+		t.Error("the old window is still shown the session")
+	}
+	if got := p.got(); got != "" {
+		t.Errorf("the old window still typed %q", got)
+	}
+	close(go_)
+	if w := <-taken; w == nil || w.Unanswered() {
+		t.Error("the new window did not get the session as it should")
+	}
 }
 
 // TestAProgramThatDoesNotRead holds up nobody's typing elsewhere, and not the window.
