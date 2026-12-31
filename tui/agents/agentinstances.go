@@ -806,6 +806,9 @@ func (a *Agents) instanceExited(instance *AgentInstance, code int) {
 		a.agentRunning, a.agentRunningLabel = "", ""
 	}
 	a.listAgents()
+	if a.GoOn != nil && a.GoOn() { // it didn't exit: another window has it now, which is said once for all
+		return
+	}
 	name := instance.profile.Name
 	switch code {
 	case 0:

@@ -15,6 +15,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
 	"github.com/yongjohnlee80/golib/tui/pty"
 	"github.com/yongjohnlee80/golib/tui/widget/terminal"
@@ -37,6 +38,11 @@ type workSession struct {
 	w         *sessionhost.Window
 	shown     bool  // its running agents were given their tabs: once, since the list is the attach's
 	why       error // why there is no window any more: it left, or another took it. It isn't attached again
+	take      bool  // the user agreed to take it from the window that has it
+	asked     bool  // and was asked, on the loop
+	// ended is told that the session's window is over though this one didn't leave: another took it, or
+	// its process is gone. Set before the program runs; called off the loop.
+	ended func(error)
 }
 
 // workSessionOf is session id's, nil for none, whose process this program's own binary runs.
@@ -77,10 +83,13 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 	if w, err := s.now(); w != nil || err != nil {
 		return w, err
 	}
-	w, err := sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, false, nil)
+	s.mu.Lock()
+	take := s.take
+	s.mu.Unlock()
+	w, err := sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, take, nil)
 	if err != nil && !attachRefused(err) {
 		if err = s.start(ctx, s.id, s.scope()); err == nil || errors.Is(err, sessionhost.ErrRuns) {
-			w, err = sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, false, nil)
+			w, err = sessionhost.Connect(ctx, s.stateDir, s.id, agents.HostProduct, take, nil)
 		}
 	}
 	if err != nil {
@@ -92,7 +101,13 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 		w.Leave()
 		return nil, s.why
 	}
-	s.w = w
+	s.w, s.take = w, false
+	go func() {
+		<-w.Done()
+		if err := w.Err(); s.ended != nil && !errors.Is(err, sessionhost.ErrLeft) {
+			s.ended(err)
+		}
+	}()
 	return w, nil
 }
 
@@ -108,7 +123,10 @@ func (s *workSession) now() (*sessionhost.Window, error) {
 	defer s.mu.Unlock()
 	if s.w != nil {
 		if err := s.w.Err(); err != nil {
-			s.w, s.why = nil, err
+			s.w = nil
+			if !errors.Is(err, sessionhost.ErrGone) { // a process that is gone may be started anew, and holds nothing
+				s.why = err
+			}
 		}
 	}
 	return s.w, s.why
@@ -235,4 +253,46 @@ func (c sessionCore) Call(ctx context.Context, verb string, params ...any) (any,
 func (c sessionCore) SessionScope() string { return c.s.scope() }
 
 // SessionGoesOn is that this window doesn't have the session any more, whose agents go on.
-func (c sessionCore) SessionGoesOn() bool { w, _ := c.s.now(); return w == nil }
+func (c sessionCore) SessionGoesOn() bool { _, err := c.s.now(); return err != nil }
+
+// SessionSays says why the session isn't this window's, and reports whether it did or somebody else
+// has: another window has it, which the user is asked about, once. On the loop.
+func (c sessionCore) SessionSays(err error) bool {
+	if errors.Is(err, sessionhost.ErrTaken) || errors.Is(err, sessionhost.ErrLeft) {
+		return true // endedSession's to say
+	}
+	if !errors.Is(err, sessionhost.ErrBusy) {
+		return false
+	}
+	c.s.mu.Lock()
+	asked := c.s.asked
+	c.s.asked = true
+	c.s.mu.Unlock()
+	if asked {
+		return true
+	}
+	c.AskWhenFree(feature.Question{
+		Title: c.Tr("autodoc.crew.session_busy_title"),
+		Text:  c.Trf("autodoc.crew.session_busy_text", c.s.id),
+		Yes:   c.Tr("autodoc.crew.session_take"),
+		No:    c.Tr("autodoc.crew.session_leave"),
+		Still: func() bool { w, err := c.s.now(); return w == nil && err == nil }, // the other left meanwhile, and this one has it
+		OnYes: func() {
+			c.s.mu.Lock()
+			c.s.take = true
+			c.s.mu.Unlock()
+			c.h.crew.Connected() // the claim attaches
+		},
+	})
+	return true
+}
+
+// endedSession says that the session is this window's no more, on the loop.
+func (h *Host) endedSession(err error) {
+	if errors.Is(err, sessionhost.ErrTaken) {
+		h.notify(h.trf("autodoc.crew.session_taken", h.work.id))
+		return
+	}
+	h.notify(h.trf("autodoc.crew.session_gone", h.work.id))
+	h.crew.Connected() // its scope is free: a new process has it, with no agent in it yet
+}

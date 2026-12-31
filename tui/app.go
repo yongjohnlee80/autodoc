@@ -621,6 +621,8 @@ func newHost(session *Session, opt Options) *Host {
 	}
 	if h.work = opt.work; h.work != nil { // the agents live in a session's own process (worksession.go)
 		h.seams.agentHosted = h.work.run
+		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }
+		h.agents.GoOn = sessionCore{core{h}, h.work}.SessionGoesOn
 		hooks.OnClaim = func() {
 			h.crewInbox.RecheckFallbacks()
 			h.rejoinAgents()

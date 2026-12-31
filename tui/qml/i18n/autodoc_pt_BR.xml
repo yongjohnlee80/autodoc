@@ -1359,6 +1359,30 @@
         <source>%1 still runs in this session, but its profile is gone. It is left running.</source>
         <translation>%1 ainda está em execução nesta sessão, mas o perfil dele não existe mais. Ele continua em execução.</translation>
     </message>
+    <message id="autodoc.crew.session_busy_title">
+        <source>Take this session over?</source>
+        <translation>Assumir esta sessão?</translation>
+    </message>
+    <message id="autodoc.crew.session_busy_text">
+        <source>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</source>
+        <translation>Outra janela tem a sessão %1. Se você a assumir, os agentes dela continuam em execução e aparecem aqui; a outra janela os solta.</translation>
+    </message>
+    <message id="autodoc.crew.session_take">
+        <source>&amp;Take it over</source>
+        <translation>&amp;Assumir</translation>
+    </message>
+    <message id="autodoc.crew.session_leave">
+        <source>&amp;Leave it there</source>
+        <translation>&amp;Deixar lá</translation>
+    </message>
+    <message id="autodoc.crew.session_taken">
+        <source>Another window took the session %1 over. Its agents run on there.</source>
+        <translation>Outra janela assumiu a sessão %1. Os agentes dela continuam em execução lá.</translation>
+    </message>
+    <message id="autodoc.crew.session_gone">
+        <source>The process of the session %1 has ended, and its agents with it.</source>
+        <translation>O processo da sessão %1 terminou, e os agentes dela também.</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 iniciou, mas sua aba não pôde ser mostrada: %2</translation>

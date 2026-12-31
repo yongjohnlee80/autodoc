@@ -130,6 +130,57 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 	}
 }
 
+// TestAnotherWindowTakesTheSession: it is asked first, has the agents when the user agrees, and the
+// window that had them says so, and ends none of them, nor their credentials.
+func TestAnotherWindowTakesTheSession(t *testing.T) {
+	heardDir, agentDir := t.TempDir(), agentsFolder(t)
+	profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, heardDir), "scribe")}}
+	m := crew.New(crewtest.NewMem(time.Now))
+	sock := make(chan string, 1)
+	session, _ := heldSession(t, sock)
+	options := func() Options {
+		s := seamsWithEnv(t, nil, "PATH="+programsPath())
+		s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+		s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
+		return Options{seams: s, work: session()}
+	}
+	d, one, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, options(), map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
+	sock <- d.sock
+	one.waitWithin(t, "the window holds the session's scope", daemonWait, func() bool { _, _, ok := onLoop3(one); return ok })
+	onLoop(one, func() bool { _, err := one.h.agents.StartInstance(one.h.agents.Profiles()[0]); return err == nil })
+	one.waitAgentStarted(t, "scribe")
+	one.waitWithin(t, "its crew session", agentStartWait, func() bool { return len(liveAgents(t, m)) == 1 })
+
+	opt := options()
+	opt.AgentDir, opt.ConfigPath = agentDir, agentConfig
+	two := runTUI(t, NewSession(d.sock, nil), opt)
+	two.connected(t)
+	two.waitWithin(t, "the question", daemonWait, func() bool { return strings.Contains(two.s.String(), "Take this session over?") })
+	if n := onLoop(two, func() int { return len(two.h.agents.RunningCodenames()) }); n != 0 || one.noticed("took the session") {
+		t.Error("the session was taken before the user agreed")
+	}
+	two.keys(t, decltest.Type("t")...)
+	two.waitWithin(t, "the agent in the window that took it", agentStartWait, func() bool {
+		return onLoop(two, func() bool { return len(two.h.agents.RunningCodenames()) == 1 })
+	})
+	one.waitWithin(t, "the other window's word", daemonWait, func() bool { return one.noticed("Another window took the session trial over") })
+	one.waitWithin(t, "its tabs' end", daemonWait, func() bool {
+		return onLoop(one, func() bool { return len(one.h.agents.RunningCodenames()) == 0 })
+	})
+	if one.noticed("exited") {
+		t.Error("the window says that an agent exited that goes on")
+	}
+	if live := liveAgents(t, m); len(live) != 1 {
+		t.Errorf("the crew has %v", live)
+	}
+	two.keys(t, decltest.Type("mine now")...)
+	two.waitWithin(t, "what is typed", agentStartWait, func() bool { return strings.Contains(heardRaw(heardDir, "scribe"), "mine now") })
+	if w, err := two.h.work.now(); err == nil {
+		w.End()
+	}
+	two.waitWithin(t, "the session's end said", daemonWait, func() bool { return two.noticed("The process of the session trial has ended") })
+}
+
 func onLoop3(r *running) (scope string, epoch int64, ok bool) {
 	onLoop(r, func() bool { scope, epoch, ok = r.h.crew.Held(); return ok })
 	return

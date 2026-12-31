@@ -99,6 +99,7 @@ type Agents struct {
 	agentRunningLabel      string // label captured at start; agentRunning itself is the codename
 	agentConfig            string
 	Crew                   CrewScope     // the window's crew scope; nil in a program without one
+	GoOn                   func() bool   // whether the agents go on without this window, which had them; nil: they are its own
 	Inbox                  CrewAttention // the human's crew inbox: which agents wait on a prompt; nil without one
 	// claudeAnswers are what each Claude Code program knows (warmClaude), by the word that runs it,
 	// on the loop; claudeWarned the programs a failed read was told of

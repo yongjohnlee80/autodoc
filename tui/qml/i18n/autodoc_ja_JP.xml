@@ -1359,6 +1359,30 @@
         <source>%1 still runs in this session, but its profile is gone. It is left running.</source>
         <translation>%1 はこのセッションで実行中ですが、プロファイルがありません。実行したままにします。</translation>
     </message>
+    <message id="autodoc.crew.session_busy_title">
+        <source>Take this session over?</source>
+        <translation>このセッションを引き継ぎますか？</translation>
+    </message>
+    <message id="autodoc.crew.session_busy_text">
+        <source>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</source>
+        <translation>別のウィンドウがセッション %1 を使っています。引き継ぐと、エージェントは動き続け、ここに表示されます。もう一方のウィンドウは手放します。</translation>
+    </message>
+    <message id="autodoc.crew.session_take">
+        <source>&amp;Take it over</source>
+        <translation>引き継ぐ(&amp;t)</translation>
+    </message>
+    <message id="autodoc.crew.session_leave">
+        <source>&amp;Leave it there</source>
+        <translation>そのままにする(&amp;l)</translation>
+    </message>
+    <message id="autodoc.crew.session_taken">
+        <source>Another window took the session %1 over. Its agents run on there.</source>
+        <translation>別のウィンドウがセッション %1 を引き継ぎました。エージェントはそちらで動き続けます。</translation>
+    </message>
+    <message id="autodoc.crew.session_gone">
+        <source>The process of the session %1 has ended, and its agents with it.</source>
+        <translation>セッション %1 のプロセスが終了し、エージェントも終了しました。</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 は起動しましたが、タブを表示できませんでした: %2</translation>

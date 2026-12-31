@@ -58,6 +58,8 @@ type crewCore interface {
 type sessionScoped interface {
 	SessionScope() string
 	SessionGoesOn() bool
+	// SessionSays tells the user, on the loop, why a claim failed, when that is the session's own matter.
+	SessionSays(err error) bool
 }
 
 // goesOn is that the agents go on without this window.
@@ -204,7 +206,9 @@ func (h *CrewHost) claim() {
 		if r.err != nil {
 			if !h.claimFailing { // told once an outage: the retries say nothing new
 				h.claimFailing = true
-				h.c.Notify(h.c.Trf("autodoc.crew.no_scope", r.err.Error()))
+				if s, ok := h.c.(sessionScoped); !ok || !s.SessionSays(r.err) {
+					h.c.Notify(h.c.Trf("autodoc.crew.no_scope", r.err.Error()))
+				}
 			}
 			h.c.After(crewRenewEvery, h.claim) // a store or daemon failure may pass: try again
 			return
