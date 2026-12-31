@@ -62,13 +62,13 @@ func guardSession(tx Tx, id string) (Session, error) {
 	return s, nil
 }
 
-// scopeLive passes when scope exists and is live: adoption and its end fence every verb of it.
+// scopeLive passes when scope exists and is live, or kept: adoption and its end fence every verb of it.
 func scopeLive(tx Tx, scope string) error {
 	sc, ok, err := tx.Scope(scope)
 	if err != nil {
 		return err
 	}
-	if !ok || sc.State != ScopeLive {
+	if !ok || !sc.owned() {
 		return ErrStaleEpoch
 	}
 	return nil

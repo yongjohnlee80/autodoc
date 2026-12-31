@@ -19,6 +19,9 @@ const bridgesSince = 46
 // AccessSince is the protocol crew.access arrives in (rpc's Protocol 47).
 const AccessSince = 47
 
+// keptSince is the protocol crew.kept, crew.let_go and crew.claim's keep arrive in (rpc's Protocol 59).
+const keptSince = 59
+
 // Name is the module's name: its verbs are crew.*.
 func (m *Manager) Name() string { return "crew" }
 
@@ -26,7 +29,7 @@ func (m *Manager) Name() string { return "crew" }
 func (m *Manager) Errors() []module.PublicError {
 	return []module.PublicError{
 		{Err: ErrScopeBusy, Code: CodeScopeBusy, Name: "crew.scope_busy", Message: "another live owner holds the scope",
-			Next: "wait for its lease to lapse, or crew.takeover after the user agrees"},
+			Next: "wait for its lease to lapse, or crew.takeover after the user agrees; a kept one the user lets go (crew.let_go)"},
 		{Err: ErrStaleEpoch, Code: CodeStaleEpoch, Name: "crew.stale_epoch", Message: "the scope changed hands since this epoch",
 			Next: "claim the scope again; this owner was fenced"},
 		{Err: ErrCodenameBusy, Code: CodeCodenameBusy, Name: "crew.codename_busy", Message: "the codename already has a live session",
@@ -56,6 +59,16 @@ type (
 		Scope string `param:"scope" doc:"autovim:<project>, nvim:<key> or autodoc:<id>"`
 		Run   string `param:"run" doc:"the host process's run token, held in memory only"`
 		Proc  string `param:"proc,optional" doc:"<boot id>:<pid ns>:<pid>:<start time>; \"\" when unknown"`
+	}
+	claimKeepParams struct {
+		Scope string `param:"scope" doc:"autovim:<project>, nvim:<key> or autodoc:<id>"`
+		Run   string `param:"run" doc:"the host process's run token, held in memory only"`
+		Proc  string `param:"proc,optional" doc:"<boot id>:<pid ns>:<pid>:<start time>; \"\" when unknown"`
+		Keep  bool   `param:"keep,optional" doc:"keep the scope: time never frees it, only its release, its process's death, or the user (crew.let_go). proc is needed then, where the system can name a process (protocol 59)"`
+	}
+	letGoParams struct {
+		Scope string `param:"scope" doc:"a kept scope (crew.kept)"`
+		Epoch int64  `param:"epoch" doc:"its epoch as the user was shown it"`
 	}
 	hostParams struct {
 		Scope string `param:"scope"`
@@ -155,10 +168,24 @@ func (m *Manager) Verbs() []module.Verb {
 	}
 	return []module.Verb{
 		module.Handle(host("crew.claim", "{epoch}",
-			"Claim or reattach a scope with the process's run token. Idempotent.", CodeScopeBusy),
-			func(ctx context.Context, p claimParams) (epochResult, error) {
-				e, err := m.Claim(ctx, p.Scope, p.Run, p.Proc)
+			"Claim or reattach a scope with the process's run token, and keep it when asked. Idempotent.", CodeScopeBusy),
+			func(ctx context.Context, p claimKeepParams) (epochResult, error) {
+				claim := m.Claim
+				if p.Keep {
+					claim = m.ClaimKept
+				}
+				e, err := claim(ctx, p.Scope, p.Run, p.Proc)
 				return epochResult{e}, err
+			}),
+		module.Handle(module.Contract{Verb: "crew.kept", Since: keptSince, Scope: module.ScopeLocalPeer,
+			Audience: module.AudienceUser, Effect: module.EffectRead, Result: "[{scope, epoch, presence, agents}]",
+			Doc: "The scopes that hosts keep, there or not, each with its epoch for crew.let_go."},
+			func(ctx context.Context, _ struct{}) ([]Kept, error) { return m.Keeps(ctx) }),
+		module.Handle(module.Contract{Verb: "crew.let_go", Since: keptSince, Scope: module.ScopeLocalPeer,
+			Audience: module.AudienceUser, Effect: module.EffectWrite, Result: "{}", Errors: []int64{CodeStaleEpoch},
+			Doc: "Take a kept scope from its host after the user agreed: its sessions end, and its host is fenced. For the user's own surfaces: an agent never calls it."},
+			func(ctx context.Context, p letGoParams) (struct{}, error) {
+				return struct{}{}, m.LetGo(ctx, p.Scope, p.Epoch)
 			}),
 		module.Handle(host("crew.takeover", "{epoch}",
 			"Claim a held scope after the user agreed; the old owner is fenced and its sessions end."),
