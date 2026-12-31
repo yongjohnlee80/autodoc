@@ -246,30 +246,38 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 // handOver settles a send to fire whose doorbell never rang, in a write of its own: its recipient's
 // host has a fallback job for it when that host takes them (TakesFallbacks: handed), a notice of a
 // mail that stays queued or the message itself (fallBack). When it doesn't, an agent that reads its
-// own mail keeps it, queued, and is told of it once its host asks for jobs (handed all the same:
-// nobody may send it again); any other's is withdrawn and the window that sent it types it.
+// own mail keeps it, queued, and is told of it once its host asks for jobs; any other's is withdrawn
+// and the window that sent it types it. handed is whether the message still reaches the agent, so
+// nobody may send it again: a stored delivery to an agent that reads its own mail stays queued though
+// its session ended meanwhile, for the next one, while one bound to that session failed with it.
 // received is true, and nothing changes, when the recipient leased or acked it first.
 func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bool, err error) {
 	err = m.store.Write(ctx, func(tx Tx) error {
+		received, handed = false, false
 		takes, err := takesFallbacks(tx, d.Recipient)
 		if err != nil {
 			return err
 		}
-		if takes {
-			_, received, err = m.fallBack(tx, d)
-			handed = !received
+		p, _, err := tx.Profile(d.Recipient)
+		if err != nil {
 			return err
 		}
-		if keeps, err := keepsItsMail(tx, d.Recipient); err != nil {
-			return err
-		} else if keeps {
-			cur, ok, err := tx.DeliveryOf(d.Message, d.Recipient)
-			received = ok && (cur.State == Leased || cur.State == Acked)
-			handed = !received
+		switch {
+		case takes:
+			_, _, err = m.fallBack(tx, d)
+		case !crew.ReadsItsMail(p.Kind):
+			_, err = m.withdraw(tx, d)
+		}
+		if err != nil {
 			return err
 		}
-		received, err = m.withdraw(tx, d)
-		return err
+		cur, ok, err := tx.DeliveryOf(d.Message, d.Recipient)
+		if err != nil || !ok {
+			return err
+		}
+		received = cur.State == Leased || cur.State == Acked
+		handed = cur.State == Queued || cur.State == Withdrawn && cur.Why == WhyFallback
+		return nil
 	})
 	return received, handed, err
 }

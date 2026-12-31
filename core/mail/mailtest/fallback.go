@@ -1018,3 +1018,136 @@ func testAReadersUnrungSendWaitsForIt(t *testing.T, h Harness) {
 		t.Fatalf("a send to fire with no live session: %v, %d stored, want unreachable and none", err, len(r.st.Inspect.Messages())-stored)
 	}
 }
+
+// exit is gold's session ending, its process gone.
+func (r *fbRig) exit() {
+	r.t.Helper()
+	if err := r.cm.Exit(r.ctx, "autodoc:w", r.run, r.epoch, r.session, crew.EndedExit); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// A send to fire already stored for an agent that reads its own mail stays queued when the agent
+// exits while its doorbell fails, whether or not its host takes jobs: handed over, its replay after
+// the exit too, no notice made for a session that is gone, and the next session receives it. One
+// bound to that session failed with it: nothing is left, so the answer is a plain unreachable.
+func testAnAdmittedSendOutlivesItsRecipientsSession(t *testing.T, h Harness) {
+	for _, takes := range []bool{false, true} {
+		for _, bound := range []bool{false, true} {
+			r := newFallbackRig(t, h)
+			r.reachable()
+			if takes {
+				r.poll()
+			}
+			to := "gold"
+			if bound {
+				to = "session:" + r.session
+			}
+			var once sync.Once
+			r.bell.mu.Lock()
+			r.bell.err = errors.New("the socket refused")
+			r.bell.during = func() { once.Do(r.exit) }
+			r.bell.mu.Unlock()
+			p := mail.Send{To: []string{to}, Body: "b", Key: "k", Fire: true}
+			for _, which := range []string{"the send", "its replay"} {
+				sent, err := r.mm.SendAsUser(r.ctx, "autodoc:w", r.run, r.epoch, p)
+				if !errors.Is(err, mail.ErrUnreachable) || errors.Is(err, mail.ErrHandedOver) == bound || len(sent.Deliveries) != 1 {
+					t.Fatalf("jobs taken %v, bound to the session %v: %s: %+v %v; want handed over %v", takes, bound, which, sent, err, !bound)
+				}
+				d := r.delivery(sent.Deliveries[0].ID)
+				if want := map[bool]string{false: mail.Queued, true: mail.Failed}[bound]; d.State != want {
+					t.Fatalf("jobs taken %v, bound to the session %v: %s's delivery %+v, want it %s", takes, bound, which, d, want)
+				}
+			}
+			if jobs := r.st.Inspect.Jobs(); len(jobs) != 0 {
+				t.Fatalf("jobs taken %v: a notice for a session that is gone: %+v", takes, jobs)
+			}
+			r.restart("i2")
+			got, err := r.mm.Receive(r.ctx, r.credential)
+			if err != nil || len(got.Items) != map[bool]int{false: 1, true: 0}[bound] {
+				t.Fatalf("jobs taken %v, bound to the session %v: the next session received %+v %v", takes, bound, got.Items, err)
+			}
+		}
+	}
+}
+
+// A notice is one session's. Typed, or held by its host, or never taken, it ends with the session:
+// the host is offered none for an agent that is gone, its late report finds its lease lost, and the
+// next session is told anew of the same mail, in its own time, by a job of a new id.
+func testANoticeEndsWithItsSession(t *testing.T, h Harness) {
+	for _, stage := range []string{"open", "taken", "typed"} {
+		r := newFallbackRig(t, h)
+		r.poll()
+		d := r.send()
+		r.clock.Advance(30 * time.Second)
+		r.sweep()
+		var first []mail.Offer
+		if stage != "open" {
+			if first = r.poll(); len(first) != 1 {
+				t.Fatalf("offered %+v, want the notice", first)
+			}
+		}
+		if stage == "typed" {
+			r.done(first[0], mail.FallbackTypedNotSent)
+		}
+		old := r.st.Inspect.Jobs()[0].ID
+		r.exit()
+		r.clock.Advance(2 * time.Minute)
+		if err := r.cm.Renew(r.ctx, "autodoc:w", r.run, r.epoch); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.poll(); len(got) != 0 || r.told(mail.ChangeFallbackDone) != 1 || r.told(mail.ChangeFallbackUnknown) != 0 {
+			t.Fatalf("%s, its session gone: offered %+v, its end told %d times; want none, once", stage, got, r.told(mail.ChangeFallbackDone))
+		}
+		if stage == "taken" {
+			if err := r.mm.FallbackDone(r.ctx, "autodoc:w", r.run, r.epoch, first[0].Job.ID, first[0].Job.Lease, mail.FallbackUnknown); !errors.Is(err, mail.ErrLeaseLost) {
+				t.Fatalf("a report after the session's end: %v, want lease lost", err)
+			}
+		}
+		r.restart("i2")
+		r.clock.Advance(30*time.Second - time.Nanosecond)
+		if got := r.poll(); len(got) != 0 {
+			t.Fatalf("%s: 30 s less 1 ns into the next session: %+v, want nothing yet", stage, got)
+		}
+		r.clock.Advance(time.Nanosecond)
+		got := r.poll()
+		if len(got) != 1 || got[0].Job.Delivery != d.ID || got[0].Job.ID == old || got[0].Job.Tries != 0 {
+			t.Fatalf("%s: 30 s into the next session: %+v, want a notice of a new id (the old %s)", stage, got, old)
+		}
+		if jobs := r.st.Inspect.Jobs(); len(jobs) != 1 {
+			t.Fatalf("%s: %d jobs for one delivery, want one", stage, len(jobs))
+		}
+		r.receives(d.ID)
+	}
+}
+
+// Mail that moves to another agent (an adoption) leaves its notice behind: the job made for the old
+// one's host is over, so it neither stands in the way of the new one's notices nor is typed, and
+// the new one is told of the mail itself.
+func testANoticeDoesNotFollowItsMailToAnotherAgent(t *testing.T, h Harness) {
+	r := newFallbackRig(t, h)
+	secret := strings.Repeat("z", 40)
+	zed, err := r.cm.Register(r.ctx, crew.Registration{Scope: "autodoc:w", Run: r.run, Epoch: r.epoch, Codename: "zed",
+		Kind: r.kind, Workspace: "w", Instance: "z1", Secret: secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.poll()
+	d := r.send()
+	r.clock.Advance(30 * time.Second)
+	r.sweep() // the notice made, its host away
+	from := r.delivery(d.ID).Recipient
+	if err := r.st.Crew.Write(r.ctx, func(tx crew.Tx) error { return r.mm.MergeDeliveries(tx, from, zed.Profile) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.delivery(d.ID); got.Recipient != zed.Profile || got.State != mail.Queued {
+		t.Fatalf("the mail moved: %+v, want it queued for zed", got)
+	}
+	got := r.poll()
+	if len(got) != 1 || got[0].Job.Delivery != d.ID || got[0].Codename != "zed" || r.told(mail.ChangeFallbackDone) != 1 {
+		t.Fatalf("offered %+v, the old notice's end told %d times; want zed's own notice, once", got, r.told(mail.ChangeFallbackDone))
+	}
+	if in, err := r.mm.Receive(r.ctx, zed.Session+"."+secret); err != nil || len(in.Items) != 1 || in.Items[0].Delivery.ID != d.ID {
+		t.Fatalf("zed's receive: %+v %v, want the mail", in.Items, err)
+	}
+}

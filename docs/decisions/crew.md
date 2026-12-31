@@ -866,6 +866,9 @@ What it types depends on whether the agent can read its own mail.
     (`mail.NoticeAgain`), and tells of another message.
   - **A notice nobody needs is not typed.** One whose mail was received, or ended, before its host
     took the job is ended by the daemon.
+  - **A notice is one session's.** It ends with the session it was typed to, or with its mail's move
+    to another scope's agent ([adoption](#orphan-scopes-are-offered-to-the-user)): the next session,
+    whose terminal never showed it, is told anew, in its own time.
 - **Any other agent** (a host's own generic one) **is typed the message, once:** the delivery is
   withdrawn, and never received after.
 

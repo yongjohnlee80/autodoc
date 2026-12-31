@@ -247,7 +247,7 @@ func (t *memTx) fallbackCandidate(d mail.Delivery) (ok, unreachable bool, since 
 		return false, false, 0
 	}
 	for _, j := range t.st.jobs {
-		if j.Delivery == d.ID {
+		if j.Delivery == d.ID && !j.Void() {
 			return false, false, 0
 		}
 	}
@@ -276,7 +276,7 @@ func (t *memTx) fallbackCandidate(d mail.Delivery) (ok, unreachable bool, since 
 func (t *memTx) noticeStands(recipient string) (end int64, open, has bool) {
 	for _, j := range t.st.jobs {
 		d, ok := t.st.deliveries[j.Delivery]
-		if !ok || d.Recipient != recipient || d.State != mail.Queued || d.Attempts != 0 {
+		if !ok || j.Void() || d.Recipient != recipient || d.State != mail.Queued || d.Attempts != 0 {
 			continue
 		}
 		has = true
@@ -353,6 +353,11 @@ func (t *memTx) FallbackOf(delivery string) (mail.FallbackJob, bool, error) {
 		}
 	}
 	return mail.FallbackJob{}, false, nil
+}
+
+func (t *memTx) DropFallbackJob(id string) error {
+	delete(t.st.jobs, id)
+	return nil
 }
 
 // PutFallbackJob keeps mail_fallback's UNIQUE (delivery): a second job for one delivery fails.

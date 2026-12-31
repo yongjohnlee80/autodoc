@@ -18,20 +18,23 @@ type fallbackTaker struct {
 }
 
 // fallbackCandidate is a delivery that may fall back, whatever the time
-// (docs/decisions/crew.md#the-fallback-exactly-once): queued and never leased, with no job, its
+// (docs/decisions/crew.md#the-fallback-exactly-once): queued and never leased, with no job but a void one, its
 // recipient live and started (startedRecipient), and its scope's host taking fallbacks in its
 // current epoch.
 var fallbackCandidate = dao.And(
 	dao.Eq(`"mail_delivery"."state"`, mail.Queued),
 	dao.Eq(`"mail_delivery"."attempts"`, 0),
 	dao.Eq(`"mail_delivery"."lease"`, ""),
-	store.Correlated(true, "mail_fallback", "delivery", "mail_delivery", "id"),
+	store.Correlated(true, "mail_fallback", "delivery", "mail_delivery", "id", notVoid),
 	liveRecipient(),
 	startedRecipient,
 	store.Correlated(false, "crew_profile", "id", "mail_delivery", "recipient",
 		store.Correlated(false, "crew_host", "id", "crew_profile", "scope",
 			dao.Cmp(dao.T("crew_host", "fallbacks"), dao.OpEq, dao.T("crew_host", "epoch")))),
 )
+
+// notVoid is a fallback job that counts: not a void one (mail.FallbackJob's Void).
+var notVoid = dao.Or(dao.NotIn(`"mail_fallback"."state"`, []any{mail.JobDone}), dao.Gt(`"mail_fallback"."outcome"`, ""))
 
 // liveRecipient is a delivery whose recipient has a live session meeting conds.
 func liveRecipient(conds ...dao.Predicate) dao.Predicate {
@@ -126,7 +129,7 @@ func (t *Tx) NoticeStands(recipient string) (end int64, open, has bool, err erro
 		dao.Eq(`"mail_delivery"."recipient"`, recipient),
 		dao.Eq(`"mail_delivery"."state"`, mail.Queued),
 		dao.Eq(`"mail_delivery"."attempts"`, 0),
-		store.Correlated(false, "mail_fallback", "delivery", "mail_delivery", "id"))).Select())
+		store.Correlated(false, "mail_fallback", "delivery", "mail_delivery", "id", notVoid))).Select())
 	if err != nil {
 		return 0, false, false, err
 	}
@@ -270,6 +273,8 @@ func (t *Tx) FallbackOf(delivery string) (mail.FallbackJob, bool, error) {
 	}
 	return *r, true, nil
 }
+
+func (t *Tx) DropFallbackJob(id string) error { return t.m.jobs.On(t.tx).With(cID, id).Delete() }
 
 func (t *Tx) PutFallbackJob(j mail.FallbackJob) error {
 	t.wake = true // a host's mail.fallbacks hears the job (crew.Signals.Wake)
