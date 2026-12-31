@@ -1412,8 +1412,8 @@
         <translation>%1 terminais</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>&amp;Sessions…</source>
-        <translation>&amp;Sessões…</translation>
+        <source>Sessions (&amp;l)…</source>
+        <translation>Sessões (&amp;l)…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -8567,6 +8567,14 @@ H J K L, Shift+setas   redimensionam</translation>
     <message id="autodoc.question.inbox.dismiss_yes">
         <source>&amp;Yes, dismiss it</source>
         <translation>Sim, dispensar(&amp;y)</translation>
+    </message>
+    <message id="autodoc.cmd.session.list">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>as sessões: agentes e terminais que continuam sem janela</translation>
+    </message>
+    <message id="autodoc.cmd.session.list.help">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>as sessões: agentes e terminais que continuam sem janela</translation>
     </message>
     <message id="autodoc.cmd.crew.inbox">
         <source>the inbox: your mail (SPC a i)</source>

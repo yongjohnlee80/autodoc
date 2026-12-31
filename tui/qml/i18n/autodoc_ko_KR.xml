@@ -1412,8 +1412,8 @@
         <translation>터미널 %1개</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>&amp;Sessions…</source>
-        <translation>세션(&amp;s)…</translation>
+        <source>Sessions (&amp;l)…</source>
+        <translation>세션(&amp;l)…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -8559,6 +8559,14 @@ H J K L, Shift+화살표   크기 조절</translation>
     <message id="autodoc.question.inbox.dismiss_yes">
         <source>&amp;Yes, dismiss it</source>
         <translation>예, 거절합니다(&amp;Y)</translation>
+    </message>
+    <message id="autodoc.cmd.session.list">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>세션: 창 없이도 계속되는 에이전트와 터미널</translation>
+    </message>
+    <message id="autodoc.cmd.session.list.help">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>세션: 창 없이도 계속되는 에이전트와 터미널</translation>
     </message>
     <message id="autodoc.cmd.crew.inbox">
         <source>the inbox: your mail (SPC a i)</source>

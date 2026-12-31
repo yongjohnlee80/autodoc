@@ -543,6 +543,14 @@
         <source>crew bridges</source>
         <translation>crew bridges</translation>
     </message>
+    <message id="autodoc.cmd.session.list">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>the sessions: agents and terminals that go on without a window</translation>
+    </message>
+    <message id="autodoc.cmd.session.list.help">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>the sessions: agents and terminals that go on without a window</translation>
+    </message>
     <message id="autodoc.cmd.crew.inbox">
         <source>the inbox: your mail (SPC a i)</source>
         <translation>the inbox: your mail (SPC a i)</translation>
@@ -1444,8 +1452,8 @@
         <translation>%1 terminals</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>&amp;Sessions…</source>
-        <translation>&amp;Sessions…</translation>
+        <source>Sessions (&amp;l)…</source>
+        <translation>Sessions (&amp;l)…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>

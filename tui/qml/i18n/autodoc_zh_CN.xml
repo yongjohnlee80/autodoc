@@ -1412,8 +1412,8 @@
         <translation>%1 个终端</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>&amp;Sessions…</source>
-        <translation>会话(&amp;S)…</translation>
+        <source>Sessions (&amp;l)…</source>
+        <translation>会话(&amp;L)…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -8552,6 +8552,14 @@ H J K L, Shift+方向键   调整大小</translation>
     <message id="autodoc.question.inbox.dismiss_yes">
         <source>&amp;Yes, dismiss it</source>
         <translation>是，拒绝(&amp;Y)</translation>
+    </message>
+    <message id="autodoc.cmd.session.list">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>会话：没有窗口也继续运行的代理和终端</translation>
+    </message>
+    <message id="autodoc.cmd.session.list.help">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>会话：没有窗口也继续运行的代理和终端</translation>
     </message>
     <message id="autodoc.cmd.crew.inbox">
         <source>the inbox: your mail (SPC a i)</source>
