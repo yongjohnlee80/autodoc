@@ -60,3 +60,23 @@ or rename any folder in it, open in the tree or not. Linux has no watch of a who
 folder in it, so there, and on macOS, each folder that was read has a watch of its own.
 
 In the code: `autocode/tree`
+
+## Each project has a session of its own
+
+Decided 2026-12-31. A project's terminals and open files go on without the window, in a
+[session](sessions.md#another-programs-sessions) of AutoCode's own.
+
+- **A session is in one project for good.** To open another project is to go to its session: the last used
+  that is live there, else a new one. The window starts again for it, asked first over unsaved files. The
+  session that is left goes on when something runs in it, and ends when nothing does. The other way, one
+  session that moves along, would leave the terminals of several projects in one place.
+- **A window that has no project yet keeps its session** for the first one opened, unless one is live there.
+- **`autocode <folder>` asks nothing**: it opens that project's session. With no folder named, the user is
+  asked when a session is live, and a new one is in the last project.
+- **No daemon is needed to find a project's session.** Each session keeps its folder in a file of its own.
+- **When a session's folder is gone** the start page says which, and the session's terminals are there.
+- **`autocode --no-session`** opens a window without one, whose terminals end with it. `autocode session`
+  lists, renames and ends them without a window; a folder of that name is `autocode ./session`.
+
+In the code: `autocode/cmd/autocode`, `ProjectSession` in `tui/productproject.go`, `LiveIn` in
+`internal/sessionhost/journal.go`
