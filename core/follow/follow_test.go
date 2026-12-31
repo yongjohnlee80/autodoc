@@ -33,13 +33,14 @@ type model struct {
 	fsys    vfs.FS
 	mu      sync.Mutex
 	docs    map[string]vfs.Version
-	touched map[string]int // every path the follower handed over
+	touched map[string]int   // every path the follower handed over
+	lastErr map[string]error // the last read of each that failed
 	// failing makes the index's reads fail, as a store that cannot be read
 	failing error
 }
 
 func newModel(fsys vfs.FS) *model {
-	return &model{fsys: fsys, docs: map[string]vfs.Version{}, touched: map[string]int{}}
+	return &model{fsys: fsys, docs: map[string]vfs.Version{}, touched: map[string]int{}, lastErr: map[string]error{}}
 }
 
 func (m *model) Version(_ context.Context, p string) (vfs.Version, bool, error) {
@@ -77,23 +78,31 @@ func (m *model) fail(err error) {
 func (m *model) Touch(p string) {
 	m.mu.Lock()
 	m.touched[p]++
+	touch := m.touched[p]
 	m.mu.Unlock()
-	m.look(p, 0)
+	m.look(p, touch, 0)
 }
 
 // look reads p, whose reads failed so many times before. One that fails is unknown: what is indexed stays, and
 // p is read again later, as the indexer does (core/index, RetryDelay). Windows refuses to open a file that is
-// being made, a symlink above all, and no event tells when it is there.
-func (m *model) look(p string, failed int) {
+// being made, a symlink above all, and no event tells when it is there. A read that a later touch has overtaken
+// changes nothing.
+func (m *model) look(p string, touch, failed int) {
 	fi, err := m.fsys.Stat(context.Background(), p)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.touched[p] != touch {
+		return
+	}
+	if err != nil {
+		m.lastErr[p] = err
+	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		delete(m.docs, p)
 	case err != nil:
 		if failed < 50 { // a second: a test whose reads fail for good doesn't leave this running
-			time.AfterFunc(20*time.Millisecond, func() { m.look(p, failed+1) })
+			time.AfterFunc(20*time.Millisecond, func() { m.look(p, touch, failed+1) })
 		}
 	case !fi.IsRegular() || !match(p):
 		delete(m.docs, p)
@@ -154,6 +163,15 @@ func converges(t *testing.T, m *model, fsys vfs.FS, what string) {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, docs := range []map[string]vfs.Version{got, want} {
+		for p := range docs {
+			if got[p] != want[p] {
+				t.Logf("%s: touched %d times, the last failed read: %v", p, m.touched[p], m.lastErr[p])
+			}
+		}
 	}
 	t.Fatalf("%s: the index did not converge\n got  %v\n want %v", what, got, want)
 }
