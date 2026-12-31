@@ -190,6 +190,7 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 	serves := fs.Int64("serves", 0, "--print-daemon --restart: stop nothing unless this build serves this protocol; exit 3, with nothing stopped, when it does not")
 	session := fs.String("session-host", "", "hold the terminals of the session with this id, for the windows that attach to it: AutoDoc starts it itself")
 	sessionProduct := fs.String("session-product", "autodoc", "--session-host: the product whose windows may attach")
+	sessionScope := fs.String("session-scope", "", "--session-host: the crew scope that the session keeps; none without it")
 	standby := fs.Int64("standby", 0, "--serve: for a restart. Exit 3 unless this build serves this protocol; else print ready and wait, serving nothing, until stdin says serve")
 	fs.Bool("check-workspaces", false, "report every workspace whose root holds AutoDoc's own config, state or data folder, or lies inside one, as the daemon serving the store lists them; JSON out, exit 1 when one does, 2 when no daemon serves the store")
 	fs.Bool("check-store", false, "check the store: SQLite's integrity_check and foreign_key_check, and every sealed secret opened with its key; JSON out, exit 1 on a problem. The daemon serving it checks it when one runs")
@@ -348,7 +349,7 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 		{flag: "session-host", run: func(string) int {
 			ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
-			if err := runSessionHost(ctx, *configPath, *session, *sessionProduct); err != nil {
+			if err := runSessionHost(ctx, *configPath, *session, *sessionProduct, *sessionScope); err != nil {
 				return failed(err, 1)
 			}
 			return 0
@@ -417,7 +418,7 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 		{flags: []string{"debug"}, modes: []string{"ui", "gui"}},
 		{flags: []string{"profile"}, modes: []string{"ui", "gui", "serve"}},
 		{flags: []string{"standby"}, modes: []string{"serve"}},
-		{flags: []string{"session-product"}, modes: []string{"session-host"}},
+		{flags: []string{"session-product", "session-scope"}, modes: []string{"session-host"}},
 		{flags: []string{"log-level"}, modes: []string{"serve", "server"}},
 	}
 	m, arg, code, ok := choose(fs, args, modes, companions)

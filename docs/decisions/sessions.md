@@ -61,3 +61,21 @@ window gets that screen once, and then the bytes that follow it.
 - **What is typed waits in a queue for each program,** so that one that doesn't read holds up nobody.
 
 In the code: `held`, `errands`, `feed` and `inputQueue` in `internal/sessionhost/terminal.go`, `sender.go`.
+
+## The host keeps the session's crew scope
+
+Decided 2026-12-31. The daemon ends every agent's session when the scope's host is gone. So the
+session's process is the host, not the window, and it [keeps the scope](crew.md#a-kept-scope).
+
+- **It claims once, and from then on only renews.** A claim after a daemon was away would take back
+  what the user let go meanwhile. A renewal is refused then, and the crew is lost to the session until
+  the user says otherwise. The programs run on.
+- **The run token never leaves it.** A window asks it to register an agent or to end one, and it puts
+  the scope, the token and the epoch in front. It passes on no other verb.
+- **An agent's session ends with its program,** a window there or not. One that was registered for a
+  window that went before it started the program is ended too, also when the registration's answer was lost.
+- **A daemon that is older, or serves another store, is waited out:** it refuses everything of a kept
+  scope, which says nothing about who owns it.
+- **It starts no daemon.** It uses one that answers.
+
+In the code: `internal/sessionhost/keeper.go`, `hostcrew.go`, `app/sessionhost.go`

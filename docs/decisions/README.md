@@ -127,6 +127,7 @@ the code ever disagree, the code is right and the page is fixed.
 - [A session's terminals live in a process of their own](sessions.md#a-sessions-terminals-live-in-a-process-of-their-own)
 - [One window at a time has a session](sessions.md#one-window-at-a-time-has-a-session)
 - [What a window shows is the host's screen](sessions.md#what-a-window-shows-is-the-hosts-screen)
+- [The host keeps the session's crew scope](sessions.md#the-host-keeps-the-sessions-crew-scope)
 
 ## [The architecture and client contract](contract.md)
 
