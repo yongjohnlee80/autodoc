@@ -31,6 +31,11 @@ func TestWhatHappensInASessionIsReported(t *testing.T) {
 		t.Errorf("a session that nobody has named is reported: %q", got)
 	}
 	w.Tell(Facts{Name: "handbook, 31 Dec", Workspace: "handbook", WorkspaceUID: "u1"})
+	time.Sleep(50 * time.Millisecond)
+	if got := d.kept(); len(got) != 0 {
+		t.Errorf("an empty session is reported: %q", got)
+	}
+	w.Tell(Facts{Name: "not its name", Workspace: "handbook", WorkspaceUID: "u1", Used: true})
 	want := []string{"made", "attached"}
 	same := func() bool { return slices.Equal(d.kept(), want) }
 	s.until("the first report", same)
@@ -148,7 +153,7 @@ func TestWhatIsLeftGoesToItsOwnStore(t *testing.T) {
 	s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, Journal: path})
 	w := s.window(false, nil)
 	s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
-	w.Tell(Facts{Name: "mine"})
+	w.Tell(Facts{Name: "mine", Used: true})
 	s.until("the first report", func() bool { return len(d.kept()) == 2 })
 	kept, err := os.ReadFile(path) // as a process that is killed now leaves it
 	if err != nil {
@@ -195,7 +200,7 @@ func TestWhatIsLeftGoesToItsOwnStore(t *testing.T) {
 
 	path = journalPath(dir, "s2")
 	j := newJournal(path, record{ID: "s2", Product: "autodoc", Created: 1})
-	j.tell(Facts{Name: "never met one"})
+	j.tell(Facts{Name: "never met one", Used: true})
 	j.add("made", "", "")
 	other.set(func() { other.lose = 1 })
 	if err := ReportLeft(t.Context(), dir, other); err == nil || !exists() {

@@ -215,3 +215,22 @@ func TestWhatAWorkSessionCantBe(t *testing.T) {
 		t.Errorf("kept all the same: %+v, %v", l, err)
 	}
 }
+
+// TestTwoWorkSessionsOfOneName: the second has a number, another product's hasn't, and a report never
+// changes a name.
+func TestTwoWorkSessionsOfOneName(t *testing.T) {
+	ctx, s := context.Background(), openStore(t)
+	for _, c := range []struct{ id, product, want string }{{"a", "autodoc", "kb, 31 Dec 15:24"}, {"b", "autodoc", "kb, 31 Dec 15:24 (2)"}, {"c", "autodoc", "kb, 31 Dec 15:24 (3)"},
+		{"d", "autocode", "kb, 31 Dec 15:24"}} {
+		w := work(c.id)
+		w.Product, w.Name = c.product, "kb, 31 Dec 15:24"
+		for range 2 {
+			if _, err := s.ReportWorkSession(ctx, w, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, _, err := s.WorkSession(ctx, c.id); err != nil || got.Name != c.want {
+			t.Errorf("%s is called %q, %v; want %q", c.id, got.Name, err, c.want)
+		}
+	}
+}

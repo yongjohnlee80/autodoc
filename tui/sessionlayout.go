@@ -170,15 +170,20 @@ func (h *Host) keepLayout(id, kept string) {
 		}
 		b, err := json.Marshal(h.layout())
 		now := string(b)
-		if err != nil || now == kept {
+		l := h.layout()
+		if err != nil || now == kept || kept == "" && len(l.Files)+len(l.Agents) == 0 { // an empty session leaves no trace
 			h.keepLayout(id, kept)
 			return
 		}
+		h.useSession()
 		do(h, func(ctx context.Context) feature.AnswerOf[string] {
 			_, err := h.session.Call(ctx, "session.layout", id, now)
 			return feature.Answered(now, err)
 		}, func(a feature.AnswerOf[string]) {
 			if a.Err() == nil { // else it is tried again: the daemon may not know the session yet
+				if kept == "" { // it is known now: its name may have got a number
+					h.learnSessionName(h.sessionName)
+				}
 				kept = now
 			}
 			h.keepLayout(id, kept)
