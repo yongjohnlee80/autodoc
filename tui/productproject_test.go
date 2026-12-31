@@ -417,7 +417,7 @@ func TestARenamedKBStaysTheProjects(t *testing.T) {
 			t.Errorf("%s renamed %s, the KB in use is %q", from, to, got)
 		}
 	}
-	rename("ka", "ka2", func() { r.h.saved("ka", map[string]any{"name": "ka2"}) })
+	rename("ka", "ka2", func() { r.h.saved(r.h.wsHeld("ka"), map[string]any{"name": "ka2"}) })
 	rename("ka2", "ka3", func() {
 		r.h.applyEvents([]peerEvent{{seq: 1, kind: "workspace.renamed", workspace: "ka2", client: "another", detail: "ka3"}})
 	})

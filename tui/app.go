@@ -145,6 +145,7 @@ type Host struct {
 	wsWas       map[string]string
 	wsMoved     []string
 	wsUnsettled bool
+	wsUnlisted  bool // the listing that was to say it failed, and is asked for again
 	wsWaits     []func()
 	prefWrites  []prefWrite // the first being written, unless prefsHeld (prefs.go)
 	prefsHeld   bool        // the first is for one store, and none is adopted: adoptGrants writes it
