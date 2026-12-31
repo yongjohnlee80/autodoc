@@ -254,10 +254,17 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bool, err error) {
 	err = m.store.Write(ctx, func(tx Tx) error {
 		received, handed = false, true // until it is known that nothing is left, nobody may send it again
-		// by its id: an adoption meanwhile gave it another recipient
+		// by its id: an adoption meanwhile may have given it another recipient, and then it is mail
+		// waiting for that one, whatever its kind: its own fallback is its host's affair, not this send's
+		to := d.Recipient
 		d, ok, err := tx.Delivery(d.ID)
 		if err != nil || !ok {
 			return err
+		}
+		if d.Recipient != to {
+			received = d.State == Leased || d.State == Acked
+			handed = !received && d.State != Failed && d.State != Expired
+			return nil
 		}
 		takes, err := takesFallbacks(tx, d.Recipient)
 		if err != nil {

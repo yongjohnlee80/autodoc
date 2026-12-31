@@ -1155,11 +1155,18 @@ func testANoticeDoesNotFollowItsMailToAnotherAgent(t *testing.T, h Harness) {
 // A send to fire whose mail moves to another agent (an adoption) while its doorbell fails is handed
 // over: it waits there, or is merged into the copy that agent had. The window never sends it again.
 func testASendAdoptedWhileItRingsIsHandedOver(t *testing.T, h Harness) {
-	for _, had := range []bool{false, true} {
+	for i := range 8 {
+		had, takes, kind := i&1 != 0, i&2 != 0, crew.KindCodex
+		if i&4 != 0 {
+			kind = kindWithNoMail // an adoption goes by the codename, not the kind
+		}
 		r := newFallbackRig(t, h)
 		r.reachable()
+		if takes {
+			r.poll()
+		}
 		zed, err := r.cm.Register(r.ctx, crew.Registration{Scope: "autodoc:w", Run: r.run, Epoch: r.epoch, Codename: "zed",
-			Kind: r.kind, Workspace: "w", Instance: "z1", Secret: strings.Repeat("z", 40)})
+			Kind: kind, Workspace: "w", Instance: "z1", Secret: strings.Repeat("z", 40)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1185,11 +1192,14 @@ func testASendAdoptedWhileItRingsIsHandedOver(t *testing.T, h Harness) {
 		r.bell.mu.Unlock()
 		sent, err := r.mm.SendAsUser(r.ctx, "autodoc:w", r.run, r.epoch, mail.Send{To: []string{"gold"}, Body: "b", Key: "k", Fire: true})
 		if moved != nil || !errors.Is(err, mail.ErrHandedOver) || len(sent.Deliveries) != 1 {
-			t.Fatalf("adopted while it rang (a copy there %v): %+v %v (the move: %v), want handed over", had, sent, err, moved)
+			t.Fatalf("adopted by a %s while it rang (a copy there %v, jobs taken %v): %+v %v (the move: %v), want handed over", kind, had, takes, sent, err, moved)
 		}
 		want := map[bool]string{false: mail.Queued, true: mail.Merged}[had]
 		if d := r.delivery(sent.Deliveries[0].ID); d.State != want {
-			t.Fatalf("the delivery moved (a copy there %v): %+v, want it %s", had, d, want)
+			t.Fatalf("the delivery moved to a %s (a copy there %v, jobs taken %v): %+v, want it %s", kind, had, takes, d, want)
+		}
+		if jobs := r.st.Inspect.Jobs(); len(jobs) != 0 {
+			t.Fatalf("the send made a job for mail that is another agent's now: %+v", jobs)
 		}
 	}
 }
