@@ -23,6 +23,18 @@ func StartDetached(cmd *exec.Cmd) error {
 	return cmd.Start()
 }
 
+// Apart is argv run in a memory group of its own, named name: when the group this process is in runs
+// out of memory, the system may end all of it, and a session of its own (StartDetached) does not leave
+// it. nil where nothing offers that: only systemd does, for a user whose manager runs, which is known
+// once the command has run. The process that it starts becomes argv's, with the same pid.
+func Apart(name string, argv []string) []string {
+	run, err := exec.LookPath("systemd-run")
+	if err != nil {
+		return nil
+	}
+	return append([]string{run, "--user", "--scope", "--quiet", "--collect", "--unit=" + name, "--"}, argv...)
+}
+
 // Replace runs the program at path in this process's place, with args (args[0] its name) and env;
 // it returns only when the program could not be started. On Unix the process becomes it (exec). On
 // Windows, which has no exec, this process starts it on the same console and handles, waits for it
