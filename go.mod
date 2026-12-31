@@ -7,7 +7,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/prometheus/common v0.67.2
 	github.com/yongjohnlee80/gio v0.1.7
-	github.com/yongjohnlee80/golib v0.8.70
+	github.com/yongjohnlee80/golib v0.8.72
 	github.com/yongjohnlee80/golib/gui v0.3.22
 	github.com/yuin/gopher-lua v1.1.2
 	golang.org/x/image v0.45.0

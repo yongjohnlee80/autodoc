@@ -666,6 +666,7 @@ func (h *Host) attach(p *tuidecl.Program) error {
 		}
 	}
 	h.core = h.editor.Core()
+	h.showMarks()
 	h.active.buf = h.core.Buffer()     // buffer 1 is what the editor shows already
 	h.core.SetJumps(h.jumps, h.jumpTo) // Ctrl+O and Ctrl+I walk the one list (navigation.go)
 	h.core.SetFindHost(h.starFind)     // * and # are the page's find (find.go)
