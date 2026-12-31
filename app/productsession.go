@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/yongjohnlee80/autodoc/core/crew"
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui"
@@ -40,9 +41,13 @@ func ProductSession(ctx context.Context, name string, args []string, stderr io.W
 	defer stop()
 	s := client.NewSession("", nil).As(name + "-session").UseFinder(tui.FindDaemon(*bin, *config))
 	defer s.Close()
+	proc, err := crew.ProcRef(os.Getpid())
+	if err != nil {
+		proc = "" // this system names no process: one that crashed is then not told from one that is away
+	}
 	ready := os.Stdout
 	os.Stdout = os.Stderr // a pipe that goes with whoever started this
-	if err := sessionhost.Run(ctx, *state, sessionhost.Options{Session: *id, Product: name, Daemon: s, NoCrew: true}, ready); err != nil {
+	if err := sessionhost.Run(ctx, *state, sessionhost.Options{Session: *id, Product: name, Daemon: s, Proc: proc, NoCrew: true}, ready); err != nil {
 		fmt.Fprintln(stderr, name+":", err)
 		return 1, true
 	}

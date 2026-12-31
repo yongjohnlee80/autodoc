@@ -93,6 +93,19 @@ func TestAnotherProgramsSessions(t *testing.T) {
 		t.Errorf("it is kept as %+v", mine)
 	}
 
+	// what a crashed one had not told is told when the daemon is there, for the attachment may come before
+	left := `{"session":{"id":"dddd","product":"` + p.Name + `","created":1,"name":"crashed","folder":"/src/crashed"}}
+{"event":{"no":1,"at":1,"what":"made"}}
+`
+	if err := os.WriteFile(filepath.Join(sessionhost.Folder(dir), "dddd.events"), []byte(left), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	onLoop(r, func() bool { r.h.connected = false; r.h.start(); return true })
+	r.waitWithin(t, "the crashed one's history told", daemonWait, func() bool {
+		w, _, _ := db.WorkSession(context.Background(), "dddd")
+		return w.Name == "crashed"
+	})
+
 	sees := func(what string, texts ...string) {
 		t.Helper()
 		r.waitWithin(t, what, daemonWait, func() bool {
