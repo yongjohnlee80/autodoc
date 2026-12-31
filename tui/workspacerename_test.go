@@ -1369,8 +1369,10 @@ func TestARenameNotHeardOfYet(t *testing.T) {
 	r.waitWithin(t, "no listing on its way", daemonWait, func() bool { // it would tell of the names made next
 		return onLoop(r, func() bool { return !r.h.wsUnsettled && r.h.wsListing == 0 })
 	})
+	sess.g.shut("workspace.list") // for whatever else asks: with the names known, kb is the other's
 	made([]any{"workspace.remove", "ka"}, []any{"workspace.rename", "kb", "kc"}, []any{"workspace.add", "kb", theirs})
 	onLoop(r, func() bool { core{r.h}.OpenRef("kb", "b.md"); return true })
+	sess.g.open("workspace.list")
 	r.waitWithin(t, "b.md", daemonWait, func() bool {
 		return onLoop(r, func() bool {
 			return r.h.file.open && r.h.file.path == "b.md" && r.h.file.ws == "kc" && r.h.core.Value() == "mine b\n"
