@@ -1387,6 +1387,10 @@
         <source>Another window took the session %1 over. Its terminals run on there.</source>
         <translation>別のウィンドウがセッション %1 を引き継ぎました。ターミナルはそちらで動き続けます。</translation>
     </message>
+    <message id="autodoc.crew.session_folder_gone">
+        <source>The folder %1, where the session was, is gone.</source>
+        <translation>セッションがあったフォルダー %1 はもうありません。</translation>
+    </message>
     <message id="autodoc.crew.session_gone">
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>セッション %1 のプロセスが終了し、エージェントも終了しました。</translation>

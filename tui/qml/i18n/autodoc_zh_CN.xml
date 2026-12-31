@@ -1387,6 +1387,10 @@
         <source>Another window took the session %1 over. Its terminals run on there.</source>
         <translation>另一个窗口接管了会话 %1。其中的终端在那里继续运行。</translation>
     </message>
+    <message id="autodoc.crew.session_folder_gone">
+        <source>The folder %1, where the session was, is gone.</source>
+        <translation>会话所在的文件夹 %1 已不存在。</translation>
+    </message>
     <message id="autodoc.crew.session_gone">
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>会话 %1 的进程已结束，其中的代理也随之结束。</translation>

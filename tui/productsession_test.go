@@ -17,6 +17,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
+	"github.com/yongjohnlee80/golib/tui/decl/decltest"
 )
 
 // TestAnotherProgramsSessions: a window in a project tells its session the folder, and names it after that,
@@ -37,7 +38,8 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	if err := os.WriteFile(page, []byte("of the greeter\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p := (&projectRecord{root: root, chosen: map[string]string{}}).of(t)
+	rec := &projectRecord{root: root, chosen: map[string]string{}}
+	p := rec.of(t)
 	p.Sessions = true
 	for _, w := range []store.WorkSession{
 		{ID: "aaaa", Product: agents.HostProduct, Name: "kitchen", Workspace: "kb"},
@@ -63,6 +65,7 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	}
 	var hosts sync.WaitGroup
 	defer hosts.Wait()
+	defer func() { _ = sessionhost.End(context.Background(), dir, "mine") }() // also when a check has failed
 	start := func(_ context.Context, id string) error {
 		ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), id+".sock"), nil)
 		if err != nil {
@@ -121,5 +124,17 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	if err := r.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Session: "mine", Folder: root}) {
 		t.Errorf("at an update it starts again as %+v", in)
 	}
-	_ = sessionhost.End(context.Background(), dir, "mine")
+
+	// the folder is gone: the next window has no project, and says so; the session stays that folder's
+	rec.set(func() { rec.root = "" })
+	opt := productOptions(Options{sessionDir: dir, seams: seamsFor(t), work: &workSession{id: "mine", stateDir: dir, product: p.Name, start: start}}, p)
+	h := newHost(NewSession(d.sock, nil).As(p.Name).NoOlder(), opt)
+	h.folderGone = root
+	r2 := &running{h: h, s: decltest.RunWith(t, 100, 30, h.attach, h.options(opt)...)}
+	t.Cleanup(h.cancel)
+	r2.waitWithin(t, "it is said", daemonWait, func() bool { return r2.said("where the session was, is gone") == 1 })
+	if w, _, err := db.WorkSession(context.Background(), "mine"); err != nil || w.Folder != root || !strings.HasPrefix(w.Name, "greeter, ") {
+		t.Errorf("it is kept as %+v, %v", w, err)
+	}
+	onLoop(r2, func() bool { r2.h.work.leave(); return true })
 }

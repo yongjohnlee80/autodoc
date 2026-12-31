@@ -297,6 +297,7 @@ type Host struct {
 	sessionUsed          string                     // the session that the daemon was told is used (useSession)
 	sessionNamed         string                     // the session that sessionName is of
 	sessionName          string                     // this window's session's, in the status line
+	folderGone           string                     // where the session was, when that is gone (LaunchOptions.FolderGone)
 	noWorkspace          bool                       // another program's window: the daemon answered, and has none that is ready
 	sessionDir           string                     // Options.sessionDir
 	attaching            bool                       // attachSession's, under way

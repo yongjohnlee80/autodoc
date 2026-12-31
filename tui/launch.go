@@ -53,6 +53,11 @@ type LaunchOptions struct {
 	// WorkspaceGone is the workspace that the session was in, when the daemon has it no more: the user is
 	// told, in the one that opens.
 	WorkspaceGone string
+	// FolderGone is the folder that the session of another program was in, when it is there no more: the
+	// user is told, and the session keeps it.
+	FolderGone string
+	// NoSession opens another program's window without a session: its terminals end with it.
+	NoSession bool
 	// Version is the program's own, for Help › About.
 	Version string
 	// BuildDate is the day the build was made (YYYY-MM-DD), beside the version in Help › About;
@@ -254,8 +259,10 @@ func launchProduct(ctx context.Context, o LaunchOptions) error {
 	if o.SessionFrom != "" {
 		o.Session = sessionhost.NewID()
 	}
-	if opts.work, err = p.workSession(o.Session); err != nil {
-		return err
+	if !o.NoSession {
+		if opts.work, err = p.workSession(o.Session); err != nil {
+			return err
+		}
 	}
 	if opts.work != nil {
 		opts.sessionDir = p.StateDir
@@ -268,7 +275,7 @@ func launchProduct(ctx context.Context, o LaunchOptions) error {
 	if err != nil {
 		return err
 	}
-	host.sessionNone = none
+	host.folderGone, host.sessionNone = o.FolderGone, none
 	return host.Run(ctx)
 }
 

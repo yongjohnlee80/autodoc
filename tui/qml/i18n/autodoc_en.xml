@@ -1491,6 +1491,10 @@
         <source>workspace:</source>
         <translation>workspace:</translation>
     </message>
+    <message id="autodoc.crew.session_folder_gone">
+        <source>The folder %1, where the session was, is gone.</source>
+        <translation>The folder %1, where the session was, is gone.</translation>
+    </message>
     <message id="autodoc.crew.session_gone">
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>The process of the session %1 has ended, and its agents with it.</translation>

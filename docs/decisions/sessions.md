@@ -196,7 +196,8 @@ In the code: `tui/sessionlayout.go`
 
 Decided 2026-12-31. A window opens in a session unless `[sessions] enabled = false` says otherwise. Until
 something runs, nothing of it is seen but its name in the status line. The flags `--new` and `--session` are
-for one start, whatever the setting is. Another program built on AutoDoc's window decides for itself.
+for one start, whatever the setting is. Another program built on AutoDoc's window decides for itself
+([Another program's sessions](#another-programs-sessions)).
 
 - **An agent keeps its folder and its address from one session to the next.** The session's process claims a
   crew scope as a window does: the oldest one listed that is free, else a new one, which it lists. It keeps
@@ -204,3 +205,22 @@ for one start, whatever the setting is. Another program built on AutoDoc's windo
   at once have two. The id still names the session, and only that.
 - **A window that can't have a session goes on without one.** Its process is started before the window shows.
   When it can't be, the user is told why, once, and agents and terminals are the window's.
+
+## Another program's sessions
+
+Decided 2027-01-01. A program that [runs AutoDoc's UI](contract.md#another-program-runs-the-ui) may have
+sessions of its own (`tui.Product.Sessions`). Without it, its terminals are its window's.
+
+- **The session's process is the program's own binary**, in its own state folder. Window and process speak a
+  protocol of their own, and AutoDoc is updated apart from the program.
+- **It starts no daemon.** It asks the installed AutoDoc where one is, and less often the longer none answers.
+  What happens in the session is kept in a file until then.
+- **It needs no crew.** A program without agents claims no scope, so AutoDoc's windows list none of it. Its
+  window attaches by itself, with a daemon or without one.
+- **A session is in a folder**, the project's. It has its name from that and the time, and is listed by it.
+  Each program lists its own sessions only.
+- **A window that starts again in another session is told the folder too**, so the program opens the right
+  project, whatever its arguments say, and with the daemon away. When the folder is gone, the user is told,
+  and the session's terminals are there all the same.
+
+In the code: `app/productsession.go`, `workSession` in `tui/product.go`, `attachSession` in `tui/worksession.go`

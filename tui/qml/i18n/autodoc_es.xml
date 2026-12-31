@@ -1387,6 +1387,10 @@
         <source>Another window took the session %1 over. Its terminals run on there.</source>
         <translation>Otra ventana tomó la sesión %1. Sus terminales siguen en marcha allí.</translation>
     </message>
+    <message id="autodoc.crew.session_folder_gone">
+        <source>The folder %1, where the session was, is gone.</source>
+        <translation>La carpeta %1, donde estaba la sesión, ya no existe.</translation>
+    </message>
     <message id="autodoc.crew.session_gone">
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>El proceso de la sesión %1 terminó, y sus agentes con él.</translation>

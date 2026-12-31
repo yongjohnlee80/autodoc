@@ -577,12 +577,12 @@ func (h *Host) endWork() {
 // tellSession says where the session is now, and what to call it when it has no name yet: its
 // workspace, or its project's folder, and the time. On the loop.
 func (h *Host) tellSession() {
-	if h.work == nil || !h.entered && h.product.project() == "" {
+	if h.work == nil || !h.entered && h.sessionFolder() == "" {
 		return
 	}
 	if w, _ := h.work.now(); w != nil {
 		used := h.sessionUsed == h.work.ID()
-		where, folder := h.ws, h.product.project()
+		where, folder := h.ws, h.sessionFolder()
 		if folder != "" {
 			where = filepath.Base(folder)
 		}
@@ -630,6 +630,15 @@ func (h *Host) endedSession(err error) {
 
 // crewless is whether this window has no crew: another program's, which runs no agents.
 func (h *Host) crewless() bool { return h.product != nil }
+
+// sessionFolder is the folder that this window's session is in: the project's; or, with none open, the one
+// the session was in and that is gone.
+func (h *Host) sessionFolder() string {
+	if p := h.product.project(); p != "" {
+		return p
+	}
+	return h.folderGone
+}
 
 // plain is id, a text that names the agents, or in a window without any the one that doesn't.
 func (h *Host) plain(id, without string) string {

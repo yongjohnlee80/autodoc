@@ -235,7 +235,7 @@ func (h *Host) ownRow() *store.WorkSession {
 	if h.work == nil || !h.ownSession(h.work.ID()) {
 		return nil
 	}
-	return &store.WorkSession{ID: h.work.ID(), Product: h.programName(), Name: h.sessionName, Workspace: h.ws, WorkspaceUID: h.wsUID, Folder: h.product.project(),
+	return &store.WorkSession{ID: h.work.ID(), Product: h.programName(), Name: h.sessionName, Workspace: h.ws, WorkspaceUID: h.wsUID, Folder: h.sessionFolder(),
 		State: store.WorkLive, LastAttached: time.Now().UnixNano()}
 }
 
@@ -499,7 +499,7 @@ func (h *Host) relaunched() error {
 	case h.nextSession != "":
 		return RelaunchIn{Session: h.nextSession, Folder: h.nextFolder}
 	case h.work != nil && !h.work.ends() && !errors.Is(h.work.gone(), sessionhost.ErrTaken):
-		return RelaunchIn{Session: h.work.ID(), Folder: h.product.project()}
+		return RelaunchIn{Session: h.work.ID(), Folder: h.sessionFolder()}
 	}
 	return ErrRelaunch
 }
