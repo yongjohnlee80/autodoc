@@ -4396,6 +4396,14 @@ WHAT A KEY NEEDS
         <source>saved %1, but the disk differs from what was written — reload before saving again</source>
         <translation>%1 を保存しましたが、ディスクの内容が書き込んだものと異なります — 再度保存する前に再読み込みしてください</translation>
     </message>
+    <message id="autodoc.notice.files.its_workspace_changed_as_it_was_written">
+        <source>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</source>
+        <translation>書き込み中にワークスペースの名前が変わったか、削除されました。ファイルがあるか確かめて、もう一度名前を付けてください</translation>
+    </message>
+    <message id="autodoc.notice.files.not_saved_its_workspace_changed">
+        <source>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</source>
+        <translation>%1 は保存されていません。書き込み中にワークスペースの名前が変わったか、削除されました。もう一度保存してください</translation>
+    </message>
     <message id="autodoc.notice.files.saved_the_draft_as">
         <source>saved the draft as %1</source>
         <translation>下書きを %1 として保存しました</translation>

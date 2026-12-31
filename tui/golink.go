@@ -118,10 +118,12 @@ func (h *Host) goToLink(l cursorLink) {
 		if !tk.Current() {
 			return // another file opened, or another daemon, since: the link was the old file's
 		}
-		if held.renamed() { // while it was resolved
-			if !who.gated() { // a script's own is over: it acts for the workspace it began in
-				h.goToLink(l)
-			}
+		if held.void() {
+			held.again(func() {
+				if tk.Current() && !who.gated() { // a script's own is over: it acts for the workspace it began in
+					h.goToLink(l)
+				}
+			})
 			return
 		}
 		switch path, reason := feature.Str(a.Value, "path"), feature.Str(a.Value, "reason"); {

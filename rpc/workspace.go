@@ -80,7 +80,8 @@ type todoModer interface {
 
 // workspaceJSON is a workspace as workspace.list and workspace.add answer it.
 type workspaceJSON struct {
-	ID               int64          `json:"id,omitempty"` // the store's own id, which a rename keeps
+	ID               int64          `json:"id,omitempty"`  // the store's own id, which a rename keeps, and a later workspace may be given
+	UID              string         `json:"uid,omitempty"` // who the workspace is: made with it, kept by a rename, never another's
 	Name             string         `json:"name"`
 	Root             string         `json:"root"`
 	State            string         `json:"state"`
@@ -185,14 +186,17 @@ func databasesOf(d Databases) *databasesJSON {
 }
 
 // identified is a workspace that knows its id in the store (the daemon's do).
-type identified interface{ ID() int64 }
+type identified interface {
+	ID() int64
+	UID() string
+}
 
 func listed(w Workspace) workspaceJSON {
 	pc := w.Provider()
 	out := workspaceJSON{Name: w.Name(), Root: w.Root(), State: "ready", Include: w.Include(), Exclude: w.Exclude(),
 		SectionTokens: w.SectionTokens(), EmbeddingPolicy: w.EmbeddingPolicy(), Provider: pc.Override, ProviderError: pc.Err}
 	if i, ok := w.(identified); ok {
-		out.ID = i.ID()
+		out.ID, out.UID = i.ID(), i.UID()
 	}
 	if w.Err() != nil {
 		out.State = "error"
@@ -273,8 +277,8 @@ func (s *Server) workspaceVerbs() []module.Verb {
 	fixed := []int64{CodeNoSuchWorkspace, CodeUnsupported}
 	return []module.Verb{
 		module.Handle(module.Contract{Verb: "workspace.list", Effect: module.EffectRead, Since: 1, Audience: module.AudienceAgent,
-			Result: "[{id, name, root, state, include, exclude, section_tokens, embedding_policy, schema, text_extensions, text_collisions, provider, provider_error?, databases?, abstract_chunk, demote_superseded, graph_only, todo_search, todo_excluded?, autodoc_dirs?}]",
-			Doc:    "Every workspace. Search only one whose state is ready. autodoc_dirs are AutoDoc's own folders the root holds or lies inside ({dir: config|state|data, relation: holds|inside, path}): flagged, still served. id is the workspace's own id in the store, which a rename keeps: what to key a record of the workspace on. schema is {path, active, fields, error, line}; text_extensions are the extensions read as plain text besides .txt, text_collisions those of them the build reads with a registered chunker instead; provider is the workspace's own embedding provider (\"\": the daemon's); databases is {uid, destination, vector_index, view_args, source?, destination_connection?}, each connection {engine, host, database, user, schema, has_password, sealed?}, never its DSN; sealed is a connection whose DSN does not open with the store's key (a store restored without its key): enter it again."},
+			Result: "[{id, uid?, name, root, state, include, exclude, section_tokens, embedding_policy, schema, text_extensions, text_collisions, provider, provider_error?, databases?, abstract_chunk, demote_superseded, graph_only, todo_search, todo_excluded?, autodoc_dirs?}]",
+			Doc:    "Every workspace. Search only one whose state is ready. autodoc_dirs are AutoDoc's own folders the root holds or lies inside ({dir: config|state|data, relation: holds|inside, path}): flagged, still served. uid is who the workspace is, kept by a rename and never another's: what to key a record of the workspace on (absent from a daemon with no store). id is its number in the store, which a workspace made after it is deleted may be given. schema is {path, active, fields, error, line}; text_extensions are the extensions read as plain text besides .txt, text_collisions those of them the build reads with a registered chunker instead; provider is the workspace's own embedding provider (\"\": the daemon's); databases is {uid, destination, vector_index, view_args, source?, destination_connection?}, each connection {engine, host, database, user, schema, has_password, sealed?}, never its DSN; sealed is a connection whose DSN does not open with the store's key (a store restored without its key): enter it again."},
 			func(context.Context, struct{}) ([]workspaceJSON, error) {
 				out := []workspaceJSON{}
 				for _, w := range s.workspaces.List() {

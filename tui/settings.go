@@ -896,24 +896,21 @@ func (h *Host) settingsTabNow() int { return h.settingsTab }
 
 func (h *Host) settingsTabMoved(i int) { h.settingsTab = i }
 
-// renameWorkspaceRow gives the listed workspace name the name to at once, before the relisting
-// answers: a Delete… or Edit… asked for meanwhile acts on the workspace as it is now named, and
-// wsRefOf finds its root under the new name (an agent's switch, agentswitch.go). A name is one
-// workspace's, so another that had it is gone, heard of or not: its row goes, and its files are
-// settled now, while their name still tells them from the renamed one's. name not listed is a rename the listing told of
-// first: to is its own row then.
-func (h *Host) renameWorkspaceRow(name, to string) {
-	list := slices.Clone(h.workspaces.All())
-	if name != to && h.rootOf(name) != "" {
-		h.settleGone([]string{to})
-		list = slices.Clone(h.workspaces.All())
+// renamedHere takes the rename of the workspace name to to that this window has just made, at once and
+// before the relisting answers: a Delete… or Edit… asked for meanwhile acts on the workspace as it is now
+// named, and wsRefOf finds its root under the new name (an agent's switch, agentswitch.go). A name is one
+// workspace's, so another listed by to is gone, heard of or not.
+func (h *Host) renamedHere(name, to string) {
+	if h.rootOf(name) == "" {
+		return // a listing said so first: to is its own row
 	}
+	list := slices.DeleteFunc(slices.Clone(h.workspaces.All()), func(w wsInfo) bool { return w.name == to && name != to })
 	for i := range list {
 		if list[i].name == name {
 			list[i].name = to
 		}
 	}
-	h.showWorkspaceRows(list)
+	h.takeWorkspaces(list)
 }
 
 // saved follows a configure: the workspace in use keeps being used under a new name, a new schema
@@ -923,20 +920,16 @@ func (h *Host) saved(name string, c map[string]any) {
 	to := name
 	if n, ok := c["name"].(string); ok {
 		to = n
-		h.renameWorkspaceRow(name, to)
-		if to != name {
-			h.tookName(to, 1)
-		}
-		if h.ws == name {
-			// the same workspace under another name: the open file stays open
+		here := h.ws == name
+		h.renamedHere(name, to)
+		if here && h.ws == name && to != name { // known by its name alone: nothing else follows it
 			h.ws = to
 			h.showWhere("")
-			if h.remember != nil {
-				h.remember(to)
-			}
 			h.kbRenamed(name, to)
 		}
-		h.workspaceRenamed(name, to)
+		if here && h.remember != nil {
+			h.remember(to)
+		}
 	}
 	h.notify(h.trf("autodoc.notice.settings.saved", to, changed(core{h}, c)))
 	h.loadWorkspaces()

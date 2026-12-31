@@ -4663,6 +4663,14 @@ WHAT A KEY NEEDS
         <source>saved %1, but the disk differs from what was written — reload before saving again</source>
         <translation>saved %1, but the disk differs from what was written — reload before saving again</translation>
     </message>
+    <message id="autodoc.notice.files.its_workspace_changed_as_it_was_written">
+        <source>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</source>
+        <translation>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</translation>
+    </message>
+    <message id="autodoc.notice.files.not_saved_its_workspace_changed">
+        <source>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</source>
+        <translation>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</translation>
+    </message>
     <message id="autodoc.notice.files.saved_the_draft_as">
         <source>saved the draft as %1</source>
         <translation>saved the draft as %1</translation>

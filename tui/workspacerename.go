@@ -6,84 +6,187 @@ import (
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
-// A WORKSPACE UNDER ANOTHER NAME. The daemon takes a workspace by its name and knows none it had
-// before, while a buffer, the jump list and the recent files name each file by it. So a rename, this
-// window's or another client's, is carried to all that is open; and a place noted under the old name
-// is read as the new one when it is gone to.
+// WHOSE FILES. A workspace's name can be changed, and given to another workspace once it is free. Its UID
+// is its own for good. So what this window holds of a workspace is bound to the UID, and the name beside it
+// is a label: each open file (openedFile.wsUID), the workspace in use (Host.wsUID), a request or a question
+// under way (wsHold), and a place noted by a name (wsWas).
+//
+// Only a listing says who has which name (takeWorkspaces): the daemon's, or the rows as this window's own
+// change has just made them. The event log says that something changed, and has the workspaces listed again
+// (applyEvents). So it does not matter in what order a rename, a removal and a listing are heard of, which
+// workspace the window is in, or whether the connection was away as it happened.
+//
+// The daemon takes a request by the name. Between a request's sending and its reading there the name can
+// still pass to another workspace; a write to a file that was there is refused then, since the version it
+// names is of the first one's file.
 
-// workspaceRenamed is workspace from being to now, its row listed and h.ws following already: each
-// open file of it is that workspace's under the new name, its text, undo and unsaved edits as they
-// were, and what follows the page shown (links, outline, checks) reads it anew.
-func (h *Host) workspaceRenamed(from, to string) {
-	if from == to || to == "" {
-		return
-	}
-	h.wsRenames = append(h.wsRenames, wsRename{from, to})
-	if h.wsNames == nil {
-		h.wsNames = map[string]string{}
-	}
-	for was, now := range h.wsNames {
-		if now == from { // renamed before: every name it had leads to the one it has, never through another
-			h.wsNames[was] = to
+// uidOf is the UID of the workspace listed as name; "" when none is, or it has none.
+func (h *Host) uidOf(name string) string {
+	for _, w := range h.workspaces.All() {
+		if w.name == name {
+			return w.uid
 		}
 	}
-	h.wsNames[from] = to
-	delete(h.wsNames, to) // it is a workspace's name again
-	shown := false
+	return ""
+}
+
+// nameOf is the name the workspace uid is listed by; false when it is not listed.
+func nameOf(list []wsInfo, uid string) (string, bool) {
+	i := slices.IndexFunc(list, func(w wsInfo) bool { return uid != "" && w.uid == uid })
+	if i < 0 {
+		return "", false
+	}
+	return list[i].name, true
+}
+
+// takeWorkspaces takes list as the workspaces there are, and settles by it all that is open. A file goes
+// with its workspace: under another name it is that one's, its text, undo and unsaved edits as they were;
+// with the workspace gone it closes, or is a draft when it has unsaved text (keepDrafts), and never the
+// file of another that has the name now. A workspace listed and not ready is there. A workspace with no
+// UID, which a daemon with no store serves, is known by its name alone.
+func (h *Host) takeWorkspaces(list []wsInfo) {
+	for _, was := range h.workspaces.All() {
+		if now, ok := nameOf(list, was.uid); was.uid != "" && (!ok || now != was.name) {
+			h.nameMoved(was.name, now) // now "" for one gone
+			if h.wsWas == nil {
+				h.wsWas = map[string]string{}
+			}
+			h.wsWas[was.name] = was.uid
+		}
+	}
+	h.wsUnsettled = false
+	var gone, moved []*openBuffer
 	for _, b := range h.buffers {
-		if !b.file.open || b.file.ws != from {
+		if !b.file.open || b.file.outside() {
 			continue
 		}
-		b.file.ws = to
-		b.buf.SetName(docKey(feature.FileRef{WS: to, Path: b.file.path}))
-		shown = shown || b == h.active
+		if b.file.wsUID == "" { // opened before its workspace was listed
+			i := slices.IndexFunc(list, func(w wsInfo) bool { return w.name == b.file.ws })
+			if i >= 0 {
+				b.file.wsUID = list[i].uid
+			}
+			continue
+		}
+		if now, ok := nameOf(list, b.file.wsUID); !ok {
+			gone = append(gone, b)
+		} else if now != b.file.ws {
+			moved = append(moved, b)
+		}
 	}
-	if shown {
+	h.keepDrafts(gone) // while their name still tells them from the others'
+	for _, b := range moved {
+		b.file.ws, _ = nameOf(list, b.file.wsUID)
+		b.buf.SetName(docKey(feature.FileRef{WS: b.file.ws, Path: b.file.path}))
+	}
+	h.showWorkspaceRows(list)
+	h.followSelection(list)
+	if slices.Contains(moved, h.active) { // what follows the page (links, outline, checks) reads it anew
 		h.documentFor(h.file.ws, h.file.path, h.file.raw)
 		h.showPage()
 	}
-	h.syncBuffers()
+	if len(moved) > 0 {
+		h.syncBuffers()
+	}
+	waits := h.wsWaits
+	h.wsWaits = nil
+	for _, again := range waits {
+		again()
+	}
+}
+
+// followSelection has the workspace in use follow its own, as the open files do. One that is gone is left
+// for loadWorkspaces to enter another, one with the same name included.
+func (h *Host) followSelection(list []wsInfo) {
+	if h.ws == "" {
+		return
+	}
+	if h.wsUID == "" {
+		h.wsUID = h.uidOf(h.ws)
+		return
+	}
+	now, ok := nameOf(list, h.wsUID)
+	switch {
+	case !ok:
+		h.wsUID, h.entered = "", false
+	case now != h.ws:
+		was := h.ws
+		h.ws = now // the same root and index under its new name: nothing to reopen
+		h.showWhere(h.whereState)
+		h.kbRenamed(was, now)
+	}
+}
+
+// nameMoved is word that name is, or was for a time, not the workspace's that had it: what was asked by it
+// before is void (wsHold), also when that workspace has it back by now.
+func (h *Host) nameMoved(names ...string) { h.wsMoved = append(h.wsMoved, names...) }
+
+// namesMayHaveMoved is the event log's word on names: a listing is on its way that says what they are now.
+func (h *Host) namesMayHaveMoved(names ...string) {
+	h.nameMoved(names...)
+	h.wsUnsettled = true
 }
 
 // wsNow is the name the workspace once called name has now: name itself while one is listed by it, or
-// when none was renamed from it. It is for a place noted at no known time, a jump's or a recent file's.
+// when none that had it is listed. It is for a place noted by its name alone, a jump's or a recent file's.
 func (h *Host) wsNow(name string) string {
-	if to, renamed := h.wsNames[name]; renamed && h.rootOf(name) == "" {
-		return to
+	if h.rootOf(name) == "" {
+		if now, ok := nameOf(h.workspaces.All(), h.wsWas[name]); ok {
+			return now
+		}
 	}
 	return name
 }
 
-// wsRename is one rename this run heard of; from a name to itself, the workspace that had it is gone
-// (settleGone).
-type wsRename struct{ from, to string }
-
 // wsHold is what work that names a workspace and ends later, a request or a question, is held against.
 type wsHold struct {
-	h    *Host
-	from int    // the renames heard of before it began
-	ws   string // the workspace's name then
+	h       *Host
+	from    int // the names moved before it began
+	ws, uid string
 }
 
 // wsHeld begins work that names the workspace ws.
-func (h *Host) wsHeld(ws string) wsHold { return wsHold{h, len(h.wsRenames), ws} }
+func (h *Host) wsHeld(ws string) wsHold { return h.wsHolder()(ws) }
 
-// now is the name that same workspace has by now, whoever has the old one.
-func (w wsHold) now() string { return w.h.wsSince(w.from, w.ws) }
-
-// renamed reports whether the workspace was renamed since, even if it has its old name back, or its name
-// given to another. A request's answer is not to be used then: it was asked by a name that, when the
-// daemon took it, may have been no workspace's, or another's.
-func (w wsHold) renamed() bool {
-	return slices.ContainsFunc(w.h.wsRenames[w.from:], func(r wsRename) bool { return r.from == w.ws || r.to == w.ws })
+// wsHolder is wsHeld for work that finds out the workspace it names only as it runs: as wsHeld would have
+// answered when the work began.
+func (h *Host) wsHolder() func(ws string) wsHold {
+	from, list := len(h.wsMoved), h.workspaces.All()
+	return func(ws string) wsHold {
+		w := wsHold{h: h, from: from, ws: ws}
+		for _, l := range list {
+			if l.name == ws {
+				w.uid = l.uid
+			}
+		}
+		return w
+	}
 }
 
-// wsSince is the name that the workspace called ws after the first from renames has now.
-func (h *Host) wsSince(from int, ws string) string {
-	for _, r := range h.wsRenames[from:] {
-		if r.from == ws {
-			ws = r.to
-		}
+// now is the name that same workspace has now, whoever has the old one; false when it is gone.
+func (w wsHold) now() (string, bool) {
+	if w.uid == "" {
+		return w.ws, true // outside every workspace, or one known by its name alone
 	}
-	return ws
+	return nameOf(w.h.workspaces.All(), w.uid)
+}
+
+// name is now's name; "" for one that is gone, which no open file is of.
+func (w wsHold) name() string {
+	now, _ := w.now()
+	return now
+}
+
+// void reports whether the name asked by was, at any time since, not known to be the workspace's. The
+// answer is not to be used then: the daemon may have taken the name for no workspace's, or another's.
+func (w wsHold) void() bool {
+	return w.ws != "" && slices.Contains(w.h.wsMoved[w.from:], w.ws)
+}
+
+// again runs ask, a void request to be asked anew, once what the names are now is known.
+func (w wsHold) again(ask func()) {
+	if w.h.wsUnsettled {
+		w.h.wsWaits = append(w.h.wsWaits, ask)
+		return
+	}
+	ask()
 }

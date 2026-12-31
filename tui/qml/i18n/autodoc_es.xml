@@ -4401,6 +4401,14 @@ LO QUE NECESITA UNA TECLA
         <source>saved %1, but the disk differs from what was written — reload before saving again</source>
         <translation>%1 guardado, pero el disco difiere de lo escrito — recarga antes de guardar de nuevo</translation>
     </message>
+    <message id="autodoc.notice.files.its_workspace_changed_as_it_was_written">
+        <source>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</source>
+        <translation>su espacio de trabajo cambió de nombre o se eliminó mientras se escribía; compruebe si el archivo está ahí y póngale nombre de nuevo</translation>
+    </message>
+    <message id="autodoc.notice.files.not_saved_its_workspace_changed">
+        <source>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</source>
+        <translation>%1 no se ha guardado: su espacio de trabajo cambió de nombre o se eliminó mientras se escribía. Guárdelo de nuevo</translation>
+    </message>
     <message id="autodoc.notice.files.saved_the_draft_as">
         <source>saved the draft as %1</source>
         <translation>borrador guardado como %1</translation>

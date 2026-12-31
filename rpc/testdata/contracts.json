@@ -1,5 +1,5 @@
 {
-  "protocol": 56,
+  "protocol": 57,
   "min_protocol": 12,
   "verbs": [
     {
@@ -1637,8 +1637,8 @@
       "audience": "agent",
       "effect": "read",
       "params": [],
-      "result": "[{id, name, root, state, include, exclude, section_tokens, embedding_policy, schema, text_extensions, text_collisions, provider, provider_error?, databases?, abstract_chunk, demote_superseded, graph_only, todo_search, todo_excluded?, autodoc_dirs?}]",
-      "doc": "Every workspace. Search only one whose state is ready. autodoc_dirs are AutoDoc's own folders the root holds or lies inside ({dir: config|state|data, relation: holds|inside, path}): flagged, still served. id is the workspace's own id in the store, which a rename keeps: what to key a record of the workspace on. schema is {path, active, fields, error, line}; text_extensions are the extensions read as plain text besides .txt, text_collisions those of them the build reads with a registered chunker instead; provider is the workspace's own embedding provider (\"\": the daemon's); databases is {uid, destination, vector_index, view_args, source?, destination_connection?}, each connection {engine, host, database, user, schema, has_password, sealed?}, never its DSN; sealed is a connection whose DSN does not open with the store's key (a store restored without its key): enter it again."
+      "result": "[{id, uid?, name, root, state, include, exclude, section_tokens, embedding_policy, schema, text_extensions, text_collisions, provider, provider_error?, databases?, abstract_chunk, demote_superseded, graph_only, todo_search, todo_excluded?, autodoc_dirs?}]",
+      "doc": "Every workspace. Search only one whose state is ready. autodoc_dirs are AutoDoc's own folders the root holds or lies inside ({dir: config|state|data, relation: holds|inside, path}): flagged, still served. uid is who the workspace is, kept by a rename and never another's: what to key a record of the workspace on (absent from a daemon with no store). id is its number in the store, which a workspace made after it is deleted may be given. schema is {path, active, fields, error, line}; text_extensions are the extensions read as plain text besides .txt, text_collisions those of them the build reads with a registered chunker instead; provider is the workspace's own embedding provider (\"\": the daemon's); databases is {uid, destination, vector_index, view_args, source?, destination_connection?}, each connection {engine, host, database, user, schema, has_password, sealed?}, never its DSN; sealed is a connection whose DSN does not open with the store's key (a store restored without its key): enter it again."
     },
     {
       "verb": "workspace.remove",

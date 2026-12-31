@@ -378,9 +378,9 @@ func (h *Host) diskCheck(b *openBuffer) {
 	snap := diskSnap{ws: b.file.ws, path: b.file.path, abs: abs, raw: b.file.raw, version: b.file.version, saves: b.saves, hint: h.todoMoveOf(abs)}
 	do(h, func(ctx context.Context) diskRead { return readDisk(ctx, h, snap) }, func(r diskRead) {
 		switch {
-		case !tk.Current(), !b.file.open, b.file.path != snap.path, b.file.ws != held.now():
+		case !tk.Current(), !b.file.open, b.file.path != snap.path, b.file.ws != held.name():
 			// b closed, reloaded or re-homed meanwhile: its own next event checks it
-		case held.renamed():
+		case held.void():
 			h.diskSoon(b) // its workspace renamed while this read was out
 		case b.saves != snap.saves, b.file.version != snap.version:
 			h.diskSoon(b) // a save started or landed while this read was out: stale; one fresh check
