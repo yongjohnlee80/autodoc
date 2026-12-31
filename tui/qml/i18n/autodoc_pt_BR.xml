@@ -1369,11 +1369,11 @@
     </message>
     <message id="autodoc.crew.session_take">
         <source>&amp;Take it over</source>
-        <translation>&amp;Assumir</translation>
+        <translation>Assumir (&amp;t)</translation>
     </message>
     <message id="autodoc.crew.session_leave">
         <source>&amp;Leave it there</source>
-        <translation>&amp;Deixar lá</translation>
+        <translation>Deixar &amp;lá</translation>
     </message>
     <message id="autodoc.crew.session_taken">
         <source>Another window took the session %1 over. Its agents run on there.</source>

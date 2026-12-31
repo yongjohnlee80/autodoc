@@ -1373,7 +1373,7 @@
     </message>
     <message id="autodoc.crew.session_leave">
         <source>&amp;Leave it there</source>
-        <translation>&amp;Dejarla allí</translation>
+        <translation>Dejar&amp;la allí</translation>
     </message>
     <message id="autodoc.crew.session_taken">
         <source>Another window took the session %1 over. Its agents run on there.</source>
