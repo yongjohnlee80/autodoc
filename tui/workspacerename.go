@@ -54,7 +54,8 @@ func (h *Host) wsNow(name string) string {
 	return name
 }
 
-// wsRename is one rename this run heard of.
+// wsRename is one rename this run heard of; from a name to itself, the workspace that had it is gone
+// (settleGone).
 type wsRename struct{ from, to string }
 
 // wsHold is what work that names a workspace and ends later, a request or a question, is held against.

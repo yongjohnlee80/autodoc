@@ -329,7 +329,7 @@ func TestWhatIsUnderWayIsNotAnothersAnswer(t *testing.T) {
 			call("workspace.rename", "kb", "ka")
 			g.open("sys.events")
 			r.waitWithin(t, "both renames heard of", daemonWait, func() bool {
-				return onLoop(r, func() bool { return len(r.h.wsRenames) == 2 && r.h.ws == "ka" })
+				return onLoop(r, func() bool { return len(r.h.wsRenames) >= 2 && r.h.ws == "ka" })
 			})
 			for len(out) > 0 {
 				<-out
@@ -529,12 +529,13 @@ func TestANameLeadsToTheWorkspaceThatHadIt(t *testing.T) {
 		check("c, back to a", h.wsNow("c"), "a")
 		check("held, and back again", early.now(), "a")
 		since := h.wsHeld("a")
-		taken := h.wsHeld("e")
+		taken, gone := h.wsHeld("e"), h.wsHeld("g")
 		h.workspaceRenamed("d", "e")
+		h.settleGone([]string{"g"})
 		for what, c := range map[string]struct {
 			w    wsHold
 			want bool
-		}{"held, and back again": {early, true}, "held on the other b": {late, true}, "held since": {since, false}, "held, its name another's since": {taken, true}} {
+		}{"held, and back again": {early, true}, "held on the other b": {late, true}, "held since": {since, false}, "held, its name another's since": {taken, true}, "held, and gone": {gone, true}} {
 			if c.w.renamed() != c.want {
 				t.Errorf("%s: renamed is %v", what, !c.want)
 			}
@@ -545,84 +546,203 @@ func TestANameLeadsToTheWorkspaceThatHadIt(t *testing.T) {
 	})
 }
 
-// TestANameTakenFromOneRemoved: the workspace ka is removed and kb gets its name, by another client or by
-// this window, whose own rename it knows of before it hears of the removal. Files of both are open, one
-// of each unsaved. kb's stay open under the name ka and are saved there; ka's are ka's no more, the
-// clean one closed and the unsaved one a draft, so nothing typed for the one is written to the other. The
-// window, whichever of the two it was in, is in the one there is, and hears what other clients do next.
+// gated is a session on d whose events the window hears when the test lets it: hush returns once no
+// poll of the event log is under way, and the next waits for hear.
+type gated struct {
+	*Session
+	g       held
+	polling atomic.Bool
+	polls   chan struct{}
+}
+
+func gatedSession(sock string) *gated {
+	x := &gated{Session: NewSession(sock, nil), polls: make(chan struct{}, 1)}
+	x.SetBeforeCall(func(method string, params []any) {
+		if method == "sys.events" && x.polling.CompareAndSwap(true, false) {
+			x.polls <- struct{}{}
+		}
+		x.g.wait(method, params)
+	})
+	return x
+}
+
+func (x *gated) hush(t *testing.T) {
+	t.Helper()
+	x.g.shut("sys.events")
+	x.polling.Store(true)
+	select {
+	case <-x.polls: // one poll is out at a time, and it is at the gate
+	case <-time.After(daemonWait):
+		t.Fatal("the window never asked for the events")
+	}
+}
+
+func (x *gated) hear() { x.g.open("sys.events") }
+
+// lists has the window list the workspaces, and waits for the answer to be dealt with.
+func (r *running) lists(t *testing.T) {
+	t.Helper()
+	onLoop(r, func() bool { r.h.loadWorkspaces(); return true })
+	r.waitWithin(t, "the listing", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.wsListing == 0 }) })
+}
+
+// openWith opens p of the workspace ws and types text in it.
+func (r *running) openWith(t *testing.T, ws, p, text string) {
+	t.Helper()
+	onLoop(r, func() bool { core{r.h}.OpenRef(ws, p); return true })
+	r.waitWithin(t, ws+"'s "+p, daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.ws == ws && r.h.file.open && r.h.file.ws == ws && r.h.file.path == p })
+	})
+	if text != "" {
+		onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), text); return true })
+	}
+}
+
+// opened are the files open and the drafts with text: the workspace of each, its path, and its text.
+func (r *running) opened() []string {
+	return onLoop(r, func() []string {
+		var out []string
+		for _, b := range r.h.buffers {
+			switch {
+			case b.file.open:
+				out = append(out, b.file.ws+":"+b.file.path+" "+b.buf.Value())
+			case b.file.dirty:
+				out = append(out, "draft "+b.buf.Value())
+			}
+		}
+		slices.Sort(out)
+		return out
+	})
+}
+
+// TestANameTakenFromOneRemoved: the workspace ka is removed and kb gets its name. Every order of it: by
+// another client, or by this window, which knows of its own rename before it hears of the removal; the
+// event log heard first, or a listing; the window in either of the two, or in a third. Files of both are
+// open, one of each unsaved. kb's stay open under the name ka and are saved there; ka's are ka's no more,
+// the clean one closed and the unsaved one a draft, so nothing typed for the one is written to the other.
+// The window is in a workspace there is, and hears what other clients do next.
 func TestANameTakenFromOneRemoved(t *testing.T) {
 	for _, own := range []bool{false, true} {
-		for _, in := range []string{"kb", "ka"} {
-			t.Run(map[bool]string{false: "by another client", true: "by this window"}[own]+", in "+in, func(t *testing.T) {
-				t.Parallel()
-				mine := fileDir(t, "a.md", "mine a\n", "b.md", "mine b\n", "mine.md", "m\n")
-				theirs := fileDir(t, "a.md", "theirs a\n", "b.md", "theirs b\n", "theirs.md", "t\n")
-				d := startManaged(t, map[string]string{"ka": theirs, "kb": mine})
-				r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "kb"})
-				r.waitWithin(t, "both listed", daemonWait, func() bool {
-					return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("ka") != "" && r.h.rootOf("kb") != "" })
-				})
-				open := func(ws, p, text string) {
-					t.Helper()
-					onLoop(r, func() bool { core{r.h}.OpenRef(ws, p); return true })
-					r.waitWithin(t, ws+"'s "+p, daemonWait, func() bool {
-						return onLoop(r, func() bool { return r.h.ws == ws && r.h.file.open && r.h.file.ws == ws && r.h.file.path == p })
+		for _, listed := range []bool{false, true} {
+			for _, in := range []string{"ka", "kb", "kd"} {
+				name := map[bool]string{false: "by another client", true: "by this window"}[own] + ", " + map[bool]string{false: "events", true: "a listing"}[listed] + " first, in " + in
+				t.Run(name, func(t *testing.T) {
+					t.Parallel()
+					mine := fileDir(t, "a.md", "mine a\n", "b.md", "mine b\n", "mine.md", "m\n")
+					theirs := fileDir(t, "a.md", "theirs a\n", "b.md", "theirs b\n", "theirs.md", "t\n")
+					d := startManaged(t, map[string]string{"ka": theirs, "kb": mine, "kd": fileDir(t, "d.md", "d\n")})
+					sess := gatedSession(d.sock)
+					r := runTUI(t, sess.Session, Options{Workspace: "kb"})
+					r.waitWithin(t, "all listed", daemonWait, func() bool {
+						return onLoop(r, func() bool {
+							return r.h.entered && r.h.rootOf("ka") != "" && r.h.rootOf("kb") != "" && r.h.wsListing == 0
+						})
 					})
-					if text != "" {
-						onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), text); return true })
+					r.openWith(t, "ka", "a.md", "")
+					r.openWith(t, "ka", "b.md", "0")
+					r.openWith(t, "kb", "a.md", "7")
+					want := []string{"draft 0theirs b\n", "kc:a.md 7mine a\n"}
+					switch in {
+					case "ka":
+						r.openWith(t, "ka", "a.md", "")
+					case "kd":
+						r.openWith(t, "kd", "d.md", "")
+						want = append(want, "kd:d.md d\n")
 					}
-				}
-				open("ka", "a.md", "")
-				open("ka", "b.md", "0")
-				open("kb", "a.md", "7")
-				if in == "ka" {
-					open("ka", "a.md", "")
-				}
-				other := anotherClient(t, d.sock)
-				onLoop(r, func() bool { // on the loop: the window hears of nothing between
+					other := anotherClient(t, d.sock)
+					sess.hush(t)
 					if _, err := other.Call(context.Background(), "workspace.remove", "ka"); err != nil {
-						t.Error(err)
+						t.Fatal(err)
 					}
 					by := other
 					if own {
-						by = r.h.session
+						by = sess.Session
 					}
 					if _, err := by.Call(context.Background(), "workspace.rename", "kb", "ka"); err != nil {
-						t.Error(err)
+						t.Fatal(err)
+					}
+					if listed {
+						r.lists(t)
 					}
 					if own {
-						r.h.saved("kb", map[string]any{"name": "ka"})
+						onLoop(r, func() bool { r.h.saved("kb", map[string]any{"name": "ka"}); return true })
 					}
-					return true
-				})
-				r.waitWithin(t, "in the one there is", daemonWait, func() bool {
-					return onLoop(r, func() bool {
-						return r.h.ws == "ka" && r.h.entered && r.h.rootOf("ka") == mine && slices.Contains(r.h.files.Paths, "mine.md") && !slices.Contains(r.h.files.Paths, "theirs.md")
+					sess.hear()
+					r.waitWithin(t, "in a workspace there is", daemonWait, func() bool {
+						return onLoop(r, func() bool {
+							has := func(p string) bool { return slices.Contains(r.h.files.Paths, p) }
+							if in == "kd" {
+								return r.h.ws == "kd" && r.h.entered && r.h.rootOf("ka") == mine && has("d.md")
+							}
+							return r.h.ws == "ka" && r.h.entered && r.h.rootOf("ka") == mine && has("mine.md") && !has("theirs.md")
+						})
 					})
-				})
-				if _, err := other.Call(context.Background(), "workspace.rename", "ka", "kc"); err != nil {
-					t.Fatal(err)
-				}
-				r.waitWithin(t, "the next rename", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.ws == "kc" }) })
-				got := onLoop(r, func() []string {
-					var out []string
-					for _, b := range r.h.buffers {
-						if b.file.open || b.file.dirty {
-							out = append(out, b.file.ws+":"+b.file.path+" "+b.buf.Value())
+					if _, err := other.Call(context.Background(), "workspace.rename", "ka", "kc"); err != nil {
+						t.Fatal(err)
+					}
+					r.waitWithin(t, "the next rename", daemonWait, func() bool {
+						return onLoop(r, func() bool { return r.h.rootOf("kc") == mine && r.h.wsHeldList == nil && r.h.wsListing == 0 })
+					})
+					if got := r.opened(); !slices.Equal(got, want) {
+						t.Errorf("open are %q, want %q", got, want)
+					}
+					onLoop(r, func() bool { core{r.h}.OpenRef("kc", "a.md"); r.h.save(); return true })
+					r.waitWithin(t, "its save", daemonWait, func() bool {
+						b, _ := os.ReadFile(filepath.Join(mine, "a.md"))
+						return string(b) == "7mine a\n"
+					})
+					for p, want := range map[string]string{filepath.Join(mine, "b.md"): "mine b\n", filepath.Join(theirs, "a.md"): "theirs a\n", filepath.Join(theirs, "b.md"): "theirs b\n"} {
+						if b, _ := os.ReadFile(p); string(b) != want {
+							t.Errorf("%s holds %q, want %q", p, b, want)
 						}
 					}
-					slices.Sort(out)
-					return out
 				})
-				if want := []string{"ka: 0theirs b\n", "kc:a.md 7mine a\n"}; !slices.Equal(got, want) {
-					t.Errorf("open are %q, want %q", got, want)
+			}
+		}
+	}
+}
+
+// TestANameGivenToANewOne: ka is removed and another folder is added by that name, heard of by the log
+// first or by a listing, with the window in ka or not. What was open from the one that went is not the
+// new one's.
+func TestANameGivenToANewOne(t *testing.T) {
+	for _, listed := range []bool{false, true} {
+		for _, in := range []string{"ka", "kd"} {
+			t.Run(map[bool]string{false: "events", true: "a listing"}[listed]+" first, in "+in, func(t *testing.T) {
+				t.Parallel()
+				next := fileDir(t, "a.md", "new a\n", "b.md", "new b\n", "new.md", "n\n")
+				d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n", "b.md", "b\n"), "kd": fileDir(t, "d.md", "d\n")})
+				sess := gatedSession(d.sock)
+				r := runTUI(t, sess.Session, Options{Workspace: "ka"})
+				r.waitWithin(t, "both listed", daemonWait, func() bool {
+					return onLoop(r, func() bool {
+						return r.h.entered && r.h.rootOf("ka") != "" && r.h.rootOf("kd") != "" && r.h.wsListing == 0
+					})
+				})
+				r.openWith(t, "ka", "a.md", "")
+				r.openWith(t, "ka", "b.md", "0")
+				want := []string{"draft 0b\n"}
+				if in == "kd" {
+					r.openWith(t, "kd", "d.md", "")
+					want = append(want, "kd:d.md d\n")
 				}
-				onLoop(r, func() bool { core{r.h}.OpenRef("kc", "a.md"); r.h.save(); return true })
-				r.waitWithin(t, "its save", daemonWait, func() bool { b, _ := os.ReadFile(filepath.Join(mine, "a.md")); return string(b) == "7mine a\n" })
-				for p, want := range map[string]string{filepath.Join(mine, "b.md"): "mine b\n", filepath.Join(theirs, "a.md"): "theirs a\n", filepath.Join(theirs, "b.md"): "theirs b\n"} {
-					if b, _ := os.ReadFile(p); string(b) != want {
-						t.Errorf("%s holds %q, want %q", p, b, want)
-					}
+				other := anotherClient(t, d.sock)
+				sess.hush(t)
+				if _, err := other.Call(context.Background(), "workspace.remove", "ka"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := other.Call(context.Background(), "workspace.add", "ka", next); err != nil {
+					t.Fatal(err)
+				}
+				if listed {
+					r.lists(t)
+				}
+				sess.hear()
+				r.waitWithin(t, "the new one listed", daemonWait, func() bool {
+					return onLoop(r, func() bool { return r.h.rootOf("ka") == next && r.h.entered && r.h.wsListing == 0 })
+				})
+				if got := r.opened(); !slices.Equal(got, want) {
+					t.Errorf("open are %q, want %q", got, want)
 				}
 			})
 		}
@@ -669,4 +789,49 @@ func TestAListingAheadOfTheRename(t *testing.T) {
 	rename("kb", "kc", true)
 	r.waitWithin(t, "the listing's word", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.ws == "kc" }) })
 	g.open("sys.events")
+}
+
+// TestARenameNothingTellsOf: this window's own connection renames the workspace in use with no answer
+// that says so, as a script's call does: the log leaves it out as this window's own. The listing waits for
+// the log, once, and is then taken as it is.
+func TestARenameNothingTellsOf(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n")})
+	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 })
+	})
+	if _, err := r.h.session.Call(context.Background(), "workspace.rename", "ka", "kb"); err != nil {
+		t.Fatal(err)
+	}
+	r.lists(t)
+	r.waitWithin(t, "kb", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.ws == "kb" && r.h.entered && r.h.rootOf("ka") == "" && r.h.wsHeldList == nil })
+	})
+}
+
+// TestAWorkspaceDeletedHereLeavesNoFiles: a workspace that is not in use is deleted by this window: its
+// unsaved file is asked about first, and none of its files stays open.
+func TestAWorkspaceDeletedHereLeavesNoFiles(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n", "b.md", "b\n"), "kd": fileDir(t, "d.md", "d\n")})
+	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "ka"})
+	r.waitWithin(t, "both listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("kd") != "" && r.h.wsListing == 0 })
+	})
+	r.openWith(t, "ka", "a.md", "")
+	r.openWith(t, "ka", "b.md", "0")
+	r.openWith(t, "kd", "d.md", "")
+	onLoop(r, func() bool { r.h.removeWorkspaceConfirmed("ka"); return true })
+	r.s.WaitForText(t, "Discard")
+	if onLoop(r, func() bool { return r.h.rootOf("ka") == "" }) {
+		t.Fatal("deleted before the unsaved file was asked about")
+	}
+	r.keys(t, key('d'))
+	r.waitWithin(t, "ka deleted", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.rootOf("ka") == "" && r.h.wsListing == 0 })
+	})
+	if got := r.opened(); len(got) != 1 || got[0] != "kd:d.md d\n" {
+		t.Errorf("open are %q", got)
+	}
 }

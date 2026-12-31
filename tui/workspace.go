@@ -66,10 +66,14 @@ func (h *Host) loadWorkspaces() {
 			h.failed(h.tr("autodoc.notice.workspace.workspaces"), a.Err())
 			return
 		}
-		if h.entered && !h.evMissed && h.renameUnheard(a.Value) {
-			return
+		if gone := h.namesGone(a.Value); len(gone) > 0 {
+			if !h.evMissed && !h.evNone {
+				h.wsHeldList = a.Value // pollEvents ends the wait
+				return
+			}
+			h.settleGone(gone)
 		}
-		h.evMissed = false
+		h.evMissed, h.wsHeldList = false, nil
 		pick := -1
 		for i, w := range a.Value {
 			if w.state == "ready" && (pick < 0 || w.name == h.ws) {
@@ -105,12 +109,33 @@ func (h *Host) loadWorkspaces() {
 	})
 }
 
-// renameUnheard is whether list has the workspace in use under another name: its rename is not heard of
-// yet. It is not gone, as its name alone would have it, and its files are to follow it: the event log, or
-// the answer to this window's own rename, says so within the second, and has the workspaces listed again.
-func (h *Host) renameUnheard(list []wsInfo) bool {
-	at, ok := h.activeWorkspaceInfo()
-	return ok && at.id != 0 && slices.ContainsFunc(list, func(w wsInfo) bool { return w.id == at.id && w.name != at.name })
+// namesGone are the names of the workspaces listed now that are no longer theirs in list: renamed,
+// removed, or another's. A listing alone does not say which, or what a name's files are to follow, so it
+// waits until the event log, or the answer to this window's own change, has said it: each settles the
+// files, changes the rows, and has the workspaces listed again. So who has a name changes there alone,
+// whichever comes first. It is taken as it is when nothing more is to be heard: events missed (evMissed),
+// or no log (evNone).
+func (h *Host) namesGone(list []wsInfo) []string {
+	var out []string
+	for _, was := range h.workspaces.All() {
+		if was.id != 0 && !slices.ContainsFunc(list, func(w wsInfo) bool { return w.id == was.id && w.name == was.name }) {
+			out = append(out, was.name)
+		}
+	}
+	return out
+}
+
+// settleGone settles the files of the workspaces that had names, and drops their rows: a name may be
+// another's next.
+func (h *Host) settleGone(names []string) {
+	for _, n := range names {
+		h.keepDraftsOf(n)
+		h.wsRenames = append(h.wsRenames, wsRename{n, n}) // what was asked of it is asked again, by a name that may be another's
+		if n == h.ws {
+			h.entered = false // the listing enters the one that has the name now, if one does
+		}
+	}
+	h.showWorkspaceRows(slices.DeleteFunc(slices.Clone(h.workspaces.All()), func(w wsInfo) bool { return slices.Contains(names, w.name) }))
 }
 
 // showWorkspaceRows shows list in the picker and the manager, and the settings of the manager's
@@ -353,8 +378,8 @@ func (h *Host) startRemoveWorkspace(i int) {
 		No: h.tr("autodoc.question.workspace.no_keep_it"), Yes: h.tr("autodoc.question.workspace.yes_delete_it"), OnYes: func() { h.removeWorkspaceConfirmed(w.name) }})
 }
 
-// removeWorkspaceConfirmed deletes the workspace; when it is the one in use, unsaved changes are
-// asked about first, and another workspace, if any, is entered.
+// removeWorkspaceConfirmed deletes the workspace, asking first about unsaved changes to its files; when
+// it is the one in use, another workspace, if any, is entered.
 func (h *Host) removeWorkspaceConfirmed(name string) {
 	remove := func() {
 		do(h, func(ctx context.Context) error {
@@ -365,25 +390,21 @@ func (h *Host) removeWorkspaceConfirmed(name string) {
 				h.failed(h.trf("autodoc.notice.workspace.delete", name), err)
 				return
 			}
+			h.settleGone([]string{name}) // its buffers: each asked about first, so only Stay-free ones are left
 			if h.ws == name {
-				h.keepDraftOnLeave() // its buffers: each asked about first, so only Stay-free ones are left
-				h.ws, h.entered = "", false
+				h.ws = ""
 			}
 			h.notify(h.trf("autodoc.notice.workspace.deleted_workspace_its_files_stay", name))
 			h.loadWorkspaces()
 		})
 	}
-	if h.ws == name {
-		var its []*openBuffer
-		for _, b := range h.buffers {
-			if b.file.open && b.file.ws == name {
-				its = append(its, b)
-			}
+	var its []*openBuffer
+	for _, b := range h.buffers {
+		if b.file.open && b.file.ws == name {
+			its = append(its, b)
 		}
-		h.guardEach(its, h.askBefore("delete_workspace"), remove)
-		return
 	}
-	remove()
+	h.guardEach(its, h.askBefore("delete_workspace"), remove)
 }
 
 // noteTodoExcluded says once a session, for each workspace whose excludes keep a todo store out of

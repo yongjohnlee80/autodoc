@@ -905,11 +905,8 @@ func (h *Host) settingsTabMoved(i int) { h.settingsTab = i }
 func (h *Host) renameWorkspaceRow(name, to string) {
 	list := slices.Clone(h.workspaces.All())
 	if name != to && h.rootOf(name) != "" {
-		list = slices.DeleteFunc(list, func(w wsInfo) bool { return w.name == to })
-		h.keepDraftsOf(to)
-		if h.ws == to {
-			h.entered = false // the relisting enters the one that has the name now
-		}
+		h.settleGone([]string{to})
+		list = slices.Clone(h.workspaces.All())
 	}
 	for i := range list {
 		if list[i].name == name {

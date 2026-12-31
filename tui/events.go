@@ -37,14 +37,15 @@ type peerEvent struct {
 // followEvents starts following the log from where this connection's hello said it was.
 func (h *Host) followEvents() {
 	h.evCursor = h.session.EventsHead()
-	h.wsTook = nil
+	h.wsTook, h.wsHeldList = nil, nil
+	h.evMissed, h.evNone = true, false // what came before the hello is not heard of
 	h.pollEvents(h.session.Gen())
 }
 
 // pollEvents asks for the events after the cursor, applies them, and asks again: at once while
 // more wait, else a second later, while the connection gen lasts.
 func (h *Host) pollEvents(gen uint64) {
-	since := h.evCursor
+	since, waited := h.evCursor, h.wsHeldList != nil
 	type answer struct {
 		events []peerEvent
 		cursor int64
@@ -90,12 +91,24 @@ func (h *Host) pollEvents(gen uint64) {
 				h.loadGrants()
 			}
 		case errors.Is(a.err, errNoEventLog):
+			if h.evNone = true; h.wsHeldList != nil {
+				h.loadWorkspaces()
+			}
 			return // a server that keeps no event log: nothing to follow
 		case a.err != nil:
 			// a failed poll is retried; the cursor stays
 		default:
 			h.evCursor = a.cursor
 			h.applyEvents(a.events)
+			if waited && !a.more && h.wsHeldList != nil {
+				// all that was logged before this poll is heard: what the listing says and it does not is
+				// this window's own change, by a script say, which nothing else tells of
+				if len(h.namesGone(h.wsHeldList)) > 0 {
+					h.evMissed = true
+					h.loadWorkspaces()
+				}
+				h.wsHeldList = nil
+			}
 		}
 		if a.more && a.err == nil {
 			h.pollEvents(gen)
@@ -183,8 +196,8 @@ func (h *Host) applyEvents(events []peerEvent) {
 		case "workspace.removed":
 			// a removal logged before this window's own rename to that name, and heard of after it, is of
 			// the one that had the name before: that rename settled its files
-			if e.workspace == h.ws && h.wsTook[e.workspace] <= 0 {
-				h.keepDraftOnLeave()
+			if h.wsTook[e.workspace] <= 0 {
+				h.settleGone([]string{e.workspace})
 			}
 			notice = h.trf("autodoc.notice.events.workspace_was_removed", e.workspace, by)
 			relist = true
