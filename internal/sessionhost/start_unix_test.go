@@ -110,6 +110,9 @@ func TestStart(t *testing.T) {
 					t.Fatal("the socket is still there")
 				}
 			}
+			if _, err := os.Stat(logPath(l.StateDir, "abc1")); err == nil && name == "systemd" {
+				t.Error("an empty log is left")
+			}
 		})
 	}
 }

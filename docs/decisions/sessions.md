@@ -1,0 +1,63 @@
+# Session decisions
+
+A session is the agents and terminals somebody works with, kept together. These are the decisions
+behind the process that holds one, so that it can go on when the window is closed or crashes.
+
+The process is there and tested; the interface doesn't use it yet. Until it does, agents and
+terminals belong to the window, and end with it.
+
+## A session's terminals live in a process of their own
+
+Decided 2026-12-31. A window that ends, for whatever reason, took every agent with it, in the middle
+of what they did. So each session gets one process, `autodoc --session-host <id>`: the same binary,
+with no page, no index and no plugins. It holds the pseudo-terminals and their screens. A window
+attaches to it, shows them, and can go away.
+
+- **One process for each session,** not one for all: a crash, or running out of memory, stays in the
+  session where it happened. Where systemd runs, each process is in a scope of its own, since the
+  system may end a whole memory group at once, and a process started from a window is in the
+  window's. Where systemd doesn't answer, the process is started without one.
+- **It starts with a clean environment,** a short list of names. The window may have been started from
+  an agent's shell, and the process would keep that agent's credentials for days. A program's
+  environment comes with the plan to start it, and is the program's alone.
+- **It works in a folder of its own,** as Windows lets nobody delete a folder that a process works in.
+- **Its socket is this user's alone,** by `internal/ipc`, as the daemon's.
+- **It ends** when the user ends the session, with every program in it; and by itself when it holds
+  no program that runs and no window has been there for a while. Nothing else ends it: not a window
+  that goes, not a word it doesn't understand, not a moment without file handles.
+- **Nothing that a program printed is stored,** nor written to the log.
+
+In the code: `internal/sessionhost` (`start.go`, `host.go`), `internal/proctree` (`Apart`), `app/sessionhost.go`.
+
+## One window at a time has a session
+
+Decided 2026-12-31. Two windows of different sizes can't both show a program that draws the whole
+screen. So a session has one window. Another one is told that it is busy, and can take it over.
+
+- **A takeover asks the old window to let go,** and waits up to two seconds for its answer, so that
+  what it had begun is over. One that hangs is cut off, and the new window is told that it didn't answer.
+- **From the moment it is asked, nothing of the old window's reaches a program,** and it is sent no
+  more. What a window may do hangs on its connection, looked at when each order is taken, not on
+  something that it says about itself.
+- **A program started for a window that has just lost the session** is hung up again, and never was
+  the session's.
+
+In the code: `attach`, `release` and `holding` in `internal/sessionhost/host.go`.
+
+## What a window shows is the host's screen
+
+Decided 2026-12-31. The host reads every program always, watched or not, and keeps its screen. A
+window gets that screen once, and then the bytes that follow it.
+
+- **The cut is between two bytes:** the screen and the feed to the window change under one lock, so no
+  byte is missing or there twice. A new size goes the same way, in its place among the output.
+- **The host answers a program's questions** about its terminal, once, with a window or without.
+- **A slow window holds up nobody.** What waits for it is bounded. Past that it is given up for the
+  screen as it is when the window can take it.
+- **One terminal holds up no other.** Terminals are sent in turn. Drawing a long scrollback, or
+  breaking its lines anew, takes a while: each terminal has a worker for that, and nothing that
+  belongs to all of them waits for it. Before, with four programs that print without rest and a
+  screen drawn anew five times a second, a key took 0.4 s to come back; now it takes 2 ms.
+- **What is typed waits in a queue for each program,** so that one that doesn't read holds up nobody.
+
+In the code: `held`, `errands`, `feed` and `inputQueue` in `internal/sessionhost/terminal.go`, `sender.go`.

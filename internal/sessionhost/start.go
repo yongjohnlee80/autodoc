@@ -70,7 +70,11 @@ func Run(ctx context.Context, stateDir string, o Options, ready io.WriteCloser) 
 		_ = ln.Close()
 		return fmt.Errorf("nobody waits for this host: %w", err)
 	}
-	return h.Serve(ln)
+	err = h.Serve(ln)
+	if s, serr := os.Stat(logPath(stateDir, o.Session)); serr == nil && s.Size() == 0 {
+		_ = os.Remove(logPath(stateDir, o.Session)) // it had nothing to say
+	}
+	return err
 }
 
 // Launch is a host to start.
