@@ -961,6 +961,7 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 	}
 	b.saving = true
 	b.saves++
+	nth := b.saves
 	settled := func() {
 		b.saving = false
 		if b.recheck {
@@ -1013,7 +1014,7 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 			// text over the same version, once this one is settled and the name it has now is known.
 			held.again(func() {
 				h.p.Post(func() {
-					if tk.Current() {
+					if tk.Current() && b.saves == nth { // saved again while this one waited: that is the one to send
 						h.writeAs(who, b, content, want, after)
 					}
 				})
