@@ -133,6 +133,7 @@ the code ever disagree, the code is right and the page is fixed.
 - [What is kept of a session](sessions.md#what-is-kept-of-a-session)
 - [At the start, and at the end](sessions.md#at-the-start-and-at-the-end)
 - [The list of sessions](sessions.md#the-list-of-sessions)
+- [What is open in a session](sessions.md#what-is-open-in-a-session)
 
 ## [AutoCode](autocode.md)
 

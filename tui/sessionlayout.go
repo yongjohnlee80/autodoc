@@ -81,6 +81,9 @@ func (h *Host) layOut() {
 		if a.Err() == nil && a.Value != "" && json.Unmarshal([]byte(a.Value), &l) == nil { // a new session has none
 			h.openLayout(l, from.agents)
 		}
+		if from.id != h.work.id {
+			a.Value = "" // it is another's: this session has none yet
+		}
 		h.keepLayout(a.Value)
 	})
 }
@@ -88,13 +91,15 @@ func (h *Host) layOut() {
 // openLayout opens l's files beside what is open already, and starts its agents.
 func (h *Host) openLayout(l sessionLayout, starts bool) {
 	var shown *openBuffer
+	loading := map[*openBuffer]bool{}
 	for i, f := range l.Files {
 		ref := feature.FileRef{WS: h.wsNow(f.WS), Path: f.Path}
 		b := h.bufferOf(ref)
 		if b == nil {
-			if b = h.active; b == nil || b.file.open || b.file.dirty || h.core.Value() != "" {
+			if b = h.active; b == nil || loading[b] || b.file.open || b.file.dirty || h.core.Value() != "" {
 				b = h.newBuffer()
 			}
+			loading[b] = true // its file is not there yet
 			b.file.raw = f.Raw
 			h.activate(b)
 			h.loadInto(b, ref.WS, ref.Path, nil, f.Raw, nil)
@@ -124,7 +129,7 @@ func (h *Host) openLayout(l sessionLayout, starts bool) {
 
 // keepLayout has the daemon keep what is open whenever it changed; kept is what it has.
 func (h *Host) keepLayout(kept string) {
-	core{h}.After(layoutEvery, func() {
+	core{h}.After(h.layoutEvery, func() {
 		if h.work.goesOn() || h.work.ends() {
 			return
 		}

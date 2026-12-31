@@ -284,13 +284,14 @@ type Host struct {
 	// restart under way that relaunches once the new backend answers, and a quit that relaunches
 	installRecord        func() (install.Record, bool, error)
 	relaunchAfterRestart bool
-	sessionList          *sessionList // Go › Sessions (sessionlist.go)
-	nextSession          string       // the session to relaunch in, chosen in the list (sessionlist.go)
-	layoutAsked          bool         // the session's layout was asked for (sessionlayout.go)
-	nextFrom             sessionFrom  // what a relaunch opens anew, for a session that is over
-	sessionName          string       // this window's session's, in the status line
-	sessionDir           string       // Options.sessionDir
-	relaunching          atomic.Bool  // set on the loop; read after it has stopped (Run, tests)
+	sessionList          *sessionList  // Go › Sessions (sessionlist.go)
+	nextSession          string        // the session to relaunch in, chosen in the list (sessionlist.go)
+	layoutEvery          time.Duration // layoutEvery; a test's is shorter
+	layoutAsked          bool          // the session's layout was asked for (sessionlayout.go)
+	nextFrom             sessionFrom   // what a relaunch opens anew, for a session that is over
+	sessionName          string        // this window's session's, in the status line
+	sessionDir           string        // Options.sessionDir
+	relaunching          atomic.Bool   // set on the loop; read after it has stopped (Run, tests)
 	remember             func(name string)
 	installed            func() (string, error) // Options.Installed
 	browser              func(context.Context, string) error
@@ -633,6 +634,7 @@ func newHost(session *Session, opt Options) *Host {
 		OnTodoFiles: h.todoFilesChanged,
 	}
 	h.sessionDir = opt.sessionDir
+	h.layoutEvery = layoutEvery
 	if h.work = opt.work; h.work != nil { // the agents live in a session's own process (worksession.go)
 		h.seams.agentHosted, h.terminals.work = h.work.run, h.work
 		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }

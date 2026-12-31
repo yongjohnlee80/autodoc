@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/core/crew/crewtest"
 	"github.com/yongjohnlee80/autodoc/core/module"
 	"github.com/yongjohnlee80/autodoc/core/store"
 	"github.com/yongjohnlee80/autodoc/core/worksession"
@@ -107,4 +109,49 @@ func TestTheListOfSessions(t *testing.T) {
 	if err := r.h.relaunched(); !errors.As(err, &in) || in.Session != "aaaa" || !errors.Is(err, ErrRelaunch) {
 		t.Errorf("it is to start again as %v", err)
 	}
+}
+
+// TestWhatIsOpenIsKeptWithItsSession: a new session made from one that is over opens all its files, each
+// in a buffer of its own, shows the one that was shown, and keeps them as its own from then on.
+func TestWhatIsOpenIsKeptWithItsSession(t *testing.T) {
+	db, err := openDaemonStoreAt(t, filepath.Join(t.TempDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	put := func(id string) {
+		w := store.WorkSession{ID: id, Product: agents.HostProduct, Name: id, Workspace: "kb", Scope: "autodoc:session-" + id, Proc: "1:1", Created: 1, LastAttached: 1}
+		if _, err := db.ReportWorkSession(context.Background(), w, []store.WorkEvent{{No: 1, At: 1, What: store.WorkMade}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const was = `{"files":[{"ws":"kb","path":"a.md"},{"ws":"kb","path":"b.md"},{"ws":"kb","path":"c.md"}],"shown":1,"agents":["nobody"]}`
+	put("before")
+	put("trial") // the window's own (heldSession)
+	if err := db.LayWorkSession(context.Background(), "before", was); err != nil {
+		t.Fatal(err)
+	}
+	sock := make(chan string, 1)
+	session, _ := heldSession(t, sock)
+	work := session()
+	work.from = sessionFrom{id: "before", agents: true}
+	m := crew.New(crewtest.NewMem(time.Now))
+	d, r, _ := runSetupTUIOn(t, agentsFolder(t), nil, "", nil, Options{seams: seamsWithEnv(t, nil, "PATH="+programsPath()), work: work},
+		map[string][]string{"kb": {"a.md", "text a\n", "b.md", "text b\n", "c.md", "text c\n"}},
+		daemonOpts{crew: m, ids: true, modules: []module.Module{worksession.New(db, func(string) bool { return false })}})
+	onLoop(r, func() bool { r.h.layoutEvery = 20 * time.Millisecond; return true })
+	sock <- d.sock
+	r.waitWithin(t, "all its files, the shown one shown", daemonWait, func() (ok bool) {
+		onLoop(r, func() bool {
+			l := r.h.layout()
+			ok = len(l.Files) == 3 && l.Shown == 1 && r.h.file.path == "b.md" && strings.Contains(r.h.core.Value(), "text b")
+			return true
+		})
+		return ok
+	})
+	r.waitWithin(t, "that an agent without a profile isn't started", daemonWait, func() bool { return strings.Contains(r.s.String(), "nobody has no agent profile") })
+	r.waitWithin(t, "its own layout", daemonWait, func() bool {
+		w, _, err := db.WorkSession(context.Background(), "trial")
+		return err == nil && strings.Contains(w.Layout, "c.md") && !strings.Contains(w.Layout, "nobody")
+	})
 }
