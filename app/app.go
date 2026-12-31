@@ -353,7 +353,7 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 			return serveExit(stderr, runServe(ctx, *configPath, stderr, b, prof.p, level), prof)
 		}},
 		{flag: "session-host", run: func(string) int {
-			ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+			ctx, stop := hostSignals(ctx)
 			defer stop()
 			if err := runSessionHost(ctx, *configPath, *session, *sessionScope, *sessionAgents); err != nil {
 				return failed(err, 1)
@@ -457,6 +457,11 @@ func configFrom(flag string, env procenv.Env) string {
 // for the next start. Not SIGINT: the terminal's own keys (ctrl-c among them) are the TUI's.
 func uiSignals(ctx context.Context) (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGHUP)
+}
+
+// hostSignals ends ctx when a session's process is told to end.
+func hostSignals(ctx context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 }
 
 // uiMode is --ui and --gui.

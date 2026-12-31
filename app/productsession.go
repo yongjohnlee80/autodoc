@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 	"github.com/yongjohnlee80/autodoc/internal/client"
@@ -37,7 +35,7 @@ func ProductSession(ctx context.Context, name string, args []string, stderr io.W
 		fmt.Fprintf(stderr, "%s: %s is how %s starts a session's process itself\n", name, tui.SessionHostFlag, name)
 		return 2, true
 	}
-	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	ctx, stop := hostSignals(ctx)
 	defer stop()
 	s := client.NewSession("", nil).As(name + "-session").UseFinder(tui.FindDaemon(*bin, *config))
 	defer s.Close()
