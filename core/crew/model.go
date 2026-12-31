@@ -109,6 +109,7 @@ const (
 // Scope states, host and session end reasons, and profile statuses.
 const (
 	ScopeLive     = "live"
+	ScopeKept     = "kept" // live, and its owner's until it lets go, dies or the user says so: time never frees it
 	ScopeAdopting = "adopting"
 	ScopeGone     = "gone"
 
@@ -117,6 +118,7 @@ const (
 	EndedReclaim     = "reclaim"
 	EndedAdopted     = "adopted"
 	EndedStartFailed = "start_failed"
+	EndedLetGo       = "let_go" // the user let the kept scope go
 
 	ProfileActive = "active"
 	ProfileMerged = "merged"

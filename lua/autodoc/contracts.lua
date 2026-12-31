@@ -2,7 +2,7 @@
 -- go generate ./rpc (internal/contractsgen). Do not edit; autodoc --contracts prints the same.
 -- autodoc.contract binds them as functions; the plugin and the binary ship from one commit.
 return {
-  protocol = 57,
+  protocol = 58,
   min_protocol = 12,
   verbs = {
     ["crew.access"] = {
@@ -60,10 +60,11 @@ return {
       params = {
         { name = "scope", type = "string" },
         { name = "run", type = "string" },
-        { name = "proc", type = "string", optional = true }
+        { name = "proc", type = "string", optional = true },
+        { name = "keep", type = "bool", optional = true }
       },
       result = "{epoch}",
-      doc = "Claim or reattach a scope with the process's run token. Idempotent.",
+      doc = "Claim or reattach a scope with the process's run token, and keep it when asked. Idempotent.",
     },
     ["crew.discard"] = {
       since = 37, scope = "local-peer", audience = "user",
@@ -107,6 +108,21 @@ return {
       },
       result = "{markdown, protocol}",
       doc = "The crew and mail procedure for a CLI kind, for a host's agent guide: in the form its mail mode reads (mail_via), its kind's when absent.",
+    },
+    ["crew.kept"] = {
+      since = 58, scope = "local-peer", audience = "user",
+      params = {},
+      result = "[{scope, epoch, presence, agents}]",
+      doc = "The scopes that hosts keep, there or not, each with its epoch for crew.let_go.",
+    },
+    ["crew.let_go"] = {
+      since = 58, scope = "local-peer", audience = "user",
+      params = {
+        { name = "scope", type = "string" },
+        { name = "epoch", type = "int" }
+      },
+      result = "{}",
+      doc = "Take a kept scope from its host after the user agreed: its sessions end, and its host is fenced. For the user's own surfaces: an agent never calls it.",
     },
     ["crew.list"] = {
       since = 37, scope = "global", audience = "agent",
@@ -1300,7 +1316,7 @@ return {
     { code = -32075, name = "todos.exists", next = "pick another id, or another move_store target" },
     { code = -32076, name = "todos.not_writable", next = "todos.register the project's root, or todos.set_dir" },
     { code = -32077, name = "todos.unclaimed", next = "todos.claim it to write it again" },
-    { code = -32090, name = "crew.scope_busy", next = "wait for its lease to lapse, or crew.takeover after the user agrees" },
+    { code = -32090, name = "crew.scope_busy", next = "wait for its lease to lapse, or crew.takeover after the user agrees; a kept one the user lets go (crew.let_go)" },
     { code = -32091, name = "crew.stale_epoch", next = "claim the scope again; this owner was fenced" },
     { code = -32092, name = "crew.codename_busy", next = "offer the user to take it over, or pick another codename" },
     { code = -32093, name = "crew.instance_reused", next = "register a new instance" },

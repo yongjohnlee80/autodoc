@@ -79,14 +79,7 @@ func (m *Manager) List(ctx context.Context) ([]Entry, error) {
 				if err != nil {
 					return err
 				}
-				switch {
-				case now.UnixNano()-h.Renewed <= int64(leaseTTL):
-					e.Presence = PresenceLive
-				case now.Sub(m.started) < leaseTTL:
-					e.Presence = PresenceReconnecting
-				default:
-					e.Presence = PresenceOffline
-				}
+				e.Presence = m.presence(h, now)
 				if e.Reachable, e.Why, err = m.reachability(tx, s, now); err != nil {
 					return err
 				}
@@ -112,6 +105,17 @@ func (m *Manager) List(ctx context.Context) ([]Entry, error) {
 		return nil
 	})
 	return out, err
+}
+
+// presence is h's lease as crew.list says it.
+func (m *Manager) presence(h Host, now time.Time) string {
+	switch {
+	case now.UnixNano()-h.Renewed <= int64(leaseTTL):
+		return PresenceLive
+	case now.Sub(m.started) < leaseTTL:
+		return PresenceReconnecting
+	}
+	return PresenceOffline
 }
 
 // Reachable reports whether profile's live session can be woken now, in tx: crew.list's reachable,
