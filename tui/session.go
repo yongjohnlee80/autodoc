@@ -183,17 +183,17 @@ func (h *Host) bounded(ctx context.Context, method string, params []any) ([]any,
 
 // failed shows a failed call on the status line. One that found no workspace by a name may only have used a
 // name that has moved, which the window has not heard of: the workspaces are listed first, and it is told
-// when their names are as they were, so nothing else explains it. Meanwhile, and for one that fails while
-// they are being listed, nothing is said: what follows the page asks again by the name there is.
+// when their names are as they were, so nothing else explains it. That a listing before it explained nothing
+// says nothing of this one: the name may have moved since. Meanwhile, and for one that fails while they are
+// being listed, nothing is said: what follows the page asks again by the name there is.
 func (h *Host) failed(what string, err error) {
 	tell := func() { h.notify(h.trf("autodoc.notice.session.text", what, feature.WireMessage(err))) }
 	switch names := wsNames(h.workspaces.All()); {
-	case feature.Code(err) != rpc.CodeNoSuchWorkspace, names == h.wsExplainNothing:
+	case feature.Code(err) != rpc.CodeNoSuchWorkspace:
 		tell()
 	case !h.wsUnsettled:
 		h.wsWaits = append(h.wsWaits, func() {
 			if wsNames(h.workspaces.All()) == names {
-				h.wsExplainNothing = names // told at once from here on, and nothing listed for it again
 				tell()
 			}
 		})

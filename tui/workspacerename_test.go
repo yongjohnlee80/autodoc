@@ -1542,8 +1542,8 @@ func TestAFilesListingIsWordOfARename(t *testing.T) {
 }
 
 // TestAFailureByAMovedNameIsNotTold: a request of the page's fails, since nobody has the name of its workspace.
-// The workspaces are listed: one was renamed, so nothing is said. With the names as they were, it is told,
-// and again when it happens again, with nothing more listed for it.
+// The workspaces are listed: one was renamed, so nothing is said. With the names as they were it is told, each
+// time after one listing. And that says nothing of a later one: when a name has moved since, it is not told.
 func TestAFailureByAMovedNameIsNotTold(t *testing.T) {
 	t.Parallel()
 	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n")})
@@ -1575,9 +1575,17 @@ func TestAFailureByAMovedNameIsNotTold(t *testing.T) {
 	was := listed.Load()
 	fail("again")
 	r.waitNoticed(t, "again: no such workspace")
-	if n := listed.Load(); n != was {
-		t.Errorf("listed %d times more for a failure the names do not explain", n-was)
+	if n := listed.Load(); n != was+1 {
+		t.Errorf("listed %d times for one failure, want once", n-was)
 	}
+	if _, err := anotherClient(t, d.sock).Call(context.Background(), "workspace.rename", "kb", "kc"); err != nil {
+		t.Fatal(err)
+	}
+	fail("moved since")
+	r.waitWithin(t, "kc, and the names settled", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.ws == "kc" && !r.h.wsUnsettled && r.h.wsListing == 0 })
+	})
+	r.saidNoneOf(t, "moved since")
 }
 
 // TestARefusalThatStaysIsAFailure: the daemon refuses a workspace that it lists as it was, each time: the
