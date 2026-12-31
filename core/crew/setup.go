@@ -532,14 +532,22 @@ func cliHelp(program string, env map[string]string, dir string) ([]byte, error) 
 	cmd := exec.CommandContext(ctx, bin, "--help")
 	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, environ, cliProbeWaitDelay // a child holding its output is cut off too
 	out, err := cmd.Output()
+	if ctx.Err() != nil { // killed: how it ended (on Windows, "exit status 1") says nothing of it
+		return nil, fmt.Errorf("%s --help gave no answer within %v", bin, cliProbeTimeout)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s --help: %w", bin, err)
 	}
 	return out, nil
 }
 
-// cliProbeTimeout bounds cliHelp's run of the CLI (a mise shim runs mise first).
-var cliProbeTimeout = 5 * time.Second
+// cliProbeTimeout bounds cliHelp's run of the CLI. A mise shim runs mise first, and Windows looks through a
+// program it has not run before (seen past 5 s on a busy machine). A host's own limit on the whole setup is
+// longer, or it ends this run without its reason (tui/agents, crewSetupTimeout).
+var cliProbeTimeout = CLIProbeMost
+
+// CLIProbeMost is the longest cliHelp waits.
+const CLIProbeMost = 15 * time.Second
 
 // cliProbeWaitDelay is how long cliHelp's run waits, once the CLI has exited or been
 // killed, for a child still holding its output: short, so a run never takes much past
