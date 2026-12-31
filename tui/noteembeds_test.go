@@ -174,14 +174,14 @@ func TestAFileOfCodeIsNeverLaidOutAsMarkdown(t *testing.T) {
 		return onLoop(r, func() (n int) {
 			p := r.h.notePage()
 			p.md.Embeds = func(string) (string, bool) { n++; return "", false }
-			r.h.show(r.h.active, r.h.ws, path, text, "1", false)
+			r.h.show(r.h.active, r.h.ws, path, text, "1", strings.HasSuffix(path, ".html")) // its own bytes
 			return n
 		})
 	}
 	if n := asked("other.md"); n == 0 {
 		t.Fatal("the renderer was asked for nothing of a note: this test would show nothing")
 	}
-	for _, path := range []string{"x.go", "x.yaml", "x.txt"} {
+	for _, path := range []string{"x.go", "x.yaml", "x.txt", "x.csv", "x.html"} {
 		if n := asked(path); n != 0 {
 			t.Errorf("%s was laid out as Markdown, asked for %d embedded files", path, n)
 		}
