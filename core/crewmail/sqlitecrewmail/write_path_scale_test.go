@@ -157,10 +157,10 @@ func TestTheWritePathReadsWhatIsDueNotTheHistory(t *testing.T) {
 		if _, err := tx.BoundTo(live[3].Session); err != nil {
 			return err
 		}
-		if _, err := tx.FallbackDue(now, now, 100); err != nil {
+		if _, err := tx.FallbackDue(now, now, now, 100); err != nil {
 			return err
 		}
-		if _, _, err := tx.NextFallbackAt(int64(time.Minute), int64(10*time.Minute)); err != nil {
+		if _, _, err := tx.NextFallbackAt(int64(time.Minute), int64(10*time.Minute), int64(30*time.Minute)); err != nil {
 			return err
 		}
 		if js, err := tx.FallbackOffers(scope, now, 50); err != nil || len(js) != 1 || js[0].ID != "j-open" {

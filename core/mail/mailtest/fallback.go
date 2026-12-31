@@ -177,8 +177,8 @@ func (r *fbRig) told(kind string) int {
 
 // A delivery falls back at 30 s after its send when its recipient's session is unreachable (no
 // endpoint), not a nanosecond before; one whose session is reachable, at fallbackWindow (10 min),
-// not when its first ring goes unanswered (2 min). Falling back withdraws it (WhyFallback), opens one
-// job, and tells the user once.
+// not when its first ring goes unanswered (2 min). Falling back opens one job, a notice, tells the
+// user once, and leaves the delivery queued: the agent's receive has it.
 func testAFallbackIsDueAtItsBoundaries(t *testing.T, h Harness) {
 	r := newFallbackRig(t, h)
 	r.poll() // the host takes fallbacks
@@ -192,12 +192,8 @@ func testAFallbackIsDueAtItsBoundaries(t *testing.T, h Harness) {
 	if len(got) != 1 || got[0].Job.Delivery != d.ID || got[0].Job.Tries != 0 || got[0].Codename != "gold" || got[0].Message.Body != "b" || got[0].From != "user" {
 		t.Fatalf("unreachable, at 30 s: %+v, want gold's one job", got)
 	}
-	if w := r.delivery(d.ID); w.State != mail.Withdrawn || w.Why != mail.WhyFallback {
-		t.Fatalf("the delivery fallen back: %+v, want withdrawn (fallback)", w)
-	}
-	// its recipient's show of it, by its delivery id (never leased, so no lease): it has ended
-	if _, err := r.mm.Show(r.ctx, r.credential, d.ID, ""); !errors.Is(err, mail.ErrEnded) {
-		t.Fatalf("gold's show of its delivery fallen back: %v, want ended", err)
+	if w := r.delivery(d.ID); w.State != mail.Queued || w.Why != "" || w.Attempts != 0 {
+		t.Fatalf("the delivery noticed: %+v, want it queued as it was", w)
 	}
 	if r.told(mail.ChangeFallback) != 1 {
 		t.Fatalf("the user was told %d times, want once", r.told(mail.ChangeFallback))
@@ -205,6 +201,7 @@ func testAFallbackIsDueAtItsBoundaries(t *testing.T, h Harness) {
 	if err := r.mm.FallbackDone(r.ctx, "autodoc:w", r.run, r.epoch, got[0].Job.ID, got[0].Job.Lease, mail.FallbackDelivered); err != nil {
 		t.Fatal(err)
 	}
+	r.receives(d.ID)
 
 	r.reachable()
 	d2 := r.send()
@@ -585,11 +582,17 @@ func (r *fbRig) send2(epoch int64) mail.Delivery {
 	return sent.Deliveries[0]
 }
 
-// A receive and a fallback at the same instant leave exactly one outcome: the agent has the
-// delivery, or its host has the job.
+// A receive and a fallback at the same instant: an agent that reads its own mail has the delivery
+// whichever came first, its host at most a notice of it; one that can't has it once, received or
+// typed by its host.
 func testAReceiveRacingAFallbackLeavesOneOutcome(t *testing.T, h Harness) {
-	for range 8 {
-		r := newFallbackRig(t, h)
+	for i := range 16 {
+		reads := i%2 == 0
+		kind := crew.KindCodex
+		if !reads {
+			kind = kindWithNoMail
+		}
+		r := newKindFallbackRig(t, h, kind)
 		r.poll()
 		d := r.send()
 		r.clock.Advance(30 * time.Second)
@@ -603,6 +606,12 @@ func testAReceiveRacingAFallbackLeavesOneOutcome(t *testing.T, h Harness) {
 		wg.Wait()
 		if rerr != nil || ferr != nil {
 			t.Fatal(rerr, ferr)
+		}
+		if reads {
+			if len(got.Items) != 1 || got.Items[0].Delivery.ID != d.ID || len(offers) > 1 {
+				t.Fatalf("the race: received %+v, offered %+v; want the delivery received (%s)", got.Items, offers, d.ID)
+			}
+			continue
 		}
 		if (len(got.Items) == 1) == (len(offers) == 1) || len(got.Items)+len(offers) != 1 {
 			t.Fatalf("the race: received %+v, offered %+v; want exactly one of them (delivery %s)", got.Items, offers, d.ID)
@@ -681,6 +690,7 @@ func testAJobIsLeasedReofferedAndReportedOnce(t *testing.T, h Harness) {
 	if got := r.poll(); len(got) != 0 {
 		t.Fatalf("a done job offered again: %+v", got)
 	}
+	r.receives(d.ID)
 	r.send()
 	r.clock.Advance(30 * time.Second)
 	third := r.poll()
@@ -709,9 +719,10 @@ func testTheUsersUnrungSendIsAJobOfAHostThatTakesThem(t *testing.T, h Harness) {
 	}
 	d := r.delivery(sent.Deliveries[0].ID)
 	jobs := r.st.Inspect.Jobs()
-	if d.State != mail.Withdrawn || d.Why != mail.WhyFallback || len(jobs) != 1 || jobs[0].Delivery != d.ID {
-		t.Fatalf("the unrung send: %+v, jobs %+v; want its host's one job", d, jobs)
+	if d.State != mail.Queued || len(jobs) != 1 || jobs[0].Delivery != d.ID {
+		t.Fatalf("the unrung send: %+v, jobs %+v; want it queued, its host's one notice made", d, jobs)
 	}
+	r.receives(d.ID)
 
 	// a fresh rig: the failed ring above leaves gold in its backoff, where no ring calls the waker
 	r2 := newFallbackRig(t, h)
@@ -743,7 +754,7 @@ func testTheFeedReadsAJobAndItsHost(t *testing.T, h Harness) {
 	}
 	v, err := r.mm.Fallback(r.ctx, jobs[0].ID)
 	if err != nil || v.Job.State != mail.JobOpen || v.Codename != "gold" || v.Scope != "autodoc:w" || v.From != "user" ||
-		!strings.Contains(v.Text, "b") || !strings.Contains(v.Text, "user") || !v.HostPresent {
+		v.Text != crew.WakeNotice || !v.HostPresent {
 		t.Fatalf("an open job, its host renewing: %+v %v", v, err)
 	}
 	r.clock.Advance(2 * time.Minute) // the host's lease (90 s) lapses unrenewed
@@ -767,4 +778,174 @@ func testTheFeedReadsAJobAndItsHost(t *testing.T, h Harness) {
 	if _, err := r.mm.Fallback(r.ctx, "no-such-job"); !errors.Is(err, mail.ErrNoJob) {
 		t.Fatalf("no such job: %v, want ErrNoJob", err)
 	}
+}
+
+// kindWithNoMail is a kind the crew gives no way to read its mail: a host's own generic agent.
+const kindWithNoMail = "generic"
+
+// receives is gold's receive, which must answer exactly the deliveries ids, in order.
+func (r *fbRig) receives(ids ...string) {
+	r.t.Helper()
+	got, err := r.mm.Receive(r.ctx, r.credential)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	var have []string
+	for _, it := range got.Items {
+		have = append(have, it.Delivery.ID)
+	}
+	if !slices.Equal(have, ids) {
+		r.t.Fatalf("gold received %v, want %v", have, ids)
+	}
+}
+
+func (r *fbRig) done(o mail.Offer, outcome mail.FallbackOutcome) {
+	r.t.Helper()
+	if err := r.mm.FallbackDone(r.ctx, "autodoc:w", r.run, r.epoch, o.Job.ID, o.Job.Lease, outcome); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// An agent that reads its own mail is typed one notice, however many messages wait: a fixed line in
+// the way it reads its mail, with nothing of theirs. Whatever the host says came of it, every
+// message is still there to receive.
+func testAHostTypesOneNoticeAndTheMailStays(t *testing.T, h Harness) {
+	for _, outcome := range []mail.FallbackOutcome{mail.FallbackDelivered, mail.FallbackTypedNotSent, mail.FallbackUnknown} {
+		for _, kind := range []string{crew.KindCodex, crew.KindAgy, crew.KindOpenCode, crew.KindJunie} {
+			r := newKindFallbackRig(t, h, kind)
+			r.poll()
+			a, b, c := r.send(), r.send(), r.send()
+			r.clock.Advance(30 * time.Second)
+			got := r.poll()
+			want := crew.NoticeFor(crew.MailViaOf(kind), nil, false)
+			if len(got) != 1 || got[0].Job.Delivery != a.ID || got[0].Text != want {
+				t.Fatalf("%s: three messages due: offered %+v, want one notice, %q", kind, got, want)
+			}
+			r.done(got[0], outcome)
+			r.clock.Advance(time.Minute)
+			if again := r.poll(); len(again) != 0 || r.told(mail.ChangeFallback) != 1 {
+				t.Fatalf("%s, %s: a minute on: offered %+v, told %d; want no second notice", kind, outcome, again, r.told(mail.ChangeFallback))
+			}
+			r.receives(a.ID, b.ID, c.ID)
+		}
+	}
+
+	// a session that says it reads its mail another way than its kind's is told of that way
+	r := newFallbackRig(t, h)
+	secret := strings.Repeat("m", 40)
+	reg, err := r.cm.Register(r.ctx, crew.Registration{Scope: "autodoc:w", Run: r.run, Epoch: r.epoch, Codename: "gold",
+		Kind: r.kind, Workspace: "w", Instance: "i2", Secret: secret, MailVia: "mcp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.session, r.credential = reg.Session, reg.Session+"."+secret
+	r.poll()
+	r.send()
+	r.clock.Advance(30 * time.Second)
+	if got := r.poll(); len(got) != 1 || got[0].Text != crew.WakeNoticeMCP {
+		t.Fatalf("a Codex that reads its mail over MCP: offered %+v, want %q", got, crew.WakeNoticeMCP)
+	}
+}
+
+// A notice stands until the agent received what it told of, or for mail.NoticeAgain: then the next
+// message waiting has a notice of its own, and the scheduler's deadline is that instant, no
+// earlier. Received, it stands no longer: the next message's notice is due at its own time.
+func testANoticeStandsUntilItsMailIsReceived(t *testing.T, h Harness) {
+	r := newFallbackRig(t, h)
+	r.poll()
+	a, b := r.send(), r.send()
+	r.clock.Advance(30 * time.Second)
+	first := r.poll()
+	if len(first) != 1 || first[0].Job.Delivery != a.ID {
+		t.Fatalf("offered %+v, want a's notice", first)
+	}
+	r.clock.Advance(20 * time.Second) // the host holds the job: no other is due, nor a deadline of one passed
+	if got := r.poll(); len(got) != 0 {
+		t.Fatalf("the notice taken, not reported: offered %+v, want nothing", got)
+	}
+	if at, has := r.nextDeadline(); has && at <= r.clock.Now().UnixNano() {
+		t.Fatalf("the notice taken, not reported: the next deadline %v ago, which the scheduler's timer would spin on", time.Duration(r.clock.Now().UnixNano()-at))
+	}
+	r.done(first[0], mail.FallbackTypedNotSent)
+	ended := r.clock.Now()
+	if at, has := r.nextDeadline(); !has || at != ended.Add(mail.NoticeAgain).UnixNano() {
+		t.Fatalf("the next deadline %v after the notice ended (has %v), want %v", time.Duration(at-ended.UnixNano()), has, mail.NoticeAgain)
+	}
+	r.clock.Advance(mail.NoticeAgain - time.Nanosecond)
+	if got := r.poll(); len(got) != 0 {
+		t.Fatalf("NoticeAgain less 1 ns on: offered %+v, want nothing yet", got)
+	}
+	r.clock.Advance(time.Nanosecond)
+	second := r.poll()
+	if len(second) != 1 || second[0].Job.Delivery != b.ID {
+		t.Fatalf("NoticeAgain on, still not received: offered %+v, want b's notice", second)
+	}
+	r.done(second[0], mail.FallbackDelivered)
+	r.receives(a.ID, b.ID)
+	c := r.send()
+	r.clock.Advance(30 * time.Second)
+	if got := r.poll(); len(got) != 1 || got[0].Job.Delivery != c.ID {
+		t.Fatalf("after the receive, a new message due: offered %+v, want its notice at once", got)
+	}
+}
+
+// A notice its host never took is ended, not typed, once its mail was received: the host asks and is
+// offered nothing, the job is done, and the user's feed hears that its wait is over. More than one
+// batch of them ends in one ask.
+func testANoticeOfReceivedMailIsNotTyped(t *testing.T, h Harness) {
+	r := newFallbackRig(t, h)
+	r.poll()
+	const rounds = 10
+	for range rounds {
+		d := r.send()
+		r.clock.Advance(30 * time.Second)
+		r.sweep() // its host is away
+		r.receives(d.ID)
+		if err := r.st.Mail.Write(r.ctx, func(tx mail.Tx) error { // handled
+			cur, _, err := tx.DeliveryOf(d.Message, d.Recipient)
+			if err != nil {
+				return err
+			}
+			now := tx.Now().UnixNano()
+			cur.State, cur.Lease, cur.LeaseUntil, cur.DoneAt = mail.Acked, "", nil, &now
+			return tx.PutDelivery(cur)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := r.poll(); len(got) != 0 {
+		t.Fatalf("the notices of received mail: offered %+v, want none", got)
+	}
+	jobs := r.st.Inspect.Jobs()
+	if len(jobs) != rounds || r.told(mail.ChangeFallbackDone) != rounds {
+		t.Fatalf("%d jobs, the end of %d told; want %d of each", len(jobs), r.told(mail.ChangeFallbackDone), rounds)
+	}
+	for _, j := range jobs {
+		if j.State != mail.JobDone || j.DoneAt == nil || j.Lease != "" {
+			t.Fatalf("a notice of received mail: %+v, want it done", j)
+		}
+	}
+}
+
+// An agent the crew gives no way to read its mail has the message itself typed, once: each delivery
+// is withdrawn as its job opens, and no receive has it after.
+func testAnAgentThatCantReceiveIsTypedTheMessage(t *testing.T, h Harness) {
+	r := newKindFallbackRig(t, h, kindWithNoMail)
+	r.poll()
+	a, _ := r.send(), r.send()
+	r.clock.Advance(30 * time.Second)
+	got := r.poll()
+	if len(got) != 2 || got[0].Job.Delivery == got[1].Job.Delivery {
+		t.Fatalf("offered %+v, want both messages' jobs", got)
+	}
+	for _, o := range got {
+		if d := r.delivery(o.Job.Delivery); d.State != mail.Withdrawn || d.Why != mail.WhyFallback || o.Text != mail.FallbackText(o.From, o.Message) {
+			t.Fatalf("the offer %+v, its delivery %+v; want it withdrawn, its message the text", o, d)
+		}
+	}
+	// its show of one, by its delivery id (never leased, so no lease): it has ended
+	if _, err := r.mm.Show(r.ctx, r.credential, a.ID, ""); !errors.Is(err, mail.ErrEnded) {
+		t.Fatalf("a show of the delivery withdrawn: %v, want ended", err)
+	}
+	r.receives()
 }

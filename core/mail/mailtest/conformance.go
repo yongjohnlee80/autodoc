@@ -88,6 +88,10 @@ func Run(t *testing.T, h Harness) {
 		{"AJobIsLeasedReofferedAndReportedOnce", testAJobIsLeasedReofferedAndReportedOnce},
 		{"TheUsersUnrungSendIsAJobOfAHostThatTakesThem", testTheUsersUnrungSendIsAJobOfAHostThatTakesThem},
 		{"TheFeedReadsAJobAndItsHost", testTheFeedReadsAJobAndItsHost},
+		{"AHostTypesOneNoticeAndTheMailStays", testAHostTypesOneNoticeAndTheMailStays},
+		{"ANoticeStandsUntilItsMailIsReceived", testANoticeStandsUntilItsMailIsReceived},
+		{"ANoticeOfReceivedMailIsNotTyped", testANoticeOfReceivedMailIsNotTyped},
+		{"AnAgentThatCantReceiveIsTypedTheMessage", testAnAgentThatCantReceiveIsTypedTheMessage},
 		{"MailReceivedBeforeIsARering", testMailReceivedBeforeIsARering},
 		{"HandledMailIsDeletedAfterTheWindow", testHandledMailIsDeletedAfterTheWindow},
 	} {

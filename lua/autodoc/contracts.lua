@@ -698,7 +698,7 @@ return {
         { name = "timeout", type = "int", optional = true }
       },
       result = "{jobs[]}",
-      doc = "The host's fallback jobs: deliveries its scope's agents did not receive in time, leased to it for 60 s, each with its message, sender and recipient, answered as soon as there is one or at timeout (at most 25 s). Calling it is what makes the host take jobs, in its current epoch; a host that never calls it keeps its agents' mail queued. A job offered again (its lease lapsed) has tries above 0: deliver it only if the host's own record says it hasn't, else report it. A connection holds at most two long-polls.",
+      doc = "The host's fallback jobs, for deliveries its scope's agents did not receive in time, leased to it for 60 s, each with the text to type, its message, sender and recipient. For an agent that reads its own mail the text is a notice that mail waits, and the delivery stays queued; for any other it is the message, and the delivery is withdrawn. Type the text, never the message. Answered as soon as there is one or at timeout (at most 25 s). Calling it is what makes the host take jobs, in its current epoch; a host that never calls it keeps its agents' mail queued. A job offered again (its lease lapsed) has tries above 0: deliver it only if the host's own record says it hasn't, else report it. A connection holds at most two long-polls.",
     },
     ["mail.inbox"] = {
       since = 37, scope = "global", audience = "agent",

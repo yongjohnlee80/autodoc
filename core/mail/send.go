@@ -242,9 +242,10 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 	return ErrUnreachable
 }
 
-// handOver ends a send to fire whose doorbell never rang, in a write of its own: its recipient's
-// host carries it as a fallback job when that host takes them (TakesFallbacks: handed), else it is
-// withdrawn and the window that sent it types it, as a host that doesn't take jobs always has.
+// handOver settles a send to fire whose doorbell never rang, in a write of its own: its recipient's
+// host has a fallback job for it when that host takes them (TakesFallbacks: handed), a notice of a
+// mail that stays queued or the message itself (fallBack); else it is withdrawn and the window that
+// sent it types it, as a host that doesn't take jobs always has.
 // received is true, and nothing changes, when the recipient leased or acked it first.
 func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bool, err error) {
 	err = m.store.Write(ctx, func(tx Tx) error {
@@ -253,7 +254,7 @@ func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bo
 			return err
 		}
 		if takes {
-			received, err = m.fallBack(tx, d)
+			_, received, err = m.fallBack(tx, d)
 			handed = !received
 			return err
 		}

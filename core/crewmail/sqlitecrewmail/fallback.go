@@ -79,13 +79,73 @@ func windowOpenBy(at int64) dao.Predicate {
 			dao.In(`"crew_endpoint"."kind"`, endpointStartedKinds()), dao.Gt(`"crew_endpoint"."first_registered"`, at))))
 }
 
-func (t *Tx) FallbackDue(unreachableBefore, unansweredBefore int64, limit int) ([]mail.Delivery, error) {
+// FallbackDue reads the due deliveries, then again without the recipients of those whose notice
+// stands, until it meets no other such recipient: with nothing due, one read.
+func (t *Tx) FallbackDue(unreachableBefore, unansweredBefore, noticedBefore int64, limit int) ([]mail.Delivery, error) {
 	if limit <= 0 {
 		return nil, errLimit
 	}
-	return deliveries(t.m.deliveries.On(t.tx).WithPredicate(fallbackCandidate).
-		WithPredicate(dao.Or(windowOpenBy(unansweredBefore), dao.And(windowOpenBy(unreachableBefore), unreachableRecipient))).
-		OrderBy(dao.Asc(bySeq)).Limit(uint64(limit)).Select())
+	var held []any
+	free := map[string]bool{}
+	for {
+		q := t.m.deliveries.On(t.tx).WithPredicate(fallbackCandidate).
+			WithPredicate(dao.Or(windowOpenBy(unansweredBefore), dao.And(windowOpenBy(unreachableBefore), unreachableRecipient)))
+		if len(held) > 0 {
+			q = q.WithPredicate(dao.NotIn(`"mail_delivery"."recipient"`, held))
+		}
+		due, err := deliveries(q.OrderBy(dao.Asc(bySeq)).Limit(uint64(limit)).Select())
+		if err != nil {
+			return nil, err
+		}
+		before := len(held)
+		for _, d := range due {
+			if free[d.Recipient] || slices.Contains(held, any(d.Recipient)) {
+				continue
+			}
+			end, open, has, err := t.noticeStands(d.Recipient)
+			if err != nil {
+				return nil, err
+			}
+			if open || has && end > noticedBefore {
+				held = append(held, d.Recipient)
+			} else {
+				free[d.Recipient] = true
+			}
+		}
+		if len(held) == before {
+			return due, nil
+		}
+	}
+}
+
+// noticeStands is the notice recipient was given of mail it hasn't received: open while its host
+// hasn't answered for it, else when the latest ended. It reads the recipient's queued deliveries
+// that have a job, by mail_delivery_open, and each one's job by its delivery.
+func (t *Tx) noticeStands(recipient string) (end int64, open, has bool, err error) {
+	ds, err := deliveries(t.m.deliveries.On(t.tx).WithPredicate(dao.And(
+		dao.Eq(`"mail_delivery"."recipient"`, recipient),
+		dao.Eq(`"mail_delivery"."state"`, mail.Queued),
+		dao.Eq(`"mail_delivery"."attempts"`, 0),
+		store.Correlated(false, "mail_fallback", "delivery", "mail_delivery", "id"))).Select())
+	if err != nil {
+		return 0, false, false, err
+	}
+	for _, d := range ds {
+		j, ok, err := t.FallbackOf(d.ID)
+		if err != nil {
+			return 0, false, false, err
+		}
+		switch {
+		case !ok:
+			continue
+		case j.DoneAt == nil:
+			open = true
+		default:
+			end = max(end, *j.DoneAt)
+		}
+		has = true
+	}
+	return end, open, has, nil
 }
 
 // NextFallbackAt is the earliest max(created, opened)+after over the candidates, per live session:
@@ -95,7 +155,10 @@ func (t *Tx) FallbackDue(unreachableBefore, unansweredBefore int64, limit int) (
 // decides, read from its deliveries (earliestCreated), never by walking every message. Two reads
 // per live session, the crew's size, each as small as its due mail. Never earlier than FallbackDue
 // answers, so the timer never wakes to find nothing due and asks again for the same instant.
-func (t *Tx) NextFallbackAt(unreachable, unanswered int64) (int64, bool, error) {
+//
+// A session whose notice stands waits for the notice's end + again, and is left out while its job is
+// open or leased (noticeStands).
+func (t *Tx) NextFallbackAt(unreachable, unanswered, again int64) (int64, bool, error) {
 	sessions, err := t.t.sessions.On(t.tx).WithPredicate(live).Select()
 	if err != nil {
 		return 0, false, err
@@ -111,6 +174,8 @@ func (t *Tx) NextFallbackAt(unreachable, unanswered int64) (int64, bool, error) 
 		if crew.StartsWithItsEndpoint(e.Kind) {
 			opened = max(opened, e.First)
 		}
+		var first int64 // of this session's own
+		due := false
 		for _, c := range []struct {
 			cond  []dao.Predicate
 			after int64
@@ -123,9 +188,25 @@ func (t *Tx) NextFallbackAt(unreachable, unanswered int64) (int64, bool, error) 
 			if !ok {
 				continue
 			}
-			if due := max(created, opened) + c.after; !has || due < at {
-				at, has = due, true
+			if when := max(created, opened) + c.after; !due || when < first {
+				first, due = when, true
 			}
+		}
+		if !due {
+			continue
+		}
+		end, open, stands, err := t.noticeStands(s.Profile)
+		if err != nil {
+			return 0, false, err
+		}
+		if open {
+			continue
+		}
+		if stands {
+			first = max(first, end+again)
+		}
+		if !has || first < at {
+			at, has = first, true
 		}
 	}
 	return at, has, nil
@@ -176,6 +257,14 @@ func (t *Tx) TakesFallbacks(host string) (bool, error) {
 
 func (t *Tx) FallbackJob(id string) (mail.FallbackJob, bool, error) {
 	r, ok, err := got(t.m.jobs.On(t.tx).With(cID, id).Get())
+	if !ok {
+		return mail.FallbackJob{}, false, err
+	}
+	return *r, true, nil
+}
+
+func (t *Tx) FallbackOf(delivery string) (mail.FallbackJob, bool, error) {
+	r, ok, err := one(t.m.jobs.On(t.tx).With(cDelivery, delivery).Limit(1).Select())
 	if !ok {
 		return mail.FallbackJob{}, false, err
 	}

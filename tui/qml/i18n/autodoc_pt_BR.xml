@@ -8221,8 +8221,8 @@ H J K L, Shift+setas   redimensionam</translation>
         <translation>auditoria de %1 digitada na entrada de %2: pressione Enter lá para enviá-la; clique para instalar ou cancelar</translation>
     </message>
     <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed %2's message into its prompt</source>
-        <translation>Não foi possível acordar %1: o AutoDoc digitou a mensagem de %2 no prompt dele</translation>
+        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
+        <translation>Não foi possível acordar %1: o AutoDoc digitou no prompt dele que %2 enviou um e-mail</translation>
     </message>
     <message id="autodoc.notice.crewfallback.unknown">
         <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>

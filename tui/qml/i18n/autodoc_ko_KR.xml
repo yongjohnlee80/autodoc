@@ -8213,8 +8213,8 @@ H J K L, Shift+화살표   크기 조절</translation>
         <translation>%1 감사를 %2의 입력란에 입력했습니다: 그곳에서 Enter를 눌러 보내세요. 클릭하여 설치하거나 취소하세요</translation>
     </message>
     <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed %2's message into its prompt</source>
-        <translation>%1을(를) 깨울 수 없어 AutoDoc이 %2의 메시지를 프롬프트에 입력했습니다</translation>
+        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
+        <translation>%1을(를) 깨울 수 없어 %2의 메일이 왔다고 AutoDoc이 프롬프트에 입력했습니다</translation>
     </message>
     <message id="autodoc.notice.crewfallback.unknown">
         <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>

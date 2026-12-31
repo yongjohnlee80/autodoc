@@ -4432,8 +4432,8 @@ WHAT A KEY NEEDS
         <translation>%1 %2 not killed: %3</translation>
     </message>
     <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed %2's message into its prompt</source>
-        <translation>%1 couldn't be woken: AutoDoc typed %2's message into its prompt</translation>
+        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
+        <translation>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</translation>
     </message>
     <message id="autodoc.notice.crewfallback.unknown">
         <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>

@@ -759,10 +759,9 @@ delivery between agents never waits on you.
   daemon rings the agent's doorbell at once, through its CLI's waker, on the scheduler's own
   reservation, and waits at most 5 s. Rung, the send stands: the agent's turn starts without your
   pressing a key, and its reply reaches your inbox. Not rung (no live session, no endpoint, a
-  backoff, an earlier wake unanswered, the waker's failure), its delivery is withdrawn, never
-  receivable, and the window types the text into the agent's prompt instead, with Enter where it
-  sees the agent's prompts ([the user's own sends](#the-users-own-sends)). Nothing is left to come
-  twice.
+  backoff, an earlier wake unanswered, the waker's failure), the agent's host
+  types a notice of it into the agent's prompt, with Enter where it sees the agent's prompts, and the
+  message stays queued for the agent to receive ([the user's own sends](#the-users-own-sends)).
 - The inbox verbs take no credential: they run under the same-user trust the daemon socket already
   has. `inbox.send` is the host's: it takes the window's scope, run token and epoch, checked in its
   write as a host verb's are. Its sender is the user, set by the daemon alone, so no agent can send
@@ -785,9 +784,9 @@ messaging, which tries the agent's doorbell first and falls back to typing
   agent now, through its kind's waker. If the doorbell rang, it answers the message. If it didn't
   (no endpoint, the waker's error, a backoff, an unanswered earlier doorbell, or 5 s), it answers
   `inbox.unreachable`, and the delivery is handed over: to a window that takes fallback jobs it
-  comes back as one ([the fallback](#the-fallback-exactly-once)), and the window types it from
-  there; to an older window it is withdrawn, never receivable, and that window types it at once.
-  Either way the message is typed once, by one path.
+  comes back as one ([the fallback](#the-fallback-exactly-once)), a notice for an agent that can
+  receive, whose message stays queued; to an older window it is withdrawn, never receivable, and
+  that window types it at once. Either way the message reaches the agent once, by one path.
 - **The base** types the message into the agent's terminal as one bracketed paste and presses
   Enter after it, only where the agent's prompts are reported (`crew.list`'s `prompts_reported` for
   its session in the window's scope) and none shows (no permission attention raised). Elsewhere the
@@ -849,8 +848,24 @@ Neovim's notifier never delivers `autodoc:` assignees, so the window does.
 
 ## The fallback, exactly once
 
-Mail an agent doesn't receive in time goes to it some other way, once: its host types it, or files
-it in its file mailbox.
+Mail an agent doesn't receive in time gets its host's help: the host types into the agent's terminal.
+What it types depends on whether the agent can read its own mail.
+
+- **An agent that can receive is typed a notice, and its mail stays where it is.** Every kind the
+  crew sets up can (`crew.ReadsItsMail`: Claude, Codex, agy, OpenCode, Junie). The delivery stays
+  queued, received like any other, whatever comes of the typing. The notice is the wake's own fixed
+  line, with nothing a sender wrote. A mail is delivered once and answered once; a notice may repeat.
+  - **Why.** The message itself used to be typed, and the delivery withdrawn. A host leaves the
+    Enter to the user wherever it can't see the agent's permission prompts, since an Enter would
+    approve one, so most such mail lay in an input box, and an agent that was only busy, or waiting
+    at a prompt, could no longer receive it. Typed late, it was a request long out of date.
+  - **One notice at a time.** However many messages wait, one line says so. The next one waits until
+    the agent has received what the last told of, or 30 min have passed since it ended
+    (`mail.NoticeAgain`), and tells of another message.
+  - **A notice nobody needs is not typed.** One whose mail was received, or ended, before its host
+    took the job is ended by the daemon.
+- **Any other agent** (a host's own generic one) **is typed the message, once:** the delivery is
+  withdrawn, and never received after.
 
 - **When.** A delivery falls back when it was never leased (an agent that leased it may have read
   it), its recipient has a live session (an ended one's mail waits for the next) that is past its
@@ -879,11 +894,12 @@ it in its file mailbox.
   (`mail.fallbacks`), and does so for its current epoch only. A host that never asks (an older
   build) keeps its agents' mail queued, woken as before; one restarted into a new epoch takes part
   again once it asks.
-- **One write.** The delivery is withdrawn (`why` fallback) and one job opened for its host, in the
-  same transaction: a receive that won the race leaves nothing to fall back, and a delivery has one
-  job ever. The user's feed is told (`fallback`).
-- **The host's verbs.** `mail.fallbacks` leases the host its scope's jobs for 60 s, each with its
-  message, its sender as an address and its recipient. `mail.fallback_done` reports each one once:
+- **One write.** One job is opened for the delivery's host, and for an agent that can't receive the
+  delivery is withdrawn (`why` fallback) in the same transaction: a receive that won the race leaves
+  nothing to fall back, and a delivery has one job ever. The user's feed is told (`fallback`).
+- **The host's verbs.** `mail.fallbacks` leases the host its scope's jobs for 60 s, each with the
+  text to type, its message, its sender as an address and its recipient. The host types the text,
+  so a host from before the notice types it too. `mail.fallback_done` reports each one once:
   `delivered`, `typed_not_sent`, or `unknown`, which tells the user, with the text to send by hand.
   A job whose lease lapses is offered again, its `tries` one higher; the host answers it from its
   own record and never types twice.

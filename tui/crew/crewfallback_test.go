@@ -91,8 +91,8 @@ func TestAFallbackJobIsTypedOnceAndReported(t *testing.T) {
 	if r.polls < 2 {
 		t.Fatalf("%d polls: want the window asking again after the job", r.polls)
 	}
-	if !slices.ContainsFunc(r.w.notices, func(n string) bool { return strings.Contains(n, "one") && strings.Contains(n, "two's message") }) {
-		t.Fatalf("notices %q: want the user told the fallback typed two's message into one's prompt", r.w.notices)
+	if !slices.ContainsFunc(r.w.notices, func(n string) bool { return strings.Contains(n, "one") && strings.Contains(n, "two sent it mail") }) {
+		t.Fatalf("notices %q: want the user told that one's prompt was typed a notice of two's mail", r.w.notices)
 	}
 }
 

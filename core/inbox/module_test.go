@@ -83,8 +83,8 @@ func TestTheFallbackVerbAnswersAJobsWireForm(t *testing.T) {
 			t.Errorf("%s: %#v, want %#v (the whole answer %#v)", k, got[k], want, got)
 		}
 	}
-	if text, _ := got["text"].(string); !strings.Contains(text, "the build is red") || !strings.Contains(text, "user") {
-		t.Errorf("text: %q, want the mail's body and its sender", text)
+	if text, _ := got["text"].(string); text != crew.WakeNotice { // what the host types: a notice, nothing of the mail
+		t.Errorf("text: %q, want %q", text, crew.WakeNotice)
 	}
 	if _, ok := got["outcome"]; ok {
 		t.Errorf("an open job's outcome: %#v, want none (omitted)", got["outcome"])

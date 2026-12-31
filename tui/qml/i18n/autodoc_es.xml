@@ -8222,8 +8222,8 @@ H J K L, Shift+flechas   redimensionarlo</translation>
         <translation>auditoría de %1 escrita en la entrada de %2: pulsa Enter allí para enviarla; haz clic para instalar o cancelar</translation>
     </message>
     <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed %2's message into its prompt</source>
-        <translation>No se pudo despertar a %1: AutoDoc escribió el mensaje de %2 en su prompt</translation>
+        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
+        <translation>No se pudo despertar a %1: AutoDoc escribió en su prompt que %2 le envió correo</translation>
     </message>
     <message id="autodoc.notice.crewfallback.unknown">
         <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>
