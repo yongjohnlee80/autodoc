@@ -139,6 +139,7 @@ Window {
             MenuItem { text: qsTrId("autodoc.main.arrange_panel"); onTriggered: App.arrangePanel() }
             MenuItem { text: qsTrId("autodoc.main.reset_panel_layout"); onTriggered: App.resetPanelLayout() }
             MenuSeparator {}
+            MenuItem { text: qsTrId("autodoc.main.sessions"); onTriggered: App.openSessions() }
             MenuItem { text: qsTrId("autodoc.main.workspace"); onTriggered: App.pickWorkspace() }
             MenuItem { text: qsTrId("autodoc.main.manage_workspaces"); onTriggered: App.manageWorkspaces() }
         }
@@ -1085,6 +1086,8 @@ Window {
     Registrations { id: registrations }
     Vectors { id: vectorsDialog }
     CrewBridges { id: crewBridges }
+    Sessions { id: sessions }
+    SessionRename { id: sessionRename }
     Inbox { id: inbox }
     InboxMessage { id: inboxMessage }
     Grants { id: grants }

@@ -143,3 +143,47 @@ session; the row is what is known of it, also after it ended.
   set. A live session's events never go.
 
 In the code: `core/store/worksessions.go`, `core/worksession`, scripts 000039
+
+## At the start, and at the end
+
+Decided 2026-12-31. A session is mentioned only when there is something to decide.
+
+- **At the start,** when a session is live: the live ones and *A new session*. With none live, a new one
+  is made and nothing is asked. A window told which one (`--session`, `--new`) doesn't ask either.
+- **At the end,** when something runs in it: *Keep it live*, *End it* or *Cancel*, with what runs in words.
+  *Keep it live* is the button under Enter, so that nothing is lost by accident. When nothing runs, the
+  session ends with the window, without a question.
+- **A window that can't ask keeps the session live:** one that the system ends, one that crashes, one that
+  restarts for an update.
+- **Unsaved text is asked about first,** as ever. A session never keeps it.
+
+In the code: `quitSession` in `tui/worksession.go`
+
+## The list of sessions
+
+Decided 2026-12-31. *Go › Sessions…* (`:sessions`) lists the live sessions first, then those that are
+over, with the last of what happened in the one under the cursor.
+
+- **Open** starts AutoDoc again in the chosen session, in this one's place. The session that is left goes
+  on when something runs in it, and ends when nothing does. A program that starts anew holds nothing of
+  the session it left: no tab, no scope and no credential.
+- **An update's restart** goes back to the window's own session the same way, whatever the arguments were
+  (`AUTODOC_SESSION_NEXT`, read once and passed to no program).
+- **Rename** is for any session; **End** stops a live one's agents and terminals, asked first.
+- **The status line** says the session's name, always.
+- **From a terminal:** `autodoc --ui --session <name>` goes back to a live session, and `--new` starts one.
+
+In the code: `tui/sessionlist.go`, `app/relaunch.go`, `sessionFlags` in `app/sessioncli.go`
+
+## What is open in a session
+
+Decided 2026-12-31. A session keeps which files are open in it, which one is shown, and which agents run,
+by name, within five seconds of a change. It keeps no text: unsaved text is asked about, or recovered, as
+ever.
+
+- **A window that comes to a live session** finds its files open.
+- **A session that is over** is opened again as a new one, asked first: with its files, and its agents
+  started anew or not. An agent begins afresh, since what it said went with the old session. One whose
+  profile is gone is named, and not started.
+
+In the code: `tui/sessionlayout.go`

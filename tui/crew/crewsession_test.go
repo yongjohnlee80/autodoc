@@ -768,3 +768,49 @@ func TestTheGuidesAllowanceIsMergedIntoTheFolderAlone(t *testing.T) {
 
 // crewOf is a's crew scope as the crew host it is, for a cell that reads or sets the host's own state.
 func crewOf(a *agents.Agents) *CrewHost { return a.Crew.(*CrewHost) }
+
+// TestAnAgentThatLandsLateLeavesTheUserWhereTheyWent: the user starts an agent, or asks for one that runs in the
+// session already, and goes to another's tab before it is there. They stay on that tab, also when the start
+// is refused in the end. One whose user stayed is shown.
+func TestAnAgentThatLandsLateLeavesTheUserWhereTheyWent(t *testing.T) {
+	for _, how := range []string{"refused", "rejoined"} {
+		for _, goes := range []bool{true, false} {
+			a, c, _ := crewAgents(t, oneTwo)
+			one, _ := a.Profile("one")
+			first, err := a.StartInstance(one)
+			if err != nil {
+				t.Fatal(err)
+			}
+			meanwhile := func() {
+				if goes {
+					a.GoToTab(first.State().Tab)
+				}
+			}
+			switch how {
+			case "refused":
+				fakeSeamsOf(a).setupRun = func(string, string, []string, []string) (corecrew.Setup, error) {
+					meanwhile()
+					return corecrew.Setup{}, errors.New("no answer")
+				}
+			case "rejoined":
+				c.panel.starts = true
+				a.Untabbed = func(codename string) (agents.RunningAgent, bool) {
+					return agents.RunningAgent{HostedAgent: agents.HostedAgent{Codename: codename, Workspace: c.ws, Dir: t.TempDir()},
+						Show: func() (terminal.TerminalProcess, error) { meanwhile(); return nil, nil }}, true
+				}
+			}
+			two, _ := a.Profile("two")
+			second, err := a.StartInstance(two)
+			if err != nil {
+				t.Fatal(how, err)
+			}
+			want := second.State().Tab
+			if goes {
+				want = first.State().Tab
+			}
+			if c.panel.active != want {
+				t.Errorf("%s, the user gone on %v: the tab shown is %s, want %s", how, goes, c.panel.active, want)
+			}
+		}
+	}
+}

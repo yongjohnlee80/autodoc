@@ -1383,6 +1383,182 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>세션 %1의 프로세스가 끝났고, 에이전트도 함께 끝났습니다.</translation>
     </message>
+    <message id="autodoc.crew.session_quit_title">
+        <source>Keep this session live?</source>
+        <translation>이 세션을 계속 실행할까요?</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_text">
+        <source>Still running: %1. Kept live, they go on without a window, and are here when you come back.</source>
+        <translation>실행 중: %1. 계속 실행하면 창 없이도 이어지고, 돌아오면 여기에 있습니다.</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_keep">
+        <source>&amp;Keep it live</source>
+        <translation>계속 실행(&amp;k)</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_end">
+        <source>&amp;End it</source>
+        <translation>끝내기(&amp;e)</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_cancel">
+        <source>&amp;Cancel</source>
+        <translation>취소(&amp;c)</translation>
+    </message>
+    <message id="autodoc.crew.session_one_terminal">
+        <source>a terminal</source>
+        <translation>터미널</translation>
+    </message>
+    <message id="autodoc.crew.session_terminals">
+        <source>%1 terminals</source>
+        <translation>터미널 %1개</translation>
+    </message>
+    <message id="autodoc.main.sessions">
+        <source>Sessions (&amp;l)…</source>
+        <translation>세션(&amp;l)…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.title">
+        <source>Sessions</source>
+        <translation>세션</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.open">
+        <source>&amp;Open</source>
+        <translation>열기(&amp;o)</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.rename">
+        <source>&amp;Rename…</source>
+        <translation>이름 바꾸기(&amp;r)…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.end">
+        <source>&amp;End…</source>
+        <translation>끝내기(&amp;e)…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.close_q">
+        <source>Close (&amp;q)</source>
+        <translation>닫기(&amp;q)</translation>
+    </message>
+    <message id="autodoc.dialog.sessionRename.title">
+        <source>Rename this session</source>
+        <translation>세션 이름 바꾸기</translation>
+    </message>
+    <message id="autodoc.dialog.sessionRename.name">
+        <source>Its name:</source>
+        <translation>이름:</translation>
+    </message>
+    <message id="autodoc.crew.sessions_listing">
+        <source>Listing the sessions…</source>
+        <translation>세션을 불러오는 중…</translation>
+    </message>
+    <message id="autodoc.crew.sessions_none">
+        <source>No session yet.</source>
+        <translation>아직 세션이 없습니다.</translation>
+    </message>
+    <message id="autodoc.crew.session_is_over">
+        <source>That session is over: nothing of it runs any more.</source>
+        <translation>그 세션은 끝났습니다. 실행 중인 것이 없습니다.</translation>
+    </message>
+    <message id="autodoc.crew.session_ending">
+        <source>Ending %1…</source>
+        <translation>%1 끝내는 중…</translation>
+    </message>
+    <message id="autodoc.crew.session_end_title">
+        <source>End %1?</source>
+        <translation>%1 세션을 끝낼까요?</translation>
+    </message>
+    <message id="autodoc.crew.session_end_text">
+        <source>Its agents and terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
+        <translation>에이전트와 터미널이 멈춥니다. 파일에 쓴 내용과 이 목록의 기록은 남습니다.</translation>
+    </message>
+    <message id="autodoc.crew.session_end_here_text">
+        <source>It is this window's: AutoDoc closes too. Its agents and terminals are stopped. What they wrote to files stays.</source>
+        <translation>이 창의 세션입니다. AutoDoc도 닫힙니다. 에이전트와 터미널이 멈추고, 파일에 쓴 내용은 남습니다.</translation>
+    </message>
+    <message id="autodoc.crew.session_state_here">
+        <source>this window</source>
+        <translation>이 창</translation>
+    </message>
+    <message id="autodoc.crew.session_state_live">
+        <source>live</source>
+        <translation>실행 중</translation>
+    </message>
+    <message id="autodoc.crew.session_state_ended">
+        <source>ended</source>
+        <translation>끝남</translation>
+    </message>
+    <message id="autodoc.crew.session_state_lost">
+        <source>lost</source>
+        <translation>사라짐</translation>
+    </message>
+    <message id="autodoc.crew.session_event_made">
+        <source>session started</source>
+        <translation>세션 시작</translation>
+    </message>
+    <message id="autodoc.crew.session_event_attached">
+        <source>window opened</source>
+        <translation>창 열림</translation>
+    </message>
+    <message id="autodoc.crew.session_event_detached">
+        <source>window closed</source>
+        <translation>창 닫힘</translation>
+    </message>
+    <message id="autodoc.crew.session_event_ended">
+        <source>session ended</source>
+        <translation>세션 끝</translation>
+    </message>
+    <message id="autodoc.crew.session_event_agent_started">
+        <source>agent started:</source>
+        <translation>에이전트 시작:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_agent_ended">
+        <source>agent ended:</source>
+        <translation>에이전트 끝:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_terminal_started">
+        <source>terminal opened:</source>
+        <translation>터미널 열림:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_terminal_ended">
+        <source>terminal closed:</source>
+        <translation>터미널 닫힘:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_workspace_changed">
+        <source>workspace:</source>
+        <translation>작업 공간:</translation>
+    </message>
+    <message id="autodoc.crew.session_new">
+        <source>A new session</source>
+        <translation>새 세션</translation>
+    </message>
+    <message id="autodoc.crew.session_open_title">
+        <source>Open a session</source>
+        <translation>세션 열기</translation>
+    </message>
+    <message id="autodoc.crew.session_again_title">
+        <source>Open this session again?</source>
+        <translation>이 세션을 다시 열까요?</translation>
+    </message>
+    <message id="autodoc.crew.session_again_text">
+        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
+        <translation>%1 세션은 끝났습니다. 새 세션이 작업 공간과 파일을 엽니다. 에이전트는 새로 시작할 수 있으며, 이전 대화는 남아 있지 않습니다.</translation>
+    </message>
+    <message id="autodoc.crew.session_again_start">
+        <source>&amp;Start its agents</source>
+        <translation>에이전트 시작(&amp;s)</translation>
+    </message>
+    <message id="autodoc.crew.session_again_files">
+        <source>Open &amp;without agents</source>
+        <translation>에이전트 없이 열기(&amp;w)</translation>
+    </message>
+    <message id="autodoc.crew.session_no_profile">
+        <source>%1 has no agent profile any more: it is not started.</source>
+        <translation>%1의 에이전트 프로필이 더 이상 없어 시작하지 않습니다.</translation>
+    </message>
+    <message id="autodoc.crew.session_instead">
+        <source>The session is over. This is a new one, with its files.</source>
+        <translation>그 세션은 끝났습니다. 그 파일을 연 새 세션입니다.</translation>
+    </message>
+    <message id="autodoc.crew.session_no_workspace">
+        <source>The workspace %1, where the session was, is gone. This is %2.</source>
+        <translation>세션이 있던 작업 공간 %1은(는) 더 이상 없습니다. 여기는 %2입니다.</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>이 세션에서 터미널 하나가 계속 실행 중입니다. 터미널 패널을 열면 볼 수 있습니다.</translation>
@@ -8419,6 +8595,14 @@ H J K L, Shift+화살표   크기 조절</translation>
     <message id="autodoc.question.inbox.dismiss_yes">
         <source>&amp;Yes, dismiss it</source>
         <translation>예, 거절합니다(&amp;Y)</translation>
+    </message>
+    <message id="autodoc.cmd.session.list">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>세션: 창 없이도 계속되는 에이전트와 터미널</translation>
+    </message>
+    <message id="autodoc.cmd.session.list.help">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>세션: 창 없이도 계속되는 에이전트와 터미널</translation>
     </message>
     <message id="autodoc.cmd.crew.inbox">
         <source>the inbox: your mail (SPC a i)</source>

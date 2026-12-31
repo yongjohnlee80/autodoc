@@ -61,7 +61,7 @@ func (a *Agents) Rejoin(running []RunningAgent) (left []RunningAgent) {
 			left = append(left, r)
 			continue
 		}
-		if err := a.rejoin(panel, r, p); err != nil {
+		if err := a.rejoin(panel, r, p, false); err != nil {
 			a.c.Keep(err)
 			left = append(left, r)
 		}
@@ -70,8 +70,9 @@ func (a *Agents) Rejoin(running []RunningAgent) (left []RunningAgent) {
 	return left
 }
 
-// rejoin gives r, which is p's, its tab.
-func (a *Agents) rejoin(panel feature.TerminalPanel, r RunningAgent, p AgentProfile) error {
+// rejoin gives r, which is p's, its tab. asked is that the user asked for this agent: its tab is shown at once,
+// and one who goes on to another tab meanwhile stays there. At a window's start it is shown as it lands.
+func (a *Agents) rejoin(panel feature.TerminalPanel, r RunningAgent, p AgentProfile, asked bool) error {
 	crewed := r.Session.ID != ""
 	instance := &AgentInstance{profile: p, workspace: r.Workspace, owner: panel, dir: r.Dir, token: r.Token, crewed: crewed,
 		context: r.Context, registered: r.Session, show: r.Show}
@@ -83,6 +84,9 @@ func (a *Agents) rejoin(panel feature.TerminalPanel, r RunningAgent, p AgentProf
 	a.instances[p.Codename] = instance
 	a.instanceOrder = append(a.instanceOrder, p.Codename)
 	a.republishLaunch(instance)
+	if asked {
+		instance.shown = a.selectInstance(instance) == nil
+	}
 	a.start(panel, instance, func(err error) {
 		if errors.Is(err, ErrAgentStale) {
 			return
@@ -94,7 +98,7 @@ func (a *Agents) rejoin(panel feature.TerminalPanel, r RunningAgent, p AgentProf
 		instance.show = nil // from now on a start is one
 		a.republishLaunch(instance)
 		instance.session = r.Session
-		if err := a.showStarted(instance); err != nil { // as one that was just started: its panel has the keys
+		if err := a.showLanded(instance); err != nil { // as one that was just started: its panel has the keys
 			a.c.Notify(a.c.Trf("autodoc.crew.tab_not_shown", p.Name, err.Error()))
 		}
 	})
@@ -108,11 +112,11 @@ var processRun = rand.Text()[:8]
 // newToken names one start of an agent.
 func newToken() string { return fmt.Sprintf("agent-%s-%d", processRun, agentIncarnation.Add(1)) }
 
-// RunningCodenames are the agents whose program runs, in the order of their tabs.
+// RunningCodenames are the agents whose program runs, or is being started, in the order of their tabs.
 func (a *Agents) RunningCodenames() []string {
 	var out []string
 	for _, code := range a.instanceOrder {
-		if i := a.instances[code]; i != nil && i.running {
+		if i := a.instances[code]; i != nil && (i.running || i.starting) {
 			out = append(out, code)
 		}
 	}

@@ -10,7 +10,7 @@ import (
 
 // runUI is --ui: AutoDoc's TUI (tui.Launch), attached to the local daemon, which it starts (once)
 // when nothing answers on the socket. It opens workspace: one the daemon must have, checked before
-// the TUI starts, or, when "", the one the TUI last entered. dev, when set, reads the TUI's QML from
+// the TUI starts, or, when "", the one the TUI last entered. which is the session it opens in. dev, when set, reads the TUI's QML from
 // that directory and follows it. window (--gui) runs the same UI in a window (runGUI).
 //
 // debug (--debug) records the input and event stream to one file, the window's and
@@ -18,8 +18,16 @@ import (
 // closes it when the UI exits, which flushes. A recording that could not be
 // written whole fails the command. profile (--profile, or AUTODOC_PROFILE) runs a memory monitor
 // beside the UI, closed with the recording.
-func runUI(ctx context.Context, configPath, dev, workspace string, window bool, b build, debug *debugFlag, profile *profileFlag) error {
-	o := launchOptions(configPath, dev, workspace, b)
+func runUI(ctx context.Context, configPath, dev, workspace string, which sessionFlags, window bool, b build, debug *debugFlag, profile *profileFlag) error {
+	which.next = os.Getenv(tui.EnvSessionNext)
+	_ = os.Unsetenv(tui.EnvSessionNext) // it is this start's alone, and no program's that is started here
+	in, err := which.open(ctx, configPath, workspace)
+	if err != nil {
+		return err
+	}
+	o := launchOptions(configPath, dev, in.workspace, b)
+	o.Session, o.SessionFrom, o.SessionAgents, o.SessionInstead = in.id, in.from, in.agents, in.instead
+	o.WorkspaceGone = in.gone
 	mode := "ui"
 	if window {
 		mode = "gui"

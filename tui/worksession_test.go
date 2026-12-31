@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -175,12 +176,21 @@ func TestAnotherWindowTakesTheSession(t *testing.T) {
 	two.waitWithin(t, "the agent in the window that took it", agentStartWait, func() bool {
 		return onLoop(two, func() bool { return len(two.h.agents.RunningCodenames()) == 1 })
 	})
-	one.waitWithin(t, "the other window's word", daemonWait, func() bool { return one.noticed("Another window took the session trial over") })
+	one.waitWithin(t, "the other window's word", daemonWait, func() bool { return one.noticed("Another window took the session kb, ") })
 	one.waitWithin(t, "its tabs' end", daemonWait, func() bool {
 		return onLoop(one, func() bool { return len(one.h.agents.RunningCodenames()) == 0 })
 	})
-	if one.noticed("exited") {
+	one.waitWithin(t, "its tab gone", daemonWait, func() bool {
+		return !strings.Contains(one.s.String(), "× scribe") && !strings.Contains(one.s.String(), "scribe !")
+	})
+	if one.noticed("exited") || strings.Contains(one.s.String(), "process exited") || strings.Contains(one.s.String(), "Cleanup failed") {
 		t.Error("the window says that an agent exited that goes on")
+	}
+	if id := one.h.work.ID(); onLoop(one, func() bool { return one.h.ownSession(id) }) || !onLoop(two, func() bool { return two.h.ownSession(id) }) {
+		t.Error("the session is not that of the window that took it, and of no other")
+	}
+	if name := onLoop(one, func() string { return one.h.sessionName }); name != "" {
+		t.Errorf("the status line of the first names %q still", name)
 	}
 	if live := liveAgents(t, m); len(live) != 1 {
 		t.Errorf("the crew has %v", live)
@@ -190,7 +200,7 @@ func TestAnotherWindowTakesTheSession(t *testing.T) {
 	if w, err := two.h.work.now(); err == nil {
 		w.End()
 	}
-	two.waitWithin(t, "the session's end said", daemonWait, func() bool { return two.noticed("The process of the session trial has ended") })
+	two.waitWithin(t, "the session's end said", daemonWait, func() bool { return two.noticed("The process of the session kb, ") })
 }
 
 // TestAgentsOfACrewThatWasLetGo have their tabs in the next window all the same, and a start of one that
@@ -256,6 +266,88 @@ func TestAgentsOfACrewThatWasLetGo(t *testing.T) {
 	again.End()
 }
 
+// TestQuittingASession: nothing runs, and it ends unasked; something does, and the user is asked. Cancel
+// changes nothing, Keep it live is under Enter and keeps it, and End it leaves no program and no
+// credential behind.
+func TestQuittingASession(t *testing.T) {
+	for _, answer := range []string{"nothing runs", "keep", "end"} {
+		t.Run(answer, func(t *testing.T) {
+			heardDir, agentDir := t.TempDir(), agentsFolder(t)
+			profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, heardDir), "scribe")}}
+			m := crew.New(crewtest.NewMem(time.Now))
+			sock := make(chan string, 1)
+			session, over := heldSession(t, sock)
+			s := seamsWithEnv(t, nil, "PATH="+programsPath())
+			s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+			s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
+			d, r, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, Options{seams: s, work: session()}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
+			sock <- d.sock
+			r.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := heldScope(r); return ok })
+			if answer != "nothing runs" {
+				onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[0]); return err == nil })
+				r.waitAgentStarted(t, "scribe")
+				r.waitWithin(t, "its crew session", agentStartWait, func() bool { return len(liveAgents(t, m)) == 1 })
+				ask := func() {
+					t.Helper()
+					onLoop(r, func() bool { r.h.quit(); return true })
+					r.waitWithin(t, "the question", daemonWait, func() bool {
+						return strings.Contains(r.s.String(), "Keep this session live?") && strings.Contains(r.s.String(), "Still running: scribe")
+					})
+				}
+				ask()
+				r.keys(t, decltest.Type("c")...)
+				r.waitWithin(t, "the question gone", daemonWait, func() bool { return !strings.Contains(r.s.String(), "Keep this session live?") })
+				ask()
+				if answer == "keep" {
+					r.keys(t, enter())
+				} else {
+					r.keys(t, decltest.Type("e")...)
+				}
+			} else {
+				onLoop(r, func() bool { r.h.quit(); return true })
+			}
+			select {
+			case <-r.s.Quit():
+			case <-time.After(20 * time.Second):
+				t.Fatalf("it doesn't quit:\n%s", r.s)
+			}
+			r.h.reg.Stopped()
+			r.h.endWork()
+			contexts := 0
+			_ = filepath.WalkDir(agentDir, func(p string, e os.DirEntry, err error) error {
+				if err == nil && !e.IsDir() && strings.Contains(p, ".autodoc-crew") {
+					contexts++
+				}
+				return nil
+			})
+			if answer == "keep" {
+				select {
+				case <-over:
+					t.Error("the session ended")
+				case <-time.After(300 * time.Millisecond):
+				}
+				if len(liveAgents(t, m)) != 1 || contexts == 0 {
+					t.Errorf("the crew has %v, and %d credentials are left", liveAgents(t, m), contexts)
+				}
+				w, err := session().attached(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				w.End()
+				return
+			}
+			select {
+			case <-over:
+			case <-time.After(20 * time.Second):
+				t.Fatal("the session goes on")
+			}
+			if len(liveAgents(t, m)) != 0 || contexts != 0 {
+				t.Errorf("the crew has %v, and %d credentials are left", liveAgents(t, m), contexts)
+			}
+		})
+	}
+}
+
 func heldScope(r *running) (scope string, epoch int64, ok bool) {
 	onLoop(r, func() bool { scope, epoch, ok = r.h.crew.Held(); return ok })
 	return
@@ -275,6 +367,44 @@ func liveAgents(t *testing.T, m *crew.Manager) []string {
 		}
 	}
 	return out
+}
+
+// TestAStartWhileTheAgentsAreRejoined finds the agent that runs, so that no second one is started; the
+// agent is given out once, and one that got its tab is not given again.
+func TestAStartWhileTheAgentsAreRejoined(t *testing.T) {
+	sock := make(chan string, 1)
+	sock <- filepath.Join(t.TempDir(), "nobody.sock")
+	session, _ := heldSession(t, sock)
+	s := session()
+	w, err := s.attached(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.End()
+	names := func(l []agents.RunningAgent) (out []string) {
+		for _, a := range l {
+			out = append(out, a.Codename)
+		}
+		return out
+	}
+	for _, c := range []string{"milo", "nora", "iris"} {
+		s.agents = append(s.agents, agents.RunningAgent{HostedAgent: agents.HostedAgent{Codename: c}})
+	}
+	s.rejoin(func(all []agents.RunningAgent) []agents.RunningAgent {
+		if got := names(all); !slices.Equal(got, []string{"milo", "nora", "iris"}) {
+			t.Fatalf("those without a tab are %v", got)
+		}
+		if got := names(s.untabbed("milo")); !slices.Equal(got, []string{"milo"}) { // its own start, off the loop
+			t.Errorf("a start of milo meanwhile finds %v", got)
+		}
+		return []agents.RunningAgent{all[0], all[2]} // milo has an instance, iris no profile; nora has her tab
+	})
+	if got := s.untabbedNames(); !slices.Equal(got, []string{"iris"}) {
+		t.Errorf("then without a tab: %v", got)
+	}
+	if l := s.untabbed("nora"); len(l) != 0 {
+		t.Errorf("nora is given out twice")
+	}
 }
 
 // TestASessionStartedAgainIsAnother: a session that is ended elsewhere, while its window stays, is over,
@@ -326,6 +456,12 @@ func TestASessionStartedAgainIsAnother(t *testing.T) {
 		return out
 	}
 	r.waitWithin(t, "the first in the store", daemonWait, func() bool { return len(states()) == 1 })
+	onLoop(r, func() bool { r.h.layoutEvery = 20 * time.Millisecond; r.h.openPath("a.md"); return true })
+	laid := func(id string) bool {
+		w, _, err := db.WorkSession(context.Background(), id)
+		return err == nil && strings.Contains(w.Layout, "a.md")
+	}
+	r.waitWithin(t, "what is open in the first", agentStartWait, func() bool { return laid(work.ID()) })
 	first := work.ID()
 	if first == "asked" || states()[first] != store.WorkLive {
 		t.Fatalf("the first is %q, the store has %v", first, states())
@@ -336,6 +472,7 @@ func TestASessionStartedAgainIsAnother(t *testing.T) {
 	r.waitWithin(t, "the second in the store", agentStartWait, func() bool { return len(states()) == 2 })
 	second := work.ID()
 	r.waitWithin(t, "the end of the first", daemonWait, func() bool { return states()[first] == store.WorkEnded })
+	r.waitWithin(t, "the same, open in the second, though nothing changed", agentStartWait, func() bool { return laid(second) })
 	if second == first || states()[second] != store.WorkLive {
 		t.Errorf("the second is %q, the store has %v", second, states())
 	}
@@ -344,6 +481,135 @@ func TestASessionStartedAgainIsAnother(t *testing.T) {
 	}
 	w, err := work.now()
 	if w == nil {
+		t.Fatal(err)
+	}
+	w.End()
+}
+
+// TestQuittingWhileAnAgentStarts asks, as for one that runs; the too-small screen's Quit can't, and keeps
+// the session live.
+func TestQuittingWhileAnAgentStarts(t *testing.T) {
+	m := crew.New(crewtest.NewMem(time.Now))
+	sock := make(chan string, 1)
+	session, over := heldSession(t, sock)
+	agentDir := agentsFolder(t)
+	hold := make(chan struct{})
+	s := seamsWithEnv(t, nil, "PATH="+programsPath())
+	s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { <-hold; return crew.Setup{}, nil }
+	s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
+	profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, t.TempDir()), "scribe")}}
+	d, r, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, Options{seams: s, work: session()}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
+	sock <- d.sock
+	r.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := heldScope(r); return ok })
+	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[0]); return err == nil })
+	if got := onLoop(r, func() []string { return r.h.runningInSession() }); !slices.Equal(got, []string{"scribe"}) {
+		t.Errorf("while it starts, what runs is %v", got)
+	}
+	onLoop(r, func() bool { r.h.quit(); return true })
+	r.waitWithin(t, "the question", daemonWait, func() bool { return strings.Contains(r.s.String(), "Still running: scribe") })
+	r.keys(t, decltest.Type("c")...)
+	r.waitWithin(t, "the question gone", daemonWait, func() bool { return !strings.Contains(r.s.String(), "Still running") })
+	close(hold)
+	r.waitWithin(t, "its crew session", agentStartWait, func() bool { return len(liveAgents(t, m)) == 1 })
+	r.shrink(t, true)
+	r.s.WaitForText(t, "Screen too small")
+	r.keys(t, key('q'))
+	select {
+	case <-r.s.Quit():
+	case <-time.After(daemonWait):
+		t.Fatal("it doesn't quit")
+	}
+	r.h.reg.Stopped()
+	r.h.endWork()
+	select {
+	case <-over:
+		t.Error("the session ended, though nobody was asked")
+	case <-time.After(300 * time.Millisecond):
+	}
+	w, err := session().attached(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.End()
+}
+
+// TestASessionThatAnswersBadly is given no second one beside it: somebody listens at its address and
+// says nothing that a session's process does.
+func TestASessionThatAnswersBadly(t *testing.T) {
+	dir, err := os.MkdirTemp("", "ws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.MkdirAll(sessionhost.Folder(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), "odd.sock"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	started := false
+	s := &workSession{id: "odd", stateDir: dir, start: func(context.Context, string, string) error { started = true; return nil }}
+	if _, err := s.attached(t.Context()); err == nil || started || s.ID() != "odd" {
+		t.Errorf("it answers %v, another was started: %v, its id is %q", err, started, s.ID())
+	}
+	_ = ln.Close()
+	_, _ = s.attached(t.Context())
+	if !started || s.ID() == "odd" {
+		t.Errorf("with nobody there, one was started: %v, its id is %q", started, s.ID())
+	}
+}
+
+// TestARunThatEndsWithNoWordKeepsTheSession: a loop that ends on a panic tells no feature that it stops.
+// The session goes on all the same, and its agents' credentials are not this window's to clear up.
+func TestARunThatEndsWithNoWordKeepsTheSession(t *testing.T) {
+	agentDir := agentsFolder(t)
+	m := crew.New(crewtest.NewMem(time.Now))
+	sock := make(chan string, 1)
+	session, over := heldSession(t, sock)
+	s := seamsWithEnv(t, nil, "PATH="+programsPath())
+	s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+	s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
+	profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, t.TempDir()), "scribe")}}
+	d, r, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, Options{seams: s, work: session()}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
+	sock <- d.sock
+	r.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := heldScope(r); return ok })
+	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[0]); return err == nil })
+	r.waitAgentStarted(t, "scribe")
+	r.waitWithin(t, "its crew session", agentStartWait, func() bool { return len(liveAgents(t, m)) == 1 })
+	contexts := func() (n int) {
+		_ = filepath.WalkDir(agentDir, func(p string, e os.DirEntry, err error) error {
+			if err == nil && !e.IsDir() && strings.Contains(p, ".autodoc-crew") {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+	before := contexts()
+	if before == 0 {
+		t.Fatal("the agent has no credential: this shows nothing")
+	}
+	onLoop(r, func() bool { r.h.stopped(); return true }) // and Stopping never ran
+	if n := contexts(); n != before || len(liveAgents(t, m)) != 1 {
+		t.Errorf("of %d credentials %d are left, the crew has %v", before, n, liveAgents(t, m))
+	}
+	select {
+	case <-over:
+		t.Error("the session ended")
+	case <-time.After(300 * time.Millisecond):
+	}
+	w, err := session().attached(context.Background())
+	if err != nil {
 		t.Fatal(err)
 	}
 	w.End()

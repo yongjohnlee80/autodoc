@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 )
@@ -206,5 +207,32 @@ func TestWhatIsLeftGoesToItsOwnStore(t *testing.T) {
 	}
 	if err := ReportLeft(t.Context(), dir, other); err != nil || exists() || !slices.Equal(other.kept(), []string{"made"}) {
 		t.Errorf("the first has %q, %v; the file is there: %v", other.kept(), err, exists())
+	}
+}
+
+// TestEmptyLogsOfSessionsThatAreGone are removed; one with something in it stays, and one just made.
+func TestEmptyLogsOfSessionsThatAreGone(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(Folder(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	for id, text := range map[string]string{"empty": "", "said": "why", "new": ""} {
+		if err := os.WriteFile(logPath(dir, id), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if id != "new" {
+			if err := os.Chtimes(logPath(dir, id), old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := ReportLeft(t.Context(), dir, newPlayed()); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{"empty": false, "said": true, "new": true} {
+		if _, err := os.Stat(logPath(dir, id)); (err == nil) != want {
+			t.Errorf("the log %s is there: %v", id, err == nil)
+		}
 	}
 }

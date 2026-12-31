@@ -104,6 +104,18 @@ type Launch struct {
 // ErrRuns is a start of a session that has its host already.
 var ErrRuns = errors.New("the session's process runs already")
 
+// Runs reports whether the process of the session of that id answers.
+func Runs(ctx context.Context, stateDir, id string) bool {
+	if CheckID(id) != nil {
+		return false
+	}
+	c, err := ipc.Dial(ctx, address(stateDir, id))
+	if err == nil {
+		_ = c.Close()
+	}
+	return err == nil
+}
+
 // Start starts a host that outlives this process, and returns once a window can attach to it. Where
 // systemd runs, the host is in a scope of its own, so that running out of memory here doesn't end it.
 func Start(ctx context.Context, l Launch) error {

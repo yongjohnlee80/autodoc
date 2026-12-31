@@ -1087,6 +1087,14 @@
         <source>search the workspace</source>
         <translation>search the workspace</translation>
     </message>
+    <message id="autodoc.cmd.session.list">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>the sessions: agents and terminals that go on without a window</translation>
+    </message>
+    <message id="autodoc.cmd.session.list.help">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>the sessions: agents and terminals that go on without a window</translation>
+    </message>
     <message id="autodoc.cmd.terminal.open">
         <source>open the terminal</source>
         <translation>open the terminal</translation>
@@ -1391,6 +1399,22 @@
         <source>This window's crew scope is held, but not listed for a successor: %1</source>
         <translation>This window's crew scope is held, but not listed for a successor: %1</translation>
     </message>
+    <message id="autodoc.crew.session_again_files">
+        <source>Open &amp;without agents</source>
+        <translation>Open &amp;without agents</translation>
+    </message>
+    <message id="autodoc.crew.session_again_start">
+        <source>&amp;Start its agents</source>
+        <translation>&amp;Start its agents</translation>
+    </message>
+    <message id="autodoc.crew.session_again_text">
+        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
+        <translation>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</translation>
+    </message>
+    <message id="autodoc.crew.session_again_title">
+        <source>Open this session again?</source>
+        <translation>Open this session again?</translation>
+    </message>
     <message id="autodoc.crew.session_busy_text">
         <source>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</source>
         <translation>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</translation>
@@ -1399,13 +1423,113 @@
         <source>Take this session over?</source>
         <translation>Take this session over?</translation>
     </message>
+    <message id="autodoc.crew.session_end_here_text">
+        <source>It is this window's: AutoDoc closes too. Its agents and terminals are stopped. What they wrote to files stays.</source>
+        <translation>It is this window's: AutoDoc closes too. Its agents and terminals are stopped. What they wrote to files stays.</translation>
+    </message>
+    <message id="autodoc.crew.session_end_text">
+        <source>Its agents and terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
+        <translation>Its agents and terminals are stopped. What they wrote to files stays, and its history stays in this list.</translation>
+    </message>
+    <message id="autodoc.crew.session_end_title">
+        <source>End %1?</source>
+        <translation>End %1?</translation>
+    </message>
+    <message id="autodoc.crew.session_ending">
+        <source>Ending %1…</source>
+        <translation>Ending %1…</translation>
+    </message>
+    <message id="autodoc.crew.session_event_agent_ended">
+        <source>agent ended:</source>
+        <translation>agent ended:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_agent_started">
+        <source>agent started:</source>
+        <translation>agent started:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_attached">
+        <source>window opened</source>
+        <translation>window opened</translation>
+    </message>
+    <message id="autodoc.crew.session_event_detached">
+        <source>window closed</source>
+        <translation>window closed</translation>
+    </message>
+    <message id="autodoc.crew.session_event_ended">
+        <source>session ended</source>
+        <translation>session ended</translation>
+    </message>
+    <message id="autodoc.crew.session_event_made">
+        <source>session started</source>
+        <translation>session started</translation>
+    </message>
+    <message id="autodoc.crew.session_event_terminal_ended">
+        <source>terminal closed:</source>
+        <translation>terminal closed:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_terminal_started">
+        <source>terminal opened:</source>
+        <translation>terminal opened:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_workspace_changed">
+        <source>workspace:</source>
+        <translation>workspace:</translation>
+    </message>
     <message id="autodoc.crew.session_gone">
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>The process of the session %1 has ended, and its agents with it.</translation>
     </message>
+    <message id="autodoc.crew.session_instead">
+        <source>The session is over. This is a new one, with its files.</source>
+        <translation>The session is over. This is a new one, with its files.</translation>
+    </message>
+    <message id="autodoc.crew.session_is_over">
+        <source>That session is over: nothing of it runs any more.</source>
+        <translation>That session is over: nothing of it runs any more.</translation>
+    </message>
     <message id="autodoc.crew.session_leave">
         <source>&amp;Leave it there</source>
         <translation>&amp;Leave it there</translation>
+    </message>
+    <message id="autodoc.crew.session_new">
+        <source>A new session</source>
+        <translation>A new session</translation>
+    </message>
+    <message id="autodoc.crew.session_no_profile">
+        <source>%1 has no agent profile any more: it is not started.</source>
+        <translation>%1 has no agent profile any more: it is not started.</translation>
+    </message>
+    <message id="autodoc.crew.session_no_workspace">
+        <source>The workspace %1, where the session was, is gone. This is %2.</source>
+        <translation>The workspace %1, where the session was, is gone. This is %2.</translation>
+    </message>
+    <message id="autodoc.crew.session_one_terminal">
+        <source>a terminal</source>
+        <translation>a terminal</translation>
+    </message>
+    <message id="autodoc.crew.session_open_title">
+        <source>Open a session</source>
+        <translation>Open a session</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_cancel">
+        <source>&amp;Cancel</source>
+        <translation>&amp;Cancel</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_end">
+        <source>&amp;End it</source>
+        <translation>&amp;End it</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_keep">
+        <source>&amp;Keep it live</source>
+        <translation>&amp;Keep it live</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_text">
+        <source>Still running: %1. Kept live, they go on without a window, and are here when you come back.</source>
+        <translation>Still running: %1. Kept live, they go on without a window, and are here when you come back.</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_title">
+        <source>Keep this session live?</source>
+        <translation>Keep this session live?</translation>
     </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
@@ -1415,6 +1539,22 @@
         <source>%1 terminals run on in this session. Open the terminal panel to see them.</source>
         <translation>%1 terminals run on in this session. Open the terminal panel to see them.</translation>
     </message>
+    <message id="autodoc.crew.session_state_ended">
+        <source>ended</source>
+        <translation>ended</translation>
+    </message>
+    <message id="autodoc.crew.session_state_here">
+        <source>this window</source>
+        <translation>this window</translation>
+    </message>
+    <message id="autodoc.crew.session_state_live">
+        <source>live</source>
+        <translation>live</translation>
+    </message>
+    <message id="autodoc.crew.session_state_lost">
+        <source>lost</source>
+        <translation>lost</translation>
+    </message>
     <message id="autodoc.crew.session_take">
         <source>&amp;Take it over</source>
         <translation>&amp;Take it over</translation>
@@ -1422,6 +1562,18 @@
     <message id="autodoc.crew.session_taken">
         <source>Another window took the session %1 over. Its agents run on there.</source>
         <translation>Another window took the session %1 over. Its agents run on there.</translation>
+    </message>
+    <message id="autodoc.crew.session_terminals">
+        <source>%1 terminals</source>
+        <translation>%1 terminals</translation>
+    </message>
+    <message id="autodoc.crew.sessions_listing">
+        <source>Listing the sessions…</source>
+        <translation>Listing the sessions…</translation>
+    </message>
+    <message id="autodoc.crew.sessions_none">
+        <source>No session yet.</source>
+        <translation>No session yet.</translation>
     </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
@@ -2414,6 +2566,34 @@
     <message id="autodoc.dialog.searchPicker.semantic_search_is_off_set_up">
         <source>Semantic search is off — set up…</source>
         <translation>Semantic search is off — set up…</translation>
+    </message>
+    <message id="autodoc.dialog.sessionRename.name">
+        <source>Its name:</source>
+        <translation>Its name:</translation>
+    </message>
+    <message id="autodoc.dialog.sessionRename.title">
+        <source>Rename this session</source>
+        <translation>Rename this session</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.close_q">
+        <source>Close (&amp;q)</source>
+        <translation>Close (&amp;q)</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.end">
+        <source>&amp;End…</source>
+        <translation>&amp;End…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.open">
+        <source>&amp;Open</source>
+        <translation>&amp;Open</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.rename">
+        <source>&amp;Rename…</source>
+        <translation>&amp;Rename…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.title">
+        <source>Sessions</source>
+        <translation>Sessions</translation>
     </message>
     <message id="autodoc.dialog.terminalLook.font_at_the_cell_size">
         <source>font: at the cell size</source>
@@ -4178,6 +4358,10 @@ WHAT A KEY NEEDS
     <message id="autodoc.main.search_models">
         <source>&amp;Search models…</source>
         <translation>&amp;Search models…</translation>
+    </message>
+    <message id="autodoc.main.sessions">
+        <source>Sessions (&amp;l)…</source>
+        <translation>Sessions (&amp;l)…</translation>
     </message>
     <message id="autodoc.main.set">
         <source>S&amp;et</source>
