@@ -51,7 +51,15 @@ func (h *Host) keepCrew() (stop func()) {
 		// NOTE: timed, since a question to the daemon may stay open for longer than anybody waits for an end
 		case <-time.After(crewReleaseWait):
 		}
+		h.mu.Lock()
+		why := h.why
+		h.mu.Unlock()
+		h.noted.Wait() // every program is over by now
+		h.log.add("ended", "", why)
 		last, done := context.WithTimeout(ctx, crewReleaseWait)
+		if h.crew.report(last) {
+			h.log.drop() // else the next window reports it
+		}
 		_ = h.crew.release(last) // ends its agents' sessions too
 		done()
 		cancel()

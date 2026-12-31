@@ -40,6 +40,7 @@ const (
 	kindLetGo                  // the answer to the host's: nothing of the session's goes on here
 	kindEnd                    // end the session: every program is hung up, and the host ends
 	kindCrew                   // crewAsk; answered with kindCrewed
+	kindFacts                  // Facts
 )
 
 const (

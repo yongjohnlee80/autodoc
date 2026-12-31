@@ -62,8 +62,9 @@ func Run(ctx context.Context, stateDir string, o Options, ready io.WriteCloser) 
 		return err
 	}
 	defer ln.Remove()
+	o.Journal = journalPath(stateDir, o.Session)
 	h := New(o)
-	stop := context.AfterFunc(ctx, h.end)
+	stop := context.AfterFunc(ctx, func() { h.end("the system stopped it") })
 	defer stop()
 	_, err = fmt.Fprintln(ready, readyLine)
 	if err = errors.Join(err, ready.Close()); err != nil {

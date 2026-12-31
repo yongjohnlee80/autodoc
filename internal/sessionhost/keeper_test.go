@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -25,6 +26,10 @@ type played struct {
 	store    string
 	lose     int // so many answers are lost, after the daemon did what was asked
 	claims   int
+	session  map[string]any // the last report's
+	history  []string       // the events kept, each once
+	last     int64
+	refuse   bool  // reports fail
 	asked    []any // the last crew.adopt or inbox.forward, as it came
 }
 
@@ -67,7 +72,10 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 		return nil, errors.New("the connection ended")
 	}
 	str := func(i int) string { s, _ := p[i].(string); return s }
-	epoch, _ := p[2].(int64)
+	var epoch int64
+	if len(p) > 2 {
+		epoch, _ = p[2].(int64)
+	}
 	var out any
 	var err error
 	switch verb {
@@ -84,6 +92,26 @@ func (d *played) Call(ctx context.Context, verb string, p ...any) (any, error) {
 		out = map[string]any{"session": r.Session, "profile": r.Profile}
 	case "crew.exit":
 		err = d.m.Exit(ctx, str(0), str(1), epoch, str(3), str(4))
+	case "session.report":
+		var last int64
+		d.set(func() {
+			if d.refuse {
+				err = errors.New("the store is unavailable")
+				return
+			}
+			d.session, _ = p[0].(map[string]any)
+			for _, e := range p[1].([]any) {
+				m := e.(map[string]any)
+				if no := m["no"].(int64); no > d.last {
+					d.last = no
+					who, _ := m["who"].(string)
+					detail, _ := m["detail"].(string)
+					d.history = append(d.history, strings.Join(strings.Fields(m["what"].(string)+" "+who+" "+detail), " "))
+				}
+			}
+			last = d.last
+		})
+		out = map[string]any{"last": last}
 	case "crew.adopt", "inbox.forward":
 		d.set(func() { d.asked = append([]any{verb}, p...) })
 	case "crew.release":
@@ -125,7 +153,7 @@ func keeping(t *testing.T, d *played) (*keeper, func(string, func() bool)) {
 
 func newPlayed() *played {
 	mem := crewtest.NewMem(time.Now)
-	return &played{m: crew.New(mem, crew.WithSessionEnder(&crewtest.Enders{})), mem: mem, up: true, protocol: KeepsSince, store: "store-1"}
+	return &played{m: crew.New(mem, crew.WithSessionEnder(&crewtest.Enders{})), mem: mem, up: true, protocol: ReportsSince, store: "store-1"}
 }
 
 func (k *keeper) at(s CrewState) func() bool {

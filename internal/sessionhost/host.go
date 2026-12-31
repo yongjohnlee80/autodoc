@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"net"
 	"sort"
 	"sync"
@@ -26,6 +27,8 @@ type Options struct {
 	// Daemon, when not nil, is the daemon in which the session keeps the crew scope Scope, as Proc.
 	Daemon      Daemon
 	Scope, Proc string
+	// Journal is the file that what happens is kept in until the daemon has it; "" keeps none.
+	Journal string
 	// Alone, when not nil, serves the session's agents while no window is there: it is run then, and
 	// its context ends when one comes. AloneAfter is how long after the last one; 0 is 3 s.
 	Alone      func(context.Context, Alone)
@@ -42,6 +45,8 @@ const acceptAgain = 100 * time.Millisecond
 type Host struct {
 	opts Options
 	crew *keeper // nil without a daemon
+	log  *journal
+	why  string // why it ends, with mu held
 
 	// turn is held by the connection that is attaching, from the look at who has the session until it
 	// has it: two windows that want it are taken one after the other.
@@ -63,6 +68,7 @@ type Host struct {
 
 	moved  chan struct{} // closed, and made anew, each time at changes
 	served sync.WaitGroup
+	noted  sync.WaitGroup // the programs whose end isn't in the journal yet
 }
 
 // attachment is one window's hold of the session. What it orders is taken only while the host's at
@@ -99,6 +105,9 @@ func New(o Options) *Host {
 	h := &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{}), moved: make(chan struct{})}
 	if o.Daemon != nil {
 		h.crew = newKeeper(o.Daemon, o.Scope, rand.Text(), o.Proc, h.crewIs)
+		h.log = newJournal(o.Journal, record{ID: o.Session, Product: o.Product, Scope: o.Scope, Proc: o.Proc, Created: time.Now().UnixNano()})
+		h.log.wake, h.crew.journal = h.crew.poke, h.log
+		h.log.add("made", "", "")
 	}
 	return h
 }
@@ -131,7 +140,7 @@ func (h *Host) Serve(ln net.Listener) error {
 				}
 				continue
 			}
-			h.end()
+			h.end("its socket closed")
 			h.finish()
 			return err
 		}
@@ -182,14 +191,16 @@ func (h *Host) move() {
 	h.moved = make(chan struct{})
 }
 
-func (h *Host) end() {
+// end ends the session, for why.
+func (h *Host) end(why string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.endLocked()
+	h.endLocked(why)
 }
 
-func (h *Host) endLocked() {
+func (h *Host) endLocked(why string) {
 	if !h.ending {
+		h.why = why
 		h.ending = true
 		close(h.done)
 	}
@@ -211,7 +222,7 @@ func (h *Host) look() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if !h.keeps() {
-			h.endLocked()
+			h.endLocked("nothing ran in it")
 		}
 	})
 }
@@ -238,7 +249,7 @@ func (h *Host) serve(c net.Conn) {
 	}
 	_ = c.SetReadDeadline(time.Time{})
 	if f.kind == kindEnd { // from whoever may end the session without a window's protocol
-		h.end()
+		h.end("by the user")
 		return
 	}
 	var hi hello
@@ -259,6 +270,7 @@ func (h *Host) serve(c net.Conn) {
 		if had {
 			h.at = nil
 			h.move()
+			h.log.add("detached", "", "")
 		}
 		h.mu.Unlock()
 		if had {
@@ -321,6 +333,11 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 	}
 	h.at = a
 	h.move()
+	took := ""
+	if old != nil {
+		took = "from another window"
+	}
+	h.log.add("attached", "", took)
 	a.out.send(told(kindWelcome, 0, welcome{Protocol: hi.Protocol, Session: h.opts.Session, Terminals: h.list(), Unanswered: !answered, Crew: h.crew.is()}))
 	h.mu.Unlock()
 	h.look()
@@ -391,9 +408,16 @@ func (h *Host) order(a *attachment, f frame) bool {
 		}
 		h.holding(a, func() { go h.crewCall(a, ask) })
 		return true
+	case kindFacts:
+		var facts Facts
+		if f.read(&facts) != nil {
+			return false
+		}
+		h.holding(a, func() { h.log.tell(facts) })
+		return true
 	case kindEnd:
 		if h.holding(a, func() {}) {
-			h.end()
+			h.end("by the user")
 		}
 		return false
 	}
@@ -444,6 +468,8 @@ func (h *Host) open(a *attachment, o opening) {
 	kept := h.holding(a, func() {
 		h.terminals[id] = t
 		delete(a.crewed, o.Plan.Crew)
+		h.log.add(t.kind()+"_started", t.label, "")
+		h.noted.Add(1)
 		a.out.send(told(kindOpened, id, opened{No: o.No}))
 	})
 	if !kept {
@@ -453,6 +479,8 @@ func (h *Host) open(a *attachment, o opening) {
 	}
 	go func() {
 		<-t.done
+		h.log.add(t.kind()+"_ended", t.label, fmt.Sprintf("exit %d", *t.over.Load()))
+		h.noted.Done()
 		if o.Plan.Crew != "" && h.crew != nil {
 			h.crew.ended(o.Plan.Crew, crew.EndedExit)
 		}

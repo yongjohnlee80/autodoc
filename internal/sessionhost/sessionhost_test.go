@@ -87,7 +87,7 @@ func newStage(t *testing.T, o Options) *stage {
 		t.Fatal(err)
 	}
 	go func() { _ = s.h.Serve(ln); close(s.over) }()
-	t.Cleanup(func() { s.h.end(); s.wait("the host's end", s.over) })
+	t.Cleanup(func() { s.h.end("by the user"); s.wait("the host's end", s.over) })
 	return s
 }
 
