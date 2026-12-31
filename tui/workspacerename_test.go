@@ -1130,9 +1130,7 @@ func deletionOfOne(t *testing.T, heard bool) {
 	r.waitWithin(t, "kb gone", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.rootOf("kb") == "" && r.h.rootOf("ka") == next })
 	})
-	if n := r.said("no such workspace"); n != 0 {
-		t.Errorf("a failure was told of %d times", n)
-	}
+	r.saidNoneOf(t, "no such workspace")
 }
 
 // TestADeletionWaitsForTheNames: Delete… of ka is confirmed when its rename to kb has been heard of and no
@@ -1323,6 +1321,21 @@ func settingsOfOne(t *testing.T, taken bool) {
 	}
 }
 
+// saidNoneOf fails with the notices that say text.
+func (r *running) saidNoneOf(t *testing.T, text string) {
+	t.Helper()
+	if got := onLoop(r, func() (out []string) {
+		for _, x := range r.h.noticeLog.Items {
+			if strings.Contains(x.Text, text) {
+				out = append(out, x.Text)
+			}
+		}
+		return out
+	}); len(got) != 0 {
+		t.Errorf("told of a failure: %q", got)
+	}
+}
+
 // TestARenameNotHeardOfYet: the workspace is renamed, and another is made by its name with files at the
 // same paths, and the window has heard of neither. What is opened and saved then is its own workspace's:
 // the daemon refuses the name by the UID, and the window lists the workspaces and asks again.
@@ -1365,9 +1378,7 @@ func TestARenameNotHeardOfYet(t *testing.T) {
 			t.Errorf("the other workspace's %s holds %q", p, b)
 		}
 	}
-	if n := r.said("no such workspace"); n != 0 {
-		t.Errorf("a failure was told of %d times", n)
-	}
+	r.saidNoneOf(t, "no such workspace")
 }
 
 // TestASaveThatWaitsGivesWayToTheNext: a save is refused by the old name and waits for the names, and the user
@@ -1522,9 +1533,7 @@ func TestAFilesListingIsWordOfARename(t *testing.T) {
 	r.waitWithin(t, "kb's files", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.ws == "kb" && len(r.h.files.Paths) > 0 })
 	})
-	if n := r.said("no such workspace"); n != 0 {
-		t.Errorf("a failure was told of %d times", n)
-	}
+	r.saidNoneOf(t, "no such workspace")
 }
 
 // TestARefusalThatStaysIsAFailure: the daemon refuses a workspace that it lists as it was, each time: the
