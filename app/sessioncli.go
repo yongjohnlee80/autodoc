@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -82,6 +83,37 @@ func sessionMain(ctx context.Context, configPath string, args []string, stdout, 
 		return 1
 	}
 	return 0
+}
+
+// sessionFlags say which session a window opens in: --session's, --new's, or neither.
+type sessionFlags struct {
+	name  string
+	fresh bool
+}
+
+// open is the session's id, and the workspace to open: workspace, else the session's own.
+func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (id, ws string, err error) {
+	switch {
+	case f.fresh && f.name != "":
+		return "", "", errors.New("--session goes back to a session, and --new starts one: give one of them")
+	case f.fresh:
+		return sessionhost.NewID(), workspace, nil
+	case f.name == "":
+		return "", workspace, nil
+	}
+	c, err := sessionClient(ctx, configPath)
+	if err != nil {
+		return "", "", err
+	}
+	defer c.Close()
+	w, err := c.find(ctx, f.name)
+	if err != nil {
+		return "", "", err
+	}
+	if w.State != store.WorkLive {
+		return "", "", fmt.Errorf("session %q is over: autodoc session list names the live ones", f.name)
+	}
+	return w.ID, cmp.Or(workspace, w.Workspace), nil
 }
 
 // sessionTold is how long a session that ends may take to say so: it waits two seconds for the daemon.

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -38,6 +39,9 @@ type LaunchOptions struct {
 	Dev string
 	// Workspace is the one to open, which the daemon must have; "" is the one last entered.
 	Workspace string
+	// Session is the id of the session to open (docs/decisions/sessions.md): one that runs is attached
+	// to, any other is started. "" is EnvSessionHost's, if any.
+	Session string
 	// Version is the program's own, for Help › About.
 	Version string
 	// BuildDate is the day the build was made (YYYY-MM-DD), beside the version in Help › About;
@@ -189,7 +193,7 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 	opts.AboutInfo, opts.Workspace, opts.Installed, opts.Plugins, opts.ConfigPath = info, workspace, installed, plugins, configPath
 	// a convenience for the next start: nothing depends on it being written
 	opts.Remember = func(name string) { _ = os.WriteFile(last, []byte(name+"\n"), 0o600) }
-	if opts.work, err = workSessionOf(os.Getenv(EnvSessionHost), stateDir, configPath, agentBase(opts.AgentDir)); err != nil {
+	if opts.work, err = workSessionOf(cmp.Or(o.Session, os.Getenv(EnvSessionHost)), stateDir, configPath, agentBase(opts.AgentDir)); err != nil {
 		return err
 	}
 	host, err := New(session, opts)

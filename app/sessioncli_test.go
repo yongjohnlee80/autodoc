@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 )
 
 // TestTheSessionCommand: what it takes, and what it refuses before it asks any daemon.
@@ -35,5 +37,24 @@ func TestTheSessionCommand(t *testing.T) {
 		if code := sessionMain(t.Context(), "", args, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "usage: autodoc session") {
 			t.Errorf("%q: %d, %q", args, code, errOut.String())
 		}
+	}
+}
+
+// TestWhichSessionAWindowOpens: --new is an id of its own each time, and the workspace stays the one
+// asked for; --session and --new together are refused; neither is no session, with no daemon asked.
+func TestWhichSessionAWindowOpens(t *testing.T) {
+	seen := map[string]bool{}
+	for range 100 {
+		id, ws, err := sessionFlags{fresh: true}.open(t.Context(), "", "notes")
+		if err != nil || ws != "notes" || seen[id] || sessionhost.CheckID(id) != nil {
+			t.Fatalf("--new: %q, %q, %v", id, ws, err)
+		}
+		seen[id] = true
+	}
+	if id, ws, err := (sessionFlags{}).open(t.Context(), "", "notes"); id != "" || ws != "notes" || err != nil {
+		t.Errorf("neither: %q, %q, %v", id, ws, err)
+	}
+	if _, _, err := (sessionFlags{name: "x", fresh: true}).open(t.Context(), "", ""); err == nil || !strings.Contains(err.Error(), "one of them") {
+		t.Errorf("both: %v", err)
 	}
 }

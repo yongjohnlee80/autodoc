@@ -3,6 +3,8 @@ package sessionhost
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -37,6 +39,14 @@ func CheckID(id string) error {
 		return fmt.Errorf("%q is no session's id: up to 32 of a-z and 0-9", id)
 	}
 	return nil
+}
+
+// NewID is a session's id that no other has: an id is never used again, for what is kept of a session is
+// kept by it.
+func NewID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b) // it never fails (crypto/rand)
+	return hex.EncodeToString(b)
 }
 
 // Run is a host's process: it listens at o.Session's address in stateDir, says on ready that it does,

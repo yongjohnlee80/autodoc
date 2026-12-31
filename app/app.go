@@ -162,6 +162,9 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 	fs.Bool("ui", false, "run the TUI (starts --serve when nothing answers); a workspace name after the flags opens it")
 	fs.Bool("gui", false, "run the UI in a window instead of the terminal, as --ui does (a build with the GUI: make build on macOS, or on Linux with its window libraries); a workspace name after the flags opens it")
 	dev := fs.String("dev", "", "--ui and --gui: read the TUI's QML from this directory, and follow edits to it")
+	var which sessionFlags
+	fs.StringVar(&which.name, "session", "", "--ui and --gui: go back to this live session, by its name or its id (autodoc session list), with its agents and terminals")
+	fs.BoolVar(&which.fresh, "new", false, "--ui and --gui: start a new session, whose agents and terminals can go on without the window")
 	configPath := fs.String("config", "", "config file (default $AUTODOC_CONFIG, else $XDG_CONFIG_HOME/autodoc/config.toml)")
 	fs.Bool("version", false, "print the version")
 	fs.Bool("contracts", false, `print the daemon's verb contracts and error codes, with no daemon; a verb or "domain.*" after the flags narrows them (AGENTS.md's tables)`)
@@ -402,8 +405,10 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 			}
 			return 0
 		}},
-		{flag: "ui", arg: true, run: func(ws string) int { return uiMode(ctx, *configPath, *dev, ws, false, b, stderr, debug, profile) }},
-		{flag: "gui", arg: true, run: func(ws string) int { return uiMode(ctx, *configPath, *dev, ws, true, b, stderr, debug, profile) }},
+		{flag: "ui", arg: true, run: func(ws string) int {
+			return uiMode(ctx, *configPath, *dev, ws, which, false, b, stderr, debug, profile)
+		}},
+		{flag: "gui", arg: true, run: func(ws string) int { return uiMode(ctx, *configPath, *dev, ws, which, true, b, stderr, debug, profile) }},
 		{flag: "profile-fetch", asked: func() bool { return *profileFetch != "" }, arg: true, run: func(dir string) int {
 			if err := fetchProfile(ctx, *profileFetch, dir, stdout); err != nil {
 				return failed(err, 1)
@@ -418,6 +423,7 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 		{flags: []string{"base", "output", "theme"}, modes: []string{"export"}},
 		{flags: []string{"format"}, modes: []string{"contracts"}},
 		{flags: []string{"dev"}, modes: []string{"ui", "gui"}},
+		{flags: []string{"session", "new"}, modes: []string{"ui", "gui"}},
 		{flags: []string{"check", "health"}, modes: []string{"server"}},
 		{flags: []string{"debug"}, modes: []string{"ui", "gui"}},
 		{flags: []string{"profile"}, modes: []string{"ui", "gui", "serve"}},
@@ -455,10 +461,10 @@ func uiSignals(ctx context.Context) (context.Context, context.CancelFunc) {
 }
 
 // uiMode is --ui and --gui.
-func uiMode(ctx context.Context, configPath, dev, ws string, gui bool, b build, stderr io.Writer, debug *debugFlag, profile *profileFlag) int {
+func uiMode(ctx context.Context, configPath, dev, ws string, which sessionFlags, gui bool, b build, stderr io.Writer, debug *debugFlag, profile *profileFlag) int {
 	ctx, stop := uiSignals(ctx)
 	defer stop()
-	if err := runUI(ctx, configPath, dev, ws, gui, b, debug, profile); err != nil && !errors.Is(err, context.Canceled) {
+	if err := runUI(ctx, configPath, dev, ws, which, gui, b, debug, profile); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(stderr, "autodoc:", err)
 		return 1
 	}

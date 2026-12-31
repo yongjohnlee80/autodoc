@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,7 +55,7 @@ func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, err
 		return nil, nil
 	}
 	if err := sessionhost.CheckID(id); err != nil {
-		return nil, fmt.Errorf("%s: %w", EnvSessionHost, err)
+		return nil, err
 	}
 	exe, err := os.Executable()
 	if err != nil {
