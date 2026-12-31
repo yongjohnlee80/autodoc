@@ -4607,6 +4607,10 @@ WHAT A KEY NEEDS
         <source>it was read again from disk meanwhile; save it again</source>
         <translation>it was read again from disk meanwhile; save it again</translation>
     </message>
+    <message id="autodoc.notice.files.its_workspace_changed_as_it_was_written">
+        <source>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</source>
+        <translation>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</translation>
+    </message>
     <message id="autodoc.notice.files.kept_as_it_was_saved_while_it_was_read">
         <source>kept %1 as it was saved while it was read</source>
         <translation>kept %1 as it was saved while it was read</translation>
@@ -4618,6 +4622,10 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.files.no_workspace_is_in_use_so_a_relative_path_names">
         <source>no workspace is in use, so a relative path names no file; give its full path</source>
         <translation>no workspace is in use, so a relative path names no file; give its full path</translation>
+    </message>
+    <message id="autodoc.notice.files.not_saved_its_workspace_changed">
+        <source>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</source>
+        <translation>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</translation>
     </message>
     <message id="autodoc.notice.files.open">
         <source>open %1</source>
