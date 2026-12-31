@@ -291,6 +291,7 @@ type Host struct {
 	workspaceGone        string                     // the workspace the session was in, which the daemon has no more; said at the start
 	layoutAsked          bool                       // the session's layout was asked for (sessionlayout.go)
 	nextFrom             sessionFrom                // what a relaunch opens anew, for a session that is over
+	sessionShelled       string                     // the session whose name was asked for again once a shell ran in it
 	sessionUsed          string                     // the session that the daemon was told is used (useSession)
 	sessionNamed         string                     // the session that sessionName is of
 	sessionName          string                     // this window's session's, in the status line

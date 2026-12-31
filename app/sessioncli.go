@@ -8,11 +8,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/core/store"
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
@@ -114,7 +116,11 @@ func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (o
 	case f.fresh:
 		return opening{id: sessionhost.NewID(), workspace: workspace}, nil
 	case f.name == "":
-		return opening{workspace: workspace}, nil
+		o := opening{workspace: workspace}
+		if os.Getenv(tui.EnvSessionHost) == "" && sessionsOn(configPath) { // else that says which
+			o.id = tui.AskSession
+		}
+		return o, nil
 	}
 	c, err := sessionClient(ctx, configPath)
 	if err != nil {
@@ -133,6 +139,12 @@ func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (o
 		o.workspace, o.gone = c.workspaceOf(ctx, w)
 	}
 	return o, nil
+}
+
+// sessionsOn is [sessions] enabled. A config that can't be read is the window's to say.
+func sessionsOn(configPath string) bool {
+	c, err := config.Load(configPath)
+	return err == nil && c.Sessions.On()
 }
 
 // nextWait is how long a relaunch waits for the daemon to say which workspace the session is in.

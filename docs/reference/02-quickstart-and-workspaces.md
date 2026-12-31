@@ -356,6 +356,7 @@ level = ""                  # the least severe record logged; "" (the default) l
 keep_handled = "720h"       # handled crew mail is deleted this long after it was handled; at least 24h
 
 [sessions]
+enabled = true              # agents and terminals can go on without their window; false ends them with it
 keep_events = "2160h"       # what happened in a session that is over is deleted after this long; at least 24h
 
 [store]
@@ -403,6 +404,11 @@ To move an existing SQLite store onto PostgreSQL:
 
 The store's key goes with it: the copy writes the file's key to `key_file` when there is none
 there, and refuses a `key_file` holding another key.
+
+`[sessions] enabled` is whether a window's agents and terminals live in a session, which can go on when the
+window closes, crashes or is updated. AutoDoc then asks, when something runs as you quit, whether to keep it
+live; and as it starts, when a session is live, which one to open. With `false` they end with their window,
+unless you start with `--new` or `--session <name>`.
 
 `[sessions] keep_events` is how long the daemon keeps what happened in a session that is over: 90 days
 unless it is set. The sessions themselves stay in the list, and a live one keeps all its events.

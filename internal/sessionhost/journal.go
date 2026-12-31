@@ -145,6 +145,16 @@ func (j *journal) settle() {
 	j.write(line{Session: &rec})
 }
 
+// empty is that the daemon was never to be told of the session: nobody can miss it.
+func (j *journal) empty() bool {
+	if j == nil {
+		return false
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return !j.told
+}
+
 // text is s as the daemon keeps one.
 func text(s string, most int) string {
 	s = strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "?")

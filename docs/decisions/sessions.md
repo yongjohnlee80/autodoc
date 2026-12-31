@@ -191,3 +191,9 @@ ever.
   profile is gone is named, and not started.
 
 In the code: `tui/sessionlayout.go`
+
+## On by default
+
+Decided 2026-12-31. A window opens in a session unless `[sessions] enabled = false` says otherwise. Until
+something runs, nothing of it is seen but its name in the status line. The flags `--new` and `--session` are
+for one start, whatever the setting is. Another program built on AutoDoc's window decides for itself.

@@ -134,6 +134,7 @@ the code ever disagree, the code is right and the page is fixed.
 - [At the start, and at the end](sessions.md#at-the-start-and-at-the-end)
 - [The list of sessions](sessions.md#the-list-of-sessions)
 - [What is open in a session](sessions.md#what-is-open-in-a-session)
+- [On by default](sessions.md#on-by-default)
 
 ## [AutoCode](autocode.md)
 

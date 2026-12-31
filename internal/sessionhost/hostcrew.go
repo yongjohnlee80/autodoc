@@ -57,7 +57,7 @@ func (h *Host) keepCrew() (stop func()) {
 		h.noted.Wait() // every program is over by now
 		h.log.add("ended", "", why)
 		last, done := context.WithTimeout(ctx, crewReleaseWait)
-		if h.crew.report(last) {
+		if h.crew.report(last) || h.log.empty() {
 			h.log.drop() // else the next window reports it
 		}
 		_ = h.crew.release(last) // ends its agents' sessions too
