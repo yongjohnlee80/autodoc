@@ -539,6 +539,43 @@ jobs:
       - name: test the follower and the daemon (FSEvents)
         run: CGO_ENABLED=1 go test -race -count=2 -timeout 45m ./core/... ./rpc/...
 
+  # AutoCode, the module in autocode/, on this commit's AutoDoc (docs/decisions/autocode.md): its go.mod
+  # requires a released one, so a go.work made here joins the two. A window's build needs no library
+  # on macOS and Windows; Linux's is made by release-autocode.yml's own runner.
+  autocode:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' && !inputs.discover || (github.head_ref == 'canary' || startsWith(github.head_ref, 'release/'))
+    name: AutoCode (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: check out with LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: AutoDoc does not import AutoCode
+        run: |
+          deps=$(go list -deps ./...)
+          if grep -q '^github.com/yongjohnlee80/autodoc/autocode' <<<"$deps"; then
+            echo "::error::a package of the root module imports autocode/"; exit 1
+          fi
+      - name: build, vet and test
+        run: |
+          go work init . ./autocode
+          cd autocode
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          go test -count=1 -timeout 20m ./...
+          if [ "$RUNNER_OS" != Linux ]; then go build -tags gui -o "$RUNNER_TEMP/" ./cmd/autocode; fi
+
   # The Linux GUI build (make build-gui, the release's -gui artifacts): cgo against the window
   # system's libraries. The static TUI build is the job above's.
   gui-linux:

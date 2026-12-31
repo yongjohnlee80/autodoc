@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 )
@@ -226,6 +227,8 @@ type Crew interface {
 	// Reachable reports whether profile's live session can be woken now (crew.list's reachable), in
 	// tx.
 	Reachable(tx crew.Tx, profile string) (bool, error)
+	// HostPresent is whether h's host is there at now, which is not whether it owns its scope.
+	HostPresent(h crew.Host, now time.Time) bool
 	// Fire rings profile's live session's doorbell now and answers whether it fired for the mail
 	// pending now (docs/decisions/crew.md#the-human-inbox), within ctx: a send that must be fired or
 	// nothing.

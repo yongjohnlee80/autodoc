@@ -30,14 +30,14 @@ func (m *Manager) Orphans(ctx context.Context) ([]Orphan, error) {
 			return err
 		}
 		for _, sc := range scopes {
-			if sc.State != ScopeLive {
+			if !sc.owned() {
 				continue
 			}
 			h, ok, err := tx.Host(sc.ID)
 			if err != nil {
 				return err
 			}
-			if ok && !free(h, now) {
+			if ok && !open(sc, h, now) {
 				continue
 			}
 			o := Orphan{Scope: sc.ID}
@@ -82,7 +82,7 @@ func (m *Manager) fenceOrphan(tx Tx, after *afterCommit, from, to, run string, e
 	if err != nil {
 		return nil, err
 	}
-	if !ok || sc.State != ScopeLive || (held && !free(h, tx.Now())) {
+	if !ok || !sc.owned() || (held && !open(sc, h, tx.Now())) {
 		return nil, ErrScopeBusy
 	}
 	h.ID, h.Epoch, h.Incarnation = from, h.Epoch+1, nil

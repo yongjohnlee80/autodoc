@@ -499,7 +499,7 @@ func (m *Manager) Fallback(ctx context.Context, id string) (FallbackView, error)
 			return err
 		}
 		v = FallbackView{Job: j, Codename: p.Codename, Scope: p.Scope, From: from, Subject: msg.Subject,
-			Text: text, HostPresent: held && crew.HostHolds(h, tx.Now())}
+			Text: text, HostPresent: held && m.crew.HostPresent(h, tx.Now())}
 		return nil
 	})
 	return v, err
