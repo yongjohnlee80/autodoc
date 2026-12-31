@@ -42,6 +42,12 @@
         {
           "name": "path",
           "type": "string"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"
         }
       ],
       "result": "{content, version}",
@@ -68,6 +74,12 @@
         {
           "name": "path",
           "type": "string"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"
         }
       ],
       "result": "{content, version}",
@@ -190,6 +202,12 @@
           "name": "version",
           "type": "string",
           "doc": "the version read; \"\" to create the file"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"
         }
       ],
       "result": "{version}",
@@ -228,6 +246,12 @@
           "name": "version",
           "type": "string",
           "doc": "the version read; \"\" to create the file"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing read or written, when the name is another's by now"
         }
       ],
       "result": "{version}",
@@ -1570,6 +1594,12 @@
           "name": "settings",
           "type": "map",
           "doc": "any of name, include+exclude, schema, text_extensions, section_tokens, embedding_policy, provider, abstract_chunk, demote_superseded, graph_only, todo_search, and (where sys.capabilities says databases) destination, vector_index, view_args, source and destination_connection ({engine, dsn, schema} or {remove: true}; a blank dsn keeps the stored one)"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing done, when the name is another's by now"
         }
       ],
       "errors": [
@@ -1650,6 +1680,12 @@
         {
           "name": "name",
           "type": "string"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing done, when the name is another's by now"
         }
       ],
       "errors": [
@@ -1704,6 +1740,12 @@
           "name": "files",
           "type": "list",
           "doc": "[{path, content, managed?, immutable?}], at most 64"
+        },
+        {
+          "name": "uid",
+          "type": "string",
+          "optional": true,
+          "doc": "who the workspace is to be (workspace.list's uid): refused, with nothing done, when the name is another's by now"
         }
       ],
       "result": "[{path, outcome, error?}]",
