@@ -511,7 +511,11 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 					return
 				}
 				if now, ok := held.now(); ok {
+					saved := b.saved != nil && b.saved.gen == b.file.gen
 					h.loadInto(b, now, p, prev, raw, land)
+					if saved {
+						b.savedBy()
+					}
 					return
 				}
 				h.openGone(p, ws)
@@ -832,7 +836,8 @@ func (h *Host) closeFile() {
 
 // edited is the editor's text changing: typed, so the file (or the draft) has unsaved changes.
 func (h *Host) edited() {
-	if !h.file.dirty { // [+] comes on: the buffer list's surfaces show it; a later edit changes none
+	h.pauseFor(h.active) // before syncBuffers, as in bufferEdited
+	if !h.file.dirty {   // [+] comes on: the buffer list's surfaces show it; a later edit changes none
 		h.setDirty(true)
 		h.syncBuffers()
 	}
@@ -1049,7 +1054,9 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 			} else {
 				b.file.dirty = newer
 			}
+			h.wrote(b, feature.FileRef{WS: b.file.ws, Path: p}, content)
 			h.syncBuffers()
+			h.tellBuffers(b) // typed on since: that change, then the save
 			h.notify(h.trf("autodoc.notice.files.saved", p))
 			if !newer {
 				h.reloadOnSave(b.file.ws, p) // the user's own script: loaded again at once
@@ -1267,6 +1274,7 @@ func (h *Host) createFile(name string) {
 		}
 		h.listFiles()
 		h.loadWorkspaces() // the explorer lists it
+		h.wrote(b, feature.FileRef{WS: a.at.ws, Path: a.at.path}, content)
 		if b.buf.Value() != content {
 			// edited while it was written (typing, a script, an agent): the buffer is the file now,
 			// and keeps the newer text, unsaved, and the copies it came from; what the save guarded
@@ -1289,6 +1297,7 @@ func (h *Host) createFile(name string) {
 		land := &landing{at: cursorBytesOf(h.editorFor(b))} // the cursor where it was in the draft
 		b.file.dirty = false                                // written: the load below finds it saved
 		h.loadInto(b, a.at.ws, a.at.path, nil, raw, land)
+		b.savedBy()
 		if ds.then != nil {
 			ds.then()
 		}

@@ -146,6 +146,11 @@ func (s *ScriptedCore) UseWorkspace(name string) error {
 	return nil
 }
 func (s *ScriptedCore) ProjectMoved() { s.Project++ }
+
+// BufferText is the page's, as buffer 1.
+func (s *ScriptedCore) BufferText(n int) ([]byte, uint64, bool) {
+	return s.CurrentPage.Text, uint64(s.CurrentPage.Version), n == 1
+}
 func (s *ScriptedCore) Failed(what string, err error) {
 	s.Failures = append(s.Failures, what+": "+err.Error())
 }
