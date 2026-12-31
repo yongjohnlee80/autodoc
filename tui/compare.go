@@ -80,13 +80,14 @@ type compareLoad struct {
 
 // compareView is the buffer's text and what labels it, read on the loop for a Load.
 type compareView struct {
-	ws, path, name string
-	raw            bool
-	text, base     string
-	baseOK, open   bool
-	rev            uint64
-	disk, mine     string // the panes' labels
-	gone, closed   string // what a Load says of a file gone from disk, of a buffer closed
+	of           wsHold
+	path, name   string
+	raw          bool
+	text, base   string
+	baseOK, open bool
+	rev          uint64
+	disk, mine   string // the panes' labels
+	gone, closed string // what a Load says of a file gone from disk, of a buffer closed
 }
 
 func newCompareSource(h *Host, b *openBuffer) *compareSource {
@@ -120,7 +121,7 @@ func (s *compareSource) Load(ctx context.Context) (merge.Input, error) {
 		b := s.b
 		ed := s.h.editorFor(b)
 		return compareView{
-			ws: b.file.ws, path: b.file.path, name: b.file.name(), raw: b.file.raw,
+			of: s.h.wsHeld(b.file.ws), path: b.file.path, name: b.file.name(), raw: b.file.raw,
 			text: ed.Value(), base: b.file.base, baseOK: b.file.baseOK, open: b.file.open,
 			rev:  ed.Revision(),
 			disk: s.h.tr("autodoc.text.compare.on_disk"), mine: s.h.tr("autodoc.text.compare.your_unsaved_edits"),
@@ -134,7 +135,7 @@ func (s *compareSource) Load(ctx context.Context) (merge.Input, error) {
 	if !v.open {
 		return merge.Input{}, errors.New(v.closed)
 	}
-	r := readDisk(ctx, s.h, diskSnap{ws: v.ws, path: v.path, raw: v.raw})
+	r := readDisk(ctx, s.h, diskSnap{of: v.of, path: v.path, raw: v.raw})
 	switch {
 	case r.missing:
 		return merge.Input{}, errors.New(v.gone)
@@ -258,11 +259,11 @@ func (h *Host) putText(b *openBuffer, text string) error {
 func (h *Host) compare() {
 	b := h.active
 	tk, held := h.bufferTicket(b, false), h.wsHeld(b.file.ws)
-	snap := diskSnap{ws: b.file.ws, path: b.file.path, raw: b.file.raw}
+	snap := diskSnap{of: held, path: b.file.path, raw: b.file.raw}
 	do(h, func(ctx context.Context) diskRead { return readDisk(ctx, h, snap) }, func(r diskRead) {
 		switch {
 		case !tk.Current(), b.file.path != snap.path, b.file.ws != held.name():
-		case held.void():
+		case held.heed(r.err), held.void():
 			held.again(func() {
 				if tk.Current() && b == h.active {
 					h.compare()
