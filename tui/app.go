@@ -145,6 +145,7 @@ type Host struct {
 	wsWas       map[string]string
 	wsMoved     []string
 	wsUnsettled bool
+	wsUnlisted  bool // the listing that was to say it failed, and is asked for again
 	wsWaits     []func()
 	wsRefused   map[string]int // the refusals in a row of each workspace's requests, by its UID (heed)
 	prefWrites  []prefWrite    // the first being written, unless prefsHeld (prefs.go)

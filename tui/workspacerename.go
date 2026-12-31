@@ -12,9 +12,8 @@ import (
 // is a label: each open file (openedFile.wsUID), the workspace in use (Host.wsUID), a request or a question
 // under way (wsHold), and a place noted by a name (wsWas).
 //
-// Only a listing says who has which name (takeWorkspaces): the daemon's, or the rows as this window's own
-// change has just made them. The event log says that something changed, and has the workspaces listed again
-// (applyEvents). So it does not matter in what order a rename, a removal and a listing are heard of, which
+// Only a listing says who has which name (takeWorkspaces). The event log, and the answer to this window's own
+// rename or removal, say that something changed, and have the workspaces listed again. So it does not matter in what order a rename, a removal and a listing are heard of, which
 // workspace the window is in, or whether the connection was away as it happened.
 //
 // A document's request gives the UID beside the name (readFile, writeFile), and the daemon refuses it, with
@@ -54,7 +53,7 @@ func (h *Host) takeWorkspaces(list []wsInfo) {
 			h.wsWas[was.name] = was.uid
 		}
 	}
-	h.wsUnsettled = false
+	h.wsUnsettled, h.wsUnlisted = false, false
 	var gone, moved []*openBuffer
 	for _, b := range h.buffers {
 		if !b.file.open || b.file.outside() {
@@ -112,6 +111,9 @@ func (h *Host) followSelection(list []wsInfo) {
 		was := h.ws
 		h.ws = now // the same root and index under its new name: nothing to reopen
 		h.showWhere(h.whereState)
+		if h.remember != nil {
+			h.remember(now) // the next start asks for it by this name
+		}
 		h.kbRenamed(was, now)
 	}
 }
@@ -140,7 +142,8 @@ func (h *Host) wsNow(name string) string {
 // wsHold is what work that names a workspace and ends later, a request or a question, is held against.
 type wsHold struct {
 	h       *Host
-	from    int // the names moved before it began
+	from    int  // the names moved before it began
+	unsure  bool // it began when it was not known what the names are
 	ws, uid string
 }
 
@@ -150,9 +153,9 @@ func (h *Host) wsHeld(ws string) wsHold { return h.wsHolder()(ws) }
 // wsHolder is wsHeld for work that finds out the workspace it names only as it runs: as wsHeld would have
 // answered when the work began.
 func (h *Host) wsHolder() func(ws string) wsHold {
-	from, list := len(h.wsMoved), h.workspaces.All()
+	from, unsure, list := len(h.wsMoved), h.wsUnsettled, h.workspaces.All()
 	return func(ws string) wsHold {
-		w := wsHold{h: h, from: from, ws: ws}
+		w := wsHold{h: h, from: from, unsure: unsure, ws: ws}
 		for _, l := range list {
 			if l.name == ws {
 				w.uid = l.uid
@@ -176,10 +179,10 @@ func (w wsHold) name() string {
 	return now
 }
 
-// void reports whether the name asked by was, at any time since, not known to be the workspace's. The
-// answer is not to be used then: the daemon may have taken the name for no workspace's, or another's.
+// void reports whether the name asked by was, as it began or at any time since, not known to be the
+// workspace's. The answer is not to be used then: the daemon may have taken the name for no workspace's, or another's.
 func (w wsHold) void() bool {
-	return w.ws != "" && slices.Contains(w.h.wsMoved[w.from:], w.ws)
+	return w.ws != "" && (w.unsure || slices.Contains(w.h.wsMoved[w.from:], w.ws))
 }
 
 // heed takes err, the answer to a document's request, for what it says of the name asked by, and reports

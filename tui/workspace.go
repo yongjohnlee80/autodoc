@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -67,10 +66,19 @@ func (h *Host) loadWorkspaces() {
 			return
 		}
 		if a.Err() != nil {
-			// no listing is no word on any workspace: all stays as it is, and what waited for one is asked
-			// again by the names there are
-			h.failed(h.tr("autodoc.notice.workspace.workspaces"), a.Err())
-			h.takeWorkspaces(h.workspaces.All())
+			// no listing is no word on any workspace: all stays as it is, and what waits for one waits on,
+			// for the next, asked for in a while; the failure is told of once
+			if !h.wsUnlisted {
+				h.failed(h.tr("autodoc.notice.workspace.workspaces"), a.Err())
+			}
+			if h.wsUnsettled {
+				h.wsUnlisted = true
+				h.after(eventsEvery, func() {
+					if h.wsUnsettled && h.wsListing == 0 && h.session.Gen() == gen {
+						h.loadWorkspaces()
+					}
+				})
+			}
 			return
 		}
 		named := h.wsUID == "" && h.ws != "" // known by its name alone
@@ -345,14 +353,25 @@ func (h *Host) startRemoveWorkspace(i int) {
 	if !ok {
 		return
 	}
+	held := h.wsHeld(w.name)
 	h.ask(feature.Question{Title: h.tr("autodoc.question.workspace.delete_the_workspace"), Text: h.trf("autodoc.question.workspace.delete_the_workspace_its_index_goes_the_files_se", w.name, w.root),
-		No: h.tr("autodoc.question.workspace.no_keep_it"), Yes: h.tr("autodoc.question.workspace.yes_delete_it"), OnYes: func() { h.removeWorkspaceConfirmed(w.name) }})
+		No: h.tr("autodoc.question.workspace.no_keep_it"), Yes: h.tr("autodoc.question.workspace.yes_delete_it"), OnYes: func() {
+			if now, ok := held.now(); ok { // the one that was asked about, whatever its name by now
+				h.removeWorkspaceConfirmed(now)
+			}
+		}})
 }
 
 // removeWorkspaceConfirmed deletes the workspace, asking first about unsaved changes to its files; when
 // it is the one in use, another workspace, if any, is entered.
 func (h *Host) removeWorkspaceConfirmed(name string) {
+	held := h.wsHeld(name)
 	remove := func() {
+		now, ok := held.now()
+		if !ok {
+			return // gone while it was asked about
+		}
+		name = now // never another's that has the name since
 		do(h, func(ctx context.Context) error {
 			_, err := h.call(ctx, "workspace.remove", name)
 			return err
@@ -361,11 +380,9 @@ func (h *Host) removeWorkspaceConfirmed(name string) {
 				h.failed(h.trf("autodoc.notice.workspace.delete", name), err)
 				return
 			}
-			// its buffers go with its row: each was asked about first, so only Stay-free ones are left
-			h.takeWorkspaces(slices.DeleteFunc(slices.Clone(h.workspaces.All()), func(w wsInfo) bool { return w.name == name }))
-			if h.ws == name {
-				h.ws, h.wsUID, h.entered = "", "", false
-			}
+			// the listing settles its buffers: each was asked about first, so only Stay-free ones are left. By
+			// now the name may be another's
+			h.namesMayHaveMoved(name)
 			h.notify(h.trf("autodoc.notice.workspace.deleted_workspace_its_files_stay", name))
 			h.loadWorkspaces()
 		})
