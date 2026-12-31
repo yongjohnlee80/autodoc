@@ -284,7 +284,17 @@ type Host struct {
 	// restart under way that relaunches once the new backend answers, and a quit that relaunches
 	installRecord        func() (install.Record, bool, error)
 	relaunchAfterRestart bool
-	relaunching          atomic.Bool // set on the loop; read after it has stopped (Run, tests)
+	sessionList          *sessionList               // Go › Sessions (sessionlist.go)
+	nextSession          string                     // the session to relaunch in, chosen in the list (sessionlist.go)
+	layoutEvery          time.Duration              // layoutEvery; a test's is shorter
+	layoutComing         map[*openBuffer]layoutFile // the files that the layout opened, by their buffers
+	workspaceGone        string                     // the workspace the session was in, which the daemon has no more; said at the start
+	layoutAsked          bool                       // the session's layout was asked for (sessionlayout.go)
+	nextFrom             sessionFrom                // what a relaunch opens anew, for a session that is over
+	sessionNamed         string                     // the session that sessionName is of
+	sessionName          string                     // this window's session's, in the status line
+	sessionDir           string                     // Options.sessionDir
+	relaunching          atomic.Bool                // set on the loop; read after it has stopped (Run, tests)
 	remember             func(name string)
 	installed            func() (string, error) // Options.Installed
 	browser              func(context.Context, string) error
@@ -539,6 +549,8 @@ type Options struct {
 	seams *seams
 	// work is the session whose own process the agents live in (EnvSessionHost); nil: the window's
 	work *workSession
+	// sessionDir is the state directory, where the sessions' processes are found; "" finds none.
+	sessionDir string
 }
 
 // New builds the program over session. Nothing runs, and nothing dials, until Run.
@@ -624,6 +636,8 @@ func newHost(session *Session, opt Options) *Host {
 		OnClaim:     func() { h.crewInbox.RecheckFallbacks() }, // the scope changed hands: what waited for a host may not
 		OnTodoFiles: h.todoFilesChanged,
 	}
+	h.sessionDir = opt.sessionDir
+	h.layoutEvery = layoutEvery
 	if h.work = opt.work; h.work != nil { // the agents live in a session's own process (worksession.go)
 		h.seams.agentHosted, h.terminals.work = h.work.run, h.work
 		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }
@@ -793,7 +807,7 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 		tuidecl.Files(dialogDisk()),
 		// The too-small screen's Quit is AutoDoc's own, which asks before unsaved changes are lost;
 		// the caller's options come after, and may set another.
-		tuidecl.AppOptions(append([]tuicore.AppOption{tuicore.WithQuit(h.quit), tuicore.WithOnStopping(h.stopping),
+		tuidecl.AppOptions(append([]tuicore.AppOption{tuicore.WithQuit(h.quitOutside), tuicore.WithOnStopping(h.stopping),
 			// one failing command never takes AutoDoc down; a panic golib will not contain ends Run with
 			// it, so the unsaved work is kept and a report written (crash.go)
 			tuicore.WithHandlerRecover(h.contained), tuicore.WithPanicPolicy(tuicore.PanicReturn)}, opt.App...)...),
@@ -805,7 +819,7 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 // read their profiles, whichever comes last.
 func (h *Host) rejoinAgents() {
 	if h.work != nil && h.luaPrefsRead {
-		h.work.stillUntabbed(h.agents.Rejoin(h.work.untabbed("")))
+		h.work.rejoin(h.agents.Rejoin)
 		if n := h.work.waitingShells(); n > 0 {
 			if h.panelOpen["terminal"] {
 				h.terminals.rejoin()
@@ -818,22 +832,33 @@ func (h *Host) rejoinAgents() {
 			}
 		}
 	}
+	h.layOut()
 }
 
 // stopping is the program's end beginning, before a terminal is closed: agents that live in a
 // session's own process are let go of first, so closing their terminals ends none.
 func (h *Host) stopping() {
-	if h.work != nil {
+	if h.work != nil && !h.work.ends() {
 		h.work.leave()
 	}
 	h.reg.Stopping()
+}
+
+// stopped is each feature's end, after the loop. A session that the user didn't end is let go before it,
+// also when the loop ended with no word (a panic): what is cleared up then is this window's alone.
+func (h *Host) stopped() {
+	if h.work != nil && !h.work.ends() {
+		h.work.leave()
+	}
+	h.reg.Stopped()
+	h.endWork()
 }
 
 // Run runs the program until it quits; the session and every background call end with it.
 func (h *Host) Run(ctx context.Context) error {
 	defer h.cancel()
 	defer h.session.Close()
-	defer h.reg.Stopped() // after the loop: what each feature started stopped, bounded, before the session ends
+	defer h.stopped() // after the loop: what each feature started stopped, bounded, before the session ends
 	h.sayLastCrash()
 	var err, keepErr error
 	withStackRoom(func() { // a fault on the loop is a panic to contain, or to end on with the work kept
@@ -849,7 +874,7 @@ func (h *Host) Run(ctx context.Context) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.relaunching.Load() { // About's Update, then Restart now (update.go)
-		return errors.Join(append([]error{ErrRelaunch, err, keepErr}, h.errs...)...)
+		return errors.Join(append([]error{h.relaunched(), err, keepErr}, h.errs...)...)
 	}
 	return errors.Join(append([]error{err, keepErr}, h.errs...)...)
 }

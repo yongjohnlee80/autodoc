@@ -28,7 +28,12 @@ func afterRun(err error) error {
 	if xerr != nil {
 		return fmt.Errorf("starting the updated AutoDoc: %w", xerr)
 	}
-	if xerr := execProgram(exe, os.Args, os.Environ()); xerr != nil {
+	env := os.Environ()
+	var in tui.RelaunchIn
+	if errors.As(err, &in) { // the arguments may name another session, or a new one
+		env = append(env, tui.EnvSessionNext+"="+in.Next())
+	}
+	if xerr := execProgram(exe, os.Args, env); xerr != nil {
 		return fmt.Errorf("starting the updated AutoDoc (%s): %w", exe, xerr)
 	}
 	return nil // not reached: exec replaced the process

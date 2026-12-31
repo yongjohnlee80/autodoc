@@ -565,6 +565,7 @@ func (h *Host) openGone(p, ws string) {
 // dropUnloaded drops b when it was made for a file that never loaded: empty, unsaved, and not the
 // only buffer. The page goes back to the one before it.
 func (h *Host) dropUnloaded(b *openBuffer) {
+	delete(h.layoutComing, b) // a session's layout waits for it no more, also when it is the only one
 	if !b.file.open && !b.file.dirty && b.buf != nil && b.buf.Value() == "" && len(h.buffers) > 1 {
 		h.dropBuffer(b)
 	}
@@ -1443,7 +1444,7 @@ func (h *Host) createEmpty(name string) {
 // quit quits, asking first over unsaved changes: Save (then quit once it is written), Discard, or
 // Stay. Every way out comes here: File › Exit, Ctrl+Q, SPC Q, the command line's q, the too-small
 // screen's Quit and the GUI window's close button (WithQuit).
-func (h *Host) quit() { h.guardAll(h.askBefore("quit"), h.p.Quit) }
+func (h *Host) quit() { h.guardAll(h.askBefore("quit"), h.quitSession) }
 
 // listFiles reads every file of the workspace in use, in path order.
 func (h *Host) listFiles() {

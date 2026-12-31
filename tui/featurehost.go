@@ -63,8 +63,10 @@ func (h *Host) features() []feature.Feature {
 		bridges = crew.NewBridges(sessionCore{core{h}, h.work}, h.crew)
 	}
 	fs = append(fs, bridges)
-	fs = append(fs, h.inboxView)  // SPC a i, :inbox (crewinboxview.go)
-	fs = append(fs, h.grantsView) // Go › Agent permissions, :permissions (grants.go)
+	h.sessionList = newSessionList(h)
+	fs = append(fs, h.sessionList) // Go › Sessions (sessionlist.go)
+	fs = append(fs, h.inboxView)   // SPC a i, :inbox (crewinboxview.go)
+	fs = append(fs, h.grantsView)  // Go › Agent permissions, :permissions (grants.go)
 	fs = append(fs, h.moreFeatures...)
 	// the preferences every feature declares, read over their defaults until the store's arrive;
 	// their choosers are one feature of their own

@@ -1383,6 +1383,182 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>O processo da sessão %1 terminou, e os agentes dela também.</translation>
     </message>
+    <message id="autodoc.crew.session_quit_title">
+        <source>Keep this session live?</source>
+        <translation>Manter esta sessão ativa?</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_text">
+        <source>Still running: %1. Kept live, they go on without a window, and are here when you come back.</source>
+        <translation>Ainda em execução: %1. Se a mantiver, continuam sem janela e estarão aqui quando você voltar.</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_keep">
+        <source>&amp;Keep it live</source>
+        <translation>Manter (&amp;k)</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_end">
+        <source>&amp;End it</source>
+        <translation>&amp;Encerrar</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_cancel">
+        <source>&amp;Cancel</source>
+        <translation>&amp;Cancelar</translation>
+    </message>
+    <message id="autodoc.crew.session_one_terminal">
+        <source>a terminal</source>
+        <translation>um terminal</translation>
+    </message>
+    <message id="autodoc.crew.session_terminals">
+        <source>%1 terminals</source>
+        <translation>%1 terminais</translation>
+    </message>
+    <message id="autodoc.main.sessions">
+        <source>Sessions (&amp;l)…</source>
+        <translation>Sessões (&amp;l)…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.title">
+        <source>Sessions</source>
+        <translation>Sessões</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.open">
+        <source>&amp;Open</source>
+        <translation>Abrir (&amp;o)</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.rename">
+        <source>&amp;Rename…</source>
+        <translation>&amp;Renomear…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.end">
+        <source>&amp;End…</source>
+        <translation>&amp;Encerrar…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.close_q">
+        <source>Close (&amp;q)</source>
+        <translation>Fechar (&amp;q)</translation>
+    </message>
+    <message id="autodoc.dialog.sessionRename.title">
+        <source>Rename this session</source>
+        <translation>Renomear esta sessão</translation>
+    </message>
+    <message id="autodoc.dialog.sessionRename.name">
+        <source>Its name:</source>
+        <translation>O nome:</translation>
+    </message>
+    <message id="autodoc.crew.sessions_listing">
+        <source>Listing the sessions…</source>
+        <translation>Listando as sessões…</translation>
+    </message>
+    <message id="autodoc.crew.sessions_none">
+        <source>No session yet.</source>
+        <translation>Nenhuma sessão ainda.</translation>
+    </message>
+    <message id="autodoc.crew.session_is_over">
+        <source>That session is over: nothing of it runs any more.</source>
+        <translation>Essa sessão terminou: nada dela está em execução.</translation>
+    </message>
+    <message id="autodoc.crew.session_ending">
+        <source>Ending %1…</source>
+        <translation>Encerrando %1…</translation>
+    </message>
+    <message id="autodoc.crew.session_end_title">
+        <source>End %1?</source>
+        <translation>Encerrar %1?</translation>
+    </message>
+    <message id="autodoc.crew.session_end_text">
+        <source>Its agents and terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
+        <translation>Seus agentes e terminais são parados. O que gravaram em arquivos permanece, e o histórico continua nesta lista.</translation>
+    </message>
+    <message id="autodoc.crew.session_end_here_text">
+        <source>It is this window's: AutoDoc closes too. Its agents and terminals are stopped. What they wrote to files stays.</source>
+        <translation>É a desta janela: o AutoDoc também fecha. Seus agentes e terminais são parados. O que gravaram em arquivos permanece.</translation>
+    </message>
+    <message id="autodoc.crew.session_state_here">
+        <source>this window</source>
+        <translation>esta janela</translation>
+    </message>
+    <message id="autodoc.crew.session_state_live">
+        <source>live</source>
+        <translation>ativa</translation>
+    </message>
+    <message id="autodoc.crew.session_state_ended">
+        <source>ended</source>
+        <translation>encerrada</translation>
+    </message>
+    <message id="autodoc.crew.session_state_lost">
+        <source>lost</source>
+        <translation>perdida</translation>
+    </message>
+    <message id="autodoc.crew.session_event_made">
+        <source>session started</source>
+        <translation>sessão iniciada</translation>
+    </message>
+    <message id="autodoc.crew.session_event_attached">
+        <source>window opened</source>
+        <translation>janela aberta</translation>
+    </message>
+    <message id="autodoc.crew.session_event_detached">
+        <source>window closed</source>
+        <translation>janela fechada</translation>
+    </message>
+    <message id="autodoc.crew.session_event_ended">
+        <source>session ended</source>
+        <translation>sessão encerrada</translation>
+    </message>
+    <message id="autodoc.crew.session_event_agent_started">
+        <source>agent started:</source>
+        <translation>agente iniciado:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_agent_ended">
+        <source>agent ended:</source>
+        <translation>agente encerrado:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_terminal_started">
+        <source>terminal opened:</source>
+        <translation>terminal aberto:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_terminal_ended">
+        <source>terminal closed:</source>
+        <translation>terminal fechado:</translation>
+    </message>
+    <message id="autodoc.crew.session_event_workspace_changed">
+        <source>workspace:</source>
+        <translation>espaço de trabalho:</translation>
+    </message>
+    <message id="autodoc.crew.session_new">
+        <source>A new session</source>
+        <translation>Uma nova sessão</translation>
+    </message>
+    <message id="autodoc.crew.session_open_title">
+        <source>Open a session</source>
+        <translation>Abrir uma sessão</translation>
+    </message>
+    <message id="autodoc.crew.session_again_title">
+        <source>Open this session again?</source>
+        <translation>Abrir esta sessão de novo?</translation>
+    </message>
+    <message id="autodoc.crew.session_again_text">
+        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
+        <translation>%1 terminou. Uma nova sessão abre o espaço de trabalho e os arquivos dela. Os agentes podem ser iniciados de novo: o que disseram antes se perdeu.</translation>
+    </message>
+    <message id="autodoc.crew.session_again_start">
+        <source>&amp;Start its agents</source>
+        <translation>Iniciar o&amp;s agentes</translation>
+    </message>
+    <message id="autodoc.crew.session_again_files">
+        <source>Open &amp;without agents</source>
+        <translation>Abrir sem agentes (&amp;w)</translation>
+    </message>
+    <message id="autodoc.crew.session_no_profile">
+        <source>%1 has no agent profile any more: it is not started.</source>
+        <translation>%1 não tem mais perfil de agente: não é iniciado.</translation>
+    </message>
+    <message id="autodoc.crew.session_instead">
+        <source>The session is over. This is a new one, with its files.</source>
+        <translation>A sessão terminou. Esta é uma nova, com os arquivos dela.</translation>
+    </message>
+    <message id="autodoc.crew.session_no_workspace">
+        <source>The workspace %1, where the session was, is gone. This is %2.</source>
+        <translation>O espaço de trabalho %1, onde a sessão estava, não existe mais. Este é %2.</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>Um terminal continua em execução nesta sessão. Abra o painel do terminal para vê-lo.</translation>
@@ -8427,6 +8603,14 @@ H J K L, Shift+setas   redimensionam</translation>
     <message id="autodoc.question.inbox.dismiss_yes">
         <source>&amp;Yes, dismiss it</source>
         <translation>Sim, dispensar(&amp;y)</translation>
+    </message>
+    <message id="autodoc.cmd.session.list">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>as sessões: agentes e terminais que continuam sem janela</translation>
+    </message>
+    <message id="autodoc.cmd.session.list.help">
+        <source>the sessions: agents and terminals that go on without a window</source>
+        <translation>as sessões: agentes e terminais que continuam sem janela</translation>
     </message>
     <message id="autodoc.cmd.crew.inbox">
         <source>the inbox: your mail (SPC a i)</source>

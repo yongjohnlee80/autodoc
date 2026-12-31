@@ -25,12 +25,13 @@ type crewOrphan struct {
 	unread   int
 }
 
-// offerOrphans asks for the orphan scopes, other than this window's, and offers them in turn.
+// offerOrphans asks for the orphan scopes, other than this window's, and offers them in turn: once in the
+// window's run, and again when its session is another's, whose mail waits under the old one's scope.
 func (h *CrewHost) offerOrphans() {
-	if h.offered {
+	if _, session := h.c.(sessionScoped); h.offered && (!session || h.offeredFor == "" || h.offeredFor == h.scope) {
 		return
 	}
-	h.offered = true
+	h.offered, h.offeredFor = true, h.scope
 	own := h.scope
 	h.c.Go(func(ctx context.Context) any {
 		v, err := h.c.Call(ctx, "crew.orphans")

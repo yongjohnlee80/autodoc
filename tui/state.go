@@ -240,6 +240,9 @@ func (h *Host) setWhere(where string) {
 	case editor.ModeReplace:
 		mode = "(REPLACE)"
 	}
+	if h.sessionName != "" {
+		where = h.sessionName + "  " + where
+	}
 	h.set("App.statusLeft", mode+"  "+where)
 }
 
