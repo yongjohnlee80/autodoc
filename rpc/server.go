@@ -233,6 +233,10 @@ import (
 // inbox.list's more, true when a page holds the items it could (by count or by bytes) and an older
 // one is there below the last; the undeliverable notices are the newest only, never paged, so their
 // more is false. A client below 53 reads items alone and pages on until a page comes back empty.
+// Protocol 59 is a scope that its host keeps (docs/decisions/crew.md#a-kept-scope): crew.claim's keep,
+// crew.kept and crew.let_go. A daemon below 59 refuses keep, a param more than its crew.claim takes, and
+// every claim, takeover and adoption of a scope that is kept.
+//
 // Protocol 58 is a document read or written of the workspace that is meant
 // (docs/decisions/contract.md#a-workspaces-uid-says-who-it-is): the uid of doc.read, doc.write and their
 // raw twins, and of workspace.remove, workspace.configure and workspace.scaffold, refused as no such
@@ -257,7 +261,7 @@ import (
 // mail to a bare agent assignee from that scope goes (own, another project's, none, or ambiguous,
 // with a warning when nobody will be told). crew routes nothing. A session below 54 is refused
 // crew, and its answers carry no reach.
-const Protocol int64 = 58
+const Protocol int64 = 59
 
 // MinProtocol is the oldest protocol this build still serves. A session keeps the protocol it
 // declared: a verb added after it answers as an unknown method, as an older daemon would, and every

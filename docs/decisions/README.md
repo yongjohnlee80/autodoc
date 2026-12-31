@@ -107,6 +107,7 @@ the code ever disagree, the code is right and the page is fixed.
 - [Three modules and one protocol](crew.md#three-modules-and-one-protocol)
 - [The crew and mail tables](crew.md#the-crew-and-mail-tables)
 - [Scopes and fenced ownership](crew.md#scopes-and-fenced-ownership)
+- [A kept scope](crew.md#a-kept-scope)
 - [Orphan scopes are offered to the user](crew.md#orphan-scopes-are-offered-to-the-user)
 - [Sessions and the guard](crew.md#sessions-and-the-guard)
 - [The session context](crew.md#the-session-context)
@@ -126,6 +127,12 @@ the code ever disagree, the code is right and the page is fixed.
 - [A session's terminals live in a process of their own](sessions.md#a-sessions-terminals-live-in-a-process-of-their-own)
 - [One window at a time has a session](sessions.md#one-window-at-a-time-has-a-session)
 - [What a window shows is the host's screen](sessions.md#what-a-window-shows-is-the-hosts-screen)
+## [AutoCode](autocode.md)
+
+- [A module of its own](autocode.md#a-module-of-its-own)
+- [Its layout is AutoDoc's, and more](autocode.md#its-layout-is-autodocs-and-more)
+- [A project is a folder](autocode.md#a-project-is-a-folder)
+- [The tree shows the disk](autocode.md#the-tree-shows-the-disk)
 
 ## [The architecture and client contract](contract.md)
 

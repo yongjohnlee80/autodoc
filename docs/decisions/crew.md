@@ -255,6 +255,31 @@ scope has one owner at a time: one process of its host, fenced by an epoch.
 
 In the code: `core/crew/claim.go`, `core/crew/proc.go`, `tui/crewhost.go`
 
+## A kept scope
+
+Decided 2026-12-31, for hosts that live on without a window.
+A lease says
+when a host has not been heard, and frees its scope. That is right for a window, and wrong for a host
+that is alive while the daemon was away for an hour: whoever came first after that could adopt the
+scope, and would end every agent in it.
+
+- **A host may keep its scope:** `crew.claim` with `keep`. Then time never frees it. The scope's state
+  is `kept`, beside `live`, `adopting` and `gone`. The same run and process get in again, at the same
+  epoch, and nobody else does, not by a takeover either.
+- **It is freed** when its host releases it, when its host's process is known to be dead, or when the
+  user lets it go. A claim to keep therefore names its process, wherever the system can name one.
+- **The user can always let one go,** `crew.let_go`, whatever its host does: one that hangs, or one
+  that nobody can tell from a dead one. It takes the epoch that the user was shown (`crew.kept`), and
+  changes nothing when the scope has changed hands since. The agents' sessions end, and the host is fenced.
+- **Owning a scope is not being there.** Whether a host is there is said by its lease, as for every
+  scope, and by the daemon's age: hosts have one lease to come back after its start. A kept scope
+  whose host is not there is still nobody else's, and its agents are not rung.
+- **An older daemon leaves it alone too,** one that an undone update brought back: it lets nobody
+  claim, take over or adopt a scope whose state isn't `live`. It serves none of the scope's agents
+  either, so their mail waits for the newer daemon.
+
+In the code: `open`, `ClaimKept`, `LetGo` and `HostPresent` in `core/crew/claim.go`
+
 ## Crew names on disk
 
 A crew identity becomes a file or folder name only through one function, `CrewFileName`, which

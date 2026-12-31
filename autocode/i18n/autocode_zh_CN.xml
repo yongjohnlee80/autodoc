@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="zh_CN">
+<context>
+    <name>autocode</name>
+    <message id="autocode.menu.project">
+        <source>&amp;Project</source>
+        <translation>项目(&amp;P)</translation>
+    </message>
+    <message id="autocode.menu.open">
+        <source>&amp;Open…</source>
+        <translation>打开…(&amp;O)</translation>
+    </message>
+    <message id="autocode.menu.tree">
+        <source>&amp;Tree</source>
+        <translation>文件树(&amp;T)</translation>
+    </message>
+    <message id="autocode.menu.kb">
+        <source>&amp;KB…</source>
+        <translation>KB…(&amp;K)</translation>
+    </message>
+    <message id="autocode.tree.heading">
+        <source> project </source>
+        <translation> 项目 </translation>
+    </message>
+    <message id="autocode.start.title">
+        <source>open a project</source>
+        <translation>打开项目</translation>
+    </message>
+    <message id="autocode.start.label">
+        <source>Filter, or a folder's path</source>
+        <translation>筛选，或文件夹路径</translation>
+    </message>
+    <message id="autocode.start.recent">
+        <source>OPENED BEFORE</source>
+        <translation>打开过的项目</translation>
+    </message>
+    <message id="autocode.start.accept">
+        <source>&amp;Open</source>
+        <translation>打开(&amp;O)</translation>
+    </message>
+    <message id="autocode.start.opening">
+        <source>open %1</source>
+        <translation>打开 %1</translation>
+    </message>
+</context>
+</TS>
