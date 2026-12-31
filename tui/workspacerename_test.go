@@ -1130,9 +1130,7 @@ func deletionOfOne(t *testing.T, heard bool) {
 	r.waitWithin(t, "kb gone", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.rootOf("kb") == "" && r.h.rootOf("ka") == next })
 	})
-	if n := r.said("no such workspace"); n != 0 {
-		t.Errorf("a failure was told of %d times", n)
-	}
+	r.saidNoneOf(t, "no such workspace")
 }
 
 // TestADeletionWaitsForTheNames: Delete… of ka is confirmed when its rename to kb has been heard of and no
@@ -1323,6 +1321,21 @@ func settingsOfOne(t *testing.T, taken bool) {
 	}
 }
 
+// saidNoneOf fails with the notices that say text.
+func (r *running) saidNoneOf(t *testing.T, text string) {
+	t.Helper()
+	if got := onLoop(r, func() (out []string) {
+		for _, x := range r.h.noticeLog.Items {
+			if strings.Contains(x.Text, text) {
+				out = append(out, x.Text)
+			}
+		}
+		return out
+	}); len(got) != 0 {
+		t.Errorf("told of a failure: %q", got)
+	}
+}
+
 // TestARenameNotHeardOfYet: the workspace is renamed, and another is made by its name with files at the
 // same paths, and the window has heard of neither. What is opened and saved then is its own workspace's:
 // the daemon refuses the name by the UID, and the window lists the workspaces and asks again.
@@ -1353,8 +1366,13 @@ func TestARenameNotHeardOfYet(t *testing.T) {
 		b, _ := os.ReadFile(filepath.Join(mine, "a.md"))
 		return string(b) == "1mine a\n" && onLoop(r, func() bool { return r.h.file.ws == "kb" && !r.h.file.dirty })
 	})
+	r.waitWithin(t, "no listing on its way", daemonWait, func() bool { // it would tell of the names made next
+		return onLoop(r, func() bool { return !r.h.wsUnsettled && r.h.wsListing == 0 })
+	})
+	sess.g.shut("workspace.list") // for whatever else asks: with the names known, kb is the other's
 	made([]any{"workspace.remove", "ka"}, []any{"workspace.rename", "kb", "kc"}, []any{"workspace.add", "kb", theirs})
 	onLoop(r, func() bool { core{r.h}.OpenRef("kb", "b.md"); return true })
+	sess.g.open("workspace.list")
 	r.waitWithin(t, "b.md", daemonWait, func() bool {
 		return onLoop(r, func() bool {
 			return r.h.file.open && r.h.file.path == "b.md" && r.h.file.ws == "kc" && r.h.core.Value() == "mine b\n"
@@ -1365,13 +1383,12 @@ func TestARenameNotHeardOfYet(t *testing.T) {
 			t.Errorf("the other workspace's %s holds %q", p, b)
 		}
 	}
-	if n := r.said("no such workspace"); n != 0 {
-		t.Errorf("a failure was told of %d times", n)
-	}
+	r.saidNoneOf(t, "no such workspace")
 }
 
 // TestASaveThatWaitsGivesWayToTheNext: a save is refused by the old name and waits for the names, and the user
 // types on and saves again. One write goes out once they are known, the newer, and no conflict is asked about.
+// What the first was to go on with, a close say, the newer goes on with, once.
 func TestASaveThatWaitsGivesWayToTheNext(t *testing.T) {
 	t.Parallel()
 	mine := fileDir(t, "a.md", "a\n")
@@ -1400,8 +1417,17 @@ func TestASaveThatWaitsGivesWayToTheNext(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.waitWithin(t, "the rename heard of", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.wsUnsettled }) })
+	var then atomic.Int64
 	for n := range int64(2) {
-		onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), "2"); r.h.save(); return true })
+		onLoop(r, func() bool {
+			_, _ = r.h.core.Insert(r.h.core.Cursor(), "2")
+			if n > 0 {
+				r.h.save()
+				return true
+			}
+			r.h.writeAs(r.h.authorityNow(), r.h.active, r.h.core.Value(), r.h.file.version, func() { then.Add(1) })
+			return true
+		})
 		r.waitWithin(t, "refused, and waiting", daemonWait, func() bool {
 			return wrote.Load() == n+1 && onLoop(r, func() bool { return !r.h.active.saving })
 		})
@@ -1417,6 +1443,13 @@ func TestASaveThatWaitsGivesWayToTheNext(t *testing.T) {
 	}
 	if n := wrote.Load(); n != 3 {
 		t.Errorf("%d writes went out, want two refused and one more", n)
+	}
+	onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), "3"); r.h.save(); return true })
+	r.waitWithin(t, "saved once more", daemonWait, func() bool {
+		return wrote.Load() == 4 && onLoop(r, func() bool { return !r.h.file.dirty && !r.h.active.saving })
+	})
+	if n := then.Load(); n != 1 {
+		t.Errorf("what the first save was to go on with ran %d times, want once", n)
 	}
 }
 
@@ -1505,9 +1538,54 @@ func TestAFilesListingIsWordOfARename(t *testing.T) {
 	r.waitWithin(t, "kb's files", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.ws == "kb" && len(r.h.files.Paths) > 0 })
 	})
-	if n := r.said("no such workspace"); n != 0 {
-		t.Errorf("a failure was told of %d times", n)
+	r.saidNoneOf(t, "no such workspace")
+}
+
+// TestAFailureByAMovedNameIsNotTold: a request of the page's fails, since nobody has the name of its workspace.
+// The workspaces are listed: one was renamed, so nothing is said. With the names as they were it is told, each
+// time after one listing. And that says nothing of a later one: when a name has moved since, it is not told.
+func TestAFailureByAMovedNameIsNotTold(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n")})
+	sess := gatedSession(d.sock)
+	var listed atomic.Int64
+	sess.SetAfterCall(func(method string) {
+		if method == "workspace.list" {
+			listed.Add(1)
+		}
+	})
+	r := runTUI(t, sess.Session, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && !r.h.wsUnsettled })
+	})
+	sess.hush(t)
+	defer sess.hear()
+	refused := &golibrpc.Error{Code: rpc.CodeNoSuchWorkspace, Message: "no such workspace"}
+	fail := func(what string) { onLoop(r, func() bool { core{r.h}.Failed(what, refused); return true }) }
+	if _, err := anotherClient(t, d.sock).Call(context.Background(), "workspace.rename", "ka", "kb"); err != nil {
+		t.Fatal(err)
 	}
+	fail("moved")
+	r.waitWithin(t, "kb, and the names settled", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.ws == "kb" && !r.h.wsUnsettled && r.h.wsListing == 0 })
+	})
+	r.saidNoneOf(t, "no such workspace")
+	fail("not moved")
+	r.waitNoticed(t, "not moved: no such workspace")
+	was := listed.Load()
+	fail("again")
+	r.waitNoticed(t, "again: no such workspace")
+	if n := listed.Load(); n != was+1 {
+		t.Errorf("listed %d times for one failure, want once", n-was)
+	}
+	if _, err := anotherClient(t, d.sock).Call(context.Background(), "workspace.rename", "kb", "kc"); err != nil {
+		t.Fatal(err)
+	}
+	fail("moved since")
+	r.waitWithin(t, "kc, and the names settled", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.ws == "kc" && !r.h.wsUnsettled && r.h.wsListing == 0 })
+	})
+	r.saidNoneOf(t, "moved since")
 }
 
 // TestARefusalThatStaysIsAFailure: the daemon refuses a workspace that it lists as it was, each time: the

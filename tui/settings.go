@@ -866,6 +866,9 @@ func (h *Host) addWithSettings(base settingsBase, f settingsForm, refuse func(er
 		}
 		return a
 	}, func(a answer) {
+		if a.w.name != "" { // as it is listed: the dialog that opens again is not to rename it back
+			name, f.name = a.w.name, a.w.name
+		}
 		switch {
 		case a.added && a.partial:
 			h.keepForResume(name, kb) // the reopened dialog's Save finishes it on this workspace

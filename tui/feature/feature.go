@@ -83,8 +83,8 @@ type Registry struct {
 }
 
 // newRegistry merges fs; a source, a command or a picker two features both name is an error, and so
-// is a catalog entry the catalog refuses (catalog.go). It adds one feature of its own, pickCommands:
-// the App.pick* commands over every feature's picks.
+// are two features of one name, and a catalog entry the catalog refuses (catalog.go). It adds one
+// feature of its own, pickCommands: the App.pick* commands over every feature's picks.
 func NewRegistry(fs ...Feature) (*Registry, error) {
 	return NewRegistryWithPanels(nil, fs...)
 }
@@ -141,6 +141,9 @@ func NewRegistryWithPanels(bind func([]PanelSpec), fs ...Feature) (*Registry, er
 		bind(panels.Specs)
 	}
 	for _, f := range fs {
+		if err := claim(f, "the feature "+f.Name()); err != nil { // it owns by its name: its marks (Core.SetMarks)
+			return nil, err
+		}
 		state := f.State()
 		for _, name := range slices.Sorted(maps.Keys(state)) {
 			if err := claim(f, name); err != nil {
@@ -405,6 +408,13 @@ type Core interface {
 	// is, ahead of those still to hear. ok is false for a buffer that is gone, closed by one of them
 	// as it heard included.
 	BufferText(n int) (text []byte, version uint64, ok bool)
+	// SetMarks replaces owner's marks on a buffer, whole; the zero Marks clears them. b and version are what
+	// the marks were worked out for, as a BufferWatcher's event or BufferText gave them. It answers false,
+	// and sets nothing, when the buffer is closed, or is another file or kind by now, or its text has
+	// changed since, an edit undone included: the next event brings the text to work out again. The marks
+	// go when the buffer closes, when its file or kind becomes another, and when its text is read anew.
+	// owner is the feature's Name.
+	SetMarks(owner string, b Buffer, version uint64, m Marks) bool
 	// Say puts a message about the page or the view on the status line, until the next.
 	Say(msg string)
 	// SetPref sets one of the feature's preferences (its PrefSpec row names it), through the row

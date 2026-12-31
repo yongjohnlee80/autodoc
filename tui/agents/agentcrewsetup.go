@@ -37,6 +37,9 @@ func CrewSetupOf(bin, config, kind, dir string, command, environ []string) (crew
 	cmd.Dir = dir
 	cmd.Env = environ
 	out, err := cmd.Output()
+	if ctx.Err() != nil { // killed: how it ended says nothing of it
+		return crew.Setup{}, fmt.Errorf("crew setup gave no answer within %v", crewSetupTimeout)
+	}
 	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) && len(ee.Stderr) > 0 {
@@ -86,8 +89,9 @@ func CrewFileName(identity string) string { return corepaths.Name(identity) }
 func ParseCrewFileName(element string) (string, error) { return corepaths.ParseName(element) }
 
 // crewSetupTimeout bounds a crew start's setup: one run of the agent's own autodoc, which may write
-// a file of AutoDoc's own (OpenCode's plugin) and prints its answer.
-const crewSetupTimeout = 10 * time.Second
+// a file of AutoDoc's own (OpenCode's plugin), run the agent's CLI once to read its --help, and prints
+// its answer.
+const crewSetupTimeout = crew.CLIProbeMost + 10*time.Second
 
 // crewSetupArgs is crewSetupOf's command line: the config, the kind, the window's host, the build
 // by its absolute path (bin) as the command its hooks and its MCP server run, never a bare autodoc

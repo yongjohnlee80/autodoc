@@ -22,6 +22,8 @@ type watchingInbox struct {
 	seq     int64         // the feed's cursor: newMail moves it on
 	changed chan struct{} // closed, and made again, at each newMail
 	focus   chan string   // each inbox.focus's session
+	// hold, when set, holds the answer to a watch at cursor 0 until it is closed
+	hold chan struct{}
 }
 
 func newWatchingInbox(f *fakeInbox, open ...any) *watchingInbox {
@@ -53,6 +55,9 @@ func (w *watchingInbox) Verbs() []module.Verb {
 	}
 	return append(w.fakeInbox.Verbs(),
 		module.Handle(c("inbox.watch", module.EffectRead), func(ctx context.Context, p watchParams) (map[string]any, error) {
+			if p.Cursor == 0 && w.hold != nil {
+				<-w.hold
+			}
 			w.mu.Lock()
 			seq, changed, open := w.seq, w.changed, w.open
 			w.mu.Unlock()
