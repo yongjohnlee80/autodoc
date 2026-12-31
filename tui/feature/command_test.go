@@ -64,3 +64,21 @@ func TestACommandIsCheckedAndNamedByTheRegistry(t *testing.T) {
 		}
 	}
 }
+
+// named is a feature that has a name and nothing else.
+type named string
+
+func (n named) Name() string               { return string(n) }
+func (named) State() map[string]any        { return nil }
+func (named) Commands() map[string]Command { return nil }
+
+// TestTwoFeaturesOfOneNameAreRefused: a feature owns by its name what it sets in the host, its marks on a
+// buffer for one, so two of one name would take each other's away.
+func TestTwoFeaturesOfOneNameAreRefused(t *testing.T) {
+	if _, err := NewRegistry(named("a"), named("b")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewRegistry(named("a"), named("b"), named("a")); err == nil || err.Error() != "tui: the feature a is both a's and a's" {
+		t.Errorf("two features named a: %v", err)
+	}
+}

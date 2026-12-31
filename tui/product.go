@@ -45,6 +45,9 @@ type Product struct {
 	KBRenamed func(from, to string) error
 	// Features follow the host's own, made once the host can lend a Core.
 	Features func(feature.Core) []feature.Feature
+	// SignColumn shows the column of signs left of the page's text, for a program whose features set them
+	// (feature.GutterMark).
+	SignColumn bool
 	// Translations holds the program's own text, one <Name>_<language>.xml for each language, as
 	// AutoDoc's qml/i18n holds its. It is read once. nil is a program with none.
 	Translations fs.FS
