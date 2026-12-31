@@ -111,7 +111,9 @@ end }`)
 	r.keys(t, decltest.Type("s")...)
 	r.s.WaitForText(t, "stopping")
 	r.keys(t, decltest.Type("x")...) // typed while it is stopped: read once it runs again
+	wakes := 0
 	wake := func() {
+		wakes++
 		if err := r.luaRun("wake heron"); err != nil {
 			t.Fatal(err)
 		}
@@ -130,9 +132,9 @@ end }`)
 			return n
 		})
 	}
-	before := resumed()
+	r.s.WaitFor(t, "every wake so far told", func(string) bool { return resumed() == wakes })
 	wake()
-	r.s.WaitFor(t, "a running agent resumed", func(string) bool { return resumed() > before })
+	r.s.WaitFor(t, "a running agent resumed", func(string) bool { return resumed() == wakes })
 	r.keys(t, decltest.Type("y")...)
 	r.s.WaitForText(t, "got-y")
 	if err := r.luaRun("wake nobody"); err != nil {
