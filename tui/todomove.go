@@ -137,7 +137,7 @@ func taskShaped(abs string) bool {
 // taskFateOf is what became of the task whose file p of workspace ws, at abs on disk, is gone. Off
 // the loop: first the move the feed read (hint), then the daemon: todos.stores for the store
 // holding abs, todos.get for the task, whose file is named by its id.
-func (h *Host) taskFateOf(ctx context.Context, ws, p, abs string, raw bool, hint *crew.TodoFileChange) taskFate {
+func (h *Host) taskFateOf(ctx context.Context, of wsHold, p, abs string, raw bool, hint *crew.TodoFileChange) taskFate {
 	if abs == "" || !taskShaped(abs) {
 		return taskFate{}
 	}
@@ -146,7 +146,7 @@ func (h *Host) taskFateOf(ctx context.Context, ws, p, abs string, raw bool, hint
 	// only when its own id says so
 	id := strings.TrimSuffix(path.Base(slashP), ".md")
 	if hint != nil && (slashP == hint.From || strings.HasSuffix(slashP, "/"+hint.From)) {
-		if m, ok := h.readMoved(ctx, ws, strings.TrimSuffix(slashP, hint.From)+hint.To, raw); ok && taskIDOf(m.content) == id {
+		if m, ok := h.readMoved(ctx, of, strings.TrimSuffix(slashP, hint.From)+hint.To, raw); ok && taskIDOf(m.content) == id {
 			return taskFate{moved: &m}
 		}
 	}
@@ -174,7 +174,7 @@ func (h *Host) taskFateOf(ctx context.Context, ws, p, abs string, raw bool, hint
 		if now == "" || now == rel || !(slashP == rel || strings.HasSuffix(slashP, "/"+rel)) {
 			return taskFate{}
 		}
-		if m, ok := h.readMoved(ctx, ws, strings.TrimSuffix(slashP, rel)+now, raw); ok && taskIDOf(m.content) == id {
+		if m, ok := h.readMoved(ctx, of, strings.TrimSuffix(slashP, rel)+now, raw); ok && taskIDOf(m.content) == id {
 			return taskFate{moved: &m}
 		}
 		return taskFate{}
@@ -187,11 +187,11 @@ const codeNoTask int64 = -32072
 
 // readMoved reads the file a task moved to, its slash-separated path to in workspace ws (absolute
 // for none).
-func (h *Host) readMoved(ctx context.Context, ws, to string, raw bool) (movedFile, bool) {
-	if ws == "" {
+func (h *Host) readMoved(ctx context.Context, of wsHold, to string, raw bool) (movedFile, bool) {
+	if of.ws == "" {
 		to = filepath.FromSlash(to)
 	}
-	read, err := h.readFile(ctx, ws, to, raw)
+	read, err := h.readFile(ctx, of, to, raw)
 	if err != nil {
 		return movedFile{}, false
 	}
