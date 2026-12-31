@@ -40,7 +40,7 @@ func Apart(name string, argv []string) []string {
 // Windows, which has no exec, this process starts it on the same console and handles, waits for it
 // and exits with its exit code, so whoever waits on this process sees the program's. A program that is
 // itself in another's place there hands the next one to the process that waits, and ends: one waits, never
-// a chain of them.
+// a chain of them. The program starts in the folder of the process that waits.
 func Replace(path string, args, env []string) error { return replace(path, args, env) }
 
 // ReleaseConsoleIfAlone gives up this process's console when no other process shares it, and

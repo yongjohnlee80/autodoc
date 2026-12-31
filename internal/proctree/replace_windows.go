@@ -18,7 +18,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// program is one to run in this process's place, as it crosses the pipe between two of them.
+// program is one to run in this process's place, as it crosses the pipe between two of them. The one that waits
+// may be an older build, from before an update: what it reads here must keep its meaning.
 type program struct {
 	Path      string
 	Args, Env []string
