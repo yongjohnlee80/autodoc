@@ -37,6 +37,7 @@ func afterRun(err error, dir string) error {
 		env = append(env, tui.EnvSessionNext+"="+in.Next())
 	}
 	if xerr := execProgram(exe, os.Args, env, func(e proctree.Ended) { noteRelaunch(dir, e, time.Now()) }); xerr != nil {
+		noteRelaunch(dir, proctree.Ended{Path: exe, Err: xerr}, time.Now()) // the window has gone, and stderr may have no reader
 		return fmt.Errorf("starting the updated AutoDoc (%s): %w", exe, xerr)
 	}
 	return nil // not reached: exec replaced the process

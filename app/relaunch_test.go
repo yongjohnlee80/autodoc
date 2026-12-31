@@ -30,14 +30,18 @@ func TestARelaunchExecsThisProgramsPathWithItsArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, runErr := range []error{tui.ErrRelaunch, errors.Join(tui.ErrRelaunch, errors.New("a close failed")), fmt.Errorf("wrapped: %w", tui.ErrRelaunch)} {
+	dir := t.TempDir()
+	for i, runErr := range []error{tui.ErrRelaunch, errors.Join(tui.ErrRelaunch, errors.New("a close failed")), fmt.Errorf("wrapped: %w", tui.ErrRelaunch)} {
 		gotPath, gotArgs = "", nil
-		err := afterRun(runErr, "")
+		err := afterRun(runErr, dir)
 		if gotPath != exe || !slices.Equal(gotArgs, os.Args) {
 			t.Fatalf("%v: exec'd %q %q, want %q %q", runErr, gotPath, gotArgs, exe, os.Args)
 		}
 		if err == nil {
 			t.Fatalf("%v: an exec that failed returned no error", runErr)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dir, relaunchLogName)); strings.Count(string(b), "did not start: stand-in") != i+1 {
+			t.Fatalf("%v: the log says %q", runErr, b)
 		}
 	}
 	other := errors.New("the UI failed")

@@ -163,7 +163,7 @@ func TestARelaunchNamesItsSession(t *testing.T) {
 		got = env
 		return errors.New("not replaced")
 	}
-	_ = afterRun(errors.Join(tui.RelaunchIn{Session: "abc"}, errors.New("another")), "")
+	_ = afterRun(errors.Join(tui.RelaunchIn{Session: "abc"}, errors.New("another")), t.TempDir())
 	if !slices.Contains(got, tui.EnvSessionNext+"=abc") {
 		t.Error("the session isn't named")
 	}
@@ -172,7 +172,7 @@ func TestARelaunchNamesItsSession(t *testing.T) {
 			t.Errorf("%+v is read back as %+v", in, back)
 		}
 	}
-	_ = afterRun(tui.ErrRelaunch, "")
+	_ = afterRun(tui.ErrRelaunch, t.TempDir())
 	if slices.ContainsFunc(got, func(v string) bool { return strings.HasPrefix(v, tui.EnvSessionNext+"=") }) {
 		t.Error("a session is named that nobody chose")
 	}
