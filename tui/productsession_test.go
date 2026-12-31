@@ -120,6 +120,9 @@ func TestAnotherProgramsSessions(t *testing.T) {
 			return !slices.ContainsFunc(texts, func(x string) bool { return !strings.Contains(s, x) })
 		})
 	}
+	if e := onLoop(r, r.h.sessionList.Catalog); strings.Contains(e[0].Help, "agent") {
+		t.Errorf("its command says %q", e[0].Help)
+	}
 	onLoop(r, func() bool { r.h.sessionList.open(); return true })
 	sees("the list", "PROJECT", "greeter", "the parser", "parser", "long ago", "lexer")
 	if s := r.s.String(); strings.Contains(s, "kitchen") || strings.Contains(s, "WORKSPACE") {

@@ -146,7 +146,11 @@ func (l *sessionList) Commands() map[string]feature.Command {
 }
 
 func (l *sessionList) Catalog() []feature.Entry {
-	e := feature.Builtin("session.list", "the sessions: agents and terminals that go on without a window", "App.openSessions()", l.open)
+	what := "the sessions: agents and terminals that go on without a window"
+	if l.h.crewless() {
+		what = "the sessions: terminals that go on without a window"
+	}
+	e := feature.Builtin("session.list", what, "App.openSessions()", l.open)
 	e.Verb = "sessions"
 	return []feature.Entry{e}
 }
