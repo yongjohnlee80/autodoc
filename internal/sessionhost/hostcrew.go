@@ -105,7 +105,7 @@ func (h *Host) crewCall(a *attachment, ask crewAsk) {
 	if ask.Verb == "crew.register" && len(params) > instanceParam {
 		m, _ := v.(map[string]any)
 		session, _ = m["session"].(string)
-		unsure = err != nil && out.Code == 0 && !errors.Is(err, ErrCrewAway) && !errors.Is(err, ErrCrewLost)
+		unsure = err != nil && out.Code == 0 && !errors.Is(err, ErrCrewAway) && !errors.Is(err, ErrCrewLost) && !errors.Is(err, ErrNoCrew)
 	}
 	kept := h.holding(a, func() {
 		if session != "" {

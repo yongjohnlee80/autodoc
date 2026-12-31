@@ -285,3 +285,57 @@ func TestAnAgentThatEndsWhileTheDaemonIsAway(t *testing.T) {
 		t.Errorf("after the release it is kept: %+v, %v", kept, err)
 	}
 }
+
+// TestASessionWithoutACrew claims no scope, and asks nothing of the crew; what happens in it is told to the
+// first daemon that keeps sessions, and to no other store's. That it has no crew is not found otherwise later.
+func TestASessionWithoutACrew(t *testing.T) {
+	d := newPlayed()
+	d.protocol, d.store = ReportsSince-1, "too-old"
+	told := 0
+	j := newJournal("", record{ID: "a", Product: "stand-in"})
+	k := newKeeper(d, "", "run", "", func(Crew) { told++ })
+	k.renew, k.again, k.journal, j.wake = 5*time.Millisecond, 2*time.Millisecond, j, k.poke
+	ctx, cancel := context.WithCancel(t.Context())
+	over := make(chan struct{})
+	go func() { defer close(over); k.keep(ctx) }()
+	defer func() { cancel(); <-over }()
+	until := func(what string, is func() bool) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); !is(); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("not %s; kept %v", what, d.kept())
+			}
+		}
+	}
+	j.tell(Facts{Name: "greeter"})
+	j.add("terminal_started", "a shell", "")
+	time.Sleep(30 * time.Millisecond)
+	if n := len(d.kept()); n != 0 {
+		t.Errorf("a daemon that keeps no sessions was told of %d events", n)
+	}
+	d.set(func() { d.protocol, d.store = ReportsSince, "store-1" })
+	until("told", func() bool { return len(d.kept()) == 1 })
+	d.set(func() { d.store = "store-2" })
+	j.add("terminal_ended", "a shell", "")
+	time.Sleep(30 * time.Millisecond)
+	if n := len(d.kept()); n != 1 {
+		t.Errorf("another store's daemon was told: %v", d.kept())
+	}
+	d.down()
+	d.set(func() { d.store = "store-1" })
+	d.back()
+	until("told once its own is back", func() bool { return len(d.kept()) == 2 })
+	for _, verb := range []string{"crew.register", "crew.exit"} {
+		if _, err := k.call(t.Context(), verb, "x"); !errors.Is(err, ErrNoCrew) {
+			t.Errorf("%s: %v", verb, err)
+		}
+	}
+	if err := k.sure(t.Context()); !errors.Is(err, ErrNoCrew) {
+		t.Errorf("whether its scope is its own: %v", err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.claims != 0 || k.is() != (Crew{}) || told != 0 {
+		t.Errorf("%d claims, the crew is %+v, told of %d changes", d.claims, k.is(), told)
+	}
+}

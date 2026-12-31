@@ -295,6 +295,9 @@ type Host struct {
 	sessionNamed         string                     // the session that sessionName is of
 	sessionName          string                     // this window's session's, in the status line
 	sessionDir           string                     // Options.sessionDir
+	attaching            bool                       // attachSession's, under way
+	attachFails          bool                       // and it failed, which was said
+	attachEvery          time.Duration              // how long after a failure it is tried again
 	relaunching          atomic.Bool                // set on the loop; read after it has stopped (Run, tests)
 	remember             func(name string)
 	installed            func() (string, error) // Options.Installed
@@ -639,7 +642,9 @@ func newHost(session *Session, opt Options) *Host {
 	}
 	h.sessionDir = opt.sessionDir
 	h.layoutEvery = layoutEvery
+	h.attachEvery = attachEvery
 	if h.work = opt.work; h.work != nil { // the agents live in a session's own process (worksession.go)
+		h.work.crewless = h.crewless()
 		h.seams.agentHosted, h.terminals.work = h.work.run, h.work
 		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }
 		h.agents.GoOn = sessionCore{core{h}, h.work}.SessionGoesOn
@@ -731,6 +736,9 @@ func (h *Host) attach(p *tuidecl.Program) error {
 		h.tellBuffers(nil)
 	})
 	p.Post(h.start)
+	if h.work != nil && h.crewless() { // with a crew, the claim attaches once there is a daemon
+		p.Post(h.attachSession)
+	}
 	p.Post(func() {
 		for _, err := range h.themeCatalog.Problems {
 			h.notify(err.Error())

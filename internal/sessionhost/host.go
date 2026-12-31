@@ -24,7 +24,8 @@ type Options struct {
 	// one before it ends; 0 is 30 s.
 	Lonely time.Duration
 
-	// Daemon, when not nil, is the daemon in which the session keeps the crew scope Scope, as Proc.
+	// Daemon, when not nil, is the daemon that is told what happens in the session, and in which the session
+	// keeps the crew scope Scope, as Proc. Without a Scope it has no crew, and claims nothing.
 	Daemon      Daemon
 	Scope, Proc string
 	// Journal is the file that what happens is kept in until the daemon has it; "" keeps none.

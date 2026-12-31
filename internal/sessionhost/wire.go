@@ -172,7 +172,7 @@ type Plan struct {
 
 // Crew is what the session's crew is to it: its scope and epoch are there once it was claimed.
 type Crew struct {
-	State CrewState `json:"state,omitempty"` // "" is a session without a crew
+	State CrewState `json:"state,omitempty"` // CrewNone is a session without a crew
 	Scope string    `json:"scope,omitempty"`
 	Epoch int64     `json:"epoch,omitempty"`
 }
