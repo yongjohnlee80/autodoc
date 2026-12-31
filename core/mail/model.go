@@ -60,7 +60,8 @@ const (
 	Leased = "leased"
 	Acked  = "acked"
 	Failed = "failed"
-	// Withdrawn is a delivery handed to its recipient's host instead (WhyFallback, a fallback job),
+	// Withdrawn is a delivery handed to its recipient's host instead (WhyFallback, a fallback job, for a
+	// recipient that can't read its own mail),
 	// or, before the fallback, a send to fire whose doorbell never rang (WhyWithdrawn): done, never
 	// receivable.
 	Withdrawn = "withdrawn"
@@ -145,24 +146,35 @@ type Tx interface {
 	// or the expiry of a message with an unhandled delivery; false when there is none.
 	NextDeadline() (int64, bool, error)
 
-	// FallbackDue is the queued deliveries never leased (Attempts 0) with no fallback job, whose
+	// FallbackDue is the queued deliveries never leased (Attempts 0) with no fallback job but a void one, whose
 	// recipient has a live session and a scope whose host takes fallbacks (TakeFallbacks in its
 	// current epoch), and whose message was created, and that session started, at or before
 	// unansweredBefore, or both at or before unreachableBefore with that session unreachable (no
 	// endpoint, or crew.UnreachableAfter failed wakes): in seq order, at most limit
-	// (docs/decisions/crew.md#the-fallback-exactly-once).
-	FallbackDue(unreachableBefore, unansweredBefore int64, limit int) ([]Delivery, error)
-	// NextFallbackAt is the earliest instant a queued delivery with no job falls back by time alone,
+	// (docs/decisions/crew.md#the-fallback-exactly-once). None of a recipient whose notice stands:
+	// another delivery of its, queued and never leased, has a job open or leased, or done after
+	// noticedBefore.
+	FallbackDue(unreachableBefore, unansweredBefore, noticedBefore int64, limit int) ([]Delivery, error)
+	// NextFallbackAt is the earliest instant a queued delivery with no job but a void one falls back by time alone,
 	// from the later of its message's creation and its recipient's live session's start (since):
 	// since+unreachable when that session is unreachable, else since+unanswered. false when there is
-	// none. Never earlier than FallbackDue would answer: the scheduler's timer waits for it.
-	NextFallbackAt(unreachable, unanswered int64) (int64, bool, error)
+	// none. A recipient whose notice stands waits for the notice's end + again, and has none while its
+	// job is open or leased. Never earlier than FallbackDue would answer: the scheduler's timer waits
+	// for it.
+	NextFallbackAt(unreachable, unanswered, again int64) (int64, bool, error)
+	// NoticeStands is the notice recipient was given of mail it hasn't received since: the jobs of its
+	// deliveries queued and never leased, but the void ones. open while one is open or leased, else end is when the latest
+	// was done; has is false when there is none.
+	NoticeStands(recipient string) (end int64, open, has bool, err error)
 	// TakeFallbacks records that host, at epoch, takes fallback jobs (crew_host.fallbacks): its
 	// scope's deliveries may fall back from now on, until its epoch changes.
 	TakeFallbacks(host string, epoch int64) error
 	// TakesFallbacks is whether host took fallbacks (TakeFallbacks) in its current epoch.
 	TakesFallbacks(host string) (bool, error)
 	FallbackJob(id string) (FallbackJob, bool, error)
+	// FallbackOf is delivery's one job, if it has one.
+	FallbackOf(delivery string) (FallbackJob, bool, error)
+	DropFallbackJob(id string) error
 	PutFallbackJob(FallbackJob) error
 	// FallbackOffers is host's jobs a host may take at now: open, or leased with lease_until at or
 	// before now, oldest first, at most limit.
