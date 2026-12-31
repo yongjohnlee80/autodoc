@@ -204,7 +204,8 @@ func startsTheFileItsSetupIsTold(t *testing.T, cli, flag string) {
 					return
 				}
 				if startErr != nil || !spawned || instance.State().Refusal != nil {
-					t.Fatalf("its start: spawned %v, %v, refusal %v; want it started", spawned, startErr, instance.State().Refusal)
+					t.Fatalf("its start: spawned %v, %v, refusal %v; want it started (the window's notices: %q)",
+						spawned, startErr, instance.State().Refusal, c.notes)
 				}
 				words := r.words
 				if words == nil {

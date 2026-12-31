@@ -40,9 +40,9 @@ var agentIncarnation atomic.Uint64
 type AgentInstance struct {
 	profile AgentProfile
 	dir     string // the folder its tab's process runs in (agentFolder)
-	// refusal is why its last start was refused before its process ran (its command not on its
-	// PATH, its crew registration refused): its tab's start answers it, so the terminal shows it,
-	// until the next start
+	// refusal is why its last start put no process there (its command not on its PATH, its setup or
+	// its crew registration refused, a crew agent's process that did not start): its tab's start
+	// answers it, so the terminal shows it, until the next start
 	refusal error
 	// starting is a start whose crew session is being registered: the process starts once the
 	// session's context is written. session is the crew session it runs under, when it has one;
@@ -384,9 +384,8 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 				prompts, err = a.applySetup(ws, p, dir, setup)
 			}
 			if err != nil {
-				instance.starting = false
 				a.c.Notify(a.c.Trf("autodoc.crew.did_not_start", p.Name, err.Error()))
-				a.listAgents()
+				a.refuse(panel, instance, err)
 				return
 			}
 			instance.setup = setup
@@ -495,7 +494,8 @@ func (a *Agents) registerCrew(panel feature.TerminalPanel, instance *AgentInstan
 				a.listAgents()
 				return
 			case err != nil:
-				instance.context = ""
+				// the terminal shows err; asked again there, the tab says it with what to do
+				instance.context, instance.refusal = "", fmt.Errorf("it did not start: %w; %w", err, ErrCrewStartHere)
 				a.republishLaunch(instance)
 				a.Crew.Exit(s, crew.EndedStartFailed)
 				a.c.Notify(a.c.Trf("autodoc.crew.did_not_start", p.Name, err.Error()))
