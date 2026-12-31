@@ -10,6 +10,7 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 	regindex "github.com/yongjohnlee80/autodoc/core/registry"
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
@@ -99,7 +100,7 @@ type seams struct {
 	agentSpawn    func(pty.Cmd) (terminal.TerminalProcess, error)
 	// agentHosted starts an agent in a session's own process (worksession.go); nil without one. It is
 	// set before the program runs, and never after.
-	agentHosted func(pty.Cmd, agents.HostedAgent) (terminal.TerminalProcess, error)
+	agentHosted func(pty.Cmd, agents.HostedAgent, agentserver.Plan) (terminal.TerminalProcess, error)
 	// shellSpawn, when a test sets it, is a shell tab's program in place of the user's shell on a
 	// pseudo-terminal: a spawn the test holds, say (newShell).
 	shellSpawn           func(pty.Cmd) (terminal.TerminalProcess, error)
@@ -226,7 +227,7 @@ func (s *seams) Spawn() func(pty.Cmd) (terminal.TerminalProcess, error) {
 	}
 	return s.agentSpawn
 }
-func (s *seams) Hosted() func(pty.Cmd, agents.HostedAgent) (terminal.TerminalProcess, error) {
+func (s *seams) Hosted() func(pty.Cmd, agents.HostedAgent, agentserver.Plan) (terminal.TerminalProcess, error) {
 	return s.agentHosted
 }
 func (s *seams) CommandCheck() func(shell usershell.Shell, command string, env []string) error {

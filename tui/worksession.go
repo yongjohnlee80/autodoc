@@ -12,6 +12,7 @@ import (
 	"time"
 
 	corecrew "github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
@@ -182,7 +183,7 @@ func (s *workSession) call(ctx context.Context, verb string, params []any) (v an
 }
 
 // run starts an agent's program in the session.
-func (s *workSession) run(c pty.Cmd, p agents.HostedAgent) (terminal.TerminalProcess, error) {
+func (s *workSession) run(c pty.Cmd, p agents.HostedAgent, server agentserver.Plan) (terminal.TerminalProcess, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), crewWait)
 	defer cancel()
 	w, err := s.attached(ctx)
@@ -194,7 +195,7 @@ func (s *workSession) run(c pty.Cmd, p agents.HostedAgent) (terminal.TerminalPro
 		return nil, err
 	}
 	return w.Open(sessionhost.Plan{Label: p.Codename, Path: c.Path, Args: c.Args, Env: c.Env, Dir: c.Dir,
-		Rows: max(c.Rows, 1), Cols: max(c.Cols, 1), Crew: p.Session.ID, About: string(about)})
+		Rows: max(c.Rows, 1), Cols: max(c.Cols, 1), Crew: p.Session.ID, About: string(about), Server: server})
 }
 
 // running are the agents that run in the session, each with how to show it.

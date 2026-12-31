@@ -80,5 +80,7 @@ session's process is the host, not the window, and it [keeps the scope](crew.md#
 - **A daemon that is older, or serves another store, is waited out:** it refuses everything of a kept
   scope, which says nothing about who owns it.
 - **It starts no daemon.** It uses one that answers.
+- **An agent's own server is its to run,** a Codex agent's app-server: started before the agent, in the
+  agent's environment, and ended with it, as a window does for its own agents (`internal/agentserver`).
 
 In the code: `internal/sessionhost/keeper.go`, `hostcrew.go`, `app/sessionhost.go`

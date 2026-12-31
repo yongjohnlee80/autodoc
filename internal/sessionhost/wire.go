@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
+
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 )
 
 // Protocol is what a window and a host speak. A host lives on through updates, so a window speaks to
@@ -162,6 +165,8 @@ type Plan struct {
 	Crew string `json:"crew,omitempty"`
 	// About is the window's own word on the program, kept for the next one as it is: never a secret.
 	About string `json:"about,omitempty"`
+	// Server is the agent's own server, run beside it and ended with it; none without an Argv.
+	Server agentserver.Plan `json:"-"` // planBytes
 }
 
 // Crew is what the session's crew is to it: its scope and epoch are there once it was claimed.
@@ -193,6 +198,10 @@ type planBytes struct {
 	Args [][]byte `json:"args,omitempty"`
 	Env  [][]byte `json:"env"`
 	Dir  []byte   `json:"dir"`
+
+	Server       [][]byte      `json:"server,omitempty"`
+	ServerSocket []byte        `json:"server_socket,omitempty"`
+	ServerReady  time.Duration `json:"server_ready,omitempty"`
 }
 
 type planRest Plan // without its methods
@@ -219,7 +228,8 @@ func stringsOf(all [][]byte) []string {
 }
 
 func (p Plan) MarshalJSON() ([]byte, error) {
-	w := planWire{planRest(p), planBytes{Path: []byte(p.Path), Args: bytesOf(p.Args), Env: bytesOf(p.Env), Dir: []byte(p.Dir)}}
+	w := planWire{planRest(p), planBytes{Path: []byte(p.Path), Args: bytesOf(p.Args), Env: bytesOf(p.Env), Dir: []byte(p.Dir),
+		Server: bytesOf(p.Server.Argv), ServerSocket: []byte(p.Server.Socket), ServerReady: p.Server.Ready}}
 	return json.Marshal(w)
 }
 
@@ -230,6 +240,9 @@ func (p *Plan) UnmarshalJSON(b []byte) error {
 	}
 	*p = Plan(w.planRest)
 	p.Path, p.Args, p.Env, p.Dir = string(w.planBytes.Path), stringsOf(w.planBytes.Args), stringsOf(w.planBytes.Env), string(w.planBytes.Dir)
+	if len(w.planBytes.Server) > 0 {
+		p.Server = agentserver.Plan{Argv: stringsOf(w.planBytes.Server), Socket: string(w.ServerSocket), Ready: w.ServerReady}
+	}
 	return nil
 }
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	corecrew "github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
@@ -253,7 +254,7 @@ func (s *fakeSeams) CommandCheck() func(shell usershell.Shell, command string, e
 	return s.commandCheck
 }
 
-func (*fakeSeams) Hosted() func(pty.Cmd, agents.HostedAgent) (terminal.TerminalProcess, error) {
+func (*fakeSeams) Hosted() func(pty.Cmd, agents.HostedAgent, agentserver.Plan) (terminal.TerminalProcess, error) {
 	return nil
 }
 func (s *fakeSeams) CodexHere() func(environ []string, args ...string) error { return s.codexHere }

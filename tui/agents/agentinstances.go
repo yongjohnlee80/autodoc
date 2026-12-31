@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 	"github.com/yongjohnlee80/golib/errs"
@@ -597,9 +598,13 @@ func (a *Agents) runAgent(instance *AgentInstance, c pty.Cmd) (terminal.Terminal
 	// environment, and bound to it: stopped if the CLI fails to start or when it ends, and closing
 	// the CLI's terminal if it ends first (agentserver.go). A Codex shell runs under this server,
 	// not the CLI, so `autodoc --editor` there needs it.
-	var server *agentServer
+	var server *agentserver.Server
+	hosted, plan := a.seams.Hosted(), agentserver.Plan{}
 	if l.crewed && len(l.setup.Server) > 0 {
-		srv, err := StartAgentServer(l.setup.Server, l.setup.ServerSocket, c.Dir, c.Env, a.seams.ServerReady())
+		plan = agentserver.Plan{Argv: l.setup.Server, Socket: l.setup.ServerSocket, Ready: a.seams.ServerReady()}
+	}
+	if hosted == nil && len(plan.Argv) > 0 {
+		srv, err := agentserver.Start(plan, c.Dir, c.Env)
 		if err != nil {
 			return nil, err
 		}
@@ -609,15 +614,15 @@ func (a *Agents) runAgent(instance *AgentInstance, c pty.Cmd) (terminal.Terminal
 	if spawn == nil {
 		spawn = func(c pty.Cmd) (terminal.TerminalProcess, error) { return pty.Start(c) }
 	}
-	if hosted := a.seams.Hosted(); hosted != nil && server == nil { // an agent with a server of its own is the window's still
-		spawn = func(c pty.Cmd) (terminal.TerminalProcess, error) { return hosted(c, l.hosted) }
+	if hosted != nil { // its server is then the session's process's to run, as it is
+		spawn = func(c pty.Cmd) (terminal.TerminalProcess, error) { return hosted(c, l.hosted, plan) }
 	}
 	proc, err := spawn(c)
 	if server != nil {
 		if err != nil {
-			server.stop() // the CLI didn't start: nothing of its server is left
+			server.Stop() // the CLI didn't start: nothing of its server is left
 		} else {
-			proc = bindServer(proc, server)
+			proc = agentserver.Bind(proc, server)
 		}
 	}
 	if err == nil && l.crewed {

@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/golib/tui/pty"
 	"github.com/yongjohnlee80/golib/tui/vt"
 )
@@ -53,9 +54,22 @@ func startTerminal(id uint32, p Plan, start func(pty.Cmd) (program, error)) (*he
 	if p.Rows < 1 || p.Cols < 1 || p.Rows > maxSize || p.Cols > maxSize {
 		return nil, errors.New("sessionhost: a terminal of no size")
 	}
+	var server *agentserver.Server
+	if len(p.Server.Argv) > 0 {
+		var err error
+		if server, err = agentserver.Start(p.Server, p.Dir, append([]string{}, p.Env...)); err != nil {
+			return nil, err
+		}
+	}
 	prog, err := start(pty.Cmd{Path: p.Path, Args: p.Args, Env: append([]string{}, p.Env...), Dir: p.Dir, Rows: p.Rows, Cols: p.Cols})
 	if err != nil {
+		if server != nil {
+			server.Stop()
+		}
 		return nil, err
+	}
+	if server != nil {
+		prog = agentserver.Bind(prog, server)
 	}
 	t := &held{id: id, label: p.Label, about: p.About, prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
 	t.scr = vt.New(p.Rows, p.Cols, vt.WithReply(func(b []byte) { t.in.add(b) }))

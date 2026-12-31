@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/internal/userdirs"
 	"github.com/yongjohnlee80/autodoc/internal/userperm"
@@ -85,7 +86,7 @@ type AgentSeams interface {
 	CodexHere() func(environ []string, args ...string) error
 	// Hosted, when not nil, starts an agent's program in a session's own process, where it goes on
 	// without this window (docs/decisions/sessions.md).
-	Hosted() func(pty.Cmd, HostedAgent) (terminal.TerminalProcess, error)
+	Hosted() func(pty.Cmd, HostedAgent, agentserver.Plan) (terminal.TerminalProcess, error)
 	PromptsReported() func(kind string, reported bool) bool
 	AgentBin() string
 }
