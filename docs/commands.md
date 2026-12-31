@@ -119,6 +119,7 @@ configuration. `editor.commands` lists them with the rest.
 | `scripts.reload` | `:lua-reload` |  | load every Lua script again: AutoDoc's, then the config folder's lua/ |
 | `scripts.shell` | `:lua` | `[chunk]` | alone, a Lua shell in the terminal; with a chunk, run it and show its values |
 | `search.open` |  |  | search the workspace |
+| `session.list` | `:sessions` |  | the sessions: agents and terminals that go on without a window |
 | `terminal.open` | `:terminal`, `:term` |  | open the terminal (SPC `) |
 | `terminal.toggle` |  |  | the terminal |
 | `todos.label_store` |  |  | label the todo store |

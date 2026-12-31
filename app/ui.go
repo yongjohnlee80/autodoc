@@ -19,6 +19,8 @@ import (
 // written whole fails the command. profile (--profile, or AUTODOC_PROFILE) runs a memory monitor
 // beside the UI, closed with the recording.
 func runUI(ctx context.Context, configPath, dev, workspace string, which sessionFlags, window bool, b build, debug *debugFlag, profile *profileFlag) error {
+	which.next = os.Getenv(tui.EnvSessionNext)
+	_ = os.Unsetenv(tui.EnvSessionNext) // it is this start's alone, and no program's that is started here
 	id, workspace, err := which.open(ctx, configPath, workspace)
 	if err != nil {
 		return err

@@ -1411,6 +1411,118 @@
         <source>%1 terminals</source>
         <translation>%1 个终端</translation>
     </message>
+    <message id="autodoc.main.sessions">
+        <source>&amp;Sessions…</source>
+        <translation>会话(&amp;S)…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.title">
+        <source>Sessions</source>
+        <translation>会话</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.open">
+        <source>&amp;Open</source>
+        <translation>打开(&amp;O)</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.rename">
+        <source>&amp;Rename…</source>
+        <translation>重命名(&amp;R)…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.end">
+        <source>&amp;End…</source>
+        <translation>结束(&amp;E)…</translation>
+    </message>
+    <message id="autodoc.dialog.sessions.close_q">
+        <source>Close (&amp;q)</source>
+        <translation>关闭(&amp;Q)</translation>
+    </message>
+    <message id="autodoc.dialog.sessionRename.title">
+        <source>Rename this session</source>
+        <translation>重命名此会话</translation>
+    </message>
+    <message id="autodoc.dialog.sessionRename.name">
+        <source>Its name:</source>
+        <translation>名称：</translation>
+    </message>
+    <message id="autodoc.crew.sessions_listing">
+        <source>Listing the sessions…</source>
+        <translation>正在列出会话…</translation>
+    </message>
+    <message id="autodoc.crew.sessions_none">
+        <source>No session yet.</source>
+        <translation>还没有会话。</translation>
+    </message>
+    <message id="autodoc.crew.session_is_over">
+        <source>That session is over: nothing of it runs any more.</source>
+        <translation>该会话已结束，其中没有任何内容在运行。</translation>
+    </message>
+    <message id="autodoc.crew.session_ending">
+        <source>Ending %1…</source>
+        <translation>正在结束 %1…</translation>
+    </message>
+    <message id="autodoc.crew.session_end_title">
+        <source>End %1?</source>
+        <translation>结束 %1 吗？</translation>
+    </message>
+    <message id="autodoc.crew.session_end_text">
+        <source>Its agents and terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
+        <translation>其代理和终端将停止。它们写入文件的内容会保留，历史记录也留在此列表中。</translation>
+    </message>
+    <message id="autodoc.crew.session_end_here_text">
+        <source>It is this window's: AutoDoc closes too. Its agents and terminals are stopped. What they wrote to files stays.</source>
+        <translation>这是此窗口的会话：AutoDoc 也会关闭。其代理和终端将停止，写入文件的内容会保留。</translation>
+    </message>
+    <message id="autodoc.crew.session_state_here">
+        <source>this window</source>
+        <translation>此窗口</translation>
+    </message>
+    <message id="autodoc.crew.session_state_live">
+        <source>live</source>
+        <translation>运行中</translation>
+    </message>
+    <message id="autodoc.crew.session_state_ended">
+        <source>ended</source>
+        <translation>已结束</translation>
+    </message>
+    <message id="autodoc.crew.session_state_lost">
+        <source>lost</source>
+        <translation>已丢失</translation>
+    </message>
+    <message id="autodoc.crew.session_event_made">
+        <source>session started</source>
+        <translation>会话开始</translation>
+    </message>
+    <message id="autodoc.crew.session_event_attached">
+        <source>window opened</source>
+        <translation>窗口已打开</translation>
+    </message>
+    <message id="autodoc.crew.session_event_detached">
+        <source>window closed</source>
+        <translation>窗口已关闭</translation>
+    </message>
+    <message id="autodoc.crew.session_event_ended">
+        <source>session ended</source>
+        <translation>会话结束</translation>
+    </message>
+    <message id="autodoc.crew.session_event_agent_started">
+        <source>agent started:</source>
+        <translation>代理已启动：</translation>
+    </message>
+    <message id="autodoc.crew.session_event_agent_ended">
+        <source>agent ended:</source>
+        <translation>代理已结束：</translation>
+    </message>
+    <message id="autodoc.crew.session_event_terminal_started">
+        <source>terminal opened:</source>
+        <translation>终端已打开：</translation>
+    </message>
+    <message id="autodoc.crew.session_event_terminal_ended">
+        <source>terminal closed:</source>
+        <translation>终端已关闭：</translation>
+    </message>
+    <message id="autodoc.crew.session_event_workspace_changed">
+        <source>workspace:</source>
+        <translation>工作区：</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>此会话中有一个终端仍在运行。打开终端面板即可查看。</translation>

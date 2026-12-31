@@ -2,10 +2,13 @@ package app
 
 import (
 	"bytes"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
+	"github.com/yongjohnlee80/autodoc/tui"
 )
 
 // TestTheSessionCommand: what it takes, and what it refuses before it asks any daemon.
@@ -56,5 +59,22 @@ func TestWhichSessionAWindowOpens(t *testing.T) {
 	}
 	if _, _, err := (sessionFlags{name: "x", fresh: true}).open(t.Context(), "", ""); err == nil || !strings.Contains(err.Error(), "one of them") {
 		t.Errorf("both: %v", err)
+	}
+}
+
+// TestARelaunchNamesItsSession: the program that takes this one's place is told the session, whatever
+// its arguments say.
+func TestARelaunchNamesItsSession(t *testing.T) {
+	was := execProgram
+	defer func() { execProgram = was }()
+	var got []string
+	execProgram = func(_ string, _, env []string) error { got = env; return errors.New("not replaced") }
+	_ = afterRun(errors.Join(tui.RelaunchIn{Session: "abc"}, errors.New("another")))
+	if !slices.Contains(got, tui.EnvSessionNext+"=abc") {
+		t.Error("the session isn't named")
+	}
+	_ = afterRun(tui.ErrRelaunch)
+	if slices.ContainsFunc(got, func(v string) bool { return strings.HasPrefix(v, tui.EnvSessionNext+"=") }) {
+		t.Error("a session is named that nobody chose")
 	}
 }

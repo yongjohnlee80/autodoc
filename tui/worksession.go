@@ -291,6 +291,9 @@ func (s *workSession) untabbedNames() (out []string) {
 	return out
 }
 
+// gone is why the session isn't this window's any more, nil while it is.
+func (s *workSession) gone() error { _, err := s.now(); return err }
+
 // goesOn is that the session goes on without this window, which left it or lost it.
 func (s *workSession) goesOn() bool { _, err := s.now(); return err != nil }
 
@@ -460,7 +463,11 @@ func (h *Host) tellSession() {
 		return
 	}
 	if w, _ := h.work.now(); w != nil {
-		w.Tell(sessionhost.Facts{Name: h.ws + ", " + time.Now().Format("2 Jan 15:04"), Workspace: h.ws, WorkspaceUID: h.wsUID})
+		name := h.ws + ", " + time.Now().Format("2 Jan 15:04")
+		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID})
+		if h.sessionName == "" {
+			h.learnSessionName(name)
+		}
 	}
 }
 

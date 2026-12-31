@@ -89,11 +89,14 @@ func sessionMain(ctx context.Context, configPath string, args []string, stdout, 
 type sessionFlags struct {
 	name  string
 	fresh bool
+	next  string // the one that the AutoDoc this one replaces was sent to (tui.EnvSessionNext): over the others
 }
 
 // open is the session's id, and the workspace to open: workspace, else the session's own.
 func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (id, ws string, err error) {
 	switch {
+	case f.next != "":
+		f.name = f.next
 	case f.fresh && f.name != "":
 		return "", "", errors.New("--session goes back to a session, and --new starts one: give one of them")
 	case f.fresh:
@@ -110,8 +113,14 @@ func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (i
 	if err != nil {
 		return "", "", err
 	}
+	if w.State != store.WorkLive && f.next != "" { // it ended meanwhile: nothing ran in it
+		return sessionhost.NewID(), cmp.Or(w.Workspace, workspace), nil
+	}
 	if w.State != store.WorkLive {
 		return "", "", fmt.Errorf("session %q is over: autodoc session list names the live ones", f.name)
+	}
+	if f.next != "" {
+		workspace = "" // the arguments' is where the other session was
 	}
 	return w.ID, cmp.Or(workspace, w.Workspace), nil
 }

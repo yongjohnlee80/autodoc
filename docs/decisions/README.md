@@ -132,6 +132,7 @@ the code ever disagree, the code is right and the page is fixed.
 - [While no window is there](sessions.md#while-no-window-is-there)
 - [What is kept of a session](sessions.md#what-is-kept-of-a-session)
 - [At the start, and at the end](sessions.md#at-the-start-and-at-the-end)
+- [The list of sessions](sessions.md#the-list-of-sessions)
 
 ## [AutoCode](autocode.md)
 

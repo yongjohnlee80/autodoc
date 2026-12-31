@@ -144,3 +144,19 @@ Decided 2026-12-31. A session is mentioned only when there is something to decid
 - **Unsaved text is asked about first,** as ever. A session never keeps it.
 
 In the code: `quitSession` in `tui/worksession.go`
+
+## The list of sessions
+
+Decided 2026-12-31. *Go › Sessions…* (`:sessions`) lists the live sessions first, then those that are
+over, with the last of what happened in the one under the cursor.
+
+- **Open** starts AutoDoc again in the chosen session, in this one's place. The session that is left goes
+  on when something runs in it, and ends when nothing does. A program that starts anew holds nothing of
+  the session it left: no tab, no scope and no credential.
+- **An update's restart** goes back to the window's own session the same way, whatever the arguments were
+  (`AUTODOC_SESSION_NEXT`, read once and passed to no program).
+- **Rename** is for any session; **End** stops a live one's agents and terminals, asked first.
+- **The status line** says the session's name, always.
+- **From a terminal:** `autodoc --ui --session <name>` goes back to a live session, and `--new` starts one.
+
+In the code: `tui/sessionlist.go`, `app/relaunch.go`, `sessionFlags` in `app/sessioncli.go`

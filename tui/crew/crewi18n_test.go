@@ -19,7 +19,7 @@ func TestTheCrewSpeaksThroughItsCatalog(t *testing.T) {
 	literal := regexp.MustCompile(`Notify\("|Notify\(fmt\.|Notify\("[^"]*"\s*\+|\b(Title|Text|Yes|No|Other):\s*("|fmt\.)|\b(text|done):\s*fmt\.|Set\("App\.\w+",\s*fmt\.`)
 	idRef := regexp.MustCompile(`"(autodoc\.crew\.[a-z_]+)"`)
 	used := map[string]bool{}
-	for _, f := range append(slices.Clone(crewFiles), "../agents/agentinstances.go", "../agents/hosted.go", "../worksession.go", "../app.go") {
+	for _, f := range append(slices.Clone(crewFiles), "../agents/agentinstances.go", "../agents/hosted.go", "../worksession.go", "../sessionlist.go", "../app.go") {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

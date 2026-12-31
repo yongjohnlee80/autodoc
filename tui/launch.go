@@ -193,6 +193,7 @@ func Launch(ctx context.Context, o LaunchOptions) error {
 	opts.AboutInfo, opts.Workspace, opts.Installed, opts.Plugins, opts.ConfigPath = info, workspace, installed, plugins, configPath
 	// a convenience for the next start: nothing depends on it being written
 	opts.Remember = func(name string) { _ = os.WriteFile(last, []byte(name+"\n"), 0o600) }
+	opts.sessionDir = stateDir
 	if opts.work, err = workSessionOf(cmp.Or(o.Session, os.Getenv(EnvSessionHost)), stateDir, configPath, agentBase(opts.AgentDir)); err != nil {
 		return err
 	}

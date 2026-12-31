@@ -280,7 +280,11 @@ type Host struct {
 	// restart under way that relaunches once the new backend answers, and a quit that relaunches
 	installRecord        func() (install.Record, bool, error)
 	relaunchAfterRestart bool
-	relaunching          atomic.Bool // set on the loop; read after it has stopped (Run, tests)
+	sessionList          *sessionList // Go › Sessions (sessionlist.go)
+	nextSession          string       // the session to relaunch in, chosen in the list (sessionlist.go)
+	sessionName          string       // this window's session's, in the status line
+	sessionDir           string       // Options.sessionDir
+	relaunching          atomic.Bool  // set on the loop; read after it has stopped (Run, tests)
 	remember             func(name string)
 	installed            func() (string, error) // Options.Installed
 	browser              func(context.Context, string) error
@@ -535,6 +539,8 @@ type Options struct {
 	seams *seams
 	// work is the session whose own process the agents live in (EnvSessionHost); nil: the window's
 	work *workSession
+	// sessionDir is the state directory, where the sessions' processes are found; "" finds none.
+	sessionDir string
 }
 
 // New builds the program over session. Nothing runs, and nothing dials, until Run.
@@ -620,6 +626,7 @@ func newHost(session *Session, opt Options) *Host {
 		OnClaim:     func() { h.crewInbox.RecheckFallbacks() }, // the scope changed hands: what waited for a host may not
 		OnTodoFiles: h.todoFilesChanged,
 	}
+	h.sessionDir = opt.sessionDir
 	if h.work = opt.work; h.work != nil { // the agents live in a session's own process (worksession.go)
 		h.seams.agentHosted, h.terminals.work = h.work.run, h.work
 		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }
@@ -841,7 +848,7 @@ func (h *Host) Run(ctx context.Context) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.relaunching.Load() { // About's Update, then Restart now (update.go)
-		return errors.Join(append([]error{ErrRelaunch, err, keepErr}, h.errs...)...)
+		return errors.Join(append([]error{h.relaunched(), err, keepErr}, h.errs...)...)
 	}
 	return errors.Join(append([]error{err, keepErr}, h.errs...)...)
 }
