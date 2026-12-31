@@ -259,7 +259,7 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for in, want := range map[string]string{dir: ids[0], other: tui.NewSession, "": ""} { // a project's own; asked with none named
+	for in, want := range map[string]string{dir: ids[0], other: tui.FreshSession, "": ""} { // a project's own; asked with none named
 		if o, err := options(in, false, tui.RelaunchIn{}); err != nil || o.Session != want {
 			t.Errorf("in %q the session %q opens (%v), want %q", in, o.Session, err, want)
 		}

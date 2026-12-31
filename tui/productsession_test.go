@@ -145,7 +145,10 @@ func TestAnotherProgramsSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the user goes to another project: its live session, whatever this window's own is
-	onLoop(r, func() bool { core{r.h}.ProjectSession("/src/parser", func() { t.Error("the window goes on") }); return true })
+	onLoop(r, func() bool {
+		core{r.h}.ProjectSession("/src/parser", func() { t.Error("the window goes on") })
+		return true
+	})
 	<-r.s.Quit()
 	var in RelaunchIn
 	if err := r.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Session: "bbbb", Folder: "/src/parser"}) {
@@ -176,9 +179,17 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	}
 	// a session that has no project yet takes the one that is opened; one that is live there goes before
 	here := make(chan bool, 1)
-	onLoop(r2, func() bool { r2.h.folderGone = ""; core{r2.h}.ProjectSession("/src/empty", func() { here <- true }); return true })
+	onLoop(r2, func() bool {
+		r2.h.folderGone = ""
+		core{r2.h}.ProjectSession("/src/empty", func() { here <- true })
+		return true
+	})
 	r2.waitWithin(t, "the window goes on", daemonWait, func() bool { return len(here) == 1 })
-	onLoop(r2, func() bool { r2.h.folderGone = root; core{r2.h}.ProjectSession("/src/empty", func() { t.Error("one whose folder is gone goes on") }); return true })
+	onLoop(r2, func() bool {
+		r2.h.folderGone = root
+		core{r2.h}.ProjectSession("/src/empty", func() { t.Error("one whose folder is gone goes on") })
+		return true
+	})
 	<-r2.s.Quit()
 	if err := r2.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Folder: "/src/empty"}) {
 		t.Errorf("it starts again as %+v", in)

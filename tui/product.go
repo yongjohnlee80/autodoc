@@ -159,7 +159,7 @@ func (p *Product) workSession(id string) (*workSession, error) {
 		return nil, nil
 	}
 	choose := id == "" || id == AskSession
-	fresh := choose || id == NewSession
+	fresh := choose || id == FreshSession
 	if fresh {
 		id = sessionhost.NewID()
 	}

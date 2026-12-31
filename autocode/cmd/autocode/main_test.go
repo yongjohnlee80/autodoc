@@ -179,7 +179,7 @@ func TestAStartAgainGoesToItsSession(t *testing.T) {
 		}
 		session := c.next.Session
 		if session == "" && c.next.From == "" {
-			session = tui.NewSession // the folder is named
+			session = tui.FreshSession // the folder is named
 		}
 		if got.Session != session || got.SessionFrom != c.next.From || got.Product.Project() != c.project || got.FolderGone != c.gone || got.NoSession != c.none {
 			t.Errorf("%+v: session %q from %q, in %q, gone %q, none %v", c.next, got.Session, got.SessionFrom, got.Product.Project(), got.FolderGone, got.NoSession)

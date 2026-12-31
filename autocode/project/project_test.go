@@ -191,8 +191,8 @@ func TestTwoWindowsChangeOneRecord(t *testing.T) {
 
 // window is a host and a follower that note what they are told, and what they find as they are.
 type window struct {
-	leaves bool     // its session has a project
-	left   []string // the folders it went to in another session
+	leaves   bool     // its session has a project
+	left     []string // the folders it went to in another session
 	c        *Current
 	ready    map[string]bool
 	inUse    string

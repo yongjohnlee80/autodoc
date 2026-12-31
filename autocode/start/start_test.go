@@ -36,7 +36,7 @@ func TestThePage(t *testing.T) {
 	c := featuretest.NewScripted("")
 	cur := records.Hold(project.Project{})
 	cur.Use(c)
-	p := New(c, records, cur)
+	p := New(c, records, cur, "/src/away")
 	pick := p.Picks()["project"]
 	p.Started()
 	if len(c.Opened) != 1 || p.pick.List.Len() != 3 {
@@ -85,7 +85,7 @@ func TestASlowDiskHoldsNothing(t *testing.T) {
 	c := &featuretest.HeldCore{ScriptedCore: featuretest.NewScripted("")}
 	cur := records.Hold(project.Project{})
 	cur.Use(c)
-	p := New(c, records, cur)
+	p := New(c, records, cur, "")
 	pick := p.Picks()["project"]
 	finish := func() {
 		for i := 0; i < len(c.Held); i++ {

@@ -138,7 +138,7 @@ func options(dir string, window bool, next tui.RelaunchIn) (tui.LaunchOptions, e
 	}
 	session := next.Session
 	if dir != "" && p.Root != "" && session == "" && next.From == "" { // a project has its own: nothing is asked
-		session = cmp.Or(sessionhost.LiveIn(context.Background(), product.StateDir, p.Root), tui.NewSession)
+		session = cmp.Or(sessionhost.LiveIn(context.Background(), product.StateDir, p.Root), tui.FreshSession)
 	}
 	return tui.LaunchOptions{
 		Version: version, BuildDate: buildDate, Layout: screen, Product: product,
