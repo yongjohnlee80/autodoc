@@ -281,7 +281,14 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		}
 		return out.String()
 	}
-	if l := cli("list"); !strings.Contains(l, "PROJECT") || !strings.Contains(l, root) || !strings.Contains(l, ids[0]) {
+	l := ""
+	for end := time.Now().Add(60 * time.Second); !strings.Contains(l, ids[0]); time.Sleep(100 * time.Millisecond) { // its process looks for the daemon seldom
+		if time.Now().After(end) {
+			t.Fatalf("the session is not listed:\n%s", l)
+		}
+		l = cli("list")
+	}
+	if !strings.Contains(l, "PROJECT") || !strings.Contains(l, root) {
 		t.Errorf("the list:\n%s", l)
 	}
 	cli("rename", ids[0], "the greeter")
