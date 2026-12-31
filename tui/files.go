@@ -623,6 +623,7 @@ func (h *Host) adopt(b *openBuffer, ws, p, version string, raw bool, content *st
 	}
 	h.documentFor(ws, p, raw) // before the text: a page shown for the last file must not get this one's
 	if content != nil {
+		h.endMarkdownView()
 		h.editor.SetValue(*content) // reports no textChanged: only typing does
 	}
 	h.syncPageWidth()
@@ -667,8 +668,7 @@ func (h *Host) readPage() {
 	h.core.SetTableEditing(k == kind.Markdown || p == "")
 	// a raw HTML file's Rendered view is its page: the GUI's own (documentFor), a terminal's the
 	// note page's (notepage.go); a CSV or TSV file's is its table, in either editor
-	h.setRendered(k == kind.Markdown || h.file.derived != "" || h.file.raw ||
-		!h.file.raw && tableComma(p) != 0)
+	h.setRendered(h.hasRendered())
 	switch {
 	case h.file.raw:
 		h.set("App.syntaxDefinition", "Plain text")
@@ -687,6 +687,27 @@ func (h *Host) readPage() {
 	h.set("App.syntaxDefinition", syntaxOf.Of(k))
 	h.setDirty(h.file.dirty) // the status line's title carries the badge
 	h.validateSoon(validateDelay)
+}
+
+// hasRendered reports whether the open page has a Rendered view, by the file it is of (readPage).
+func (h *Host) hasRendered() bool {
+	p := h.file.readAs()
+	return h.resolver().Of(p) == kind.Markdown || h.file.derived != "" || h.file.raw || tableComma(p) != 0
+}
+
+// endMarkdownView takes the Markdown view of what the page was before (a blank one's too) off the editor,
+// when the file it is of now is not Markdown. Called before the file's text is set, or the whole of it is laid
+// out as Markdown first, for nothing: a second for a source file of 3 MB. readPage and showPage set the rest.
+func (h *Host) endMarkdownView() {
+	if h.pageKind() == kind.Markdown && !h.file.raw {
+		return
+	}
+	if !h.hasRendered() {
+		h.setRendered(false)
+	}
+	if p := h.notePage(); p != nil {
+		p.noRenderer()
+	}
 }
 
 // syntaxOf is the editor's syntax for a kind, where no source language claims the file's name

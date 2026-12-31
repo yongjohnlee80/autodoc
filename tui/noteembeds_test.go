@@ -9,6 +9,7 @@ import (
 
 	tuicore "github.com/yongjohnlee80/golib/tui"
 	"github.com/yongjohnlee80/golib/tui/decl/decltest"
+	"github.com/yongjohnlee80/golib/tui/widget/editor"
 )
 
 // embedsNote embeds a diagram, a chart, a table, a file too large to draw and a file that isn't
@@ -159,5 +160,34 @@ func TestAnEmbeddedFileWrittenWhileItsNoteIsShownIsDrawnAnew(t *testing.T) {
 	r.s.WaitForText(t, "another note")
 	if n := follows(); n != 0 {
 		t.Fatalf("another note shown, the first note's embeds are still followed (%d)", n)
+	}
+}
+
+// TestAFileOfCodeIsNeverLaidOutAsMarkdown: opened where a note was shown, not even on the way: its text is given
+// to an editor that has left the note's view. The renderer asks for a page's embedded files as it lays text
+// out, so it is asked for the note's, and for none of the code's.
+func TestAFileOfCodeIsNeverLaidOutAsMarkdown(t *testing.T) {
+	r, _ := embedsTUI(t, "sepia")
+	r.s.WaitFor(t, "the note drawn", func(sc string) bool { return strings.Contains(sc, "Apples") })
+	text := "one\n\n![a](flow.mmd)\n\ntwo\n"
+	asked := func(path string) int {
+		return onLoop(r, func() (n int) {
+			p := r.h.notePage()
+			p.md.Embeds = func(string) (string, bool) { n++; return "", false }
+			r.h.show(r.h.active, r.h.ws, path, text, "1", strings.HasSuffix(path, ".html")) // its own bytes
+			return n
+		})
+	}
+	if n := asked("other.md"); n == 0 {
+		t.Fatal("the renderer was asked for nothing of a note: this test would show nothing")
+	}
+	for _, path := range []string{"x.go", "x.yaml", "x.txt", "x.csv", "x.html"} {
+		if n := asked(path); n != 0 {
+			t.Errorf("%s was laid out as Markdown, asked for %d embedded files", path, n)
+		}
+		if on := onLoop(r, func() bool { e, ok := r.h.editor.(*editor.Editor); return ok && e.Renderer() != nil }); on {
+			t.Errorf("%s is shown by a note's renderer", path)
+		}
+		asked("other.md") // a note again, with its renderer
 	}
 }
