@@ -81,7 +81,7 @@ type AgentInstance struct {
 	// time a field it is made of changes: the start runs off the loop (StartAsync, and golib's own
 	// retry on Enter or i), so it reads it, never the instance, which the loop writes
 	launch atomic.Pointer[agentLaunch]
-	shown bool // its tab was shown as its start began (showLanded)
+	shown  bool // its tab was shown as its start began (showLanded)
 }
 
 // agentLaunch is an agent tab's start as the loop last set it up (republishLaunch): the instance's
