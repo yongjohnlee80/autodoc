@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="ko_KR">
+<context>
+    <name>autocode</name>
+    <message id="autocode.menu.project">
+        <source>&amp;Project</source>
+        <translation>프로젝트(&amp;P)</translation>
+    </message>
+    <message id="autocode.menu.open">
+        <source>&amp;Open…</source>
+        <translation>열기…(&amp;O)</translation>
+    </message>
+    <message id="autocode.menu.tree">
+        <source>&amp;Tree</source>
+        <translation>트리(&amp;T)</translation>
+    </message>
+    <message id="autocode.menu.kb">
+        <source>&amp;KB…</source>
+        <translation>KB…(&amp;K)</translation>
+    </message>
+    <message id="autocode.tree.heading">
+        <source> project </source>
+        <translation> 프로젝트 </translation>
+    </message>
+    <message id="autocode.start.title">
+        <source>open a project</source>
+        <translation>프로젝트 열기</translation>
+    </message>
+    <message id="autocode.start.label">
+        <source>Filter, or a folder's path</source>
+        <translation>필터 또는 폴더 경로</translation>
+    </message>
+    <message id="autocode.start.recent">
+        <source>OPENED BEFORE</source>
+        <translation>이전에 연 프로젝트</translation>
+    </message>
+    <message id="autocode.start.accept">
+        <source>&amp;Open</source>
+        <translation>열기(&amp;O)</translation>
+    </message>
+    <message id="autocode.start.opening">
+        <source>open %1</source>
+        <translation>%1 열기</translation>
+    </message>
+</context>
+</TS>

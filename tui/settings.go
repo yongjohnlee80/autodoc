@@ -828,9 +828,11 @@ func (h *Host) addWithSettings(base settingsBase, f settingsForm, refuse func(er
 		err     error
 	}
 	do(h, func(ctx context.Context) answer {
-		if _, err := h.call(ctx, "workspace.add", name, root); err != nil {
+		res, err := h.call(ctx, "workspace.add", name, root)
+		if err != nil {
 			return answer{err: err}
 		}
+		uid := feature.Str(feature.AsMap(res), "uid") // who was added, whatever its name by the listing below
 		a := answer{added: true}
 		list, err := h.listWorkspaces(ctx)
 		if err != nil {
@@ -838,7 +840,7 @@ func (h *Host) addWithSettings(base settingsBase, f settingsForm, refuse func(er
 			return a
 		}
 		for _, w := range list {
-			if w.name == name {
+			if uid != "" && w.uid == uid || uid == "" && w.name == name {
 				a.w = w
 			}
 		}
@@ -846,7 +848,7 @@ func (h *Host) addWithSettings(base settingsBase, f settingsForm, refuse func(er
 			a.err, a.unread = fmt.Errorf("%s is not in the list read back", name), true
 			return a
 		}
-		made := wsHold{h: h, ws: name, uid: a.w.uid}
+		made := wsHold{h: h, ws: a.w.name, uid: a.w.uid}
 		// the type's files before the configure, so the schema it names exists
 		// (docs/decisions/contract.md#the-daemon-writes-the-scaffold-create-only)
 		if kb != nil {
@@ -858,7 +860,7 @@ func (h *Host) addWithSettings(base settingsBase, f settingsForm, refuse func(er
 		filled := base
 		filled.w, filled.adding = a.w, false
 		f := f
-		f.name = name
+		f.name = a.w.name // as it is: the settings do not rename it
 		if a.changes, a.err = filled.changes(f); a.err == nil && len(a.changes) > 0 {
 			_, a.err = h.call(ctx, "workspace.configure", made.params(a.changes)...)
 		}

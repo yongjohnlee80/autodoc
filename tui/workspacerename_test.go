@@ -1370,6 +1370,122 @@ func TestARenameNotHeardOfYet(t *testing.T) {
 	}
 }
 
+// TestASaveThatWaitsGivesWayToTheNext: a save is refused by the old name and waits for the names, and the user
+// types on and saves again. One write goes out once they are known, the newer, and no conflict is asked about.
+func TestASaveThatWaitsGivesWayToTheNext(t *testing.T) {
+	t.Parallel()
+	mine := fileDir(t, "a.md", "a\n")
+	d := startManaged(t, map[string]string{"ka": mine})
+	sess := NewSession(d.sock, nil)
+	var fails atomic.Bool
+	var wrote atomic.Int64
+	sess.SetCallError(func(method string) error {
+		if method == "workspace.list" && fails.Load() {
+			return errors.New("not now")
+		}
+		return nil
+	})
+	sess.SetAfterCall(func(method string) {
+		if method == "doc.write" {
+			wrote.Add(1)
+		}
+	})
+	r := runTUI(t, sess, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && len(r.h.files.Paths) > 0 })
+	})
+	r.openWith(t, "ka", "a.md", "1")
+	fails.Store(true)
+	if _, err := anotherClient(t, d.sock).Call(context.Background(), "workspace.rename", "ka", "kb"); err != nil {
+		t.Fatal(err)
+	}
+	r.waitWithin(t, "the rename heard of", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.wsUnsettled }) })
+	for n := range int64(2) {
+		onLoop(r, func() bool { _, _ = r.h.core.Insert(r.h.core.Cursor(), "2"); r.h.save(); return true })
+		r.waitWithin(t, "refused, and waiting", daemonWait, func() bool {
+			return wrote.Load() == n+1 && onLoop(r, func() bool { return !r.h.active.saving })
+		})
+	}
+	text := onLoop(r, func() string { return r.h.core.Value() })
+	fails.Store(false)
+	r.waitWithin(t, "saved", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.file.ws == "kb" && !r.h.file.dirty && !r.h.active.saving })
+	})
+	r.lists(t)
+	if b, _ := os.ReadFile(filepath.Join(mine, "a.md")); string(b) != text {
+		t.Errorf("on disk is %q, want the last text %q", b, text)
+	}
+	if n := wrote.Load(); n != 3 {
+		t.Errorf("%d writes went out, want two refused and one more", n)
+	}
+}
+
+// TestRefusalsOutTogetherAreOne: many requests are out as the name moves, and each is refused. That is one
+// refusal of the name, and all are asked again.
+func TestRefusalsOutTogetherAreOne(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n")})
+	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && !r.h.wsUnsettled })
+	})
+	refused := &golibrpc.Error{Code: rpc.CodeNoSuchWorkspace, Message: "no such workspace"}
+	got := onLoop(r, func() (asked int) {
+		var out []wsHold
+		for range 3 * wsRefusals {
+			out = append(out, r.h.wsHeld("ka"))
+		}
+		for _, held := range out {
+			if held.heed(refused) {
+				asked++
+			}
+		}
+		return asked
+	})
+	if got != 3*wsRefusals {
+		t.Errorf("%d of %d are asked again", got, 3*wsRefusals)
+	}
+}
+
+// TestSettingsOfANewWorkspaceAreItsOwn: a workspace is added with settings, and before the window reads it back
+// it is renamed by another client, and another takes its name. The settings are the added one's.
+func TestSettingsOfANewWorkspaceAreItsOwn(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"kd": fileDir(t, "d.md", "d\n")})
+	sess, other := NewSession(d.sock, nil), anotherClient(t, d.sock)
+	mine, next := fileDir(t, "a.md", "a\n"), fileDir(t, "a.md", "next\n")
+	sess.SetAfterCall(func(method string) {
+		if method != "workspace.add" {
+			return
+		}
+		for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", next}} {
+			if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	r := runTUI(t, sess, Options{Workspace: "kd"})
+	r.waitWithin(t, "kd entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.wsListing == 0 })
+	})
+	r.h.p.Post(r.h.startAddWorkspace)
+	r.s.WaitForText(t, "add a workspace")
+	r.saveForm(func(f *settingsForm) { f.name, f.root, f.section = "ka", mine, "777" })
+	tokens := func() map[string]int64 {
+		return onLoop(r, func() map[string]int64 {
+			out := map[string]int64{}
+			for _, w := range r.h.workspaces.All() {
+				out[w.name] = w.sectionTokens
+			}
+			return out
+		})
+	}
+	r.waitWithin(t, "added, with its settings", daemonWait, func() bool { return tokens()["kb"] == 777 })
+	if got := tokens(); got["ka"] == 777 || got["ka"] == 0 {
+		t.Errorf("the settings are %v, want kb's alone changed", got)
+	}
+}
+
 // TestAFilesListingIsWordOfARename: the workspace in use is renamed, the window has not heard of it, and asks
 // for its files. The answer, that nobody has the name, is no failure to tell of: the name it has now is found.
 func TestAFilesListingIsWordOfARename(t *testing.T) {

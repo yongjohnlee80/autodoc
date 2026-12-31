@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="ja_JP">
+<context>
+    <name>autocode</name>
+    <message id="autocode.menu.project">
+        <source>&amp;Project</source>
+        <translation>プロジェクト(&amp;P)</translation>
+    </message>
+    <message id="autocode.menu.open">
+        <source>&amp;Open…</source>
+        <translation>開く…(&amp;O)</translation>
+    </message>
+    <message id="autocode.menu.tree">
+        <source>&amp;Tree</source>
+        <translation>ツリー(&amp;T)</translation>
+    </message>
+    <message id="autocode.menu.kb">
+        <source>&amp;KB…</source>
+        <translation>KB…(&amp;K)</translation>
+    </message>
+    <message id="autocode.tree.heading">
+        <source> project </source>
+        <translation> プロジェクト </translation>
+    </message>
+    <message id="autocode.start.title">
+        <source>open a project</source>
+        <translation>プロジェクトを開く</translation>
+    </message>
+    <message id="autocode.start.label">
+        <source>Filter, or a folder's path</source>
+        <translation>フィルター、またはフォルダーのパス</translation>
+    </message>
+    <message id="autocode.start.recent">
+        <source>OPENED BEFORE</source>
+        <translation>以前に開いたもの</translation>
+    </message>
+    <message id="autocode.start.accept">
+        <source>&amp;Open</source>
+        <translation>開く(&amp;O)</translation>
+    </message>
+    <message id="autocode.start.opening">
+        <source>open %1</source>
+        <translation>%1 を開く</translation>
+    </message>
+</context>
+</TS>
