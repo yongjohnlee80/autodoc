@@ -582,22 +582,17 @@ func TestTheManagerDetail(t *testing.T) {
 func TestARenameIsInTheListBeforeTheRelisting(t *testing.T) {
 	t.Parallel()
 	d := startManaged(t, map[string]string{"kb": fileDir(t, "a.md", "# A\n")})
-	var holding, holdAnswer atomic.Bool
-	release, answerHeld, answerGo := make(chan struct{}), make(chan struct{}, 1), make(chan struct{})
-	sess := NewSession(d.sock, nil)
-	sess.SetBeforeCall(func(method string, _ []any) {
-		if method == "workspace.list" && holding.Load() {
-			<-release
-		}
-	})
+	var holdAnswer atomic.Bool
+	answerHeld, answerGo := make(chan struct{}, 1), make(chan struct{})
+	sess := gatedSession(d.sock)
 	sess.SetAfterCall(func(method string) {
 		if method == "workspace.list" && holdAnswer.CompareAndSwap(true, false) {
 			answerHeld <- struct{}{}
 			<-answerGo
 		}
 	})
-	r := runTUI(t, sess, Options{})
-	t.Cleanup(func() { close(release); close(answerGo) }) // a failed cell never leaves a worker held
+	r := runTUI(t, sess.Session, Options{})
+	t.Cleanup(func() { close(answerGo) }) // a failed cell never leaves a worker held
 	r.waitAttached(t, "kb")
 	listing := func() int { return onLoop(r, func() int { return r.h.wsListing }) }
 	r.waitWithin(t, "the start's listings answered", daemonWait, func() bool { return listing() == 0 })
@@ -610,7 +605,10 @@ func TestARenameIsInTheListBeforeTheRelisting(t *testing.T) {
 	}
 	r.s.WaitForText(t, "Advanced…")
 	r.openSettings(t, "kb", 0)
-	holding.Store(true) // from here every listing waits
+	sess.hush(t) // a rename heard of before its own answer waits for a listing
+	defer sess.hear()
+	sess.g.shut("workspace.list") // from here every listing waits
+	defer sess.g.open("workspace.list")
 	r.saveForm(func(f *settingsForm) { f.name = "docs" })
 	r.waitNoticed(t, "docs: saved name")
 	answerGo <- struct{}{} // the manager's listing, of kb, answers after the save

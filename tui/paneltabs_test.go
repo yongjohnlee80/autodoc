@@ -120,6 +120,35 @@ func TestCtrlTabMovesBetweenTheAgentsTabs(t *testing.T) {
 	r.s.WaitFor(t, "Ctrl+Shift+Tab back to two", func(string) bool { return selected() == "two" && r.focused("agentView") })
 }
 
+// TestATabLeftWhileItsAgentStartsIsNotShownAgain: a start lands on the loop, after its tab was shown. A
+// user who has gone to another agent's tab by then stays there, and the agent runs in its own.
+func TestATabLeftWhileItsAgentStartsIsNotShownAgain(t *testing.T) {
+	agent, _ := recordingAgent(t, true)
+	_, r, _ := runAgentTUI(t, t.TempDir(), []agents.AgentProfile{
+		{Name: "one", Command: agents.ShellQuote(agent), Codename: "one"},
+		{Name: "two", Command: agents.ShellQuote(agent), Codename: "two"},
+	}, "one")
+	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
+	r.waitWithin(t, "one running", agentStartWait, func() bool { return onLoop(r, func() bool { return r.h.agents.Snapshot().Running == "one" }) })
+	shown := onLoop(r, func() [2]string { // in one turn of the loop, so the start can't land between
+		one := r.h.agents.Snapshot().Instances["one"].Tab
+		r.h.agents.OpenAgentProfiles()
+		r.h.agents.UseAgent(1)
+		first := r.h.agents.Snapshot().Selected
+		r.h.agents.GoToTab(one)
+		return [2]string{first, r.h.agents.Snapshot().Selected}
+	})
+	if shown != [2]string{"two", "one"} {
+		t.Fatalf("shown as two starts, and after going to one: %q", shown)
+	}
+	r.waitWithin(t, "two running", agentStartWait, func() bool {
+		return onLoop(r, func() bool { return r.h.agents.Snapshot().Instances["two"].Running })
+	})
+	if at := onLoop(r, func() string { return r.h.agents.Snapshot().Selected }); at != "one" {
+		t.Errorf("two's start landed, and the tab showing is %q; want one, where the user went", at)
+	}
+}
+
 // TestNextTabGoesRoundPastClosingTabs: the tab a step away, round both ways; a tab closing is passed
 // over; with fewer than two open, or the active one closing, none.
 func TestNextTabGoesRoundPastClosingTabs(t *testing.T) {

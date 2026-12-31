@@ -86,6 +86,7 @@ type AgentInstance struct {
 	show func() (terminal.TerminalProcess, error)
 	// registered is its crew session from its registration on, before it is known to run
 	registered CrewSession
+	shown      bool // its tab was shown as its start began (showLanded)
 }
 
 // agentLaunch is an agent tab's start as the loop last set it up (republishLaunch): the instance's
@@ -414,6 +415,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 			a.republishLaunch(instance)
 			a.registerCrew(panel, instance, p, ws, dir, token, prompts, stale)
 		})
+		instance.shown = a.selectInstance(instance) == nil // its tab, starting: a failure is said when it lands
 		a.listAgents()
 		return instance, nil
 	}
@@ -426,7 +428,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		case err != nil:
 			a.c.Notify(a.c.Trf("autodoc.notice.agent.the_agent_could_not_start", err.Error()))
 		default:
-			if err := a.showStarted(instance); err != nil {
+			if err := a.showLanded(instance); err != nil {
 				a.c.Notify(a.c.Trf("autodoc.crew.tab_not_shown", p.Name, err.Error()))
 			}
 			return
@@ -526,7 +528,7 @@ func (a *Agents) registerCrew(panel feature.TerminalPanel, instance *AgentInstan
 				return
 			}
 			instance.session = s // it runs: its exit ends the session, whatever showing it does
-			if err := a.showStarted(instance); err != nil {
+			if err := a.showLanded(instance); err != nil {
 				a.c.Notify(a.c.Trf("autodoc.crew.tab_not_shown", p.Name, err.Error()))
 			}
 		})
@@ -745,8 +747,19 @@ func (a *Agents) start(panel feature.TerminalPanel, instance *AgentInstance, the
 // showStarted shows a started instance running and selected; failing to select it stops nothing.
 func (a *Agents) showStarted(instance *AgentInstance) error {
 	err := a.selectInstance(instance)
+	instance.shown = err == nil
 	a.listAgents()
 	return err
+}
+
+// showLanded is showStarted for a start that lands: a user who went from its tab to another meanwhile
+// stays there. A tab that could not be shown as it started is tried again.
+func (a *Agents) showLanded(instance *AgentInstance) error {
+	if panel, err := a.Runtime(); err == nil && instance.shown && panel.Active() != instance.tab {
+		a.listAgents()
+		return nil
+	}
+	return a.showStarted(instance)
 }
 
 // endSession ends instance's crew session as the window takes the agent away (Close, Restart, the
