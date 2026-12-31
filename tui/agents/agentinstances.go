@@ -392,6 +392,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 			a.republishLaunch(instance)
 			a.registerCrew(panel, instance, p, ws, dir, token, prompts, stale)
 		})
+		a.c.Keep(a.selectInstance(instance)) // its tab, starting: where it lands, the user may have gone on (showLanded)
 		a.listAgents()
 		return instance, nil
 	}
@@ -404,7 +405,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		case err != nil:
 			a.c.Notify(a.c.Trf("autodoc.notice.agent.the_agent_could_not_start", err.Error()))
 		default:
-			if err := a.showStarted(instance); err != nil {
+			if err := a.showLanded(instance); err != nil {
 				a.c.Notify(a.c.Trf("autodoc.crew.tab_not_shown", p.Name, err.Error()))
 			}
 			return
@@ -503,7 +504,7 @@ func (a *Agents) registerCrew(panel feature.TerminalPanel, instance *AgentInstan
 				return
 			}
 			instance.session = s // it runs: its exit ends the session, whatever showing it does
-			if err := a.showStarted(instance); err != nil {
+			if err := a.showLanded(instance); err != nil {
 				a.c.Notify(a.c.Trf("autodoc.crew.tab_not_shown", p.Name, err.Error()))
 			}
 		})
@@ -714,6 +715,16 @@ func (a *Agents) showStarted(instance *AgentInstance) error {
 	err := a.selectInstance(instance)
 	a.listAgents()
 	return err
+}
+
+// showLanded is showStarted for a start that lands after its tab was shown: a user who went to another
+// tab meanwhile stays there.
+func (a *Agents) showLanded(instance *AgentInstance) error {
+	if panel, err := a.Runtime(); err == nil && panel.Active() != instance.tab {
+		a.listAgents()
+		return nil
+	}
+	return a.showStarted(instance)
 }
 
 // endSession ends instance's crew session as the window takes the agent away (Close, Restart, the
