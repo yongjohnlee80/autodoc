@@ -65,7 +65,13 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	}
 	var hosts sync.WaitGroup
 	defer hosts.Wait()
-	defer func() { _ = sessionhost.End(context.Background(), dir, "mine") }() // also when a check has failed
+	var works []*workSession
+	defer func() { // also when a check has failed: a window that has let go starts no other process
+		for _, w := range works {
+			w.leave()
+		}
+		_ = sessionhost.End(context.Background(), dir, "mine")
+	}()
 	start := func(_ context.Context, id string) error {
 		ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), id+".sock"), nil)
 		if err != nil {
@@ -79,6 +85,7 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	}
 	window := func() *running {
 		work := &workSession{id: "mine", fresh: true, stateDir: dir, product: p.Name, start: start}
+		works = append(works, work)
 		r := runTUI(t, NewSession(d.sock, nil).As(p.Name).NoOlder(), productOptions(Options{work: work, sessionDir: dir, seams: seamsFor(t)}, p))
 		r.waitWithin(t, "attached and laid out", daemonWait, func() bool {
 			return onLoop(r, func() bool { w, _ := r.h.work.now(); return w != nil && r.h.layoutAsked })
@@ -141,7 +148,8 @@ func TestAnotherProgramsSessions(t *testing.T) {
 
 	// the folder is gone: the next window has no project, and says so; the session stays that folder's
 	rec.set(func() { rec.root = "" })
-	opt := productOptions(Options{sessionDir: dir, seams: seamsFor(t), work: &workSession{id: "mine", stateDir: dir, product: p.Name, start: start}}, p)
+	works = append(works, &workSession{id: "mine", stateDir: dir, product: p.Name, start: start})
+	opt := productOptions(Options{sessionDir: dir, seams: seamsFor(t), work: works[1]}, p)
 	h := newHost(NewSession(d.sock, nil).As(p.Name).NoOlder(), opt)
 	h.folderGone = root
 	r2 := &running{h: h, s: decltest.RunWith(t, 100, 30, h.attach, h.options(opt)...)}
