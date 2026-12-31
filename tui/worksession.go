@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,6 +40,7 @@ type workSession struct {
 	agents    []agents.RunningAgent // the agents that ran at the attach and have no tab yet
 	shells    []runningShell        // the shells that ran at the attach and have no tab yet
 	why       error                 // why there is no window any more: it left, or another took it. It isn't attached again
+	ending    bool                  // the user ended it: it is told as this window goes
 	take      bool                  // the user agreed to take it from the window that has it
 	asked     bool                  // and was asked, on the loop
 	// ended is told that the session's window is over though this one didn't leave: another took it, or
@@ -275,6 +277,21 @@ func (s *workSession) waitingShells() int {
 	return len(s.shells)
 }
 
+// end has the session ended with this window.
+func (s *workSession) end() { s.mu.Lock(); s.ending = true; s.mu.Unlock() }
+
+func (s *workSession) ends() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.ending }
+
+// untabbedNames are the agents that run and have no tab, by codename.
+func (s *workSession) untabbedNames() (out []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, a := range s.agents {
+		out = append(out, a.Codename)
+	}
+	return out
+}
+
 // goesOn is that the session goes on without this window, which left it or lost it.
 func (s *workSession) goesOn() bool { _, err := s.now(); return err != nil }
 
@@ -370,6 +387,71 @@ func (c sessionCore) SessionSays(err error) bool {
 		},
 	})
 	return true
+}
+
+// quitSession quits, unsaved text settled: a session in which something runs is asked about first, and
+// one in which nothing does ends with the window (docs/decisions/sessions.md#at-the-start-and-at-the-end).
+// A window that can't ask, as it is told to end by the system, leaves its session live.
+func (h *Host) quitSession() {
+	if h.work == nil {
+		h.p.Quit()
+		return
+	}
+	w, _ := h.work.now()
+	if w == nil { // it never had the session, or has it no more
+		h.p.Quit()
+		return
+	}
+	runs := h.runningInSession()
+	if len(runs) == 0 {
+		h.work.end()
+		h.p.Quit()
+		return
+	}
+	h.ask(feature.Question{
+		Title: h.tr("autodoc.crew.session_quit_title"),
+		Text:  h.trf("autodoc.crew.session_quit_text", strings.Join(runs, ", ")),
+		Yes:   h.tr("autodoc.crew.session_quit_keep"),
+		Other: h.tr("autodoc.crew.session_quit_end"),
+		No:    h.tr("autodoc.crew.session_quit_cancel"),
+		OnYes: h.p.Quit, YesFirst: true,
+		OnOther: func() {
+			h.work.end()
+			h.p.Quit()
+		},
+	})
+}
+
+// runningInSession names what runs in the session: each agent, and each terminal, those that have no
+// tab here among them.
+func (h *Host) runningInSession() []string {
+	out := h.agents.RunningCodenames()
+	out = append(out, h.work.untabbedNames()...)
+	shells := h.work.waitingShells()
+	if panel, err := h.terminals.panel(); err == nil {
+		for _, tab := range panel.Tabs() {
+			if tab.Running && !tab.Closing {
+				shells++
+			}
+		}
+	}
+	switch {
+	case shells == 1:
+		out = append(out, h.tr("autodoc.crew.session_one_terminal"))
+	case shells > 1:
+		out = append(out, h.trf("autodoc.crew.session_terminals", shells))
+	}
+	return out
+}
+
+// endWork ends the session that the user ended, once the loop is over: every program in it is hung up.
+func (h *Host) endWork() {
+	if h.work == nil || !h.work.ends() {
+		return
+	}
+	if w, _ := h.work.now(); w != nil {
+		w.End()
+	}
 }
 
 // tellSession says where the session is now, and what to call it when it has no name yet: its

@@ -1415,6 +1415,34 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>The process of the session %1 has ended, and its agents with it.</translation>
     </message>
+    <message id="autodoc.crew.session_quit_title">
+        <source>Keep this session live?</source>
+        <translation>Keep this session live?</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_text">
+        <source>Still running: %1. Kept live, they go on without a window, and are here when you come back.</source>
+        <translation>Still running: %1. Kept live, they go on without a window, and are here when you come back.</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_keep">
+        <source>&amp;Keep it live</source>
+        <translation>&amp;Keep it live</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_end">
+        <source>&amp;End it</source>
+        <translation>&amp;End it</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_cancel">
+        <source>&amp;Cancel</source>
+        <translation>&amp;Cancel</translation>
+    </message>
+    <message id="autodoc.crew.session_one_terminal">
+        <source>a terminal</source>
+        <translation>a terminal</translation>
+    </message>
+    <message id="autodoc.crew.session_terminals">
+        <source>%1 terminals</source>
+        <translation>%1 terminals</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>A terminal runs on in this session. Open the terminal panel to see it.</translation>

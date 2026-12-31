@@ -252,6 +252,88 @@ func TestAgentsOfACrewThatWasLetGo(t *testing.T) {
 	again.End()
 }
 
+// TestQuittingASession: nothing runs, and it ends unasked; something does, and the user is asked. Cancel
+// changes nothing, Keep it live is under Enter and keeps it, and End it leaves no program and no
+// credential behind.
+func TestQuittingASession(t *testing.T) {
+	for _, answer := range []string{"nothing runs", "keep", "end"} {
+		t.Run(answer, func(t *testing.T) {
+			heardDir, agentDir := t.TempDir(), agentsFolder(t)
+			profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, heardDir), "scribe")}}
+			m := crew.New(crewtest.NewMem(time.Now))
+			sock := make(chan string, 1)
+			session, over := heldSession(t, sock)
+			s := seamsWithEnv(t, nil, "PATH="+programsPath())
+			s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+			s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
+			d, r, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, Options{seams: s, work: session()}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
+			sock <- d.sock
+			r.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := onLoop3(r); return ok })
+			if answer != "nothing runs" {
+				onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[0]); return err == nil })
+				r.waitAgentStarted(t, "scribe")
+				r.waitWithin(t, "its crew session", agentStartWait, func() bool { return len(liveAgents(t, m)) == 1 })
+				ask := func() {
+					t.Helper()
+					onLoop(r, func() bool { r.h.quit(); return true })
+					r.waitWithin(t, "the question", daemonWait, func() bool {
+						return strings.Contains(r.s.String(), "Keep this session live?") && strings.Contains(r.s.String(), "Still running: scribe")
+					})
+				}
+				ask()
+				r.keys(t, decltest.Type("c")...)
+				r.waitWithin(t, "the question gone", daemonWait, func() bool { return !strings.Contains(r.s.String(), "Keep this session live?") })
+				ask()
+				if answer == "keep" {
+					r.keys(t, enter())
+				} else {
+					r.keys(t, decltest.Type("e")...)
+				}
+			} else {
+				onLoop(r, func() bool { r.h.quit(); return true })
+			}
+			select {
+			case <-r.s.Quit():
+			case <-time.After(20 * time.Second):
+				t.Fatalf("it doesn't quit:\n%s", r.s)
+			}
+			r.h.reg.Stopped()
+			r.h.endWork()
+			contexts := 0
+			_ = filepath.WalkDir(agentDir, func(p string, e os.DirEntry, err error) error {
+				if err == nil && !e.IsDir() && strings.Contains(p, ".autodoc-crew") {
+					contexts++
+				}
+				return nil
+			})
+			if answer == "keep" {
+				select {
+				case <-over:
+					t.Error("the session ended")
+				case <-time.After(300 * time.Millisecond):
+				}
+				if len(liveAgents(t, m)) != 1 || contexts == 0 {
+					t.Errorf("the crew has %v, and %d credentials are left", liveAgents(t, m), contexts)
+				}
+				w, err := session().attached(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				w.End()
+				return
+			}
+			select {
+			case <-over:
+			case <-time.After(20 * time.Second):
+				t.Fatal("the session goes on")
+			}
+			if len(liveAgents(t, m)) != 0 || contexts != 0 {
+				t.Errorf("the crew has %v, and %d credentials are left", liveAgents(t, m), contexts)
+			}
+		})
+	}
+}
+
 func onLoop3(r *running) (scope string, epoch int64, ok bool) {
 	onLoop(r, func() bool { scope, epoch, ok = r.h.crew.Held(); return ok })
 	return

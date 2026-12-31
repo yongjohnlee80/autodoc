@@ -1383,6 +1383,34 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>会话 %1 的进程已结束，其中的代理也随之结束。</translation>
     </message>
+    <message id="autodoc.crew.session_quit_title">
+        <source>Keep this session live?</source>
+        <translation>让此会话继续运行吗？</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_text">
+        <source>Still running: %1. Kept live, they go on without a window, and are here when you come back.</source>
+        <translation>仍在运行：%1。保持运行时，它们在没有窗口的情况下继续，您回来时仍在这里。</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_keep">
+        <source>&amp;Keep it live</source>
+        <translation>继续运行(&amp;K)</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_end">
+        <source>&amp;End it</source>
+        <translation>结束(&amp;E)</translation>
+    </message>
+    <message id="autodoc.crew.session_quit_cancel">
+        <source>&amp;Cancel</source>
+        <translation>取消(&amp;C)</translation>
+    </message>
+    <message id="autodoc.crew.session_one_terminal">
+        <source>a terminal</source>
+        <translation>一个终端</translation>
+    </message>
+    <message id="autodoc.crew.session_terminals">
+        <source>%1 terminals</source>
+        <translation>%1 个终端</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>此会话中有一个终端仍在运行。打开终端面板即可查看。</translation>

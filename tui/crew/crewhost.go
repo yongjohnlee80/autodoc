@@ -375,7 +375,7 @@ func (h *CrewHost) renewLater(gen uint64) {
 // The release ends every session, so no registration or exit is owed any longer.
 func (h *CrewHost) Stopped() {
 	scope, epoch, ok := h.held()
-	if _, session := h.c.(sessionScoped); !ok || session {
+	if !ok || h.goesOn() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), crewReleaseWait)

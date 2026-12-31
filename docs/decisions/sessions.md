@@ -131,3 +131,16 @@ session; the row is what is known of it, also after it ended.
   set. A live session's events never go.
 
 In the code: `core/store/worksessions.go`, `core/worksession`, scripts 000039
+
+## At the start, and at the end
+
+Decided 2026-12-31. A session is mentioned only when there is something to decide.
+
+- **At the end,** when something runs in it: *Keep it live*, *End it* or *Cancel*, with what runs in words.
+  *Keep it live* is the button under Enter, so that nothing is lost by accident. When nothing runs, the
+  session ends with the window, without a question.
+- **A window that can't ask keeps the session live:** one that the system ends, one that crashes, one that
+  restarts for an update.
+- **Unsaved text is asked about first,** as ever. A session never keeps it.
+
+In the code: `quitSession` in `tui/worksession.go`

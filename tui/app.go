@@ -814,7 +814,7 @@ func (h *Host) rejoinAgents() {
 // stopping is the program's end beginning, before a terminal is closed: agents that live in a
 // session's own process are let go of first, so closing their terminals ends none.
 func (h *Host) stopping() {
-	if h.work != nil {
+	if h.work != nil && !h.work.ends() {
 		h.work.leave()
 	}
 	h.reg.Stopping()
@@ -824,6 +824,7 @@ func (h *Host) stopping() {
 func (h *Host) Run(ctx context.Context) error {
 	defer h.cancel()
 	defer h.session.Close()
+	defer h.endWork()
 	defer h.reg.Stopped() // after the loop: what each feature started stopped, bounded, before the session ends
 	h.sayLastCrash()
 	var err, keepErr error

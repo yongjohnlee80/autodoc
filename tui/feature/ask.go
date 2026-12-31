@@ -36,6 +36,9 @@ type Question struct {
 	// lives on (a candidate's Audit…, tui/candidate.go).
 	Other   string
 	OnOther func()
+	// YesFirst puts Yes first, under Enter: for a question whose Yes loses nothing, and whose other
+	// answers might (a session kept live as its window quits).
+	YesFirst bool
 	// Arm, when set, is how long after the card shows that its Yes counts: a Yes sooner (a key
 	// typed ahead, a double click that answered the card before it) is a No, and OnTooSoon hears
 	// it. For a card whose Yes runs something the user must have read (tui/editorterminal.go).
@@ -85,7 +88,7 @@ func (*Asker) Name() string { return "ask" }
 
 func (*Asker) State() map[string]any {
 	return map[string]any{"App.askTitle": "", "App.askText": "", "App.askYes": "&Yes", "App.askNo": "&No",
-		"App.askOther": "", "App.askOtherShown": false}
+		"App.askOther": "", "App.askOtherShown": false, "App.askYesTop": "", "App.askYesFirst": false, "App.askYesLast": true}
 }
 
 func (a *Asker) Commands() map[string]Command {
@@ -151,7 +154,19 @@ func (a *Asker) Show(q Question, polite bool) Asked {
 	a.armedAt, a.tooSoon = time.Now().Add(q.Arm), q.OnTooSoon
 	a.c.Set("App.askTitle", q.Title)
 	a.c.Set("App.askText", q.Text)
-	a.c.Set("App.askYes", cmp.Or(q.Yes, a.c.Tr("autodoc.question.yes")))
+	// Two buttons can't answer to one key, a hidden one included: the Yes that isn't shown has no text,
+	// and loses it before the other gets it.
+	last, top := cmp.Or(q.Yes, a.c.Tr("autodoc.question.yes")), ""
+	if q.YesFirst {
+		last, top = "", last
+		a.c.Set("App.askYes", last)
+		a.c.Set("App.askYesTop", top)
+	} else {
+		a.c.Set("App.askYesTop", top)
+		a.c.Set("App.askYes", last)
+	}
+	a.c.Set("App.askYesFirst", q.YesFirst)
+	a.c.Set("App.askYesLast", !q.YesFirst)
 	a.c.Set("App.askNo", cmp.Or(q.No, a.c.Tr("autodoc.question.no")))
 	a.c.Set("App.askOther", q.Other)
 	a.c.Set("App.askOtherShown", q.Other != "")
