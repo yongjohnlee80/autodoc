@@ -98,8 +98,8 @@ func TestStart(t *testing.T) {
 				t.Errorf("it shows %q", seen.shows())
 			}
 			// a second host of the same session is refused, and the first goes on
-			if err := Start(t.Context(), l); err == nil {
-				t.Error("a session has two hosts")
+			if err := Start(t.Context(), l); !errors.Is(err, ErrRuns) {
+				t.Errorf("a second start: %v", err)
 			}
 			w.End()
 			for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
@@ -124,6 +124,10 @@ func TestAStartThatFails(t *testing.T) {
 	l.Exe, l.Args = "/bin/sh", []string{"-c", "echo no room >&2; exit 3"}
 	if err := Start(t.Context(), l); err == nil || !strings.Contains(err.Error(), "no room") {
 		t.Errorf("it says %v", err)
+	}
+	l.Args = []string{"-c", "echo no more >&2; exit 3"}
+	if err := Start(t.Context(), l); err == nil || strings.Contains(err.Error(), "no room") || !strings.Contains(err.Error(), "no more") {
+		t.Errorf("the second time it says %v", err)
 	}
 	l.Args = []string{"-c", "exec sleep 100"}
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)

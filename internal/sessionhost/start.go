@@ -87,6 +87,9 @@ type Launch struct {
 	Environ  []string // what the host's own few variables are taken from (CleanEnviron); nil is this process's
 }
 
+// ErrRuns is a start of a session that has its host already.
+var ErrRuns = errors.New("the session's process runs already")
+
 // Start starts a host that outlives this process, and returns once a window can attach to it. Where
 // systemd runs, the host is in a scope of its own, so that running out of memory here doesn't end it.
 func Start(ctx context.Context, l Launch) error {
@@ -100,6 +103,10 @@ func Start(ctx context.Context, l Launch) error {
 	if err := os.MkdirAll(Folder(l.StateDir), 0o700); err != nil {
 		return err
 	}
+	if c, err := ipc.Dial(ctx, address(l.StateDir, l.Session)); err == nil {
+		_ = c.Close()
+		return ErrRuns
+	}
 	argv := append([]string{l.Exe}, l.Args...)
 	if apart := proctree.Apart(l.Product+"-session-"+l.Session, argv); apart != nil {
 		if err := l.start(ctx, apart); err == nil || ctx.Err() != nil {
@@ -111,11 +118,15 @@ func Start(ctx context.Context, l Launch) error {
 }
 
 func (l Launch) start(ctx context.Context, argv []string) error {
-	log, err := os.OpenFile(logPath(l.StateDir, l.Session), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	log, err := os.OpenFile(logPath(l.StateDir, l.Session), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = log.Close() }()
+	var before int64 // what is in it from another time
+	if s, err := log.Stat(); err == nil {
+		before = s.Size()
+	}
 	r, w, err := os.Pipe()
 	if err != nil {
 		return err
@@ -155,7 +166,7 @@ func (l Launch) start(ctx context.Context, argv []string) error {
 		err = ctx.Err()
 	}
 	b, _ := os.ReadFile(logPath(l.StateDir, l.Session))
-	if why := strings.TrimSpace(string(b)); why != "" {
+	if why := strings.TrimSpace(string(b[min(before, int64(len(b))):])); why != "" {
 		return fmt.Errorf("the session's process did not start: %s", why)
 	}
 	return fmt.Errorf("the session's process did not start: %w", err)
