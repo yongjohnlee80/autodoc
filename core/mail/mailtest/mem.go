@@ -247,7 +247,7 @@ func (t *memTx) fallbackCandidate(d mail.Delivery) (ok, unreachable bool, since 
 		return false, false, 0
 	}
 	for _, j := range t.st.jobs {
-		if j.Delivery == d.ID {
+		if j.Delivery == d.ID && !j.Void() {
 			return false, false, 0
 		}
 	}
@@ -271,14 +271,41 @@ func (t *memTx) fallbackCandidate(d mail.Delivery) (ok, unreachable bool, since 
 	return true, !hasEndpoint || w.Failures >= crew.UnreachableAfter, max(t.st.messages[d.Message].Created, opened)
 }
 
-func (t *memTx) FallbackDue(unreachableBefore, unansweredBefore int64, limit int) ([]mail.Delivery, error) {
+// noticeStands is the notice recipient was given of mail it hasn't received: open, or when the
+// latest ended.
+func (t *memTx) noticeStands(recipient string) (end int64, open, has bool) {
+	for _, j := range t.st.jobs {
+		d, ok := t.st.deliveries[j.Delivery]
+		if !ok || j.Void() || d.Recipient != recipient || d.State != mail.Queued || d.Attempts != 0 {
+			continue
+		}
+		has = true
+		if j.DoneAt == nil {
+			open = true
+			continue
+		}
+		end = max(end, *j.DoneAt)
+	}
+	return end, open, has
+}
+
+// NoticeStands is mail.Tx's.
+func (t *memTx) NoticeStands(recipient string) (end int64, open, has bool, err error) {
+	end, open, has = t.noticeStands(recipient)
+	return end, open, has, nil
+}
+
+func (t *memTx) FallbackDue(unreachableBefore, unansweredBefore, noticedBefore int64, limit int) ([]mail.Delivery, error) {
 	return t.where(func(d mail.Delivery) bool {
 		ok, unreachable, since := t.fallbackCandidate(d)
+		if end, open, has := t.noticeStands(d.Recipient); open || has && end > noticedBefore {
+			return false
+		}
 		return ok && (since <= unansweredBefore || unreachable && since <= unreachableBefore)
 	}, limit), nil
 }
 
-func (t *memTx) NextFallbackAt(unreachable, unanswered int64) (int64, bool, error) {
+func (t *memTx) NextFallbackAt(unreachable, unanswered, again int64) (int64, bool, error) {
 	var at int64
 	has := false
 	for _, d := range t.st.deliveries {
@@ -289,6 +316,13 @@ func (t *memTx) NextFallbackAt(unreachable, unanswered int64) (int64, bool, erro
 		due := since + unanswered
 		if gone {
 			due = since + unreachable
+		}
+		end, open, stands := t.noticeStands(d.Recipient)
+		if open {
+			continue
+		}
+		if stands {
+			due = max(due, end+again)
 		}
 		if !has || due < at {
 			at, has = due, true
@@ -310,6 +344,20 @@ func (t *memTx) TakesFallbacks(host string) (bool, error) {
 func (t *memTx) FallbackJob(id string) (mail.FallbackJob, bool, error) {
 	j, ok := t.st.jobs[id]
 	return j, ok, nil
+}
+
+func (t *memTx) FallbackOf(delivery string) (mail.FallbackJob, bool, error) {
+	for _, j := range t.st.jobs {
+		if j.Delivery == delivery {
+			return j, true, nil
+		}
+	}
+	return mail.FallbackJob{}, false, nil
+}
+
+func (t *memTx) DropFallbackJob(id string) error {
+	delete(t.st.jobs, id)
+	return nil
 }
 
 // PutFallbackJob keeps mail_fallback's UNIQUE (delivery): a second job for one delivery fails.

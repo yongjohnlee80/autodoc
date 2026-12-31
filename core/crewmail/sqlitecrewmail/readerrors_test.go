@@ -26,7 +26,7 @@ func TestAFailedMailReadIsTheCallsError(t *testing.T) {
 	st := sqlitecrewmail.New(s)
 
 	if err := st.Mail().Write(ctx, func(tx mail.Tx) error {
-		if _, err := tx.FallbackDue(0, 0, 0); err == nil {
+		if _, err := tx.FallbackDue(0, 0, 0, 0); err == nil {
 			t.Error("FallbackDue with a limit of 0 answered no error")
 		}
 		if _, err := tx.FallbackOffers("autodoc:aaaa", 0, 0); err == nil {
@@ -43,10 +43,10 @@ func TestAFailedMailReadIsTheCallsError(t *testing.T) {
 		if _, err := tx.NextSeq("p-1"); !errors.Is(err, context.Canceled) {
 			t.Errorf("NextSeq after the write's context ended: %v, want context.Canceled", err)
 		}
-		if _, _, err := tx.NextFallbackAt(int64(time.Minute), int64(10*time.Minute)); !errors.Is(err, context.Canceled) {
+		if _, _, err := tx.NextFallbackAt(int64(time.Minute), int64(10*time.Minute), int64(30*time.Minute)); !errors.Is(err, context.Canceled) {
 			t.Errorf("NextFallbackAt after the write's context ended: %v, want context.Canceled", err)
 		}
-		if _, err := tx.FallbackDue(1, 1, 10); !errors.Is(err, context.Canceled) {
+		if _, err := tx.FallbackDue(1, 1, 1, 10); !errors.Is(err, context.Canceled) {
 			t.Errorf("FallbackDue after the write's context ended: %v, want context.Canceled", err)
 		}
 		if _, err := tx.FallbackOffers("autodoc:aaaa", 1, 10); !errors.Is(err, context.Canceled) {
