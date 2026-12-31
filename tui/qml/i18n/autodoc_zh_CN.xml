@@ -8214,8 +8214,8 @@ H J K L, Shift+方向键   调整大小</translation>
         <translation>%1 的审计已输入 %2 的输入框：在那里按 Enter 发送；点击以安装或取消</translation>
     </message>
     <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed %2's message into its prompt</source>
-        <translation>无法唤醒 %1：AutoDoc 已将 %2 的消息输入到它的提示符中</translation>
+        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
+        <translation>无法唤醒 %1：AutoDoc 已在它的提示符中输入 %2 发来邮件的通知</translation>
     </message>
     <message id="autodoc.notice.crewfallback.unknown">
         <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>

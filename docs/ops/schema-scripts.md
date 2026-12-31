@@ -120,7 +120,7 @@ A new workspace-owned table follows the same rule.
 | `mail_message` | a message, sent by an authenticated profile; idempotent by (sender, idem_key) (000026); found by its age for retention (000034) | `id`, `(sender, idem_key)`, `(created, id)` |
 | `mail_recipient` | a recipient's delivery sequence high-water, never reused (000026) | `profile` |
 | `mail_delivery` | one delivery of a message to one recipient: queued, leased, acked, failed, expired, merged or withdrawn (000026); searched by state for what is due (000035) | `id`, `(recipient, seq)`, `(message, recipient)`, `(state, recipient, seq)` |
-| `mail_fallback` | a delivery not received in time, handed once to its recipient's host as a job: open, leased, done or unknown, with the host's outcome (000029, [the fallback](../decisions/crew.md#the-fallback-exactly-once)) | `id`, `delivery` |
+| `mail_fallback` | a delivery not received in time, as a job for its recipient's host, one a delivery ever: a notice to type, or the message for an agent that can't receive: open, leased, done or unknown, with the host's outcome (000029, [the fallback](../decisions/crew.md#the-fallback-exactly-once)) | `id`, `delivery` |
 | `inbox_change` | the human feed's journal: requests, reports and their answers, attention, as every window reads them (000026) | `seq` |
 
 Each script says, in its comments, what every table and column is for.
