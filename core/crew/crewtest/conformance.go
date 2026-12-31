@@ -368,6 +368,8 @@ func Run(t *testing.T, h Harness) {
 		wantEnded(t, store, enders, "s1", crew.EndedReclaim)
 	})
 
+	runKept(t, setup)
+
 	t.Run("a scope adoption ended is never claimed", func(t *testing.T) {
 		m, store, clock, _ := setup(t)
 		if _, err := m.Claim(ctx, scope, "run-a", proc); err != nil {
