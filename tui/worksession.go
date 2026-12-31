@@ -375,6 +375,26 @@ func (c sessionCore) SessionSays(err error) bool {
 	return true
 }
 
+// tellSession says where the session is now, and what to call it when it has no name yet: its
+// workspace and the time. On the loop.
+func (h *Host) tellSession() {
+	if h.work == nil || !h.entered {
+		return
+	}
+	if w, _ := h.work.now(); w != nil {
+		w.Tell(sessionhost.Facts{Name: h.ws + ", " + time.Now().Format("2 Jan 15:04"), Workspace: h.ws, WorkspaceUID: h.wsUID})
+	}
+}
+
+// joinedSession is each attach's, on the loop.
+func (h *Host) joinedSession() {
+	h.tellSession()
+	h.rejoinAgents()
+	core{h}.Go(func(ctx context.Context) any { // what the sessions that are gone had not told: tried again at the next attach
+		return sessionhost.ReportLeft(ctx, h.work.stateDir, h.session.Call)
+	}, func(any) {})
+}
+
 // endedSession says that the session is this window's no more, on the loop.
 func (h *Host) endedSession(err error) {
 	if errors.Is(err, sessionhost.ErrTaken) {

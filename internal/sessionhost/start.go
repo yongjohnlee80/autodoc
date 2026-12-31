@@ -62,8 +62,9 @@ func Run(ctx context.Context, stateDir string, o Options, ready io.WriteCloser) 
 		return err
 	}
 	defer ln.Remove()
+	o.Journal = journalPath(stateDir, o.Session)
 	h := New(o)
-	stop := context.AfterFunc(ctx, h.end)
+	stop := context.AfterFunc(ctx, func() { h.end("the system stopped it") })
 	defer stop()
 	_, err = fmt.Fprintln(ready, readyLine)
 	if err = errors.Join(err, ready.Close()); err != nil {
@@ -209,6 +210,42 @@ func CleanEnviron(environ []string) []string {
 		}
 	}
 	return out
+}
+
+// endWait is how long End waits for a host to be over: its programs have two seconds, and it reports
+// what happened.
+const endWait = 20 * time.Second
+
+// End ends the session of that id, with every program in it, and returns once its host is over. It
+// needs no attachment, and speaks to a host of any protocol.
+func End(ctx context.Context, stateDir, id string) error {
+	if err := CheckID(id); err != nil {
+		return err
+	}
+	c, err := ipc.Dial(ctx, address(stateDir, id))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(endWait))
+	if _, err := c.Write(frame{kind: kindEnd}.append(nil)); err != nil {
+		return err
+	}
+	_, _ = io.Copy(io.Discard, c) // the host hangs up as it begins to end
+	for end := time.Now().Add(endWait); time.Now().Before(end); {
+		p, err := ipc.Dial(ctx, address(stateDir, id))
+		if err != nil {
+			return ctx.Err() // nobody listens there any more
+		}
+		_ = p.Close()
+		select {
+		// NOTE: can't announce: the host is over once nobody answers at its address
+		case <-time.After(50 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return errors.New("its process does not end")
 }
 
 // Connect attaches to the host of a session in stateDir, as Attach does.

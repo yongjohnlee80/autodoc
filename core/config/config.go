@@ -29,6 +29,7 @@ type Config struct {
 	EmbeddingQueue EmbeddingQueue `toml:"embedding_queue"`
 	Log            Log            `toml:"log"`
 	Mail           Mail           `toml:"mail"`
+	Sessions       Sessions       `toml:"sessions"`
 	Store          Store          `toml:"store"`
 }
 
@@ -66,6 +67,19 @@ type Mail struct {
 const (
 	DefaultKeepHandled = 30 * 24 * time.Hour
 	MinKeepHandled     = 24 * time.Hour
+)
+
+// Sessions configures what is kept of work sessions (docs/decisions/sessions.md#what-is-kept-of-a-session).
+type Sessions struct {
+	// KeepEvents is how long what happened in a session is kept once the session is over: 2160h (90
+	// days) when unset, at least 24h. The sessions themselves are kept for good.
+	KeepEvents Duration `toml:"keep_events"`
+}
+
+// DefaultKeepEvents and MinKeepEvents are sessions.keep_events' default and its least.
+const (
+	DefaultKeepEvents = 90 * 24 * time.Hour
+	MinKeepEvents     = 24 * time.Hour
 )
 
 // Log configures the daemon's log.
@@ -197,6 +211,12 @@ func (c *Config) normalize() error {
 	}
 	if c.Mail.KeepHandled.Duration < MinKeepHandled {
 		return fmt.Errorf("%w: mail.keep_handled must be at least 24h (it is %s)", ErrInvalid, c.Mail.KeepHandled.Duration)
+	}
+	if c.Sessions.KeepEvents.Duration == 0 {
+		c.Sessions.KeepEvents.Duration = DefaultKeepEvents
+	}
+	if c.Sessions.KeepEvents.Duration < MinKeepEvents {
+		return fmt.Errorf("%w: sessions.keep_events must be at least 24h (it is %s)", ErrInvalid, c.Sessions.KeepEvents.Duration)
 	}
 	if c.Log.Level != "" {
 		if _, err := ParseLogLevel(c.Log.Level); err != nil {

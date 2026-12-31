@@ -208,7 +208,7 @@ A refusal's code says what to do next; the errors table lists each with the mess
 <!-- autodoc:contracts:start -->
 <!-- generated from the verb contracts by go generate ./rpc; autodoc --contracts --format md prints the same. Do not edit. -->
 
-Verbs at protocol 59; the daemon serves sessions from protocol 12.
+Verbs at protocol 60; the daemon serves sessions from protocol 12.
 
 ### `crew`
 
@@ -370,6 +370,16 @@ Verbs at protocol 59; the daemon serves sessions from protocol 12.
 | --- | --- | --- | --- | --- | --- |
 | `search.query` | `workspace` string, `query` string (words, "phrases", a prefix*, field:value filters), `opts`? map ({limit, stages, mode, tags, paths, facets, retrieval}) | `{hits: [{path, breadcrumb, snippet, byte_start, byte_end, line_start?, line_end?, relevance, score, via, rank_score?, superseded_by?, generation, hold}], mode_used, semantic, rank, stages, semantic_error?}` — The search, ranked: see search.query above. Codes: -32060, -32065, -32067, -32069, -32070. | 1 | agent | read |
 
+### `session`
+
+| verb | params | result | since | audience | effect |
+| --- | --- | --- | --- | --- | --- |
+| `session.history` | `id` string | `{session, events[{no, at, what, who?, detail?}]}` — One work session, and what happened in it. Codes: -32140. | 60 | for people's tools; unix socket only | read |
+| `session.layout` | `id` string, `layout` string (what is open and where, as the product writes it; at most 256 KiB) | `{}` — Keep what is open in a work session, and where. Codes: -32140. | 60 | for people's tools; unix socket only | write |
+| `session.list` | `product` string, `over`? int (how many that are over, at most 1000; 100 when absent) | `[{id, name, product, workspace_uid, workspace, folder, scope, state, created, last_attached, ended?, why?, layout?}]` — A product's work sessions: every live one first, then those that ended or were lost, the last used first. | 60 | for people's tools; unix socket only | read |
+| `session.rename` | `id` string, `name` string | `{}` — Give a work session the user's name. Codes: -32140. | 60 | for people's tools; unix socket only | write |
+| `session.report` | `session` map ({id, name, product, workspace_uid?, workspace?, folder?, scope?, proc?, created}: its name is kept from its first report alone; proc is its process's reference, as crew.claim's; created is Unix nanoseconds), `events` []map (at most 500 of {no, at, what, who?, detail?}: no rises from 1, and one kept already is not kept twice) | `{last}` — What a work session's process says of it: what it is now, and what happened. last is the highest event kept: it needs no sending again. | 60 | for people's tools; unix socket only | write |
+
 ### `sys`
 
 | verb | params | result | since | audience | effect |
@@ -484,6 +494,7 @@ Verbs at protocol 59; the daemon serves sessions from protocol 12.
 | -32135 | `inbox.unreachable` | type the text into its prompt, or send without fire to leave it queued | "the agent's doorbell didn't ring: nothing was left for it" |
 | -32136 | `inbox.handed_over` | send it no other way: it reaches the agent once | "the agent's doorbell didn't ring: the message waits for it to receive, or its host types it" |
 | -32137 | `inbox.no_job` | a feed change names a job the daemon still has: read the feed again | "no such fallback job" |
+| -32140 | `session.not_found` | list them: session.list | "no such session" |
 | -32601 | `rpc.method_not_found` | the verb is unknown, or newer than the session's protocol: sys.capabilities lists the verbs it may call |  |
 | -32602 | `rpc.invalid_params` | the message says which param and why; check the verb's contract. A reindex refused with held: … names the way out | "embedding policy must be always, when opened, or never"; "a preference needs a name"; "this preference is set by its own verb: embedding.use, ranker.use or ranker.window"; "a grant needs a holder and capabilities within their bounds"; "the monitor did not start: the daemon's log says why (another monitor owns the directory, or it cannot be written)"; "no model switch is under way"; "a ranker needs a name, a kind (tei or rerank-api), a base URL, and a model for rerank-api"; "the base URL moves to another server: type the API key again, or remove it"; "this build supplies its ranker"; "a ranker's window is 10 to 100 candidates"; "a provider needs a name, a kind (ollama, ollama-cloud or openai), a base URL and a model"; "a provider's context window is 256 to 262144 tokens"; "an Ollama Cloud provider needs its API key"; "the root is not a directory"; "not a valid workspace: a name without a path separator, an absolute root, and valid patterns"; "a derived document is read-only: its text is served, its file never written"; "not a file of this workspace"; "the document is over the size limit"; "not a valid path in the workspace"; "unknown search mode"; "search stages must include lexical or semantic: a ranker only re-orders what they find"; "unknown search stage: the stages are lexical, semantic and rerank"; "a search stage is named twice"; "search stages and a search mode together: send one or the other"; "a facet filter names a field the workspace's schema does not declare"; "a facet filter's value is not of its field's type"; "the model is in use" |
 | -32603 | `rpc.internal` | a failure the daemon's log details: retry, or report it | "the monitor stopped, but its last samples could not be written: the daemon's log says why" |

@@ -1,0 +1,233 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/yongjohnlee80/autodoc/core/store"
+	"github.com/yongjohnlee80/autodoc/internal/client"
+	"github.com/yongjohnlee80/autodoc/internal/endpoint"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
+	"github.com/yongjohnlee80/autodoc/rpc"
+	"github.com/yongjohnlee80/autodoc/tui/agents"
+)
+
+// `autodoc session …`: the work sessions without a window (docs/decisions/sessions.md).
+
+const sessionUsage = `usage: autodoc session <command>
+
+  autodoc session list [--all] [--json]    the live sessions; --all: those that are over too
+  autodoc session history <session>        what happened in one
+  autodoc session rename <session> <name>
+  autodoc session end <session>            stop its agents and terminals
+
+A session is named by its name, or by its id.
+`
+
+// sessionCommandArgs is args as sessionMain takes them, and the --config before them, when they are an
+// `autodoc session …`.
+func sessionCommandArgs(args []string) (rest []string, configPath string, ok bool) {
+	if len(args) > 1 && (args[0] == "--config" || args[0] == "-config") {
+		configPath, args = args[1], args[2:]
+	}
+	if len(args) == 0 || args[0] != "session" {
+		return nil, "", false
+	}
+	return args[1:], configPath, true
+}
+
+// sessionMain runs them and is the exit code: 0, 1 for a failure, 2 for usage.
+func sessionMain(ctx context.Context, configPath string, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || isHelp(args[0]) {
+		fmt.Fprint(stdout, sessionUsage)
+		return 0
+	}
+	want := map[string]int{"list": 0, "history": 1, "rename": 2, "end": 1}
+	n, known := want[args[0]]
+	fs := flag.NewFlagSet("autodoc session "+args[0], flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	all, asJSON := new(bool), new(bool)
+	if args[0] == "list" {
+		fs.BoolVar(all, "all", false, "those that are over too")
+		fs.BoolVar(asJSON, "json", false, "as session.list answers them")
+	}
+	if !known || fs.Parse(args[1:]) != nil || fs.NArg() != n {
+		fmt.Fprint(stderr, sessionUsage)
+		return 2
+	}
+	c, err := sessionClient(ctx, configPath)
+	if err == nil {
+		defer c.Close()
+		switch args[0] {
+		case "list":
+			err = c.list(ctx, *all, *asJSON, stdout)
+		case "history":
+			err = c.history(ctx, fs.Arg(0), stdout)
+		case "rename":
+			err = c.rename(ctx, fs.Arg(0), fs.Arg(1))
+		case "end":
+			err = c.end(ctx, fs.Arg(0), stdout)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "autodoc:", err)
+		return 1
+	}
+	return 0
+}
+
+// sessionTold is how long a session that ends may take to say so: it waits two seconds for the daemon.
+const sessionTold = 5 * time.Second
+
+type sessionCLI struct {
+	*client.Session
+	stateDir string
+}
+
+func sessionClient(ctx context.Context, configPath string) (*sessionCLI, error) {
+	e, err := endpoint.Load(configPath)
+	if err != nil {
+		return nil, err
+	}
+	p, err := e.Paths()
+	if err != nil {
+		return nil, err
+	}
+	s := client.NewSession(p.Socket, func() (string, error) { return client.SpawnServe(e.ConfigPath, p.StateDir) }).As(rpc.CLIName).WithInfo(cliWho()).
+		UseHandoffs(p.StateDir).ForPaths(p)
+	if err := s.Connect(ctx); err != nil {
+		return nil, err
+	}
+	c := &sessionCLI{Session: s, stateDir: p.StateDir}
+	_ = sessionhost.ReportLeft(ctx, p.StateDir, s.Call) // what a session that is gone had not told; it is tried again
+	return c, nil
+}
+
+// ask calls verb, and reads its answer into out.
+func (c *sessionCLI) ask(ctx context.Context, out any, verb string, params ...any) error {
+	v, err := c.Call(ctx, verb, params...)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, out)
+}
+
+// find is the session of that id, or that name: of several, the one that is live, else the last used.
+func (c *sessionCLI) find(ctx context.Context, name string) (store.WorkSession, error) {
+	var l []store.WorkSession
+	if err := c.ask(ctx, &l, "session.list", agents.HostProduct, 1000); err != nil {
+		return store.WorkSession{}, err
+	}
+	if i := slices.IndexFunc(l, func(w store.WorkSession) bool { return w.ID == name }); i >= 0 {
+		return l[i], nil
+	}
+	var found []store.WorkSession
+	for _, w := range l { // live ones first, then the last used
+		if w.Name == name {
+			found = append(found, w)
+		}
+	}
+	switch {
+	case len(found) == 0:
+		return store.WorkSession{}, fmt.Errorf("no session %q: autodoc session list --all names them", name)
+	case len(found) > 1 && found[1].State == store.WorkLive:
+		return store.WorkSession{}, fmt.Errorf("several live sessions are named %q: give the id, %s or %s", name, found[0].ID, found[1].ID)
+	}
+	return found[0], nil
+}
+
+func (c *sessionCLI) list(ctx context.Context, all, asJSON bool, out io.Writer) error {
+	l := []store.WorkSession{}
+	if err := c.ask(ctx, &l, "session.list", agents.HostProduct); err != nil {
+		return err
+	}
+	if !all {
+		l = slices.DeleteFunc(l, func(w store.WorkSession) bool { return w.State != store.WorkLive })
+	}
+	if asJSON {
+		e := json.NewEncoder(out)
+		e.SetIndent("", "  ")
+		return e.Encode(l)
+	}
+	if len(l) == 0 {
+		fmt.Fprintln(out, "no session is live")
+		return nil
+	}
+	t := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(t, "NAME\tWORKSPACE\tSTATE\tLAST WINDOW\tID")
+	for _, w := range l {
+		fmt.Fprintf(t, "%s\t%s\t%s\t%s\t%s\n", w.Name, w.Workspace, w.State, when(w.LastAttached), w.ID)
+	}
+	return t.Flush()
+}
+
+func when(at int64) string { return time.Unix(0, at).Format("2006-01-02 15:04") }
+
+func (c *sessionCLI) history(ctx context.Context, name string, out io.Writer) error {
+	w, err := c.find(ctx, name)
+	if err != nil {
+		return err
+	}
+	var h struct{ Events []store.WorkEvent }
+	if err := c.ask(ctx, &h, "session.history", w.ID); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s (%s), %s\n", w.Name, w.ID, w.State)
+	if w.State == store.WorkLost {
+		fmt.Fprintf(out, "  %s  lost: %s\n", when(*w.Ended), w.Why)
+	}
+	for _, e := range h.Events {
+		fmt.Fprintf(out, "  %s  %s\n", when(e.At), strings.Join(strings.Fields(strings.ReplaceAll(e.What, "_", " ")+" "+e.Who+" "+e.Detail), " "))
+	}
+	return nil
+}
+
+func (c *sessionCLI) rename(ctx context.Context, name, to string) error {
+	w, err := c.find(ctx, name)
+	if err != nil {
+		return err
+	}
+	_, err = c.Call(ctx, "session.rename", w.ID, to)
+	return err
+}
+
+func (c *sessionCLI) end(ctx context.Context, name string, out io.Writer) error {
+	w, err := c.find(ctx, name)
+	if err != nil {
+		return err
+	}
+	if w.State != store.WorkLive {
+		return fmt.Errorf("the session %q is over already", w.Name)
+	}
+	if err := sessionhost.End(ctx, c.stateDir, w.ID); err != nil {
+		return errors.Join(fmt.Errorf("the session %q did not end", w.Name), err)
+	}
+	for end := time.Now().Add(sessionTold); w.State == store.WorkLive && time.Now().Before(end); {
+		select {
+		// NOTE: can't announce: the session's process says that it ended as the last thing it does, to the
+		// daemon alone
+		case <-time.After(50 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		var h struct{ Session store.WorkSession }
+		if err := c.ask(ctx, &h, "session.history", w.ID); err != nil {
+			return err
+		}
+		w = h.Session
+	}
+	fmt.Fprintf(out, "%s has ended\n", w.Name)
+	return nil
+}

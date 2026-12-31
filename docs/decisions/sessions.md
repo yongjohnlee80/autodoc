@@ -118,3 +118,22 @@ daemon is asked whether the scope is still the session's; one that was let go gi
 - **The end of a session** waits two seconds at most for what was begun.
 
 In the code: `tui/crew/background.go`, `internal/sessionhost/alone.go`
+
+## What is kept of a session
+
+Decided 2026-12-31. The daemon's store keeps each session, on both engines: its name, its workspace,
+when a window was there last, how it ended, and what was open in it. The session's process holds the
+session; the row is what is known of it, also after it ended.
+
+- **What happened is a list of events:** made, a window came or went, an agent or a terminal started or
+  ended, the end and why. Never what a program printed, nor its environment, nor a credential.
+- **The session's process numbers its events,** and keeps them in a file of its own until the daemon has
+  them. The daemon keeps each number once, so one that is sent again is not there twice.
+- **Only the daemon writes to the store.** The process sends, as every client does.
+- **A session is lost** when its process is known to be dead and never said that it ended: another boot,
+  or no such process. One that was taken for lost and speaks is live again.
+- **The name is the user's.** It is made from the workspace and the time, and a report never changes it.
+- **Sessions are kept for good, events for as long as `[sessions] keep_events` says,** 90 days unless it is
+  set. A live session's events never go.
+
+In the code: `core/store/worksessions.go`, `core/worksession`, scripts 000039
