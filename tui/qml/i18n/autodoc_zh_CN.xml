@@ -1383,6 +1383,10 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>会话 %1 的进程已结束，其中的代理也随之结束。</translation>
     </message>
+    <message id="autodoc.crew.session_shells">
+        <source>%1 terminals run on in this session. Open the terminal panel to see them.</source>
+        <translation>此会话中有 %1 个终端仍在运行。打开终端面板即可查看。</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 已启动，但无法显示其标签页：%2</translation>

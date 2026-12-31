@@ -621,7 +621,7 @@ func newHost(session *Session, opt Options) *Host {
 		OnTodoFiles: h.todoFilesChanged,
 	}
 	if h.work = opt.work; h.work != nil { // the agents live in a session's own process (worksession.go)
-		h.seams.agentHosted = h.work.run
+		h.seams.agentHosted, h.terminals.work = h.work.run, h.work
 		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }
 		h.agents.GoOn = sessionCore{core{h}, h.work}.SessionGoesOn
 		hooks.OnClaim = func() {
@@ -794,6 +794,13 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 func (h *Host) rejoinAgents() {
 	if h.work != nil && h.luaPrefsRead {
 		h.agents.Rejoin(h.work.running())
+		if n := h.work.waitingShells(); n > 0 {
+			if h.panelOpen["terminal"] {
+				h.terminals.rejoin()
+			} else {
+				h.notify(h.trf("autodoc.crew.session_shells", n))
+			}
+		}
 	}
 }
 

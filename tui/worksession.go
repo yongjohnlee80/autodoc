@@ -36,10 +36,11 @@ type workSession struct {
 	attaching sync.Mutex // one attach at a time
 	mu        sync.Mutex
 	w         *sessionhost.Window
-	shown     bool  // its running agents were given their tabs: once, since the list is the attach's
-	why       error // why there is no window any more: it left, or another took it. It isn't attached again
-	take      bool  // the user agreed to take it from the window that has it
-	asked     bool  // and was asked, on the loop
+	shown     bool           // its running agents were given their tabs: once, since the list is the attach's
+	shells    []runningShell // the shells that ran at the attach and have no tab yet
+	why       error          // why there is no window any more: it left, or another took it. It isn't attached again
+	take      bool           // the user agreed to take it from the window that has it
+	asked     bool           // and was asked, on the loop
 	// ended is told that the session's window is over though this one didn't leave: another took it, or
 	// its process is gone. Set before the program runs; called off the loop.
 	ended func(error)
@@ -107,7 +108,7 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 		w.Leave()
 		return nil, s.why
 	}
-	s.w, s.take = w, false
+	s.w, s.take, s.shells = w, false, shellsOf(w)
 	go func() {
 		<-w.Done()
 		if err := w.Err(); s.ended != nil && !errors.Is(err, sessionhost.ErrLeft) {
@@ -191,18 +192,69 @@ func (s *workSession) call(ctx context.Context, verb string, params []any) (v an
 
 // run starts an agent's program in the session.
 func (s *workSession) run(c pty.Cmd, p agents.HostedAgent, server agentserver.Plan) (terminal.TerminalProcess, error) {
+	about, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	return s.open(c, sessionhost.Plan{Label: p.Codename, Crew: p.Session.ID, About: string(about), Server: server})
+}
+
+// open starts c in the session, as plan says it is.
+func (s *workSession) open(c pty.Cmd, plan sessionhost.Plan) (terminal.TerminalProcess, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), crewWait)
 	defer cancel()
 	w, err := s.attached(ctx)
 	if err != nil {
 		return nil, err
 	}
-	about, err := json.Marshal(p)
-	if err != nil {
-		return nil, err
+	plan.Path, plan.Args, plan.Env, plan.Dir, plan.Rows, plan.Cols = c.Path, c.Args, c.Env, c.Dir, max(c.Rows, 1), max(c.Cols, 1)
+	return w.Open(plan)
+}
+
+// aboutShell is what a shell's terminal says of itself: no agent, and no more.
+const aboutShell = "shell"
+
+// runningShell is a shell that runs in the session, and how to show it.
+type runningShell struct {
+	label string
+	show  func() terminal.TerminalProcess
+}
+
+func shellsOf(w *sessionhost.Window) []runningShell {
+	var out []runningShell
+	for _, t := range w.Terminals() {
+		if t.About == aboutShell && !t.Ended {
+			out = append(out, runningShell{label: t.Label, show: func() terminal.TerminalProcess { return w.Show(t.ID) }})
+		}
 	}
-	return w.Open(sessionhost.Plan{Label: p.Codename, Path: c.Path, Args: c.Args, Env: c.Env, Dir: c.Dir,
-		Rows: max(c.Rows, 1), Cols: max(c.Cols, 1), Crew: p.Session.ID, About: string(about), Server: server})
+	return out
+}
+
+// runningShells are the shells that ran when the window attached, each given out once.
+func (s *workSession) runningShells() []runningShell {
+	if w, _ := s.now(); w == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.shells
+	s.shells = nil
+	return out
+}
+
+// waitingShells is how many of them have no tab yet.
+func (s *workSession) waitingShells() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.shells)
+}
+
+// goesOn is that the session goes on without this window, which left it or lost it.
+func (s *workSession) goesOn() bool { _, err := s.now(); return err != nil }
+
+// runShell starts a shell in the session, in the environment it would have here.
+func (s *workSession) runShell(c pty.Cmd, label string) (terminal.TerminalProcess, error) {
+	return s.open(c, sessionhost.Plan{Label: label, About: aboutShell})
 }
 
 // running are the agents that run in the session, each with how to show it.
@@ -242,7 +294,7 @@ func (c sessionCore) Call(ctx context.Context, verb string, params ...any) (any,
 func (c sessionCore) SessionScope() string { return c.s.scope() }
 
 // SessionGoesOn is that this window doesn't have the session any more, whose agents go on.
-func (c sessionCore) SessionGoesOn() bool { _, err := c.s.now(); return err != nil }
+func (c sessionCore) SessionGoesOn() bool { return c.s.goesOn() }
 
 // SessionSays says why the session isn't this window's, and reports whether it did or somebody else
 // has: another window has it, which the user is asked about, once. On the loop.

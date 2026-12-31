@@ -85,6 +85,15 @@ session's process is the host, not the window, and it [keeps the scope](crew.md#
 
 In the code: `internal/sessionhost/keeper.go`, `hostcrew.go`, `app/sessionhost.go`
 
+## Terminals live on as agents do
+
+Decided 2026-12-31. A shell tab's program runs in the session's process as well, so a build or a server
+started there goes on without the window. The next window says how many there are, and gives them their
+tabs when the terminal panel is opened: it doesn't open by itself. A Lua shell is a part of the window,
+and ends with it.
+
+In the code: `tui/terminal.go` (`rejoin`), `tui/worksession.go`
+
 ## While no window is there
 
 Decided 2026-12-31. An agent that works on without a window must still hear of its mail and its tasks.

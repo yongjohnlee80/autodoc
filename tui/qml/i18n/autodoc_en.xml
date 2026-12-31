@@ -1415,6 +1415,10 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>The process of the session %1 has ended, and its agents with it.</translation>
     </message>
+    <message id="autodoc.crew.session_shells">
+        <source>%1 terminals run on in this session. Open the terminal panel to see them.</source>
+        <translation>%1 terminals run on in this session. Open the terminal panel to see them.</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 started, but its tab could not be shown: %2</translation>

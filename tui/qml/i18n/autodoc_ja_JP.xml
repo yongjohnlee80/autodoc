@@ -1383,6 +1383,10 @@
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>セッション %1 のプロセスが終了し、エージェントも終了しました。</translation>
     </message>
+    <message id="autodoc.crew.session_shells">
+        <source>%1 terminals run on in this session. Open the terminal panel to see them.</source>
+        <translation>このセッションでは %1 個のターミナルが動き続けています。ターミナルパネルを開くと表示されます。</translation>
+    </message>
     <message id="autodoc.crew.tab_not_shown">
         <source>%1 started, but its tab could not be shown: %2</source>
         <translation>%1 は起動しましたが、タブを表示できませんでした: %2</translation>
