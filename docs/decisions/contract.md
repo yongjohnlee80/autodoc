@@ -329,9 +329,12 @@ workspace, and the store can give a deleted workspace's `id` to the next one mad
   take the `uid` too. The daemon checks it on the workspace it has resolved, and refuses another's as "no
   such workspace" before any work. The window sends it for every open file, has the workspaces listed again
   on that answer, and asks once more: a write that was refused so was never begun.
+- **So are a workspace's removal, its settings and its scaffold.** `workspace.remove`, `workspace.configure`
+  and `workspace.scaffold` take the `uid`, and the daemon checks it under the lock that keeps every name as
+  it is until the change is made. A deletion the user confirmed is of the workspace they were asked about.
 - **A workspace without a UID**, which a daemon with no store serves, is known by its name alone.
 
-In the code: `rpc/workspace.go` (`identified`), `rpc/doc.go` (`expected`), `internal/daemon/view.go`, `tui/workspacerename.go`
+In the code: `rpc/workspace.go` (`identified`), `rpc/doc.go` (`expected`), `core/workspace/meant.go`, `internal/daemon/view.go`, `tui/workspacerename.go`
 
 ## A root holding AutoDoc's own folders
 

@@ -140,3 +140,36 @@ func TestAWorkspacesUIDIsItsOwn(t *testing.T) {
 		t.Errorf("another of the same name: number %d, UID %q; the one before had %d and %q", next, now, id, b)
 	}
 }
+
+// TestAChangeIsOfTheWorkspaceMeant: a call that says by its UID which workspace it means changes that one or
+// none: a name that is another's by then is refused as nobody's.
+func TestAChangeIsOfTheWorkspaceMeant(t *testing.T) {
+	m, _ := open(t)
+	root := t.TempDir()
+	if _, err := m.Add(context.Background(), workspace.Spec{Name: "ka", Root: root, Include: []string{"**/*.md"}}); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := m.Get("ka")
+	mine := workspace.Meant(context.Background(), w.(interface{ UID() string }).UID())
+	files := []rpc.ScaffoldFile{{Path: "KB.md", Content: []byte("x\n")}}
+	do := []func(ctx context.Context) error{
+		func(ctx context.Context) error {
+			return m.Configure(ctx, "ka", store.Changes{SectionTokens: ptr(256)})
+		},
+		func(ctx context.Context) error { _, err := m.Scaffold(ctx, "ka", files); return err },
+		func(ctx context.Context) error { return m.Remove(ctx, "ka") },
+	}
+	for i, f := range do {
+		if err := f(workspace.Meant(context.Background(), "another's")); !errors.Is(err, store.ErrNoWorkspace) {
+			t.Errorf("call %d, meant for another: %v, want no such workspace", i, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "KB.md")); err == nil {
+		t.Error("the refused scaffold wrote its file")
+	}
+	for i, f := range do {
+		if err := f(mine); err != nil {
+			t.Errorf("call %d, meant for it: %v", i, err)
+		}
+	}
+}

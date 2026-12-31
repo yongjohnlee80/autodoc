@@ -235,7 +235,8 @@ import (
 // more is false. A client below 53 reads items alone and pages on until a page comes back empty.
 // Protocol 58 is a document read or written of the workspace that is meant
 // (docs/decisions/contract.md#a-workspaces-uid-says-who-it-is): the uid of doc.read, doc.write and their
-// raw twins, refused as no such workspace, before any work, when the name is another's by then. A daemon
+// raw twins, and of workspace.remove, workspace.configure and workspace.scaffold, refused as no such
+// workspace, before any work, when the name is another's by then. A daemon
 // below 58 refuses the parameter, as one too many, and no window is served by one older than itself.
 //
 // Protocol 57 is who a workspace is (docs/decisions/contract.md#a-workspaces-uid-says-who-it-is):

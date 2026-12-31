@@ -1090,17 +1090,29 @@ func TestALateAnswerIsNoWordOfTheNamesNow(t *testing.T) {
 	}
 }
 
-// TestADeletionIsOfTheOneAskedAbout: while the window asks whether to delete ka, ka is renamed and another
-// takes its name. Yes deletes the one that was asked about.
+// TestADeletionIsOfTheOneAskedAbout: while Delete… is asked of ka, it is renamed kb and another takes its
+// name. Yes deletes kb, and the other stays: also when the window has not heard of it, and asks by the old
+// name.
 func TestADeletionIsOfTheOneAskedAbout(t *testing.T) {
 	t.Parallel()
+	for name, heard := range map[string]bool{"the rename heard": true, "not heard": false} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); deletionOfOne(t, heard) })
+	}
+}
+
+func deletionOfOne(t *testing.T, heard bool) {
 	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
-	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "kd"})
+	sess := gatedSession(d.sock)
+	r := runTUI(t, sess.Session, Options{Workspace: "kd"})
 	r.waitWithin(t, "both listed", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("ka") != "" && r.h.wsListing == 0 })
 	})
 	onLoop(r, func() bool { r.h.startRemoveWorkspace(0); return true })
 	r.s.WaitForText(t, "ka")
+	if !heard {
+		sess.hush(t)
+		defer sess.hear()
+	}
 	other := anotherClient(t, d.sock)
 	next := fileDir(t, "a.md", "next\n")
 	for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", next}} {
@@ -1108,14 +1120,69 @@ func TestADeletionIsOfTheOneAskedAbout(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r.waitWithin(t, "the names listed", daemonWait, func() bool {
-		return onLoop(r, func() bool { return r.h.rootOf("kb") != "" && r.h.rootOf("ka") == next })
-	})
+	if heard {
+		r.waitWithin(t, "the names listed", daemonWait, func() bool {
+			return onLoop(r, func() bool { return r.h.rootOf("kb") != "" && r.h.rootOf("ka") == next })
+		})
+	}
 	r.keys(t, key('y'))
 	r.waitNoticed(t, "deleted workspace kb")
 	r.waitWithin(t, "kb gone", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.rootOf("kb") == "" && r.h.rootOf("ka") == next })
 	})
+	if n := r.said("no such workspace"); n != 0 {
+		t.Errorf("a failure was told of %d times", n)
+	}
+}
+
+// TestSettingsRefusedAreSavedAgain: ka is renamed kb, another takes its name, and the window has not heard of
+// it as the settings of ka are saved. Neither is changed: the dialog is back, with what was typed, and Save
+// again saves kb's.
+func TestSettingsRefusedAreSavedAgain(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
+	sess := gatedSession(d.sock)
+	r := runTUI(t, sess.Session, Options{Workspace: "kd"})
+	r.waitWithin(t, "both listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("ka") != "" && r.h.wsListing == 0 })
+	})
+	r.h.p.Post(r.h.manageWorkspaces)
+	r.s.WaitForText(t, "Advanced…")
+	r.openSettings(t, "ka", 0)
+	sess.hush(t)
+	defer sess.hear()
+	other := anotherClient(t, d.sock)
+	for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", fileDir(t, "a.md", "next\n")}} {
+		if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tokens := func(name string) int64 {
+		return onLoop(r, func() int64 {
+			for _, w := range r.h.workspaces.All() {
+				if w.name == name {
+					return w.sectionTokens
+				}
+			}
+			return -1
+		})
+	}
+	r.saveForm(func(f *settingsForm) { f.section = "777" })
+	r.waitWithin(t, "refused, and the names listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return !r.h.wsUnsettled && r.h.wsListing == 0 }) && tokens("kb") > 0
+	})
+	if a, b := tokens("ka"), tokens("kb"); a == 777 || b == 777 {
+		t.Errorf("refused, and ka has %d and kb %d", a, b)
+	}
+	r.s.WaitForText(t, "no such workspace")
+	if got := onLoop(r, func() string { return r.h.settings.form().section }); got == "" {
+		t.Error("the dialog is not back")
+	}
+	r.saveForm(func(f *settingsForm) { f.section = "777" })
+	r.waitWithin(t, "saved", daemonWait, func() bool { return tokens("kb") == 777 })
+	if a := tokens("ka"); a == 777 {
+		t.Error("the other workspace's settings were saved over")
+	}
 }
 
 // TestARenameToANameStillListed: this window renames ka to kb, and its list still has another as kb, which was

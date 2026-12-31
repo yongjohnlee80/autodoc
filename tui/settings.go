@@ -781,18 +781,19 @@ func (h *Host) saveSettings(f settingsForm) {
 	}
 	do(h, func(ctx context.Context) error {
 		if resume != nil {
-			if _, err := h.applyKBType(ctx, name, h.kbPlan(resume.s)); err != nil {
+			if _, err := h.applyKBType(ctx, held, h.kbPlan(resume.s)); err != nil {
 				return fmt.Errorf("the KB type's files: %w", err)
 			}
 		}
 		if len(c) == 0 {
 			return nil
 		}
-		_, err := h.call(ctx, "workspace.configure", name, c)
+		_, err := h.call(ctx, "workspace.configure", held.params(c)...)
 		return err
 	}, func(err error) {
 		if err != nil {
-			refuse(err) // the resume is kept: Save again retries, create-only
+			held.heed(err) // the name is another's by now: the listing says its own, for the next Save
+			refuse(err)    // the resume is kept: Save again retries, create-only
 			return
 		}
 		if resume != nil && h.kbResume == resume {
@@ -845,20 +846,21 @@ func (h *Host) addWithSettings(base settingsBase, f settingsForm, refuse func(er
 			a.err, a.unread = fmt.Errorf("%s is not in the list read back", name), true
 			return a
 		}
+		made := wsHold{h: h, ws: name, uid: a.w.uid}
 		// the type's files before the configure, so the schema it names exists
 		// (docs/decisions/contract.md#the-daemon-writes-the-scaffold-create-only)
 		if kb != nil {
-			if a.applied, a.err = h.applyKBType(ctx, name, h.kbPlan(kb)); a.err != nil {
+			if a.applied, a.err = h.applyKBType(ctx, made, h.kbPlan(kb)); a.err != nil {
 				a.partial = true
 				return a
 			}
 		}
-		made := base
-		made.w, made.adding = a.w, false
+		filled := base
+		filled.w, filled.adding = a.w, false
 		f := f
 		f.name = name
-		if a.changes, a.err = made.changes(f); a.err == nil && len(a.changes) > 0 {
-			_, a.err = h.call(ctx, "workspace.configure", name, a.changes)
+		if a.changes, a.err = filled.changes(f); a.err == nil && len(a.changes) > 0 {
+			_, a.err = h.call(ctx, "workspace.configure", made.params(a.changes)...)
 		}
 		return a
 	}, func(a answer) {
@@ -924,6 +926,9 @@ func (h *Host) renamedHere(held wsHold, to string) {
 	if held.uid == "" && h.ws == held.ws { // known by its name alone: no listing says it is the same
 		h.ws = to
 		h.showWhere("")
+		if h.remember != nil {
+			h.remember(to) // the next start asks for it by this name
+		}
 		h.kbRenamed(held.ws, to)
 	}
 }
