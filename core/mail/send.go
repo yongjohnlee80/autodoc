@@ -34,6 +34,10 @@ type Send struct {
 type Sent struct {
 	Message    Message
 	Deliveries []Delivery
+
+	// replayed is a send whose key an earlier one had stored: its deliveries are as they are now, and
+	// may be another recipient's since (an adoption).
+	replayed bool
 }
 
 // Item is a delivery with its message, as a receive or a preview gives it.
@@ -231,7 +235,7 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 	// fallbacks delivers the job, and the caller must not send it some other way; else nothing is
 	// left, and the caller may. A hand-over that fails leaves the delivery queued, its outcome
 	// unknown to the caller (the store's error): the next wake, or expire's fallback, delivers it.
-	received, handed, err := m.handOver(context.WithoutCancel(ctx), d)
+	received, handed, err := m.handOver(context.WithoutCancel(ctx), d, sent.replayed)
 	switch {
 	case err != nil:
 		return err
@@ -251,11 +255,12 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 // nobody may send it again: a stored delivery to an agent that reads its own mail stays queued though
 // its session ended meanwhile, for the next one, while one bound to that session failed with it.
 // received is true, and nothing changes, when the recipient leased or acked it first.
-func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bool, err error) {
+func (m *Manager) handOver(ctx context.Context, d Delivery, replayed bool) (received, handed bool, err error) {
 	err = m.store.Write(ctx, func(tx Tx) error {
 		received, handed = false, true // until it is known that nothing is left, nobody may send it again
 		// by its id: an adoption meanwhile may have given it another recipient, and then it is mail
-		// waiting for that one, whatever its kind: its own fallback is its host's affair, not this send's
+		// waiting for that one, whatever its kind: its own fallback is its host's affair, not this send's.
+		// A replay can't tell, for d is as it was found (Sent.replayed), so it withdraws nothing
 		to := d.Recipient
 		d, ok, err := tx.Delivery(d.ID)
 		if err != nil || !ok {
@@ -277,7 +282,7 @@ func (m *Manager) handOver(ctx context.Context, d Delivery) (received, handed bo
 		switch {
 		case takes:
 			_, _, err = m.fallBack(tx, d)
-		case !crew.ReadsItsMail(p.Kind):
+		case !crew.ReadsItsMail(p.Kind) && !replayed: // a replay withdraws nothing: the first send may stand
 			_, err = m.withdraw(tx, d)
 		}
 		if err != nil {
@@ -336,7 +341,7 @@ func (m *Manager) send(tx Tx, sender, senderSession, scope string, p Send) (Sent
 			return Sent{}, ErrKeyReused
 		}
 		ds, err := tx.DeliveriesOf(old.ID)
-		return Sent{Message: old, Deliveries: ds}, err
+		return Sent{Message: old, Deliveries: ds, replayed: true}, err
 	}
 	to, err := addresses(tx, scope, p.To)
 	if err != nil {

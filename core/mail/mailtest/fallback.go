@@ -1190,7 +1190,8 @@ func testASendAdoptedWhileItRingsIsHandedOver(t *testing.T, h Harness) {
 			})
 		}
 		r.bell.mu.Unlock()
-		sent, err := r.mm.SendAsUser(r.ctx, "autodoc:w", r.run, r.epoch, mail.Send{To: []string{"gold"}, Body: "b", Key: "k", Fire: true})
+		p := mail.Send{To: []string{"gold"}, Body: "b", Key: "k", Fire: true}
+		sent, err := r.mm.SendAsUser(r.ctx, "autodoc:w", r.run, r.epoch, p)
 		if moved != nil || !errors.Is(err, mail.ErrHandedOver) || len(sent.Deliveries) != 1 {
 			t.Fatalf("adopted by a %s while it rang (a copy there %v, jobs taken %v): %+v %v (the move: %v), want handed over", kind, had, takes, sent, err, moved)
 		}
@@ -1200,6 +1201,21 @@ func testASendAdoptedWhileItRingsIsHandedOver(t *testing.T, h Harness) {
 		}
 		if jobs := r.st.Inspect.Jobs(); len(jobs) != 0 {
 			t.Fatalf("the send made a job for mail that is another agent's now: %+v", jobs)
+		}
+		if had { // made here alone: a send to fire has one recipient, and so one delivery to replay
+			continue
+		}
+		// its answer lost, the window asks again with the same key: the same answer, the mail still there
+		r.bell.mu.Lock()
+		r.bell.during = nil
+		r.bell.mu.Unlock()
+		_, err = r.mm.SendAsUser(r.ctx, "autodoc:w", r.run, r.epoch, p)
+		d := r.delivery(sent.Deliveries[0].ID)
+		if handedToItsHost := takes && kind == kindWithNoMail; handedToItsHost {
+			want = mail.Withdrawn // the message itself, for its new agent's own host to type
+		}
+		if !errors.Is(err, mail.ErrHandedOver) || d.State != want {
+			t.Fatalf("a replay after a %s adopted it (jobs taken %v): %v, the delivery %+v; want handed over, it %s", kind, takes, err, d, want)
 		}
 	}
 }
