@@ -1,0 +1,406 @@
+package sessionhost
+
+import (
+	"net"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/yongjohnlee80/golib/tui/pty"
+)
+
+// Options are a Host's.
+type Options struct {
+	Session string // the session's id, told to whoever attaches
+	Product string // the only product whose windows may attach
+	// LetGo is how long a window that is taken over has to say that it let go; 0 is 2 s.
+	LetGo time.Duration
+	// Lonely is how long a host with nothing to keep, no window and no program that runs, waits for
+	// one before it ends; 0 is 30 s.
+	Lonely time.Duration
+
+	start  func(pty.Cmd) (program, error) // a test's; nil starts a pseudo-terminal
+	behind int                            // a test's; 0 is maxBehind
+}
+
+// Host keeps one session's terminals. Serve runs it.
+type Host struct {
+	opts Options
+
+	// turn is held by the connection that is attaching, from the look at who has the session until it
+	// has it: two windows that want it are taken one after the other.
+	turn sync.Mutex
+
+	mu        sync.Mutex
+	terminals map[uint32]*held
+	last      uint32
+	at        *attachment // the window that has the session, nil for none
+	ending    bool
+	conns     map[net.Conn]bool
+	idle      *time.Timer
+	done      chan struct{} // closed once the host is to end
+}
+
+// attachment is one window's hold of the session. What it orders is taken only while the host's at
+// is this one, which is looked at with the host's lock, order by order.
+type attachment struct {
+	conn  net.Conn
+	out   *sender
+	letGo chan struct{} // closed once the window said that it let go
+	once  sync.Once
+	gone  chan struct{} // closed once its connection is over
+}
+
+// New returns a host with no terminal.
+func New(o Options) *Host {
+	if o.LetGo == 0 {
+		o.LetGo = 2 * time.Second
+	}
+	if o.Lonely == 0 {
+		o.Lonely = 30 * time.Second
+	}
+	if o.behind == 0 {
+		o.behind = maxBehind
+	}
+	if o.start == nil {
+		o.start = func(c pty.Cmd) (program, error) { return pty.Start(c) }
+	}
+	return &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{})}
+}
+
+// Serve answers the connections of ln, which lets in this user's processes alone (internal/ipc),
+// until the session is ended, or there is nothing to keep and nobody comes. It closes ln, and
+// returns once every program is over.
+func (h *Host) Serve(ln net.Listener) error {
+	h.look()
+	go func() {
+		<-h.done
+		_ = ln.Close()
+	}()
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			select {
+			case <-h.done:
+				h.finish()
+				return nil
+			default:
+			}
+			h.end()
+			h.finish()
+			return err
+		}
+		h.mu.Lock()
+		if h.ending {
+			h.mu.Unlock()
+			_ = c.Close()
+			continue
+		}
+		h.conns[c] = true
+		h.mu.Unlock()
+		go func() {
+			h.serve(c)
+			_ = c.Close()
+			h.mu.Lock()
+			delete(h.conns, c)
+			h.mu.Unlock()
+		}()
+	}
+}
+
+// finish hangs up what still runs, all at once, and waits for it.
+func (h *Host) finish() {
+	h.mu.Lock()
+	var all []*held
+	for _, t := range h.terminals {
+		all = append(all, t)
+	}
+	for c := range h.conns {
+		_ = c.Close()
+	}
+	h.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, t := range all {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = t.prog.Close()
+			<-t.done
+		}()
+	}
+	wg.Wait()
+}
+
+func (h *Host) end() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.endLocked()
+}
+
+func (h *Host) endLocked() {
+	if !h.ending {
+		h.ending = true
+		close(h.done)
+	}
+}
+
+// look ends the host once it has kept nothing for as long as it waits: no window, and no program
+// that runs. It is called when either may have changed.
+func (h *Host) look() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.idle != nil {
+		h.idle.Stop()
+		h.idle = nil
+	}
+	if h.keeps() {
+		return
+	}
+	h.idle = time.AfterFunc(h.opts.Lonely, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if !h.keeps() {
+			h.endLocked()
+		}
+	})
+}
+
+// keeps, with the lock held.
+func (h *Host) keeps() bool {
+	if h.at != nil {
+		return true
+	}
+	for _, t := range h.terminals {
+		if !t.info().Ended {
+			return true
+		}
+	}
+	return false
+}
+
+// serve is one connection, from its hello to its end.
+func (h *Host) serve(c net.Conn) {
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second)) // who says nothing holds nothing
+	f, err := readFrame(c)
+	if err != nil {
+		return
+	}
+	_ = c.SetReadDeadline(time.Time{})
+	if f.kind == kindEnd { // from whoever may end the session without a window's protocol
+		h.end()
+		return
+	}
+	var hi hello
+	if f.kind != kindHello || f.read(&hi) != nil {
+		return
+	}
+	a, no := h.attach(c, hi)
+	if no != nil {
+		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_, _ = c.Write(told(kindRefused, 0, no).append(nil))
+		return
+	}
+	defer func() {
+		close(a.gone)
+		a.out.close()
+		h.mu.Lock()
+		had := h.at == a
+		if had {
+			h.at = nil
+		}
+		h.mu.Unlock()
+		if had {
+			h.unshow(a)
+		}
+		h.look()
+	}()
+	for {
+		f, err := readFrame(c)
+		if err != nil {
+			return
+		}
+		if f.kind == kindLetGo {
+			a.once.Do(func() { close(a.letGo) })
+			continue
+		}
+		if !h.order(a, f) {
+			return
+		}
+	}
+}
+
+// attach gives the session to c's window, or says why not.
+func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
+	switch {
+	case hi.Protocol < MinProtocol || hi.Protocol > Protocol:
+		return nil, &refusal{Code: refusedProtocol, Min: MinProtocol, Max: Protocol}
+	case hi.Product != h.opts.Product:
+		return nil, &refusal{Code: refusedProduct}
+	}
+	h.turn.Lock()
+	defer h.turn.Unlock()
+	h.mu.Lock()
+	old := h.at
+	switch {
+	case h.ending:
+		h.mu.Unlock()
+		return nil, &refusal{Code: refusedEnding}
+	case old != nil && !hi.Takeover:
+		h.mu.Unlock()
+		return nil, &refusal{Code: refusedBusy}
+	}
+	h.at = nil // from here on the old window orders nothing
+	h.mu.Unlock()
+	answered := true
+	if old != nil {
+		h.unshow(old)
+		answered = h.release(old)
+	}
+
+	a := &attachment{conn: c, letGo: make(chan struct{}), gone: make(chan struct{})}
+	a.out = newSender(c)
+	a.out.behind = h.opts.behind
+	h.mu.Lock()
+	if h.ending {
+		h.mu.Unlock()
+		a.out.close()
+		return nil, &refusal{Code: refusedEnding}
+	}
+	h.at = a
+	a.out.send(told(kindWelcome, 0, welcome{Protocol: hi.Protocol, Session: h.opts.Session, Terminals: h.list(), Unanswered: !answered}))
+	h.mu.Unlock()
+	h.look()
+	return a, nil
+}
+
+// release tells a window that it is let go, and waits until it says that nothing of the session's
+// goes on there any more. One that says nothing in time is cut off all the same; false says so.
+func (h *Host) release(old *attachment) bool {
+	old.out.send(frame{kind: kindTakeover})
+	wait := time.NewTimer(h.opts.LetGo)
+	defer wait.Stop()
+	defer old.conn.Close()
+	select {
+	case <-old.letGo:
+		return true
+	case <-old.gone:
+		// It went. It may have answered just before.
+		select {
+		case <-old.letGo:
+			return true
+		default:
+			return false
+		}
+	case <-wait.C:
+		return false
+	}
+}
+
+// unshow stops sending a's terminals.
+func (h *Host) unshow(a *attachment) {
+	h.mu.Lock()
+	all := make([]*held, 0, len(h.terminals))
+	for _, t := range h.terminals {
+		all = append(all, t)
+	}
+	h.mu.Unlock()
+	for _, t := range all {
+		t.mu.Lock()
+		if t.to != nil && a.out.owns(t.to) {
+			t.to = nil
+		}
+		t.mu.Unlock()
+	}
+}
+
+// list, with the lock held.
+func (h *Host) list() []Terminal {
+	out := make([]Terminal, 0, len(h.terminals))
+	for _, t := range h.terminals {
+		out = append(out, t.info())
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// holding runs fn while a has the session, and reports whether it does: a takeover waits for fn, and
+// nothing of a's is done after one.
+func (h *Host) holding(a *attachment, fn func()) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.at != a || h.ending {
+		return false
+	}
+	fn()
+	return true
+}
+
+// order does what a's window says, and reports whether to go on listening. An order from a window
+// that has the session no more is dropped; its connection stays for its last word.
+func (h *Host) order(a *attachment, f frame) bool {
+	switch f.kind {
+	case kindOpen:
+		var o opening
+		if f.read(&o) != nil {
+			return false
+		}
+		return h.open(a, o)
+	case kindEnd:
+		if h.holding(a, func() {}) {
+			h.end()
+		}
+		return false
+	}
+	h.holding(a, func() {
+		t := h.terminals[f.term]
+		if t == nil {
+			return
+		}
+		switch f.kind {
+		case kindShow:
+			t.show(a.out.feed(t))
+		case kindInput:
+			t.in.add(f.body)
+		case kindResize:
+			var s size
+			if f.read(&s) == nil {
+				t.resize(s.Rows, s.Cols)
+			}
+		case kindClose:
+			delete(h.terminals, f.term)
+			go func() { // the hang-up has a grace period
+				_ = t.prog.Close()
+				<-t.done
+				h.look()
+			}()
+		}
+	})
+	return true
+}
+
+// open starts a program for a's window. Starting takes time, so it is done without the lock; one that
+// has started when the window has the session no more is hung up again, and was never the session's.
+func (h *Host) open(a *attachment, o opening) bool {
+	var id uint32
+	if !h.holding(a, func() { h.last++; id = h.last }) {
+		return true
+	}
+	t, err := startTerminal(id, o.Plan, h.opts.start)
+	if err != nil {
+		a.out.send(told(kindOpened, 0, opened{No: o.No, Err: err.Error()}))
+		return true
+	}
+	kept := h.holding(a, func() {
+		h.terminals[id] = t
+		a.out.send(told(kindOpened, id, opened{No: o.No}))
+	})
+	if !kept {
+		_ = t.prog.Close()
+		return true
+	}
+	go func() {
+		<-t.done
+		h.look()
+	}()
+	return true
+}
