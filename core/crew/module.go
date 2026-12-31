@@ -19,8 +19,8 @@ const bridgesSince = 46
 // AccessSince is the protocol crew.access arrives in (rpc's Protocol 47).
 const AccessSince = 47
 
-// keptSince is the protocol crew.kept, crew.let_go and crew.claim's keep arrive in (rpc's Protocol 58).
-const keptSince = 58
+// keptSince is the protocol crew.kept, crew.let_go and crew.claim's keep arrive in (rpc's Protocol 59).
+const keptSince = 59
 
 // Name is the module's name: its verbs are crew.*.
 func (m *Manager) Name() string { return "crew" }
@@ -64,7 +64,7 @@ type (
 		Scope string `param:"scope" doc:"autovim:<project>, nvim:<key> or autodoc:<id>"`
 		Run   string `param:"run" doc:"the host process's run token, held in memory only"`
 		Proc  string `param:"proc,optional" doc:"<boot id>:<pid ns>:<pid>:<start time>; \"\" when unknown"`
-		Keep  bool   `param:"keep,optional" doc:"keep the scope: time never frees it, only its release, its process's death, or the user (crew.let_go). proc is needed then, where the system can name a process (protocol 58)"`
+		Keep  bool   `param:"keep,optional" doc:"keep the scope: time never frees it, only its release, its process's death, or the user (crew.let_go). proc is needed then, where the system can name a process (protocol 59)"`
 	}
 	letGoParams struct {
 		Scope string `param:"scope" doc:"a kept scope (crew.kept)"`

@@ -2,7 +2,7 @@
 -- go generate ./rpc (internal/contractsgen). Do not edit; autodoc --contracts prints the same.
 -- autodoc.contract binds them as functions; the plugin and the binary ship from one commit.
 return {
-  protocol = 58,
+  protocol = 59,
   min_protocol = 12,
   verbs = {
     ["crew.access"] = {
@@ -110,13 +110,13 @@ return {
       doc = "The crew and mail procedure for a CLI kind, for a host's agent guide: in the form its mail mode reads (mail_via), its kind's when absent.",
     },
     ["crew.kept"] = {
-      since = 58, scope = "local-peer", audience = "user",
+      since = 59, scope = "local-peer", audience = "user",
       params = {},
       result = "[{scope, epoch, presence, agents}]",
       doc = "The scopes that hosts keep, there or not, each with its epoch for crew.let_go.",
     },
     ["crew.let_go"] = {
-      since = 58, scope = "local-peer", audience = "user",
+      since = 59, scope = "local-peer", audience = "user",
       params = {
         { name = "scope", type = "string" },
         { name = "epoch", type = "int" }
