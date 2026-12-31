@@ -87,7 +87,7 @@ func (m *Workspaces) Configure(ctx context.Context, name string, c store.Changes
 	s, ok := m.served[name]
 	_, taken := m.served[deref(c.Name)]
 	m.mu.Unlock()
-	if !ok {
+	if !ok || !workspace.IsMeant(ctx, s.uid) {
 		return fmt.Errorf("%w: %s", store.ErrNoWorkspace, name)
 	}
 	renamed := c.Name != nil && *c.Name != name

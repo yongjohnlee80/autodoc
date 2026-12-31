@@ -300,7 +300,7 @@ var errKBRefused = errors.New("some files were refused")
 // applyKBType sends plan to workspace ws by workspace.scaffold, in batches of rpc.MaxScaffoldFiles:
 // one call each. ctx's end stops between batches. A call's error ends the apply with what landed so
 // far; a refused file is reported, and makes the apply's error errKBRefused once all have been sent.
-func (h *Host) applyKBType(ctx context.Context, ws string, plan []kbtype.Write) (kbApply, error) {
+func (h *Host) applyKBType(ctx context.Context, of wsHold, plan []kbtype.Write) (kbApply, error) {
 	var a kbApply
 	for start := 0; start < len(plan); start += rpc.MaxScaffoldFiles {
 		if err := ctx.Err(); err != nil {
@@ -318,7 +318,7 @@ func (h *Host) applyKBType(ctx context.Context, ws string, plan []kbtype.Write) 
 			}
 			files[i] = m
 		}
-		res, err := h.call(ctx, "workspace.scaffold", ws, files)
+		res, err := h.call(ctx, "workspace.scaffold", of.params(files)...)
 		for _, r := range feature.AsList(res) {
 			m := feature.AsMap(r)
 			p := feature.Str(m, "path")
@@ -376,14 +376,14 @@ func (h *Host) kbTypeApply(x feature.Invocation) error {
 		a   kbApply
 		err error
 	}
-	env := h.seams.env
+	env, held := h.seams.env, h.wsHeld(ws.name)
 	do(h, func(ctx context.Context) answer {
 		s := h.stageKB(ctx, env, url)
 		if s.err != nil {
 			return answer{s: s, err: s.err}
 		}
 		defer os.RemoveAll(s.stage)
-		a, err := h.applyKBType(ctx, ws.name, h.kbPlan(&s))
+		a, err := h.applyKBType(ctx, held, h.kbPlan(&s))
 		return answer{s: s, a: a, err: err}
 	}, func(r answer) {
 		switch {
