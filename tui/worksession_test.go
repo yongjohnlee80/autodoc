@@ -121,6 +121,29 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 	r.keys(t, decltest.Type("hello again")...)
 	r.waitWithin(t, "what is typed", agentStartWait, func() bool { return strings.Contains(heardRaw(heardDir, "scribe"), "hello again") })
 
+	// a shell with no tab yet is told of once an attach, though the preferences are read at each change
+	if got, want := onLoop(r, func() [2]int {
+		told := func() (n int) {
+			for _, it := range r.h.noticeLog.Items {
+				if strings.Contains(it.Text, "A terminal runs on in this session") {
+					n++
+				}
+			}
+			return n
+		}
+		shells := func(s []runningShell) { r.h.work.mu.Lock(); r.h.work.shells = s; r.h.work.mu.Unlock() }
+		shells([]runningShell{{label: "sh"}})
+		defer shells(nil)
+		r.h.answersRead()
+		r.h.answersRead()
+		once := told()
+		r.h.joinedSession()
+		r.h.answersRead()
+		return [2]int{once, told()}
+	}), [2]int{1, 2}; got != want {
+		t.Errorf("told of the shell %v times, want %v", got, want)
+	}
+
 	// and an agent that this window starts itself, in the same crew scope and epoch
 	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[1]); return err == nil })
 	r.waitWithin(t, "a second agent, in the crew", agentStartWait, func() bool { return len(liveAgents(t, m)) == 2 })

@@ -38,18 +38,19 @@ type workSession struct {
 	from     sessionFrom                                // whose layout it opens with; its own when none is named
 	choose   bool                                       // the user is asked for another, when one is live. The loop's
 
-	attaching sync.Mutex // one attach at a time
-	mu        sync.Mutex
-	id        string // its process's: one that is started has a new one (attached)
-	has       string // its crew scope, as its process said last
-	fresh     bool   // id is new, and no process was started under it yet
-	w         *sessionhost.Window
-	agents    []agents.RunningAgent // the agents that ran at the attach and have no tab yet
-	shells    []runningShell        // the shells that ran at the attach and have no tab yet
-	why       error                 // why there is no window any more: it left, or another took it. It isn't attached again
-	ending    bool                  // the user ended it: it is told as this window goes
-	take      bool                  // the user agreed to take it from the window that has it
-	asked     bool                  // and was asked, on the loop
+	attaching  sync.Mutex // one attach at a time
+	mu         sync.Mutex
+	id         string // its process's: one that is started has a new one (attached)
+	has        string // its crew scope, as its process said last
+	fresh      bool   // id is new, and no process was started under it yet
+	w          *sessionhost.Window
+	agents     []agents.RunningAgent // the agents that ran at the attach and have no tab yet
+	shells     []runningShell        // the shells that ran at the attach and have no tab yet
+	why        error                 // why there is no window any more: it left, or another took it. It isn't attached again
+	ending     bool                  // the user ended it: it is told as this window goes
+	take       bool                  // the user agreed to take it from the window that has it
+	asked      bool                  // and was asked, on the loop
+	shellsSaid bool                  // the user was told of the shells with no tab, once an attach. The loop's
 	// ended is told that the session's window is over though this one didn't leave: another took it, or
 	// its process is gone. Set before the program runs; called off the loop.
 	ended func(error)
@@ -597,6 +598,7 @@ func (h *Host) useSession() {
 // joinedSession is each attach's, on the loop.
 func (h *Host) joinedSession() {
 	h.tellSession()
+	h.work.shellsSaid = false
 	h.rejoinAgents()
 	if h.work.choose {
 		h.work.choose = false
