@@ -75,7 +75,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	terminal := flags.Bool("tui", false, "run in this terminal, not in a window")
-	none := flags.Bool("no-session", false, "open no session: the terminals end with the window")
+	none := flags.Bool("no-session", !autodocconfig.Sessions{}.On(), "open no session: the terminals end with the window (=false opens one, where that is not the default)")
 	says := flags.Bool("version", false, "print the version, and exit")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: autocode [--tui] [--no-session] [dir]\n       autocode session <command>")

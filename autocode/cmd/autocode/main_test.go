@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	autodocconfig "github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui"
 )
@@ -89,6 +90,9 @@ func TestARunIsAWindowOverAProject(t *testing.T) {
 	var out, errs bytes.Buffer
 	if code := run([]string{proj}, &out, &errs); code != 7 || !*window {
 		t.Fatalf("exit %d, a window %v: %s", code, *window, errs.String())
+	}
+	if got.NoSession == (autodocconfig.Sessions{}).On() {
+		t.Error("a session is opened where AutoDoc opens none by default, or the other way round")
 	}
 	p := got.Product
 	if p.Name != "autocode" || p.Title != "AutoCode" || !filepath.IsAbs(p.Autodoc) || p.Project() != proj || p.KB() != "" {

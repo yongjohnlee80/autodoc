@@ -75,6 +75,7 @@ Decided 2026-12-31. A project's terminals and open files go on without the windo
   asked when a session is live, and a new one is in the last project.
 - **No daemon is needed to find a project's session.** Each session keeps its folder in a file of its own.
 - **When a session's folder is gone** the start page says which, and the session's terminals are there.
+- **On macOS a window has no session yet**, as AutoDoc's: `autocode --no-session=false` opens one, to try it.
 - **`autocode --no-session`** opens a window without one, whose terminals end with it. `autocode session`
   lists, renames and ends them without a window; a folder of that name is `autocode ./session`.
 
