@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"github.com/yongjohnlee80/autodoc/rpc"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
@@ -180,7 +181,11 @@ func (h *Host) bounded(ctx context.Context, method string, params []any) ([]any,
 	return params, nil
 }
 
-// failed shows a failed call on the status line.
+// failed shows a failed call on the status line; but for one that found no workspace by a name while the
+// listing that says what the names are now is on its way: what follows the page asks again by that.
 func (h *Host) failed(what string, err error) {
+	if h.wsUnsettled && feature.Code(err) == rpc.CodeNoSuchWorkspace {
+		return
+	}
 	h.notify(h.trf("autodoc.notice.session.text", what, feature.WireMessage(err)))
 }

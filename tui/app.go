@@ -138,13 +138,16 @@ type Host struct {
 	jumps *editor.JumpList
 
 	// the preferences (prefs.go), and the panels open now (panels.go)
-	prefs      prefs
-	wsNames    map[string]string // the names workspaces had in this run, each to the one it has now (workspacerename.go)
-	evMissed   bool              // events were missed, so the next listing is taken as it is (renameUnheard)
-	wsTook     map[string]int    // the names this window's own renames gave, less those the log has told of (events.go)
-	wsRenames  []wsRename        // the renames, in order: what a request under way is held against (wsHeld)
-	prefWrites []prefWrite       // the first being written, unless prefsHeld (prefs.go)
-	prefsHeld  bool              // the first is for one store, and none is adopted: adoptGrants writes it
+	prefs prefs
+	// whose files (workspacerename.go): the UID of the workspace in use, the UID each name that was lost
+	// was of, the names lost so far in order, and what waits for the listing on its way
+	wsUID       string
+	wsWas       map[string]string
+	wsMoved     []string
+	wsUnsettled bool
+	wsWaits     []func()
+	prefWrites  []prefWrite // the first being written, unless prefsHeld (prefs.go)
+	prefsHeld   bool        // the first is for one store, and none is adopted: adoptGrants writes it
 	// prefsLoading counts the preference.lists in flight; prefsSetMeanwhile is what was stored since
 	// the first began, and what was still being written as it began, laid over each answer
 	// (loadPrefs); prefsReread reads the list once more after the last answers: the store refused a

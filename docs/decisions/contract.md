@@ -314,6 +314,23 @@ own (from protocol 34), replacing anything the script passed. The daemon enforce
 
 In the code: `core/fsbounds`, `rpc/bounds.go`, `rpc/files.go`, `rpc/module.go`, `internal/daemon/workspaces.go`, `internal/localfs/localfs.go`
 
+## A workspace's UID says who it is
+
+`workspace.list` and `workspace.add` answer a workspace's `uid`. It is made with the workspace, a rename
+keeps it, and no other workspace is ever given it. A name can be changed and then given to another
+workspace, and the store can give a deleted workspace's `id` to the next one made.
+
+- **A client binds what it holds to the UID** and shows the name as a label. AutoDoc's window does so for
+  each open file, each request under way and the workspace in use. A listing settles them: a file goes with
+  its workspace under whatever name, and one whose workspace is gone closes, or becomes a draft when it has
+  unsaved text. The event log only has the workspaces listed again.
+- **Requests still name the workspace.** Between a request's sending and its reading by the daemon, the
+  name can pass to another workspace. A write to a file that was there is refused then, by its version. The
+  window sends no write again by itself.
+- **A workspace without a UID**, which a daemon with no store serves, is known by its name alone.
+
+In the code: `rpc/workspace.go` (`identified`), `internal/daemon/view.go`, `tui/workspacerename.go`
+
 ## A root holding AutoDoc's own folders
 
 AutoDoc's own folders are its config folder (its Lua, plugins, themes, keymap and config), its state

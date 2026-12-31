@@ -27,6 +27,7 @@ type published struct {
 // became anything else, by another load or a close, was never that file, and nothing is told.
 type savedAs struct {
 	ref  feature.FileRef
+	uid  string // whose file: its workspace may be renamed before it is told
 	text string
 	gen  uint64
 }
@@ -172,7 +173,7 @@ func (h *Host) pauseFor(b *openBuffer) {
 // wrote is a write of b that landed: text, to the file at. It is told once the watchers know b as that
 // file, in the load b is in now.
 func (h *Host) wrote(b *openBuffer, at feature.FileRef, text string) {
-	b.saved = &savedAs{ref: at, text: text, gen: b.file.gen}
+	b.saved = &savedAs{ref: at, uid: h.uidOf(at.WS), text: text, gen: b.file.gen}
 }
 
 // savedBy has the save of b still to be told wait for the load b has just begun: the one that reads

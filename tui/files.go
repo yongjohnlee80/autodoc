@@ -49,6 +49,7 @@ import (
 
 type openedFile struct {
 	ws      string // the workspace the file is in; "" for one outside every workspace, path absolute
+	wsUID   string // who that workspace is, whatever its name (workspacerename.go); "" until it is listed
 	path    string
 	version string // the version the editor's text was read or written at
 	open    bool
@@ -288,7 +289,12 @@ func (h *Host) openRefWith(ref feature.FileRef, remember bool, proceed func(), l
 	if kind.RawText(ref.Path) && !(h.file.open && h.file.ws == ref.WS && h.file.path == ref.Path) {
 		held := h.wsHeld(ref.WS)
 		h.askHowToOpen(ref.Path, func(raw bool) {
-			ref.WS = held.now()
+			ws, ok := held.now()
+			if !ok {
+				h.openGone(ref.Path, ref.WS)
+				return
+			}
+			ref.WS = ws
 			h.openRefAs(ref, remember, proceed, &raw, land, newBuffer)
 		})
 		return
@@ -335,9 +341,14 @@ func (h *Host) openRefAs(ref feature.FileRef, remember bool, proceed func(), raw
 			// before it is shown, so its page is never switched on (or off) the old way first.
 			held := h.wsHeld(ref.WS)
 			h.guard(b, h.askBefore("reopen"), func() {
+				ws, ok := held.now()
+				if !ok {
+					h.openGone(ref.Path, ref.WS)
+					return
+				}
 				b.file.raw = *raw
 				h.activate(b)
-				h.loadInto(b, held.now(), ref.Path, nil, *raw, land)
+				h.loadInto(b, ws, ref.Path, nil, *raw, land)
 			})
 			return
 		}
@@ -378,7 +389,13 @@ func (h *Host) loadTo(ws, p string, prev *editor.JumpPos, land *landing) {
 	again := h.file.open && h.file.ws == ws && h.file.path == p
 	if !again && kind.RawText(p) {
 		held := h.wsHeld(ws)
-		h.askHowToOpen(p, func(raw bool) { h.loadAs(held.now(), p, prev, raw, land) })
+		h.askHowToOpen(p, func(raw bool) {
+			if now, ok := held.now(); ok {
+				h.loadAs(now, p, prev, raw, land)
+				return
+			}
+			h.openGone(p, ws)
+		})
 		return
 	}
 	h.loadAs(ws, p, prev, again && h.file.raw, land)
@@ -469,12 +486,24 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 			}
 			return
 		}
-		if held.renamed() { // while it was read
-			saved := b.saved != nil && b.saved.gen == b.file.gen
-			h.loadInto(b, held.now(), p, prev, raw, land)
-			if saved {
-				b.savedBy()
-			}
+		if held.void() {
+			held.again(func() {
+				if !tk.Current() {
+					return
+				}
+				if now, ok := held.now(); ok {
+					saved := b.saved != nil && b.saved.gen == b.file.gen
+					h.loadInto(b, now, p, prev, raw, land)
+					if saved {
+						b.savedBy()
+					}
+					return
+				}
+				h.openGone(p, ws)
+				if !h.restoreOpenFailed(b, ws, p) {
+					h.dropUnloaded(b)
+				}
+			})
 			return
 		}
 		if again && b.file.version != read {
@@ -508,6 +537,12 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 	})
 }
 
+// openGone says on the status line that the open of p ended with its workspace, once called ws.
+func (h *Host) openGone(p, ws string) {
+	why := h.trf("autodoc.notice.events.workspace_was_removed", ws, h.tr("autodoc.notice.events.by_another_client"))
+	h.say(h.trf("autodoc.notice.session.text", h.trf("autodoc.notice.files.open", p), why))
+}
+
 // dropUnloaded drops b when it was made for a file that never loaded: empty, unsaved, and not the
 // only buffer. The page goes back to the one before it.
 func (h *Host) dropUnloaded(b *openBuffer) {
@@ -538,7 +573,7 @@ func (h *Host) show(b *openBuffer, ws, p, content, version string, raw bool) {
 // derived document, and so read-only, is set here for any buffer: a headless editor's edits are
 // refused as the widget's are (editorFor).
 func (h *Host) adopt(b *openBuffer, ws, p, version string, raw bool, content *string) {
-	b.file.ws, b.file.path, b.file.open, b.file.dirty = ws, p, true, content == nil
+	b.file.ws, b.file.wsUID, b.file.path, b.file.open, b.file.dirty = ws, h.uidOf(ws), p, true, content == nil
 	if content != nil {
 		b.file.crlf = usesCRLF(*content) // a draft written under p (nil) keeps its own
 		b.file.setAgreed(version, asEditorText(*content))
@@ -725,8 +760,12 @@ func (h *Host) recheckBuffer(b *openBuffer) {
 		if !tk.Current() || !b.file.open || b.file.version != read {
 			return
 		}
-		if held.renamed() { // while it was read: that it is not there under the old name says nothing
-			h.recheckBuffer(b)
+		if held.void() { // that it is not there under the old name says nothing
+			held.again(func() {
+				if tk.Current() && b.file.open {
+					h.recheckBuffer(b)
+				}
+			})
 			return
 		}
 		switch {
@@ -955,14 +994,11 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 			}
 			return
 		}
-		if !committed && held.renamed() {
-			// while it was written: refused by the old name, or by another workspace that has it.
-			// Once this one is settled it is written again, the same text over the same version.
-			h.p.Post(func() {
-				if tk.Current() {
-					h.writeAs(who, b, content, want, after)
-				}
-			})
+		if held.void() && (!committed || want == "") {
+			// The name was not known to be its workspace's as it was written: refused under it, or by another
+			// that had it; and a file made anew may have been made in the other's folder. Nothing is sent
+			// again unasked, by a name that could pass on once more: the text stays unsaved, and it is said.
+			h.notify(h.trf("autodoc.notice.files.not_saved_its_workspace_changed", p))
 			return
 		}
 		switch {
@@ -981,12 +1017,12 @@ func (h *Host) writeAs(who authority, b *openBuffer, content, want string, after
 			} else {
 				b.file.dirty = newer
 			}
-			h.wrote(b, feature.FileRef{WS: held.now(), Path: p}, content)
+			h.wrote(b, feature.FileRef{WS: b.file.ws, Path: p}, content)
 			h.syncBuffers()
 			h.tellBuffers(b) // typed on since: that change, then the save
 			h.notify(h.trf("autodoc.notice.files.saved", p))
 			if !newer {
-				h.reloadOnSave(held.now(), p) // the user's own script: loaded again at once
+				h.reloadOnSave(b.file.ws, p) // the user's own script: loaded again at once
 			}
 			if !newer {
 				h.emitLua("save", h.bufferInfo(b))
@@ -1084,13 +1120,15 @@ func (h *Host) reloadShown() {
 	snap := diskSnap{ws: b.file.ws, path: b.file.path, raw: b.file.raw, version: b.file.version, saves: b.saves}
 	do(h, func(ctx context.Context) diskRead { return readDisk(ctx, h, snap) }, func(r diskRead) {
 		switch {
-		case !tk.Current(), b.file.path != snap.path, b.file.ws != held.now():
+		case !tk.Current(), b.file.path != snap.path, b.file.ws != held.name():
 		case b.saves != snap.saves, b.file.version != snap.version:
 			h.diskSoon(b) // saved meanwhile: what was read may be older, and the save has settled the conflict or asked again
-		case held.renamed(): // while it was read
-			if b == h.active {
-				h.reloadShown()
-			}
+		case held.void():
+			held.again(func() {
+				if tk.Current() && b == h.active {
+					h.reloadShown()
+				}
+			})
 		case r.missing:
 			h.markDisk(b, diskDeleted, "")
 		case r.err != nil:
@@ -1128,11 +1166,13 @@ func (h *Host) overwrite() {
 		if !tk.Current() {
 			return
 		}
-		if held.renamed() { // while it was read
-			if b == h.active {
-				b.file.saveAuth = who
-				h.overwrite()
-			}
+		if held.void() {
+			held.again(func() {
+				if tk.Current() && b == h.active {
+					b.file.saveAuth = who
+					h.overwrite()
+				}
+			})
 			return
 		}
 		switch {
@@ -1168,7 +1208,7 @@ func (h *Host) createFile(name string) {
 	content := h.editorFor(b).Value() // what is written: an edit after this is newer than the file
 	own, owned := b.ownRecovery()     // the draft's copy, read before the draft becomes the file
 	ws, tk := h.ws, h.bufferTicket(b, false)
-	from := len(h.wsRenames)
+	heldOf := h.wsHolder()
 	root, raw := h.rootOf(ws), kind.RawText(name)
 	do(h, func(ctx context.Context) created {
 		return h.writeNew(ctx, ws, name, root, []byte(content))
@@ -1183,7 +1223,12 @@ func (h *Host) createFile(name string) {
 			h.createRefused(name, a.err)
 			return
 		}
-		a.at.ws = h.wsSince(from, a.at.ws)
+		held := heldOf(a.at.ws)
+		if held.void() {
+			// whose folder it was written in is not known: the draft stays one, and is named again
+			h.refuseName(name, h.tr("autodoc.notice.files.its_workspace_changed_as_it_was_written"))
+			return
+		}
 		if h.draft == ds {
 			h.draft = nil // a newer draft's picker, opened while this write was in flight, stays
 		}
@@ -1305,7 +1350,7 @@ func (h *Host) refuseName(name, reason string) {
 
 // createEmpty is File › New file: an empty file at name, opened in a buffer of its own.
 func (h *Host) createEmpty(name string) {
-	ws, tk, sess, from := h.ws, h.ticket(nil, feature.TicketWorkspace), h.session.Gen(), len(h.wsRenames)
+	ws, tk, sess, heldOf := h.ws, h.ticket(nil, feature.TicketWorkspace), h.session.Gen(), h.wsHolder()
 	root, raw := h.rootOf(ws), kind.RawText(name)
 	do(h, func(ctx context.Context) created {
 		return h.writeNew(ctx, ws, name, root, []byte{})
@@ -1320,7 +1365,14 @@ func (h *Host) createEmpty(name string) {
 			h.createRefused(name, a.err)
 			return
 		}
-		h.openRefAs(feature.FileRef{WS: h.wsSince(from, a.at.ws), Path: a.at.path}, true, nil, &raw, nil, false)
+		held := heldOf(a.at.ws)
+		held.again(func() {
+			if now, ok := held.now(); ok {
+				h.openRefAs(feature.FileRef{WS: now, Path: a.at.path}, true, nil, &raw, nil, false)
+				return
+			}
+			h.openGone(name, a.at.ws)
+		})
 		h.listFiles()
 		h.loadWorkspaces() // the explorer lists it
 	})

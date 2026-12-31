@@ -37,7 +37,6 @@ type peerEvent struct {
 // followEvents starts following the log from where this connection's hello said it was.
 func (h *Host) followEvents() {
 	h.evCursor = h.session.EventsHead()
-	h.wsTook = nil
 	h.pollEvents(h.session.Gen())
 }
 
@@ -84,7 +83,6 @@ func (h *Host) pollEvents(gen uint64) {
 		switch {
 		case errors.Is(a.err, errEventsExpired):
 			h.evCursor = a.cursor
-			h.evMissed = true // a rename may be among them, never to be heard: the listing is all there is
 			h.loadWorkspaces()
 			if h.product != nil { // a grants.changed may be among the events missed
 				h.loadGrants()
@@ -114,14 +112,6 @@ var (
 	errNoEventLog    = errors.New("tui: the server keeps no event log")
 )
 
-// tookName counts this window's own renames to name that it knows of (n 1) and the log has told of (-1).
-func (h *Host) tookName(name string, n int) {
-	if h.wsTook == nil {
-		h.wsTook = map[string]int{}
-	}
-	h.wsTook[name] += n
-}
-
 // workspaceChanges are a workspace's events that change only its settings, each one's notice by its
 // catalog id: %1 the workspace, %2 who changed it.
 var workspaceChanges = map[string]string{
@@ -150,10 +140,10 @@ func (h *Host) applyEvents(events []peerEvent) {
 	relist, recheck, reranked, regrant := false, false, false, false
 	for _, e := range events {
 		if e.client == self && self != "" {
-			if e.kind == "workspace.renamed" {
-				h.tookName(e.detail, -1)
-			}
-			continue // this TUI's own change: it already knows
+			// this TUI's own change: it already knows; but for one a script of its own made of a
+			// workspace, which nothing here followed
+			relist = h.nameEvent(e) || relist
+			continue
 		}
 		if h.reg.Event(e.kind, e.workspace, e.detail) {
 			continue // a feature's own kind: the feature tells of it
@@ -167,25 +157,12 @@ func (h *Host) applyEvents(events []peerEvent) {
 			by = h.tr("autodoc.notice.events.on_disk")
 		}
 		var notice string
+		h.nameEvent(e) // what it is now, the listing below says (workspacerename.go)
 		switch e.kind {
 		case "workspace.renamed":
-			if e.detail != "" {
-				h.renameWorkspaceRow(e.workspace, e.detail) // listed under its new name before the relisting
-			}
-			if e.workspace == h.ws && e.detail != "" {
-				h.ws = e.detail // the same root and index under its new name: nothing to reopen
-				h.showWhere("")
-				h.kbRenamed(e.workspace, e.detail)
-			}
-			h.workspaceRenamed(e.workspace, e.detail)
 			notice = h.trf("autodoc.notice.events.workspace_was_renamed", e.workspace, e.detail, by)
 			relist = true
 		case "workspace.removed":
-			// a removal logged before this window's own rename to that name, and heard of after it, is of
-			// the one that had the name before: that rename settled its files
-			if e.workspace == h.ws && h.wsTook[e.workspace] <= 0 {
-				h.keepDraftOnLeave()
-			}
 			notice = h.trf("autodoc.notice.events.workspace_was_removed", e.workspace, by)
 			relist = true
 		// the daemon's own: what its start sweep removed (docs/decisions/store.md#the-start-sweep)
@@ -228,26 +205,47 @@ func (h *Host) applyEvents(events []peerEvent) {
 	}
 }
 
-// keepDraftOnLeave is keepDraftsOf the workspace in use, about to go.
-func (h *Host) keepDraftOnLeave() { h.keepDraftsOf(h.ws) }
+// nameEvent takes note of an event that may give a workspace's name to another, and reports whether e is
+// one.
+func (h *Host) nameEvent(e peerEvent) bool {
+	switch e.kind {
+	case "workspace.renamed":
+		h.namesMayHaveMoved(e.workspace, e.detail)
+	case "workspace.removed", "workspace.added":
+		h.namesMayHaveMoved(e.workspace)
+	default:
+		return false
+	}
+	return true
+}
 
-// keepDraftsOf settles the buffers of the workspace ws, which is gone or about to go: a buffer
-// with unsaved text becomes an untitled draft (its path names a workspace that no longer exists),
-// and the others close. A buffer that becomes a draft is another page: another file's (file.gen),
-// so an answer still coming for the file it was is dropped. Outside files are in no workspace: they
-// stay as they are.
-func (h *Host) keepDraftsOf(ws string) {
-	kept := false
-	for _, b := range slices.Clone(h.buffers) {
-		if !b.file.open || b.file.outside() || b.file.ws != ws {
-			continue
+// keepDraftOnLeave is keepDrafts of the files of the workspace in use, about to go.
+func (h *Host) keepDraftOnLeave() {
+	var its []*openBuffer
+	for _, b := range h.buffers {
+		if b.file.open && !b.file.outside() && b.file.ws == h.ws {
+			its = append(its, b)
 		}
+	}
+	h.keepDrafts(its)
+}
+
+// keepDrafts settles the buffers its of a workspace that is gone or about to go: a buffer with unsaved
+// text becomes an untitled draft (its path names a workspace that no longer exists), and the others
+// close. A buffer that becomes a draft is another page: another file's (file.gen), so an answer still
+// coming for the file it was is dropped.
+func (h *Host) keepDrafts(its []*openBuffer) {
+	if len(its) == 0 {
+		return
+	}
+	kept := false
+	for _, b := range its {
 		if !b.file.dirty {
 			h.dropBuffer(b)
 			continue
 		}
 		h.unwatchFile(b) // a draft now: no file to follow
-		b.file.open, b.file.path, b.file.version = false, "", ""
+		b.file.open, b.file.wsUID, b.file.path, b.file.version = false, "", "", ""
 		b.file.dropBase()
 		b.file.disk, b.file.diskVersion, b.file.diskAsked = diskSame, "", ""
 		b.file.gen++

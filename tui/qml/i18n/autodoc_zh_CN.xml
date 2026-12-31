@@ -4329,6 +4329,10 @@ WHAT A KEY NEEDS
         <source>it was read again from disk meanwhile; save it again</source>
         <translation>期间已从磁盘重新读取：请重新保存</translation>
     </message>
+    <message id="autodoc.notice.files.its_workspace_changed_as_it_was_written">
+        <source>its workspace was renamed or removed as it was written; look whether the file is there, and name it again</source>
+        <translation>写入时其工作区被重命名或删除；请查看文件是否存在，然后重新命名</translation>
+    </message>
     <message id="autodoc.notice.files.kept_as_it_was_saved_while_it_was_read">
         <source>kept %1 as it was saved while it was read</source>
         <translation>%1 在读取时被保存，已按保存后的版本保留</translation>
@@ -4340,6 +4344,10 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.files.no_workspace_is_in_use_so_a_relative_path_names">
         <source>no workspace is in use, so a relative path names no file; give its full path</source>
         <translation>没有正在使用的工作区，相对路径无法指向任何文件：请给出完整路径</translation>
+    </message>
+    <message id="autodoc.notice.files.not_saved_its_workspace_changed">
+        <source>%1 is not saved: its workspace was renamed or removed as it was written. Save it again</source>
+        <translation>%1 未保存：写入时其工作区被重命名或删除。请重新保存</translation>
     </message>
     <message id="autodoc.notice.files.open">
         <source>open %1</source>

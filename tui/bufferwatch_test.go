@@ -27,7 +27,7 @@ func (*watcher) Name() string                         { return "test-buffers" }
 func (*watcher) State() map[string]any                { return nil }
 func (*watcher) Commands() map[string]feature.Command { return nil }
 
-func nameOf(b feature.Buffer) string {
+func fileNamed(b feature.Buffer) string {
 	switch {
 	case b.Ref != (feature.FileRef{}):
 		return b.Ref.WS + ":" + b.Ref.Path
@@ -42,7 +42,7 @@ func (w *watcher) hear(what string, b feature.Buffer, text []byte, v uint64) {
 		w.fault = fmt.Sprintf("%s of %d at %d, told %d before", what, b.N, v, w.at[b.N])
 	}
 	w.at[b.N] = v
-	w.heard = append(w.heard, fmt.Sprintf("%s %d %s %q", what, b.N, nameOf(b), text))
+	w.heard = append(w.heard, fmt.Sprintf("%s %d %s %q", what, b.N, fileNamed(b), text))
 	if w.on != nil {
 		w.on(what, b)
 	}
@@ -50,7 +50,7 @@ func (w *watcher) hear(what string, b feature.Buffer, text []byte, v uint64) {
 
 func (w *watcher) BufferOpened(b feature.Buffer, text []byte, v uint64) { w.hear("opened", b, text, v) }
 func (w *watcher) BufferRenamed(b, was feature.Buffer, text []byte, v uint64) {
-	w.hear("renamed from "+nameOf(was)+",", b, text, v)
+	w.hear("renamed from "+fileNamed(was)+",", b, text, v)
 }
 func (w *watcher) BufferChanged(b feature.Buffer, text []byte, v uint64) {
 	w.hear("changed", b, text, v)

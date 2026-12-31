@@ -125,6 +125,7 @@ func (m *Workspaces) warming(name string) []string {
 // served is one workspace as it runs: what the API sees, and how to stop it.
 type served struct {
 	id       int64
+	uid      string // the store's, read with its row: a list never answers without it for a moment
 	override string // the provider it uses instead of the daemon's, by name; "" for the daemon's
 	// root, include and exclude are as it was opened with; err is why it could not be opened
 	root string
@@ -263,7 +264,7 @@ func (m *Workspaces) OpenAll() error {
 	}
 	held := make(chan struct{})
 	for _, w := range ws {
-		s := m.serveHeld(w.ID, workspace.Spec{Name: w.Name, Root: w.Root, Include: w.Include, Exclude: w.Exclude}, held)
+		s := m.serveHeld(w.ID, deref(w.UID), workspace.Spec{Name: w.Name, Root: w.Root, Include: w.Include, Exclude: w.Exclude}, held)
 		m.mu.Lock()
 		m.served[w.Name] = s
 		m.mu.Unlock()
@@ -285,14 +286,16 @@ func pastDefault(exclude []string) bool {
 }
 
 // serve starts a stored workspace, or lists it with the error that kept it from starting.
-func (m *Workspaces) serve(id int64, c workspace.Spec) *served { return m.serveHeld(id, c, nil) }
+func (m *Workspaces) serve(id int64, uid string, c workspace.Spec) *served {
+	return m.serveHeld(id, uid, c, nil)
+}
 
 // serveHeld is serve, its indexer and follower held until held closes (start's).
-func (m *Workspaces) serveHeld(id int64, c workspace.Spec, held <-chan struct{}) *served {
-	s, err := m.start(id, c, held)
+func (m *Workspaces) serveHeld(id int64, uid string, c workspace.Spec, held <-chan struct{}) *served {
+	s, err := m.start(id, uid, c, held)
 	if err != nil {
 		logger.Warning(m.opts.Log, err, "workspace not served: "+c.Name)
-		s = &served{id: id, root: c.Root, include: c.Include, exclude: c.Exclude, err: err}
+		s = &served{id: id, uid: uid, root: c.Root, include: c.Include, exclude: c.Exclude, err: err}
 		s.view = &view{m: m, s: s, name: c.Name}
 	}
 	return s
@@ -305,7 +308,7 @@ var startFault func(name string) error
 // start opens a workspace's root and starts its indexer and follower. With held, they begin only
 // once it closes, so a start can make its workspace served before its first pass (OpenAll, Add); a
 // halt or stop before then ends them unstarted. nil: at once.
-func (m *Workspaces) start(id int64, c workspace.Spec, held <-chan struct{}) (*served, error) {
+func (m *Workspaces) start(id int64, uid string, c workspace.Spec, held <-chan struct{}) (*served, error) {
 	if startFault != nil {
 		if err := startFault(c.Name); err != nil {
 			return nil, err
@@ -397,7 +400,7 @@ func (m *Workspaces) start(id int64, c workspace.Spec, held <-chan struct{}) (*s
 		halt()
 		_ = ws.Close()
 	}
-	s := &served{id: id, override: override, root: c.Root, canon: canon, include: c.Include, exclude: c.Exclude,
+	s := &served{id: id, uid: uid, override: override, root: c.Root, canon: canon, include: c.Include, exclude: c.Exclude,
 		ix: ix, follower: f, schema: sh, text: text, sectionTokens: sectionTokens, policy: policy,
 		provider: rpc.ProviderChoice{Override: override, Err: errText(providerErr)},
 		ctx:      ctx, halt: halt, stop: stop, held: held}
@@ -552,7 +555,7 @@ func (m *Workspaces) SetEmbedding(p embed.Provider) {
 		if restartHook != nil {
 			restartHook(name)
 		}
-		next := m.serve(s.id, s.spec())
+		next := m.serve(s.id, s.uid, s.spec())
 		m.mu.Lock()
 		m.served[name] = next
 		delete(m.restarting, name)
@@ -621,10 +624,10 @@ func (m *Workspaces) restartWithPatterns(ctx context.Context, name string, old *
 		old.stop()
 	}
 	held := make(chan struct{})
-	next, err := m.start(old.id, candidate, held)
+	next, err := m.start(old.id, old.uid, candidate, held)
 	if err != nil {
 		rollbackErr := m.db.SetWorkspacePatterns(context.WithoutCancel(ctx), old.id, old.include, old.exclude)
-		restored := m.serve(old.id, workspace.Spec{Name: name, Root: old.root, Include: old.include, Exclude: old.exclude})
+		restored := m.serve(old.id, old.uid, workspace.Spec{Name: name, Root: old.root, Include: old.include, Exclude: old.exclude})
 		m.mu.Lock()
 		m.served[name] = restored
 		m.mu.Unlock()
@@ -762,7 +765,7 @@ func (m *Workspaces) Add(ctx context.Context, c workspace.Spec) (rpc.Workspace, 
 		return nil, err
 	}
 	held := make(chan struct{})
-	s, err := m.start(row.ID, c, held)
+	s, err := m.start(row.ID, deref(row.UID), c, held)
 	if err != nil {
 		// the root went away between the check and the start: undo the row
 		_ = m.db.RemoveWorkspace(context.WithoutCancel(ctx), row.ID)
@@ -846,7 +849,7 @@ func (m *Workspaces) Remove(ctx context.Context, name string) error {
 	err := m.db.RemoveWorkspace(ctx, s.id)
 	var back *served
 	if err != nil && !errors.Is(err, store.ErrNoWorkspace) {
-		back = m.serve(s.id, s.spec())
+		back = m.serve(s.id, s.uid, s.spec())
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

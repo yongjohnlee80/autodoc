@@ -261,11 +261,13 @@ func (h *Host) compare() {
 	snap := diskSnap{ws: b.file.ws, path: b.file.path, raw: b.file.raw}
 	do(h, func(ctx context.Context) diskRead { return readDisk(ctx, h, snap) }, func(r diskRead) {
 		switch {
-		case !tk.Current(), b.file.path != snap.path, b.file.ws != held.now():
-		case held.renamed(): // while it was read
-			if b == h.active {
-				h.compare()
-			}
+		case !tk.Current(), b.file.path != snap.path, b.file.ws != held.name():
+		case held.void():
+			held.again(func() {
+				if tk.Current() && b == h.active {
+					h.compare()
+				}
+			})
 		case r.missing:
 			h.markDisk(b, diskDeleted, "")
 		case r.err != nil:
