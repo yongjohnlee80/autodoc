@@ -3,8 +3,8 @@
 A session is the agents and terminals somebody works with, kept together. These are the decisions
 behind the process that holds one, so that it can go on when the window is closed or crashes.
 
-A window opens in a session unless it is told not to (On by default, at the end). Without one, agents and
-terminals belong to the window, and end with it.
+On Linux and Windows a window opens in a session unless it is told not to (On by default, at the end).
+Without one, agents and terminals belong to the window, and end with it.
 
 ## A session's terminals live in a process of their own
 
@@ -194,9 +194,11 @@ In the code: `tui/sessionlayout.go`
 
 ## On by default
 
-Decided 2026-12-31. A window opens in a session unless `[sessions] enabled = false` says otherwise. Until
-something runs, nothing of it is seen but its name in the status line. The flags `--new` and `--session` are
-for one start, whatever the setting is. Another program built on AutoDoc's window decides for itself.
+Decided 2026-12-31. On Linux and Windows a window opens in a session unless `[sessions] enabled = false`
+says otherwise. On macOS it does so only with `enabled = true`: nobody has tried sessions by hand there yet,
+and the default changes once somebody has. Until something runs, nothing of a session is seen but its name
+in the status line. The flags `--new` and `--session` are for one start, whatever the setting is. Another
+program built on AutoDoc's window decides for itself.
 
 - **An agent keeps its folder and its address from one session to the next.** The session's process claims a
   crew scope as a window does: the oldest one listed that is free, else a new one, which it lists. It keeps
@@ -204,3 +206,5 @@ for one start, whatever the setting is. Another program built on AutoDoc's windo
   at once have two. The id still names the session, and only that.
 - **A window that can't have a session goes on without one.** Its process is started before the window shows.
   When it can't be, the user is told why, once, and agents and terminals are the window's.
+  This is for the start only. When the process dies later, the next terminal or agent starts it again; while
+  that fails, the window can open none, and doesn't fall back to its own.

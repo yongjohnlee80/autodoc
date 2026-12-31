@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui"
@@ -59,7 +60,11 @@ func TestWhichSessionAWindowOpens(t *testing.T) {
 		}
 		seen[o.id] = true
 	}
-	for text, want := range map[string]string{"": tui.AskSession, "[sessions]\nenabled = true\n": tui.AskSession, "[sessions]\nenabled = false\n": "", "[sessions\n": ""} {
+	unset := "" // the system's default (config.Sessions.OnFor)
+	if (config.Sessions{}).On() {
+		unset = tui.AskSession
+	}
+	for text, want := range map[string]string{"": unset, "[sessions]\nenabled = true\n": tui.AskSession, "[sessions]\nenabled = false\n": "", "[sessions\n": ""} {
 		conf := filepath.Join(t.TempDir(), "config.toml")
 		if err := os.WriteFile(conf, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
