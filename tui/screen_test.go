@@ -2454,7 +2454,7 @@ func TestTheCursorFollowsAThemeSwitch(t *testing.T) {
 		return ok && c == tuicore.CellColor{Kind: tuicore.CellColorRGB, R: 0xff, G: 0xaf, B: 0x00}
 	})
 	r.h.p.Post(func() { r.h.useTheme("sepia") })
-	r.s.WaitFor(t, "sepia's cursor", func(string) bool {
+	r.waitWithin(t, "sepia's cursor", daemonWait, func() bool { // a theme's switch loads the whole layout anew
 		c, ok := r.s.Backend.CursorColor()
 		return ok && c == tuicore.CellColor{Kind: tuicore.CellColorRGB, R: 0xb5, G: 0x54, B: 0x1f}
 	})
