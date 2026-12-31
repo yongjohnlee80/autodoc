@@ -119,17 +119,9 @@ func newSessionList(h *Host) *sessionList {
 
 func sessionTime(at int64) string { return time.Unix(0, at).Format("2006-01-02 15:04") }
 
-// where heads the column that says where a session is: in a project's folder, or in a workspace.
-func (l *sessionList) where() string {
-	if l.h.product != nil && l.h.product.Project != nil {
-		return "PROJECT"
-	}
-	return "WORKSPACE"
-}
-
-// whereOf is what stands there for w.
+// whereOf is where w is: in a project's folder, or in a workspace.
 func (h *Host) whereOf(w store.WorkSession) string {
-	if h.product == nil || h.product.Project == nil || w.Folder == "" {
+	if !h.product.hasProjects() || w.Folder == "" {
 		return w.Workspace
 	}
 	return filepath.Base(w.Folder)
@@ -138,7 +130,7 @@ func (h *Host) whereOf(w store.WorkSession) string {
 func (*sessionList) Name() string { return "sessionList" }
 
 func (l *sessionList) State() map[string]any {
-	return map[string]any{"App.sessions": l.rows.Model(), "App.sessionsTitle": "", "App.sessionsWhere": l.where(), "App.sessionsDetail": "", "App.sessionsStatus": "", "App.sessionRenameText": ""}
+	return map[string]any{"App.sessions": l.rows.Model(), "App.sessionsTitle": "", "App.sessionsDetail": "", "App.sessionsStatus": "", "App.sessionRenameText": ""}
 }
 
 func (l *sessionList) Commands() map[string]feature.Command {

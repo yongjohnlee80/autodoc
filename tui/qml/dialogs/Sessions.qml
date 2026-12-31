@@ -18,7 +18,7 @@ Dialog {
             onActivated: App.sessionOpen(index)
             onCurrentIndexChanged: App.sessionShown(index)
             TableViewColumn { role: "name"; title: "SESSION"; width: 0 }
-            TableViewColumn { role: "workspace"; title: App.sessionsWhere; width: 18 }
+            TableViewColumn { role: "workspace"; title: "WORKSPACE"; width: 18 }
             TableViewColumn { role: "state"; title: "STATE"; width: 14 }
             TableViewColumn { role: "last"; title: "LAST WINDOW"; width: 17 }
         }
