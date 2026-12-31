@@ -259,7 +259,15 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := tui.RelaunchIn{Session: ids[0], Folder: root}
-	s = onScreenIn(t, other, next)
+	again := func() screen {
+		t.Helper()
+		s := onScreenIn(t, other, next)
+		s.shows("AutoCode dev") // About, over the window
+		s.keys(tuicore.KeyEvent{Code: 'q', Text: "q"})
+		s.lacks("AutoCode dev")
+		return s
+	}
+	s = again()
 	s.shows("greeter/", "bee.txt", "up-42")
 	s.end()
 
@@ -282,7 +290,7 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
-	s = onScreenIn(t, other, next)
+	s = again()
 	s.shows("open a project", root, "up-42")
 	s.end()
 	if out := cli("end", "the greeter"); !strings.Contains(out, "the greeter has ended") || len(running(t)) != 0 {
