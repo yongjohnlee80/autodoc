@@ -81,6 +81,7 @@ type AgentInstance struct {
 	// time a field it is made of changes: the start runs off the loop (StartAsync, and golib's own
 	// retry on Enter or i), so it reads it, never the instance, which the loop writes
 	launch atomic.Pointer[agentLaunch]
+	shown bool // its tab was shown as its start began (showLanded)
 }
 
 // agentLaunch is an agent tab's start as the loop last set it up (republishLaunch): the instance's
@@ -392,7 +393,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 			a.republishLaunch(instance)
 			a.registerCrew(panel, instance, p, ws, dir, token, prompts, stale)
 		})
-		a.c.Keep(a.selectInstance(instance)) // its tab, starting: where it lands, the user may have gone on (showLanded)
+		instance.shown = a.selectInstance(instance) == nil // its tab, starting: a failure is said when it lands
 		a.listAgents()
 		return instance, nil
 	}
@@ -713,14 +714,15 @@ func (a *Agents) start(panel feature.TerminalPanel, instance *AgentInstance, the
 // showStarted shows a started instance running and selected; failing to select it stops nothing.
 func (a *Agents) showStarted(instance *AgentInstance) error {
 	err := a.selectInstance(instance)
+	instance.shown = err == nil
 	a.listAgents()
 	return err
 }
 
-// showLanded is showStarted for a start that lands after its tab was shown: a user who went to another
-// tab meanwhile stays there.
+// showLanded is showStarted for a start that lands: a user who went from its tab to another meanwhile
+// stays there. A tab that could not be shown as it started is tried again.
 func (a *Agents) showLanded(instance *AgentInstance) error {
-	if panel, err := a.Runtime(); err == nil && panel.Active() != instance.tab {
+	if panel, err := a.Runtime(); err == nil && instance.shown && panel.Active() != instance.tab {
 		a.listAgents()
 		return nil
 	}
