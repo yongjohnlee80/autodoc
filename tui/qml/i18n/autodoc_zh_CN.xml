@@ -1559,6 +1559,10 @@
         <source>The workspace %1, where the session was, is gone. This is %2.</source>
         <translation>会话所在的工作区 %1 已不存在。这是 %2。</translation>
     </message>
+    <message id="autodoc.crew.session_none">
+        <source>This window has no session, so its agents and terminals end with it: %1</source>
+        <translation>此窗口没有会话，其代理和终端会随窗口结束：%1</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>此会话中有一个终端仍在运行。打开终端面板即可查看。</translation>

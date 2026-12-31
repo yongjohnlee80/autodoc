@@ -241,3 +241,19 @@ func TestEmptyLogsOfSessionsThatAreGone(t *testing.T) {
 		}
 	}
 }
+
+// TestAnEmptySessionLeavesNoFile when it ends: the daemon is told nothing of it.
+func TestAnEmptySessionLeavesNoFile(t *testing.T) {
+	d := newPlayed()
+	path := filepath.Join(t.TempDir(), "s1.events")
+	proc, _ := crew.ProcRef(os.Getpid())
+	s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, Journal: path})
+	w := s.window(false, nil)
+	s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
+	w.Tell(Facts{Name: "handbook, 31 Dec", Workspace: "handbook"})
+	w.End()
+	s.wait("the host's end", s.over)
+	if _, err := os.Stat(path); err == nil || len(d.kept()) != 0 {
+		t.Errorf("a file is left: %v; the daemon has %q", err == nil, d.kept())
+	}
+}

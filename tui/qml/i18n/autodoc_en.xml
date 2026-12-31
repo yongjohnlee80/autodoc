@@ -1503,6 +1503,10 @@
         <source>The workspace %1, where the session was, is gone. This is %2.</source>
         <translation>The workspace %1, where the session was, is gone. This is %2.</translation>
     </message>
+    <message id="autodoc.crew.session_none">
+        <source>This window has no session, so its agents and terminals end with it: %1</source>
+        <translation>This window has no session, so its agents and terminals end with it: %1</translation>
+    </message>
     <message id="autodoc.crew.session_one_terminal">
         <source>a terminal</source>
         <translation>a terminal</translation>

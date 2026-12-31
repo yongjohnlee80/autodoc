@@ -69,11 +69,27 @@ const (
 	MinKeepHandled     = 24 * time.Hour
 )
 
-// Sessions configures what is kept of work sessions (docs/decisions/sessions.md#what-is-kept-of-a-session).
+// Sessions configures work sessions (docs/decisions/sessions.md).
 type Sessions struct {
+	// Enabled is whether a window's agents and terminals live in a session, and can go on without it:
+	// when unset, true but on macOS (OnFor). false ends them with their window, unless --new or
+	// --session asks for one.
+	Enabled *bool `toml:"enabled"`
 	// KeepEvents is how long what happened in a session is kept once the session is over: 2160h (90
 	// days) when unset, at least 24h. The sessions themselves are kept for good.
 	KeepEvents Duration `toml:"keep_events"`
+}
+
+// On is Enabled, or its default on this system.
+func (s Sessions) On() bool { return s.OnFor(runtime.GOOS) }
+
+// OnFor is On for the system goos names: off by default on macOS, where nobody has tried sessions by
+// hand yet, and on elsewhere.
+func (s Sessions) OnFor(goos string) bool {
+	if s.Enabled != nil {
+		return *s.Enabled
+	}
+	return goos != "darwin"
 }
 
 // DefaultKeepEvents and MinKeepEvents are sessions.keep_events' default and its least.

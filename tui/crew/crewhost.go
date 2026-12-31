@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -156,7 +157,7 @@ func NewHost(c crewCore, env procenv.Env, agentDir string, hooks HostHooks) *Cre
 	b := make([]byte, 32)
 	_, _ = rand.Read(b) // crypto/rand: never fails on the platforms AutoDoc runs on
 	proc, _ := corecrew.ProcRef(os.Getpid())
-	h := &CrewHost{c: c, dir: filepath.Join(agents.AgentBase(env, agentDir), ".crew-scopes"), run: hex.EncodeToString(b), proc: proc,
+	h := &CrewHost{c: c, dir: scopesDir(agents.AgentBase(env, agentDir)), run: hex.EncodeToString(b), proc: proc,
 		sessions: map[string]agents.CrewSession{}, regs: map[string]*crewRegistration{}, pending: map[string]*crewRegistration{}, owed: map[string]crewOwedExit{},
 		deliverJob: hooks.DeliverJob, onClaim: hooks.OnClaim, onTodoFiles: hooks.OnTodoFiles}
 	h.todos = &todoFeed{h: h, dir: filepath.Join(agents.AgentBase(env, agentDir), ".crew-todos"), start: time.Now()}
@@ -315,10 +316,32 @@ func (h *CrewHost) claimOne(ctx context.Context, scope string) (int64, error) {
 	return feature.Num(m, "epoch"), nil
 }
 
-// listed is the scope ids in the folder, oldest first: a crashed window's scope comes back before a
-// newer one's.
-func (h *CrewHost) listed() []string {
-	entries, err := os.ReadDir(h.dir)
+// listed is ListedScopes of the window's folder.
+func (h *CrewHost) listed() []string { return listedIn(h.dir) }
+
+// scopesDir is where the scopes that windows and sessions claimed are listed, under the agents' folder.
+func scopesDir(agentBase string) string { return filepath.Join(agentBase, ".crew-scopes") }
+
+// ListedScopes are the scopes listed under agentBase (agents.AgentBase), the oldest first: a session's
+// process claims one of them, as a window does.
+func ListedScopes(agentBase string) []string { return listedIn(scopesDir(agentBase)) }
+
+// ListScope lists scope, so that a later window or session has it once it is free, with its agents'
+// folders. One that is listed keeps its age.
+func ListScope(agentBase, scope string) error {
+	dir := scopesDir(agentBase)
+	if slices.Contains(listedIn(dir), scope) {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return agents.WritePrivate(filepath.Join(dir, agents.CrewFileName(scope)), nil)
+}
+
+// listedIn is the scope ids in dir, oldest first: a crashed window's scope comes back before a newer one's.
+func listedIn(dir string) []string {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}

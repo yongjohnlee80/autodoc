@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -437,4 +438,27 @@ func optString(p []any, i int) string {
 		return s
 	}
 	return ""
+}
+
+// TestAScopeIsListedOnce, for whoever comes later, and keeps its place among them.
+func TestAScopeIsListedOnce(t *testing.T) {
+	base := t.TempDir()
+	if l := ListedScopes(base); len(l) != 0 {
+		t.Fatalf("listed at first: %v", l)
+	}
+	for i, scope := range []string{"autodoc:a", "autodoc:b"} {
+		if err := ListScope(base, scope); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(time.Duration(i-10) * time.Minute)
+		if err := os.Chtimes(filepath.Join(base, ".crew-scopes", agents.CrewFileName(scope)), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ListScope(base, "autodoc:a"); err != nil {
+		t.Fatal(err)
+	}
+	if l := ListedScopes(base); !slices.Equal(l, []string{"autodoc:a", "autodoc:b"}) {
+		t.Errorf("listed: %v", l)
+	}
 }
