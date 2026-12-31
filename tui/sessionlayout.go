@@ -80,9 +80,6 @@ func (h *Host) layOut() {
 		h.work.from.instead = false
 		h.notify(h.tr("autodoc.crew.session_instead"))
 	}
-	if h.folderGone != "" && h.product.project() == "" {
-		h.notify(h.trf("autodoc.crew.session_folder_gone", h.folderGone))
-	}
 	if h.workspaceGone != "" {
 		h.notify(h.trf("autodoc.crew.session_no_workspace", h.workspaceGone, h.ws))
 		h.workspaceGone = ""

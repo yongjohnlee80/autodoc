@@ -740,6 +740,9 @@ func (h *Host) attach(p *tuidecl.Program) error {
 		h.tellBuffers(nil)
 	})
 	p.Post(h.start)
+	if h.folderGone != "" {
+		p.Post(func() { h.notify(h.trf("autodoc.crew.session_folder_gone", h.folderGone)) }) // with a daemon or without
+	}
 	if h.work != nil && h.crewless() { // with a crew, the claim attaches once there is a daemon
 		p.Post(h.attachSession)
 	}
