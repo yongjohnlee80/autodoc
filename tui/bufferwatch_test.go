@@ -479,10 +479,11 @@ func TestAWorkspacesFateIsToldOnce(t *testing.T) {
 			onLoop(r, func() bool { places = nil; return true })
 			if here {
 				onLoop(r, func() bool {
+					sent := r.h.wsHeld("ka")
 					if _, err := other.Call(context.Background(), "workspace.rename", "ka", "ka2"); err != nil {
 						t.Error(err)
 					}
-					r.h.saved("ka", map[string]any{"name": "ka2"})
+					r.h.saved(sent, map[string]any{"name": "ka2"})
 					return true
 				})
 			} else {
