@@ -235,7 +235,7 @@ func TestAPartialKBTypeFollowsARename(t *testing.T) {
 		}
 	})
 	r := runTUI(t, sess, Options{})
-	r.s.WaitFor(t, "the workspaces", func(string) bool { return len(r.listed()) > 0 })
+	r.waitWithin(t, "the workspaces", daemonWait, func() bool { return len(r.listed()) > 0 })
 	r.h.kbStage = stagedAs(t, testKBType(t, 0))
 	root := t.TempDir()
 	if err := os.Symlink(t.TempDir(), filepath.Join(root, "permanent")); err != nil {
@@ -246,18 +246,21 @@ func TestAPartialKBTypeFollowsARename(t *testing.T) {
 	r.saveForm(func(f *settingsForm) { f.name, f.root = "zk", root })
 	r.s.WaitForText(t, "workspace settings · zz")
 	r.s.WaitForText(t, "stopped part way")
-	if strings.Contains(r.s.String(), "zk") {
-		t.Errorf("the dialog still has the name it was added under:\n%s", r.s.String())
+	says := func(source string) string {
+		return onLoop(r, func() string { v, _ := r.h.p.Tree().Source(source); return v.Raw })
+	}
+	if name, help := says("App.settingsName"), says("App.settingsHelp"); name != "zz" || strings.Contains(help, "zk") {
+		t.Errorf("the dialog has the name %q, and says %q; want zz", name, help)
 	}
 	if err := os.Remove(filepath.Join(root, "permanent")); err != nil {
 		t.Fatal(err)
 	}
 	r.saveForm(func(*settingsForm) {})
-	r.s.WaitFor(t, "the type finished", func(string) bool {
+	r.waitWithin(t, "the type finished", daemonWait, func() bool {
 		_, err := os.Stat(filepath.Join(root, "permanent", "ABOUT.md"))
 		return err == nil
 	})
-	r.s.WaitFor(t, "the resume dropped", func(string) bool { return onLoop(r, func() bool { return r.h.kbResume == nil }) })
+	r.waitWithin(t, "the resume dropped", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.kbResume == nil }) })
 	ws, err := d.db.Workspaces(context.Background())
 	if err != nil || !slices.ContainsFunc(ws, func(w store.WorkspaceInfo) bool { return w.Name == "zz" }) {
 		t.Errorf("the stored workspaces are %+v (%v), want zz among them, as it was renamed", ws, err)
