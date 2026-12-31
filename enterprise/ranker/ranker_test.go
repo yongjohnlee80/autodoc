@@ -133,6 +133,10 @@ func TestADownRankerIsAskedNothingAndProbedBackUp(t *testing.T) {
 	down.Store(false)
 	waitState(t, r, Up)
 	got := log.text()
+	// the state changes before its line is written
+	for end := time.Now().Add(10 * time.Second); strings.Count(got, "is up") < 2 && time.Now().Before(end); got = log.text() {
+		time.Sleep(time.Millisecond)
+	}
 	if strings.Contains(got, "QUERY-MARKER") || strings.Contains(got, "TEXT-MARKER") {
 		t.Errorf("the log holds a query or a text:\n%s", got)
 	}
