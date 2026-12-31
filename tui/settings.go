@@ -896,23 +896,6 @@ func (h *Host) settingsTabNow() int { return h.settingsTab }
 
 func (h *Host) settingsTabMoved(i int) { h.settingsTab = i }
 
-// renamedHere takes the rename of the workspace name to to that this window has just made, at once and
-// before the relisting answers: a Delete… or Edit… asked for meanwhile acts on the workspace as it is now
-// named, and wsRefOf finds its root under the new name (an agent's switch, agentswitch.go). A name is one
-// workspace's, so another listed by to is gone, heard of or not.
-func (h *Host) renamedHere(name, to string) {
-	if h.rootOf(name) == "" {
-		return // a listing said so first: to is its own row
-	}
-	list := slices.DeleteFunc(slices.Clone(h.workspaces.All()), func(w wsInfo) bool { return w.name == to && name != to })
-	for i := range list {
-		if list[i].name == name {
-			list[i].name = to
-		}
-	}
-	h.takeWorkspaces(list)
-}
-
 // saved follows a configure: the workspace in use keeps being used under a new name, a new schema
 // checks the open file when it is that file's own workspace's, and the manager and the explorer
 // are listed again.
@@ -920,15 +903,15 @@ func (h *Host) saved(name string, c map[string]any) {
 	to := name
 	if n, ok := c["name"].(string); ok {
 		to = n
-		here := h.ws == name
-		h.renamedHere(name, to)
-		if here && h.ws == name && to != name { // known by its name alone: nothing else follows it
-			h.ws = to
-			h.showWhere("")
-			h.kbRenamed(name, to)
-		}
-		if here && h.remember != nil {
-			h.remember(to)
+		if to != name {
+			// The listing below says what became of both names. This answer cannot: the daemon let the name
+			// go because the workspace that had it was removed or renamed, and more may have changed since.
+			h.namesMayHaveMoved(name, to)
+			if h.ws == name && h.wsUID == "" { // known by its name alone: no listing says it is the same
+				h.ws = to
+				h.showWhere("")
+				h.kbRenamed(name, to)
+			}
 		}
 	}
 	h.notify(h.trf("autodoc.notice.settings.saved", to, changed(core{h}, c)))

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -565,7 +566,7 @@ func TestANameLeadsToTheWorkspaceThatHadIt(t *testing.T) {
 			void  bool
 			there bool
 		}{"held, and back again": {early, true, true}, "held on the other b": {late, true, true}, "held since": {since, true, true}, "held, its name another's since": {taken, true, true},
-			"held, and gone": {gone, true, false}, "held, and the log told of its name": {told, true, true}, "held after it": {h.wsHeld("a"), false, true}, "in no workspace": {h.wsHeld(""), false, true}} {
+			"held, and gone": {gone, true, false}, "held, and the log told of its name": {told, true, true}, "held before a listing said what the names are": {h.wsHeld("a"), true, true}, "in no workspace": {h.wsHeld(""), false, true}} {
 			if _, there := c.w.now(); c.w.void() != c.void || there != c.there {
 				t.Errorf("%s: void %v, want %v; there %v, want %v", what, c.w.void(), c.void, there, c.there)
 			}
@@ -578,6 +579,9 @@ func TestANameLeadsToTheWorkspaceThatHadIt(t *testing.T) {
 		listed("1", "a", "2", "e")
 		if told.again(func() { asked++ }); asked != 2 {
 			t.Errorf("asked %d times, want 2", asked)
+		}
+		if h.wsHeld("a").void() {
+			t.Error("void, and held after the listing")
 		}
 		check("z, never renamed", h.wsNow("z"), "z")
 		check("no workspace", h.wsHeld("").name(), "")
@@ -959,4 +963,156 @@ func TestAWorkspaceDeletedHereLeavesNoFiles(t *testing.T) {
 	if got := r.opened(); len(got) != 1 || got[0] != "kd:d.md d\n" {
 		t.Errorf("open are %q", got)
 	}
+}
+
+// TestNoWordOfAWorkspaceSettlesNothing: another client renames ka to kb and gives the name ka to another
+// workspace, with files at the same paths, and the listing that is to say so fails. That is no word of any
+// workspace: what is open stays, unsaved as it was, and a file asked for by the name ka is not shown, since
+// the other one answers. Once a listing says what the names are, it is kb's file. A workspace that is listed
+// and not ready is there too.
+func TestNoWordOfAWorkspaceSettlesNothing(t *testing.T) {
+	t.Parallel()
+	mine, theirs := fileDir(t, "a.md", "mine a\n", "b.md", "mine b\n"), fileDir(t, "a.md", "theirs a\n", "b.md", "theirs b\n")
+	d := startManaged(t, map[string]string{"ka": mine})
+	sess := NewSession(d.sock, nil)
+	var fails atomic.Bool
+	var listed, read atomic.Int64
+	sess.SetCallError(func(method string) error {
+		if method == "workspace.list" && fails.Load() {
+			listed.Add(1)
+			return errors.New("not now")
+		}
+		return nil
+	})
+	sess.SetAfterCall(func(method string) {
+		if method == "doc.read" {
+			read.Add(1)
+		}
+	})
+	r := runTUI(t, sess, Options{Workspace: "ka"})
+	r.waitWithin(t, "ka entered", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.ws == "ka" && r.h.wsListing == 0 && len(r.h.files.Paths) > 0 })
+	})
+	r.openWith(t, "ka", "a.md", "1")
+	fails.Store(true)
+	other := anotherClient(t, d.sock)
+	for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", theirs}} {
+		if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.waitWithin(t, "the listing failed", daemonWait, func() bool { return listed.Load() > 0 })
+	was := read.Load()
+	onLoop(r, func() bool { core{r.h}.OpenRef("ka", "b.md"); return true })
+	r.waitWithin(t, "b.md read, and listed again in vain", daemonWait, func() bool {
+		return read.Load() > was && listed.Load() > 2 && onLoop(r, func() bool { return len(r.h.wsWaits) > 0 })
+	})
+	if got := r.opened(); !slices.Equal(got, []string{"ka:a.md 1mine a\n"}) {
+		t.Errorf("with no listing, open are %q", got)
+	}
+	if n := r.said("not now"); n != 1 {
+		t.Errorf("the listing's failure was told of %d times, want once", n)
+	}
+	fails.Store(false)
+	r.waitWithin(t, "both files", daemonWait, func() bool {
+		return slices.Equal(r.opened(), []string{"kb:a.md 1mine a\n", "kb:b.md mine b\n"})
+	})
+	onLoop(r, func() bool {
+		list := slices.Clone(r.h.workspaces.All())
+		for i := range list {
+			list[i].state = "error"
+		}
+		r.h.takeWorkspaces(list)
+		return true
+	})
+	if got := r.opened(); len(got) != 2 {
+		t.Errorf("listed, and not ready: open are %q", got)
+	}
+}
+
+// TestALateAnswerIsNoWordOfTheNamesNow: this window renames ka to kb, and deletes kd, and before the answers
+// reach it others have taken both names, which a listing has told it. The answers come then: the files of
+// each workspace stay as they are, the new ones' too.
+func TestALateAnswerIsNoWordOfTheNamesNow(t *testing.T) {
+	t.Parallel()
+	mine, next := fileDir(t, "a.md", "mine a\n"), fileDir(t, "a.md", "next a\n")
+	d := startManaged(t, map[string]string{"ka": mine, "kd": fileDir(t, "d.md", "d\n")})
+	g, back := &held{}, make(chan struct{}, 4)
+	sess := NewSession(d.sock, nil)
+	sess.SetAfterCall(func(method string) {
+		if method == "workspace.remove" {
+			back <- struct{}{}
+			g.wait(method, nil)
+		}
+	})
+	r := runTUI(t, sess, Options{Workspace: "ka"})
+	r.waitWithin(t, "both listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("kd") != "" && r.h.wsListing == 0 })
+	})
+	r.openWith(t, "ka", "a.md", "1")
+	other := anotherClient(t, d.sock)
+	do := func(s *Session, params ...any) {
+		t.Helper()
+		if _, err := s.Call(context.Background(), params[0].(string), params[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.shut("workspace.remove")
+	onLoop(r, func() bool { r.h.removeWorkspaceConfirmed("kd"); return true })
+	select {
+	case <-back:
+	case <-time.After(daemonWait):
+		t.Fatal("nothing was deleted")
+	}
+	do(sess, "workspace.rename", "ka", "kb")
+	do(other, "workspace.add", "ka", next)
+	do(other, "workspace.add", "kd", fileDir(t, "d.md", "new d\n"))
+	r.lists(t)
+	r.openWith(t, "ka", "a.md", "2")
+	r.openWith(t, "kd", "d.md", "3")
+	want := []string{"ka:a.md 2next a\n", "kb:a.md 1mine a\n", "kd:d.md 3new d\n"}
+	settled := func(when string) {
+		t.Helper()
+		r.waitWithin(t, "settled, "+when, daemonWait, func() bool { return onLoop(r, func() bool { return !r.h.wsUnsettled && r.h.wsListing == 0 }) })
+		if got := r.opened(); !slices.Equal(got, want) {
+			t.Errorf("%s: open are %q, want %q", when, got, want)
+		}
+	}
+	settled("before the answers")
+	onLoop(r, func() bool { r.h.saved("ka", map[string]any{"name": "kb"}); return true })
+	settled("the rename's answer")
+	g.open("workspace.remove")
+	r.waitNoticed(t, "deleted workspace kd")
+	settled("the removal's answer")
+	if ws := onLoop(r, func() string { return r.h.ws }); ws != "kd" {
+		t.Errorf("the window is in %q, want kd, the new one", ws)
+	}
+}
+
+// TestADeletionIsOfTheOneAskedAbout: while the window asks whether to delete ka, ka is renamed and another
+// takes its name. Yes deletes the one that was asked about.
+func TestADeletionIsOfTheOneAskedAbout(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "a\n"), "kd": fileDir(t, "d.md", "d\n")})
+	r := runTUI(t, NewSession(d.sock, nil), Options{Workspace: "kd"})
+	r.waitWithin(t, "both listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.entered && r.h.rootOf("ka") != "" && r.h.wsListing == 0 })
+	})
+	onLoop(r, func() bool { r.h.startRemoveWorkspace(0); return true })
+	r.s.WaitForText(t, "ka")
+	other := anotherClient(t, d.sock)
+	next := fileDir(t, "a.md", "next\n")
+	for _, c := range [][]any{{"workspace.rename", "ka", "kb"}, {"workspace.add", "ka", next}} {
+		if _, err := other.Call(context.Background(), c[0].(string), c[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.waitWithin(t, "the names listed", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.rootOf("kb") != "" && r.h.rootOf("ka") == next })
+	})
+	r.keys(t, key('y'))
+	r.waitNoticed(t, "deleted workspace kb")
+	r.waitWithin(t, "kb gone", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.rootOf("kb") == "" && r.h.rootOf("ka") == next })
+	})
 }
