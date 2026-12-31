@@ -40,9 +40,14 @@ func (h *Host) showMarks() {
 // SetMarks sets owner's marks on buffer b.N, when it is still b, and its text the one version counts.
 func (c core) SetMarks(owner string, b feature.Buffer, version uint64, m feature.Marks) bool {
 	open := c.h.bufferNumbered(b.N)
-	if open == nil || !sameBuffer(b, c.h.bufferAs(open)) {
+	if open == nil {
 		return false
 	}
+	now := c.h.bufferAs(open)
+	if !sameBuffer(b, now) {
+		return false
+	}
+	c.h.dropOldMarks() // another feature's, set for what the buffer was before
 	at := func(p feature.Pos) editor.Place { return editor.Place{Line: p.Line, Byte: p.Col} }
 	var out editor.Marks
 	for _, g := range m.Gutter {
@@ -57,7 +62,7 @@ func (c core) SetMarks(owner string, b feature.Buffer, version uint64, m feature
 	if !open.buf.SetMarks(owner, version, out) {
 		return false
 	}
-	open.marked = &b
+	open.marked = &now // not b, whose path may not have been known: a later change of it must be seen
 	return true
 }
 
@@ -70,10 +75,16 @@ func sameBuffer(was, now feature.Buffer) bool {
 	return was == now
 }
 
-// dropOldMarks clears the marks of each buffer that is another file or kind than they were set for.
+// dropOldMarks clears the marks of each buffer that is another file or kind than they were set for. One
+// whose path has become known is known by it from here on.
 func (h *Host) dropOldMarks() {
 	for _, b := range h.buffers {
-		if b.marked != nil && !sameBuffer(*b.marked, h.bufferAs(b)) {
+		if b.marked == nil {
+			continue
+		}
+		if now := h.bufferAs(b); sameBuffer(*b.marked, now) {
+			b.marked = &now
+		} else {
 			b.buf.ClearMarks()
 			b.marked = nil
 		}

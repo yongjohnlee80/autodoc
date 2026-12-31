@@ -107,6 +107,68 @@ func TestMarksAreOfTheBufferTheyWereMadeFor(t *testing.T) {
 	}
 }
 
+// TestMarksGoWithTheFolderTheyWereMadeIn: a workspace whose folder is another gives its files other paths, and
+// their marks go. That holds for marks made before the path was known, set before it was or after. And marks
+// set for the new path never stand beside another feature's for the old one.
+func TestMarksGoWithTheFolderTheyWereMadeIn(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{"ka": fileDir(t, "a.md", "abc\n")})
+	r, _ := watched(t, NewSession(d.sock, nil))
+	openIn(r, "ka", "a.md")
+	r.waitWithin(t, "a.md", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.file.open && r.h.file.path == "a.md" && r.h.wsListing == 0 })
+	})
+	n := onLoop(r, func() int { return r.h.active.n })
+	other := feature.Marks{Gutter: []feature.GutterMark{{Line: 0, Sign: "W", Role: feature.RoleWarning}}}
+	// on the loop: the workspaces listed with ka in root, and the marks there are then
+	in := func(root string, tell bool) {
+		list := append([]wsInfo(nil), r.h.workspaces.All()...)
+		for i := range list {
+			list[i].root = root
+		}
+		if tell {
+			r.h.showWorkspaceRows(list)
+		} else {
+			r.h.workspaces.Reset(list)
+		}
+	}
+	set := func(owner string, b feature.Buffer, m feature.Marks) bool {
+		return core{r.h}.SetMarks(owner, b, r.h.active.buf.Changes(), m)
+	}
+	one, two := t.TempDir(), t.TempDir()
+	for what, step := range map[string]func() bool{
+		"set when the path was known": func() bool {
+			in("", true)
+			b := r.h.bufferAs(r.h.active)
+			in(one, true)
+			return b.Abs == "" && set("test", b, someMarks)
+		},
+		"set before the path was known": func() bool {
+			in("", true)
+			b := r.h.bufferAs(r.h.active)
+			ok := b.Abs == "" && set("test", b, someMarks)
+			in(one, true)
+			return ok
+		},
+	} {
+		if !onLoop(r, step) || marksOf(r, n) != allMarks {
+			t.Errorf("%s: %q", what, marksOf(r, n))
+		}
+		onLoop(r, func() bool { in(two, true); return true })
+		if got := marksOf(r, n); got != "" {
+			t.Errorf("%s, and the folder another since: the file has the marks %q", what, got)
+		}
+	}
+	if !onLoop(r, func() bool {
+		in(one, true)
+		ok := set("test", r.h.bufferAs(r.h.active), someMarks)
+		in(two, false) // not told of yet
+		return ok && set("another", r.h.bufferAs(r.h.active), other)
+	}) || marksOf(r, n) != "sign warning" {
+		t.Errorf("two features' marks, the first's for the old folder: %q", marksOf(r, n))
+	}
+}
+
 // TestADraftsMarksGoWhenItIsAFile: saved under a name, it is another file, though its text is not read again:
 // it was typed in as it was written.
 func TestADraftsMarksGoWhenItIsAFile(t *testing.T) {
