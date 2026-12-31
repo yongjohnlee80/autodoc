@@ -628,6 +628,71 @@ func TestARunThatEndsWithNoWordKeepsTheSession(t *testing.T) {
 	w.End()
 }
 
+// TestAWindowWithoutACrewHasItsSession: another program's window attaches as it starts, with no daemon there;
+// again when the session's process is gone; and once another window that has the session has left.
+func TestAWindowWithoutACrewHasItsSession(t *testing.T) {
+	dir, err := os.MkdirTemp("", "ws") // short: a socket's path is
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.MkdirAll(sessionhost.Folder(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	fails := 1 // the first start fails
+	var hosts sync.WaitGroup
+	defer hosts.Wait()
+	start := func(_ context.Context, id string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if fails > 0 {
+			fails--
+			return errors.New("no room for a process")
+		}
+		ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), id+".sock"), nil)
+		if err != nil {
+			return err
+		}
+		h := sessionhost.New(sessionhost.Options{Session: id, Product: agents.HostProduct, Lonely: 200 * time.Millisecond})
+		hosts.Add(1)
+		go func() { defer hosts.Done(); _ = h.Serve(ln) }()
+		return nil
+	}
+	window := func(work *workSession) *running {
+		p := standInProduct(t)
+		nobody := NewSession(filepath.Join(t.TempDir(), "nobody.sock"), nil)
+		opt := productOptions(Options{work: work, seams: seamsFor(t)}, p)
+		h := newHost(nobody.As(p.Name).NoOlder(), opt)
+		h.attachEvery = 50 * time.Millisecond
+		s := decltest.RunWith(t, 100, 30, h.attach, h.options(opt)...)
+		t.Cleanup(h.cancel)
+		return &running{h: h, s: s}
+	}
+	has := func(w *workSession) func() bool { return func() bool { x, _ := w.now(); return x != nil } }
+	work := &workSession{id: "first", fresh: true, stateDir: dir, start: start}
+	r := window(work)
+	r.waitWithin(t, "attached, at the second try and with no daemon", daemonWait, has(work))
+	r.waitWithin(t, "the failure said", daemonWait, func() bool { return r.said("no room for a process") == 1 })
+	was := work.ID()
+	if err := sessionhost.End(context.Background(), dir, was); err != nil {
+		t.Fatal(err)
+	}
+	r.waitWithin(t, "attached to a new process", daemonWait, func() bool { return work.ID() != was && has(work)() })
+
+	other := &workSession{id: work.ID(), stateDir: dir, start: start}
+	r2 := window(other)
+	r2.s.WaitForText(t, "Take this session over?")
+	if has(other)() {
+		t.Error("it was taken unasked")
+	}
+	onLoop(r, func() bool { work.leave(); return true })
+	r2.waitWithin(t, "the session, once the first window left it", daemonWait, has(other))
+	if x, _ := other.now(); x != nil {
+		x.End()
+	}
+}
+
 // TestAWindowWhoseSessionCantBegin is told so before it shows, and one whose session runs starts none.
 func TestAWindowWhoseSessionCantBegin(t *testing.T) {
 	no := errors.New("no process can be started here")
