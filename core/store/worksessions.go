@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -32,7 +33,7 @@ const (
 
 // The bounds of what is kept. A text past its bound is refused, never cut.
 const (
-	MaxWorkText   = 512       // bytes: an id, a name, a folder's name aside
+	MaxWorkText   = 512       // bytes: an id, a name (but for its number, freeWorkName), a folder's name aside
 	MaxWorkFolder = 4096      // bytes: a path
 	MaxWorkLayout = 256 << 10 // bytes
 	MaxWorkEvents = 500       // events in one report
@@ -64,6 +65,9 @@ func (s *Store) ReportWorkSession(ctx context.Context, w WorkSession, events []W
 			row = w
 			row.State, row.Ended, row.Why, row.Layout, row.LastEvent = WorkLive, nil, "", "", 0
 			row.LastAttached = max(w.LastAttached, w.Created)
+			if row.Name, err = freeWorkName(tx, w.Product, w.Name); err != nil {
+				return err
+			}
 		case err != nil:
 			return err
 		case row.Product != w.Product, row.Created != w.Created: // an id that is used again is another session's
@@ -194,6 +198,21 @@ func (s *Store) PruneWorkEvents(ctx context.Context, before int64) error {
 		}
 		return q.Delete()
 	})
+}
+
+// freeWorkName is name, or, when a session of product's has it, name with the next number that none has:
+// two made in one minute are told apart, by the user and by autodoc session.
+func freeWorkName(tx *Tx, product, name string) (string, error) {
+	for n := 1; ; n++ {
+		free := name
+		if n > 1 {
+			free = fmt.Sprintf("%s (%d)", name, n)
+		}
+		rows, err := tx.t.works.On(tx.tx).With(WorkProduct, product).With(WorkName, free).Limit(1).Select(WorkID)
+		if err != nil || len(rows) == 0 {
+			return free, err
+		}
+	}
 }
 
 func workOf(tx *Tx, id string) (WorkSession, error) {

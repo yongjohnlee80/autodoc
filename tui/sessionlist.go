@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/store"
+	"github.com/yongjohnlee80/autodoc/core/worksession"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -54,6 +55,9 @@ func ReadNext(s string) RelaunchIn {
 
 func (RelaunchIn) Error() string        { return ErrRelaunch.Error() }
 func (RelaunchIn) Is(target error) bool { return target == ErrRelaunch }
+
+// renameWait is how long a rename waits for the daemon to know a session that was empty until then.
+const renameWait = 5 * time.Second
 
 // historyShown is how many of a session's events the list shows, the latest.
 const historyShown = 8
@@ -202,6 +206,15 @@ func (h *Host) sessionsKnown(ctx context.Context) ([]store.WorkSession, error) {
 	return out, nil
 }
 
+// ownRow is this window's session, which the daemon isn't told of while it is empty; nil for none.
+func (h *Host) ownRow() *store.WorkSession {
+	if h.work == nil || !h.ownSession(h.work.ID()) {
+		return nil
+	}
+	return &store.WorkSession{ID: h.work.ID(), Product: agents.HostProduct, Name: h.sessionName, Workspace: h.ws, WorkspaceUID: h.wsUID,
+		State: store.WorkLive, LastAttached: time.Now().UnixNano()}
+}
+
 func (l *sessionList) load() {
 	l.seq++
 	seq := l.seq
@@ -217,6 +230,8 @@ func (l *sessionList) load() {
 		}
 		if l.start {
 			a.Value = l.offered(a.Value)
+		} else if own := l.h.ownRow(); own != nil && !slices.ContainsFunc(a.Value, func(w store.WorkSession) bool { return w.ID == own.ID }) {
+			a.Value = append([]store.WorkSession{*own}, a.Value...)
 		}
 		l.rows.Reset(a.Value)
 		status := ""
@@ -337,8 +352,16 @@ func (l *sessionList) named(name string) {
 		return
 	}
 	l.naming = ""
+	if l.h.ownSession(id) {
+		l.h.useSession() // a name is worth keeping
+	}
 	do(l.h, func(ctx context.Context) feature.AnswerOf[string] {
 		_, err := l.h.session.Call(ctx, "session.rename", id, name)
+		for end := time.Now().Add(renameWait); feature.Code(err) == worksession.CodeNoSession && time.Now().Before(end); {
+			// NOTE: can't announce: the session's process tells the daemon of it, and this window hears nothing
+			<-time.After(100 * time.Millisecond)
+			_, err = l.h.session.Call(ctx, "session.rename", id, name)
+		}
 		return feature.Answered(name, err)
 	}, func(a feature.AnswerOf[string]) {
 		if a.Err() != nil {

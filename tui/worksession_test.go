@@ -455,8 +455,13 @@ func TestASessionStartedAgainIsAnother(t *testing.T) {
 		}
 		return out
 	}
-	r.waitWithin(t, "the first in the store", daemonWait, func() bool { return len(states()) == 1 })
+	r.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := heldScope(r); return ok })
+	time.Sleep(200 * time.Millisecond)
+	if n := len(states()); n != 0 {
+		t.Errorf("an empty session is in the store")
+	}
 	onLoop(r, func() bool { r.h.layoutEvery = 20 * time.Millisecond; r.h.openPath("a.md"); return true })
+	r.waitWithin(t, "the first in the store", agentStartWait, func() bool { return len(states()) == 1 })
 	laid := func(id string) bool {
 		w, _, err := db.WorkSession(context.Background(), id)
 		return err == nil && strings.Contains(w.Layout, "a.md")
