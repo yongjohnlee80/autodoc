@@ -72,6 +72,7 @@ func (h *Host) crewIs(c Crew) {
 	if c.State == CrewLost { // for good
 		h.dropJobs()
 	}
+	h.log.scoped(c.Scope)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.at != nil {

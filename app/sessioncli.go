@@ -14,7 +14,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/core/store"
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
@@ -143,8 +142,8 @@ func (f sessionFlags) open(ctx context.Context, configPath, workspace string) (o
 
 // sessionsOn is [sessions] enabled. A config that can't be read is the window's to say.
 func sessionsOn(configPath string) bool {
-	c, err := config.Load(configPath)
-	return err == nil && c.Sessions.On()
+	e, err := endpoint.Load(configPath) // which knows the default file's path
+	return err == nil && e.Config.Sessions.On()
 }
 
 // nextWait is how long a relaunch waits for the daemon to say which workspace the session is in.

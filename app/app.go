@@ -196,7 +196,7 @@ func run(ctx context.Context, args []string, o Options, stdout, stderr io.Writer
 	serves := fs.Int64("serves", 0, "--print-daemon --restart: stop nothing unless this build serves this protocol; exit 3, with nothing stopped, when it does not")
 	session := fs.String("session-host", "", "hold the terminals of the session with this id, for the windows that attach to it: AutoDoc starts it itself")
 	sessionProduct := fs.String("session-product", "autodoc", "--session-host: the product whose windows may attach")
-	sessionScope := fs.String("session-scope", "", "--session-host: the crew scope that the session keeps; none without it")
+	sessionScope := fs.String("session-scope", "", "--session-host: the crew scope that the session keeps; without it, and with --session-agents, one that is listed there and free, or a new one")
 	sessionAgents := fs.String("session-agents", "", "--session-host: the folder of the agents' folders; with it, the session serves its agents while no window is there")
 	standby := fs.Int64("standby", 0, "--serve: for a restart. Exit 3 unless this build serves this protocol; else print ready and wait, serving nothing, until stdin says serve")
 	fs.Bool("check-workspaces", false, "report every workspace whose root holds AutoDoc's own config, state or data folder, or lies inside one, as the daemon serving the store lists them; JSON out, exit 1 when one does, 2 when no daemon serves the store")

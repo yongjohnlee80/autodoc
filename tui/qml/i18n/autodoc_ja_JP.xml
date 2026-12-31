@@ -1559,6 +1559,10 @@
         <source>The workspace %1, where the session was, is gone. This is %2.</source>
         <translation>セッションがあったワークスペース %1 はもうありません。これは %2 です。</translation>
     </message>
+    <message id="autodoc.crew.session_none">
+        <source>This window has no session, so its agents and terminals end with it: %1</source>
+        <translation>このウィンドウにはセッションがないため、エージェントとターミナルはウィンドウとともに終了します: %1</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>このセッションでは 1 個のターミナルが動き続けています。ターミナルパネルを開くと表示されます。</translation>

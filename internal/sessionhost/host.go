@@ -27,6 +27,10 @@ type Options struct {
 	// Daemon, when not nil, is the daemon in which the session keeps the crew scope Scope, as Proc.
 	Daemon      Daemon
 	Scope, Proc string
+	// With no Scope, Scopes are those that may be free, the oldest first: the session has the first that is,
+	// else a new one, and Claimed is told which.
+	Scopes  func() []string
+	Claimed func(scope string)
 	// Journal is the file that what happens is kept in until the daemon has it; "" keeps none.
 	Journal string
 	// Alone, when not nil, serves the session's agents while no window is there: it is run then, and
@@ -106,6 +110,7 @@ func New(o Options) *Host {
 	h := &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{}), moved: make(chan struct{})}
 	if o.Daemon != nil {
 		h.crew = newKeeper(o.Daemon, o.Scope, rand.Text(), o.Proc, h.crewIs)
+		h.crew.pick, h.crew.picked = o.Scopes, o.Claimed
 		h.log = newJournal(o.Journal, record{ID: o.Session, Product: o.Product, Scope: o.Scope, Proc: o.Proc, Created: time.Now().UnixNano()})
 		h.log.wake, h.crew.journal = h.crew.poke, h.log
 		h.log.add("made", "", "")

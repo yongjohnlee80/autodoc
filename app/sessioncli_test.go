@@ -67,6 +67,18 @@ func TestWhichSessionAWindowOpens(t *testing.T) {
 		if o, err := (sessionFlags{}).open(t.Context(), conf, "notes"); err != nil || o != (opening{id: want, workspace: "notes"}) {
 			t.Errorf("neither, with the config %q: %+v, %v", text, o, err)
 		}
+		// the same file, in its default place and named by nothing
+		home := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", home)
+		if err := os.MkdirAll(filepath.Join(home, "autodoc"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "autodoc", "config.toml"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if o, err := (sessionFlags{}).open(t.Context(), "", "notes"); err != nil || o.id != want {
+			t.Errorf("neither, with the default config %q: %+v, %v", text, o, err)
+		}
 		t.Setenv(tui.EnvSessionHost, "abc")
 		if o, err := (sessionFlags{}).open(t.Context(), conf, "notes"); err != nil || o.id != "" {
 			t.Errorf("neither, with a session named in the environment: %+v, %v", o, err)
