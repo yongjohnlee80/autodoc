@@ -80,6 +80,15 @@ func TestARealProgramAcrossTwoWindows(t *testing.T) {
 		t.Errorf("the host's environment reached it: %q", seen.shows())
 	}
 	_ = m.Resize(12, 77)
+	s.h.mu.Lock()
+	kept := s.h.terminals[m.ID()]
+	s.h.mu.Unlock()
+	s.until("the new size", func() bool { // it is no part of what is typed, and may come after
+		kept.mu.Lock()
+		defer kept.mu.Unlock()
+		rows, cols := kept.scr.Size()
+		return rows == 12 && cols == 77
+	})
 	_, _ = m.Write([]byte("one\r"))
 	s.until("its size", func() bool { return strings.Contains(seen.shows(), "12 77") })
 	w.Leave()

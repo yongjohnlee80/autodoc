@@ -3,6 +3,7 @@ package sessionhost
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 
 	"github.com/yongjohnlee80/golib/tui/pty"
 	"github.com/yongjohnlee80/golib/tui/vt"
@@ -27,20 +28,23 @@ type program interface {
 	Close() error
 }
 
-// held is a terminal the host holds: a program with its screen. The host reads the program always, watched or not, so that
-// it never waits on a full pipe; its questions are answered here, and nowhere else.
+// held is a terminal the host holds: a program with its screen. The host reads the program always,
+// watched or not, so that it never waits on a full pipe; its questions are answered here, and nowhere
+// else. Drawing a long scrollback or breaking its lines anew takes a while, with the screen's lock
+// held: errands do it, and nobody else waits for that lock but the program.
 type held struct {
 	id    uint32
 	label string
 	prog  program
 
-	mu    sync.Mutex // the screen, and what is sent of it: a cut between them is a cut between two bytes
-	scr   *vt.Screen
-	to    *feed // who is shown it
-	ended bool
-	code  int
+	mu  sync.Mutex // the screen, and what is sent of it: a cut between them is a cut between two bytes
+	scr *vt.Screen
+	to  *feed // who is shown it
+
+	over atomic.Pointer[int] // its exit code, once it ended
 
 	in   *inputQueue
+	jobs *errands
 	done chan struct{} // closed once the program is over and all it wrote is on the screen
 }
 
@@ -52,10 +56,18 @@ func startTerminal(id uint32, p Plan, start func(pty.Cmd) (program, error)) (*he
 	if err != nil {
 		return nil, err
 	}
-	t := &held{id: id, label: p.Label, prog: prog, in: newInputQueue(prog), done: make(chan struct{})}
+	t := &held{id: id, label: p.Label, prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
 	t.scr = vt.New(p.Rows, p.Cols, vt.WithReply(func(b []byte) { t.in.add(b) }))
 	go t.run()
+	go t.jobs.run(t)
 	return t, nil
+}
+
+// hangUp ends the program, and returns when it is over. Its screen is shown to nobody any more.
+func (t *held) hangUp() {
+	_ = t.prog.Close()
+	<-t.done
+	t.jobs.close()
 }
 
 func (t *held) run() {
@@ -78,7 +90,7 @@ func (t *held) run() {
 	code, _ := t.prog.Wait()
 	t.in.close()
 	t.mu.Lock()
-	t.ended, t.code = true, code
+	t.over.Store(&code)
 	if t.to != nil {
 		t.to.add(told(kindEnded, t.id, ended{Code: code}))
 	}
@@ -86,19 +98,31 @@ func (t *held) run() {
 }
 
 func (t *held) info() Terminal {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return Terminal{ID: t.id, Label: t.label, Ended: t.ended, Code: t.code}
+	i := Terminal{ID: t.id, Label: t.label}
+	if code := t.over.Load(); code != nil {
+		i.Ended, i.Code = true, *code
+	}
+	return i
 }
 
-// show sends the terminal to f from now on, its screen first; nil shows it to nobody.
+// show sends the terminal to f from now on, its screen first.
 func (t *held) show(f *feed) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.to = f
-	if f != nil {
-		f.restart()
+	f.restart()
+}
+
+// draw gives f the screen as it is now. What is written after it is sent after it: both are decided
+// under the terminal's lock.
+func (t *held) draw(f *feed) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.to != f || !f.wantsScreen() {
+		return
 	}
+	rows, cols := t.scr.Size()
+	f.drawn(screenFrame(t.id, rows, cols, t.scr.Snapshot()))
 }
 
 // resize changes the program's terminal and the screen, and says so among what is sent. A program that
@@ -109,7 +133,7 @@ func (t *held) resize(rows, cols int) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if r, c := t.scr.Size(); t.ended || r == rows && c == cols {
+	if r, c := t.scr.Size(); t.over.Load() != nil || r == rows && c == cols {
 		return
 	}
 	if t.prog.Resize(rows, cols) != nil {
@@ -121,8 +145,59 @@ func (t *held) resize(rows, cols int) {
 	}
 }
 
-// feed is what waits to be sent of one terminal to one window. All but next is called with the
-// terminal's lock held, so its order is the screen's.
+// errands do what takes a while with a terminal, one after another, the last wish of each kind: who
+// asks never waits. So a key typed right after a change of size may reach the program before it.
+type errands struct {
+	mu   sync.Mutex
+	size *size
+	show *feed
+	draw *feed
+	wake chan struct{} // holds one: there is something to do
+	quit chan struct{}
+}
+
+func newErrands() *errands {
+	return &errands{wake: make(chan struct{}, 1), quit: make(chan struct{})}
+}
+
+func (e *errands) ask(fn func(e *errands)) {
+	e.mu.Lock()
+	fn(e)
+	e.mu.Unlock()
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (e *errands) run(t *held) {
+	for {
+		select {
+		case <-e.wake:
+		case <-e.quit:
+			return
+		}
+		e.mu.Lock()
+		s, show, draw := e.size, e.show, e.draw
+		e.size, e.show, e.draw = nil, nil, nil
+		e.mu.Unlock()
+		if s != nil {
+			t.resize(s.Rows, s.Cols)
+		}
+		if show != nil {
+			t.show(show)
+		}
+		if draw != nil {
+			t.draw(draw)
+		}
+	}
+}
+
+// close ends them; what still waits is not done.
+func (e *errands) close() { close(e.quit) }
+
+// feed is what waits to be sent of one terminal to one window. restart, output, add and drawn are
+// called with the terminal's lock held, so its order is the screen's.
 type feed struct {
 	t     *held
 	ready func() // says that something waits
@@ -133,14 +208,15 @@ type feed struct {
 	bytes  int
 	anew   bool // the screen is to be sent, and nothing before it
 	over   *frame
+	off    bool // the window is sent no more
 }
 
 // restart drops what waits: the screen takes its place, as it is when it is sent.
 func (f *feed) restart() {
 	f.mu.Lock()
 	f.frames, f.bytes, f.anew = nil, 0, true
-	if f.t.ended {
-		e := told(kindEnded, f.t.id, ended{Code: f.t.code})
+	if code := f.t.over.Load(); code != nil {
+		e := told(kindEnded, f.t.id, ended{Code: *code})
 		f.over = &e
 	}
 	f.mu.Unlock()
@@ -154,6 +230,7 @@ func (f *feed) output(b []byte) {
 func (f *feed) add(fr frame) {
 	f.mu.Lock()
 	switch {
+	case f.off:
 	case fr.kind == kindEnded: // after everything, a screen that is still to come too
 		f.over = &fr
 	case f.anew: // it will be on the screen
@@ -167,16 +244,37 @@ func (f *feed) add(fr frame) {
 	f.ready()
 }
 
-// next is the next frame to send, or false when none waits.
-func (f *feed) next() (frame, bool) {
+// drop has nothing more sent.
+func (f *feed) drop() {
 	f.mu.Lock()
-	anew := f.anew
+	f.frames, f.bytes, f.anew, f.over, f.off = nil, 0, false, nil, true
 	f.mu.Unlock()
-	if anew {
-		return f.screen(), true
-	}
+}
+
+func (f *feed) wantsScreen() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.anew && !f.off
+}
+
+func (f *feed) drawn(fr frame) {
+	f.mu.Lock()
+	if !f.off {
+		f.frames, f.bytes, f.anew = []frame{fr}, len(fr.body), false
+	}
+	f.mu.Unlock()
+	f.ready()
+}
+
+// next is the next frame to send, or false when none waits. A screen is drawn only now that the window
+// can take it, as it is by then, and f is ready again once it is.
+func (f *feed) next() (frame, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.anew {
+		f.t.jobs.ask(func(e *errands) { e.draw = f })
+		return frame{}, false
+	}
 	if len(f.frames) > 0 {
 		fr := f.frames[0]
 		f.frames[0] = frame{}
@@ -190,19 +288,6 @@ func (f *feed) next() (frame, bool) {
 		return fr, true
 	}
 	return frame{}, false
-}
-
-// screen is the terminal's screen now. What is written after it is sent after it: both are decided
-// under the terminal's lock.
-func (f *feed) screen() frame {
-	f.t.mu.Lock()
-	defer f.t.mu.Unlock()
-	rows, cols := f.t.scr.Size()
-	draw := f.t.scr.Snapshot()
-	f.mu.Lock()
-	f.anew = false
-	f.mu.Unlock()
-	return screenFrame(f.t.id, rows, cols, draw)
 }
 
 // inputQueue hands a program its input in order, off everybody's lock: a program that doesn't read

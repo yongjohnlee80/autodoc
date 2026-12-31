@@ -518,7 +518,15 @@ func TestWhatWaitsForASlowWindow(t *testing.T) {
 	}
 	f := &feed{t: h, most: 100, ready: func() {}}
 	h.show(f)
-	if fr, _ := f.next(); fr.kind != kindScreen {
+	drawn := func() frame { // as its errands do once next asked
+		if _, ok := f.next(); ok {
+			t.Fatal("a frame comes before the screen")
+		}
+		h.draw(f)
+		fr, _ := f.next()
+		return fr
+	}
+	if fr := drawn(); fr.kind != kindScreen {
 		t.Fatalf("first comes a frame of kind %d", fr.kind)
 	}
 	p.print(strings.Repeat("a", 90))
@@ -532,17 +540,14 @@ func TestWhatWaitsForASlowWindow(t *testing.T) {
 	if waits > 100 {
 		t.Errorf("%d bytes wait", waits)
 	}
-	var kinds []kind
-	var last frame
+	last := drawn()
+	kinds := []kind{last.kind}
 	for {
 		fr, ok := f.next()
 		if !ok {
 			break
 		}
 		kinds = append(kinds, fr.kind)
-		if fr.kind == kindScreen {
-			last = fr
-		}
 	}
 	if len(kinds) != 2 || kinds[0] != kindScreen || kinds[1] != kindEnded || !strings.Contains(string(last.body), "last") {
 		t.Errorf("then come frames of kinds %v, the screen %.80q", kinds, last.body)
@@ -576,6 +581,35 @@ func TestTheOldWindowIsSentNoMore(t *testing.T) {
 	if w := <-taken; w == nil || w.Unanswered() {
 		t.Error("the new window did not get the session as it should")
 	}
+}
+
+// TestATerminalThatIsBusy, its screen being drawn or changing its size for as long as that takes, holds
+// up no other: neither what is typed, nor what is shown, nor a list, nor a change of windows.
+func TestATerminalThatIsBusy(t *testing.T) {
+	s := newStage(t, Options{})
+	w := s.window(false, nil)
+	busy, _ := s.open(w)
+	m, p := s.open(w)
+	seen := watching(m)
+	s.h.mu.Lock()
+	screen := &s.h.terminals[busy.ID()].mu
+	s.h.mu.Unlock()
+	screen.Lock()
+	unlock := sync.OnceFunc(screen.Unlock)
+	defer unlock()
+	_ = busy.Resize(10, 10)
+	w.Show(busy.ID())
+	_, _ = m.Write([]byte("typed"))
+	s.until("the other's typing", func() bool { return p.got() == "typed" })
+	p.print("shown")
+	s.until("the other's output", func() bool { return strings.Contains(seen.shows(), "shown") })
+	next := s.window(true, nil)
+	if n := len(next.Terminals()); n != 2 {
+		t.Errorf("the next window finds %d terminals", n)
+	}
+	unlock()
+	again := watching(next.Show(busy.ID()))
+	s.until("the busy one's screen", func() bool { return again.shows() == s.keeps(busy.ID()) })
 }
 
 // TestAProgramThatDoesNotRead holds up nobody's typing elsewhere, and not the window.

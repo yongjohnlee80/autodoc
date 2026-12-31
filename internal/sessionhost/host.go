@@ -132,8 +132,7 @@ func (h *Host) finish() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = t.prog.Close()
-			<-t.done
+			t.hangUp()
 		}()
 	}
 	wg.Wait()
@@ -218,7 +217,7 @@ func (h *Host) serve(c net.Conn) {
 		}
 		h.mu.Unlock()
 		if had {
-			h.unshow(a)
+			a.out.drop()
 		}
 		h.look()
 	}()
@@ -261,7 +260,7 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 	h.mu.Unlock()
 	answered := true
 	if old != nil {
-		h.unshow(old)
+		old.out.drop()
 		answered = h.release(old)
 	}
 
@@ -301,23 +300,6 @@ func (h *Host) release(old *attachment) bool {
 		}
 	case <-wait.C:
 		return false
-	}
-}
-
-// unshow stops sending a's terminals.
-func (h *Host) unshow(a *attachment) {
-	h.mu.Lock()
-	all := make([]*held, 0, len(h.terminals))
-	for _, t := range h.terminals {
-		all = append(all, t)
-	}
-	h.mu.Unlock()
-	for _, t := range all {
-		t.mu.Lock()
-		if t.to != nil && a.out.owns(t.to) {
-			t.to = nil
-		}
-		t.mu.Unlock()
 	}
 }
 
@@ -366,19 +348,19 @@ func (h *Host) order(a *attachment, f frame) bool {
 		}
 		switch f.kind {
 		case kindShow:
-			t.show(a.out.feed(t))
+			f := a.out.feed(t)
+			t.jobs.ask(func(e *errands) { e.show = f })
 		case kindInput:
 			t.in.add(f.body)
 		case kindResize:
 			var s size
 			if f.read(&s) == nil {
-				t.resize(s.Rows, s.Cols)
+				t.jobs.ask(func(e *errands) { e.size = &s })
 			}
 		case kindClose:
 			delete(h.terminals, f.term)
 			go func() { // the hang-up has a grace period
-				_ = t.prog.Close()
-				<-t.done
+				t.hangUp()
 				h.look()
 			}()
 		}
@@ -403,7 +385,7 @@ func (h *Host) open(a *attachment, o opening) bool {
 		a.out.send(told(kindOpened, id, opened{No: o.No}))
 	})
 	if !kept {
-		_ = t.prog.Close()
+		t.hangUp()
 		return true
 	}
 	go func() {

@@ -47,10 +47,15 @@ func (s *sender) feed(t *held) *feed {
 	return f
 }
 
-func (s *sender) owns(f *feed) bool {
+// drop has nothing more sent of any terminal.
+func (s *sender) drop() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.feeds[f.t.id] == f
+	all := s.feeds
+	s.feeds, s.turn, s.in = map[uint32]*feed{}, nil, map[uint32]bool{}
+	s.mu.Unlock()
+	for _, f := range all {
+		f.drop()
+	}
 }
 
 func (s *sender) waits(id uint32, f *feed) {
@@ -93,6 +98,9 @@ func (s *sender) next() (frame, error) {
 		s.in[id] = false // before the look: what is added from now on puts it in turn again
 		f := s.feeds[id]
 		s.mu.Unlock()
+		if f == nil {
+			continue
+		}
 		if fr, ok := f.next(); ok {
 			s.waits(id, f) // there may be more
 			return fr, nil
