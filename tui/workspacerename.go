@@ -56,6 +56,11 @@ func (h *Host) takeWorkspaces(list []wsInfo) {
 	h.wsUnsettled, h.wsUnlisted = false, false
 	var gone, moved []*openBuffer
 	for _, b := range h.buffers {
+		if s := b.saved; s != nil {
+			if now, ok := nameOf(list, s.uid); ok {
+				s.ref.WS = now // the save still to be told is of the same file
+			}
+		}
 		if !b.file.open || b.file.outside() {
 			continue
 		}

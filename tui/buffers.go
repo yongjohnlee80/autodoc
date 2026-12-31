@@ -42,6 +42,11 @@ type openBuffer struct {
 	// draft is an untitled draft's recovery id (ownRecovery), made when it is first kept; "" until
 	// then. Kept again, a restored draft's copy replaces the one it came from (keepRecovery)
 	draft string
+	// what the watchers are still to hear of it (bufferwatch.go): an edit in its pause, whose timer is
+	// tellGen's, and a write that landed
+	waiting bool
+	tellGen uint64
+	saved   *savedAs
 	// following the disk (diskwatch.go): its folder's watch and its file's name there; diskGen the
 	// debounce of its checks; saving and recheck hold a check while a save is out; saves counts
 	// the saves started, so a check that began before one is stale
@@ -174,6 +179,7 @@ func (h *Host) editorFor(b *openBuffer) *editor.EditorCore {
 // debounced Lua change with b's own baseline. A headless edit calls it after its Batch: no
 // textChanged reaches the host from a headless editor.
 func (h *Host) bufferEdited(b *openBuffer) {
+	h.pauseFor(b)      // before syncBuffers, which tells the watchers of a change with no pause
 	if !b.file.dirty { // [+] comes on: the buffer list's surfaces show it; a later edit changes none
 		if b == h.active {
 			h.setDirty(true)
@@ -269,6 +275,7 @@ func (h *Host) syncBuffers() {
 	}
 	h.syncBufferTabs()
 	h.set(feature.TextSource(feature.BufferCard), h.bufferCardText())
+	h.tellBuffers(nil)
 }
 
 // bufferLabels are the buffers' labels in opening order.
