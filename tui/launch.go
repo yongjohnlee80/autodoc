@@ -40,7 +40,8 @@ type LaunchOptions struct {
 	// Workspace is the one to open, which the daemon must have; "" is the one last entered.
 	Workspace string
 	// Session is the id of the session to open (docs/decisions/sessions.md): one that runs is attached
-	// to, any other is started. "" is EnvSessionHost's, if any.
+	// to, any other is started. AskSession is a new one, or one that is live, as the user says.
+	// "" is EnvSessionHost's, if any.
 	Session string
 	// Version is the program's own, for Help › About.
 	Version string

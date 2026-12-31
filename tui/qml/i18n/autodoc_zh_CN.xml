@@ -1523,6 +1523,14 @@
         <source>workspace:</source>
         <translation>工作区：</translation>
     </message>
+    <message id="autodoc.crew.session_new">
+        <source>A new session</source>
+        <translation>新会话</translation>
+    </message>
+    <message id="autodoc.crew.session_open_title">
+        <source>Open a session</source>
+        <translation>打开会话</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>此会话中有一个终端仍在运行。打开终端面板即可查看。</translation>

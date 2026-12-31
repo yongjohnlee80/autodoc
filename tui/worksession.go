@@ -26,12 +26,16 @@ import (
 // that out, until AutoDoc asks which session to open. Unset, agents are the window's, as ever.
 const EnvSessionHost = "AUTODOC_SESSION_HOST"
 
+// AskSession stands for a new session, unless the user chooses one that is live as AutoDoc starts.
+const AskSession = "?"
+
 // workSession is the window's hold of that session. Its methods are safe on any goroutine; those that
 // attach may take a while, and run off the loop.
 type workSession struct {
 	id       string
 	stateDir string
 	start    func(ctx context.Context, id, scope string) error // starts its process
+	choose   bool                                              // the user is asked for another, when one is live. The loop's
 
 	attaching sync.Mutex // one attach at a time
 	mu        sync.Mutex
@@ -54,6 +58,10 @@ func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, err
 	if id == "" {
 		return nil, nil
 	}
+	choose := id == AskSession
+	if choose {
+		id = sessionhost.NewID()
+	}
 	if err := sessionhost.CheckID(id); err != nil {
 		return nil, err
 	}
@@ -74,7 +82,7 @@ func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, err
 		}
 		args = append(args, "--session-agents", agentDir)
 	}
-	return &workSession{id: id, stateDir: stateDir, start: func(ctx context.Context, id, scope string) error {
+	return &workSession{id: id, stateDir: stateDir, choose: choose, start: func(ctx context.Context, id, scope string) error {
 		return sessionhost.Start(ctx, sessionhost.Launch{Exe: exe, Args: append(slices.Clone(args), "--session-host", id, "--session-scope", scope),
 			StateDir: stateDir, Session: id, Product: agents.HostProduct})
 	}}, nil
@@ -475,6 +483,10 @@ func (h *Host) tellSession() {
 func (h *Host) joinedSession() {
 	h.tellSession()
 	h.rejoinAgents()
+	if h.work.choose {
+		h.work.choose = false
+		h.sessionList.atStart()
+	}
 	core{h}.Go(func(ctx context.Context) any { // what the sessions that are gone had not told: tried again at the next attach
 		return sessionhost.ReportLeft(ctx, h.work.stateDir, h.session.Call)
 	}, func(any) {})

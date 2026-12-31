@@ -1523,6 +1523,14 @@
         <source>workspace:</source>
         <translation>espaço de trabalho:</translation>
     </message>
+    <message id="autodoc.crew.session_new">
+        <source>A new session</source>
+        <translation>Uma nova sessão</translation>
+    </message>
+    <message id="autodoc.crew.session_open_title">
+        <source>Open a session</source>
+        <translation>Abrir uma sessão</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>Um terminal continua em execução nesta sessão. Abra o painel do terminal para vê-lo.</translation>

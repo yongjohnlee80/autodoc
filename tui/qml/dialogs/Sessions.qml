@@ -1,10 +1,10 @@
-// Sessions.qml — Go › Sessions…: the live sessions, then those that are over, with what happened in
+// Sessions.qml — Go › Sessions…, and the question as AutoDoc starts: the live sessions, then those that are over, with what happened in
 // the one under the cursor (sessionlist.go). Enter opens a live one in this window's place.
 Dialog {
     closeOnQ: true
     maxWidthPercent: 90
     maxHeightPercent: 80
-    title: qsTrId("autodoc.dialog.sessions.title")
+    title: App.sessionsTitle
     width: 96
     dim: false
     Flex {

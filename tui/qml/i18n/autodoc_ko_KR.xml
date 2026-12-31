@@ -1523,6 +1523,14 @@
         <source>workspace:</source>
         <translation>작업 공간:</translation>
     </message>
+    <message id="autodoc.crew.session_new">
+        <source>A new session</source>
+        <translation>새 세션</translation>
+    </message>
+    <message id="autodoc.crew.session_open_title">
+        <source>Open a session</source>
+        <translation>세션 열기</translation>
+    </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
         <translation>이 세션에서 터미널 하나가 계속 실행 중입니다. 터미널 패널을 열면 볼 수 있습니다.</translation>

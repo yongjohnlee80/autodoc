@@ -60,11 +60,16 @@ type sessionList struct {
 	detail uint64 // the history asked last
 	cursor int
 	naming string // the id of the session that is being renamed
+	start  bool   // it is asked as AutoDoc starts: the live ones, and a new one
 }
 
 func newSessionList(h *Host) *sessionList {
 	l := &sessionList{h: h}
+	// a row without an id is the new session, as AutoDoc starts
 	l.rows = feature.NewRows(tuidecl.NewListModel("key", "name", "workspace", "state", "last"), func(_ int, w store.WorkSession) feature.RowOf {
+		if w.ID == "" {
+			return feature.RowOf{"key": "", "name": "+ " + h.tr("autodoc.crew.session_new"), "workspace": "", "state": "", "last": ""}
+		}
 		state := h.tr(sessionStates[w.State])
 		if h.work != nil && w.ID == h.work.id {
 			state = h.tr("autodoc.crew.session_state_here")
@@ -79,7 +84,7 @@ func sessionTime(at int64) string { return time.Unix(0, at).Format("2006-01-02 1
 func (*sessionList) Name() string { return "sessionList" }
 
 func (l *sessionList) State() map[string]any {
-	return map[string]any{"App.sessions": l.rows.Model(), "App.sessionsDetail": "", "App.sessionsStatus": "", "App.sessionRenameText": ""}
+	return map[string]any{"App.sessions": l.rows.Model(), "App.sessionsTitle": "", "App.sessionsDetail": "", "App.sessionsStatus": "", "App.sessionRenameText": ""}
 }
 
 func (l *sessionList) Commands() map[string]feature.Command {
@@ -100,6 +105,35 @@ func (l *sessionList) Catalog() []feature.Entry {
 }
 
 func (l *sessionList) open() {
+	l.start = false
+	l.h.set("App.sessionsTitle", l.h.tr("autodoc.dialog.sessions.title"))
+	l.opened()
+}
+
+// atStart asks which session to open, when one is live besides the new one this window has: that one
+// goes on, or, when another is chosen, ends as nothing runs in it. With none live nothing is asked.
+func (l *sessionList) atStart() {
+	do(l.h, func(ctx context.Context) feature.AnswerOf[[]store.WorkSession] {
+		return feature.Answered(l.h.sessionsKnown(ctx))
+	}, func(a feature.AnswerOf[[]store.WorkSession]) {
+		if a.Err() != nil || len(l.offered(a.Value)) < 2 { // an error is the list's to say, once asked for
+			return
+		}
+		l.start = true
+		l.h.set("App.sessionsTitle", l.h.tr("autodoc.crew.session_open_title"))
+		l.opened()
+	})
+}
+
+// offered are the sessions offered as AutoDoc starts: those that are live, and a new one.
+func (l *sessionList) offered(all []store.WorkSession) []store.WorkSession {
+	out := slices.DeleteFunc(slices.Clone(all), func(w store.WorkSession) bool {
+		return w.State != store.WorkLive || l.h.work != nil && w.ID == l.h.work.id
+	})
+	return append(out, store.WorkSession{})
+}
+
+func (l *sessionList) opened() {
 	l.cursor = 0
 	l.h.set("App.sessionsDetail", "")
 	l.h.set("App.sessionsStatus", l.h.tr("autodoc.crew.sessions_listing"))
@@ -155,6 +189,9 @@ func (l *sessionList) load() {
 			l.h.set("App.sessionsStatus", a.Err().Error())
 			return
 		}
+		if l.start {
+			a.Value = l.offered(a.Value)
+		}
 		l.rows.Reset(a.Value)
 		status := ""
 		if len(a.Value) == 0 {
@@ -170,11 +207,13 @@ func (l *sessionList) show(i int) {
 	l.detail++
 	seq := l.detail
 	w, ok := l.rows.At(i)
-	if !ok {
+	if ok {
+		l.cursor = i
+	}
+	if !ok || w.ID == "" {
 		l.h.set("App.sessionsDetail", "")
 		return
 	}
-	l.cursor = i
 	do(l.h, func(ctx context.Context) feature.AnswerOf[[]store.WorkEvent] {
 		v, err := l.h.session.Call(ctx, "session.history", w.ID)
 		var h struct{ Events []store.WorkEvent }
@@ -216,6 +255,9 @@ func (l *sessionList) enter(i int) {
 	switch {
 	case !ok:
 		return
+	case w.ID == "": // the new one, which this window has
+		l.h.closeDialog("sessions")
+		return
 	case w.State != store.WorkLive:
 		l.h.set("App.sessionsStatus", l.h.tr("autodoc.crew.session_is_over"))
 		return
@@ -236,7 +278,7 @@ func (l *sessionList) enter(i int) {
 
 func (l *sessionList) rename(i int) {
 	w, ok := l.rows.At(i)
-	if !ok {
+	if !ok || w.ID == "" {
 		return
 	}
 	l.naming = w.ID
@@ -270,7 +312,7 @@ func (l *sessionList) named(name string) {
 func (l *sessionList) end(i int) {
 	w, ok := l.rows.At(i)
 	switch {
-	case !ok:
+	case !ok, w.ID == "":
 		return
 	case w.State != store.WorkLive:
 		l.h.set("App.sessionsStatus", l.h.tr("autodoc.crew.session_is_over"))

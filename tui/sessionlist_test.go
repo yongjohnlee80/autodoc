@@ -43,6 +43,8 @@ func TestTheListOfSessions(t *testing.T) {
 		onLoop(r, func() bool {
 			l := r.h.sessionList
 			switch cmd {
+			case "start":
+				l.atStart()
 			case "open":
 				l.open()
 			case "show":
@@ -69,6 +71,13 @@ func TestTheListOfSessions(t *testing.T) {
 			return true
 		})
 	}
+	run("start")
+	sees("the question at the start", "Open a session", "kitchen", "+ A new session")
+	if strings.Contains(r.s.String(), "garden") {
+		t.Error("one that is over is offered")
+	}
+	run("enter", 1)
+	r.waitWithin(t, "the list gone", daemonWait, func() bool { return !strings.Contains(r.s.String(), "Open a session") })
 	run("open")
 	sees("the list, and the first one's history", "kitchen", "garden", "2026-03-02 10:00  agent started: scribe", "later word x")
 	if s := r.s.String(); strings.Index(s, "kitchen") > strings.Index(s, "garden") {
