@@ -91,7 +91,12 @@ func (h *Host) Serve(ln net.Listener) error {
 			default:
 			}
 			if !errors.Is(err, net.ErrClosed) {
-				time.Sleep(acceptAgain) // out of file handles, say: the programs run on, and a window can come later
+				// out of file handles, say: the programs run on, and a window can come later
+				// NOTE: timed, since nothing says when a connection can be taken again
+				select {
+				case <-time.After(acceptAgain):
+				case <-h.done:
+				}
 				continue
 			}
 			h.end()
@@ -284,6 +289,7 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 // goes on there any more. One that says nothing in time is cut off all the same; false says so.
 func (h *Host) release(old *attachment) bool {
 	old.out.send(frame{kind: kindTakeover})
+	// NOTE: timed, since a window that hangs never answers, and the next one waits for this
 	wait := time.NewTimer(h.opts.LetGo)
 	defer wait.Stop()
 	defer old.conn.Close()

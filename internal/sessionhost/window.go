@@ -125,6 +125,7 @@ func (w *Window) End() {
 	w.out.send(frame{kind: kindEnd})
 	select {
 	case <-w.done: // the host hangs up on us
+	// NOTE: timed, since a host that hangs never hangs up, and the user has ended the session
 	case <-time.After(5 * time.Second):
 		w.over(ErrGone)
 	}

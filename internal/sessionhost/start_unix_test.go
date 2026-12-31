@@ -129,6 +129,9 @@ func TestAStartThatFails(t *testing.T) {
 	if err := Start(t.Context(), l); err == nil || strings.Contains(err.Error(), "no room") || !strings.Contains(err.Error(), "no more") {
 		t.Errorf("the second time it says %v", err)
 	}
+	if b, _ := os.ReadFile(logPath(l.StateDir, l.Session)); !strings.Contains(string(b), "no room") {
+		t.Errorf("a start wiped the log: %q", b)
+	}
 	l.Args = []string{"-c", "exec sleep 100"}
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()

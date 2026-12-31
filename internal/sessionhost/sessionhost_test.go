@@ -610,6 +610,45 @@ func TestATerminalThatIsBusy(t *testing.T) {
 	unlock()
 	again := watching(next.Show(busy.ID()))
 	s.until("the busy one's screen", func() bool { return again.shows() == s.keeps(busy.ID()) })
+
+	// a window that fell behind waits for a screen, and what draws it waits for the lock
+	seen = watching(next.Show(m.ID()))
+	s.h.mu.Lock()
+	kept := s.h.terminals[busy.ID()]
+	s.h.mu.Unlock()
+	kept.mu.Lock()
+	defer kept.mu.Unlock()
+	kept.to.mu.Lock()
+	kept.to.anew = true
+	kept.to.mu.Unlock()
+	kept.to.ready()
+	p.print("again")
+	s.until("the other's output beside it", func() bool { return strings.Contains(seen.shows(), "again") })
+}
+
+// TestAFeedThatIsDropped keeps nothing, of what is written and of screens that were asked for.
+func TestAFeedThatIsDropped(t *testing.T) {
+	p := newPlay()
+	h, err := startTerminal(1, plan, func(pty.Cmd) (program, error) { return p, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.hangUp()
+	old, next := &feed{t: h, most: 1000, ready: func() {}}, &feed{t: h, most: 1000, ready: func() {}}
+	h.show(old)
+	h.show(next)
+	h.draw(old)
+	if len(old.frames) != 0 {
+		t.Error("a feed that another took the place of is drawn")
+	}
+	h.draw(next)
+	next.drop()
+	h.mu.Lock()
+	next.output([]byte("more"))
+	h.mu.Unlock()
+	if len(next.frames) != 0 {
+		t.Error("a dropped feed keeps what is written")
+	}
 }
 
 // TestAProgramThatDoesNotRead holds up nobody's typing elsewhere, and not the window.
