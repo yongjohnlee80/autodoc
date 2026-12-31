@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/internal/userdirs"
 	"github.com/yongjohnlee80/autodoc/internal/userperm"
@@ -83,6 +84,9 @@ type AgentSeams interface {
 	Spawn() func(pty.Cmd) (terminal.TerminalProcess, error)
 	CommandCheck() func(shell usershell.Shell, command string, env []string) error
 	CodexHere() func(environ []string, args ...string) error
+	// Hosted, when not nil, starts an agent's program in a session's own process, where it goes on
+	// without this window (docs/decisions/sessions.md).
+	Hosted() func(pty.Cmd, HostedAgent, agentserver.Plan) (terminal.TerminalProcess, error)
 	PromptsReported() func(kind string, reported bool) bool
 	AgentBin() string
 }
@@ -94,8 +98,11 @@ type Agents struct {
 	agentDir, agentRunning string
 	agentRunningLabel      string // label captured at start; agentRunning itself is the codename
 	agentConfig            string
-	Crew                   CrewScope     // the window's crew scope; nil in a program without one
-	Inbox                  CrewAttention // the human's crew inbox: which agents wait on a prompt; nil without one
+	Crew                   CrewScope // the window's crew scope; nil in a program without one
+	// Untabbed gives up the agent of that codename that runs in the session and has no tab, if there is one
+	Untabbed func(codename string) (RunningAgent, bool)
+	GoOn     func() bool   // whether the agents go on without this window, which had them; nil: they are its own
+	Inbox    CrewAttention // the human's crew inbox: which agents wait on a prompt; nil without one
 	// claudeAnswers are what each Claude Code program knows (warmClaude), by the word that runs it,
 	// on the loop; claudeWarned the programs a failed read was told of
 	claudeAnswers map[string]*claudeAnswer

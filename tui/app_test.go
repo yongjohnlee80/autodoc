@@ -128,6 +128,8 @@ type daemonOpts struct {
 	// storeAt, when set, is where the daemon's store is: the path a config names, so a client bound
 	// to that config's store finds its daemon serving it (a real daemon's store_id). "" is a temp one.
 	storeAt string
+	// ids gives each workspace an id, as a real daemon's store does: an agent has a crew session only in one
+	ids bool
 	// gone, when set, is asked of each workspace: one it answers true for is served no more
 	gone func(name string) bool
 	// grants are in its store before it serves: the stand-in's (productgrants_test.go), by holder
@@ -325,6 +327,11 @@ func startDaemonWith(t *testing.T, sock string, workspaces map[string][]string, 
 	version := o.version
 	if version == "" {
 		version = "v-test"
+	}
+	if o.ids {
+		for i, w := range served {
+			served[i] = numbered{w, int64(i + 1)}
+		}
 	}
 	var set rpc.Workspaces = rpc.Fixed(served...)
 	if o.notReady > 0 {
@@ -1282,6 +1289,15 @@ func TestOnePollAfterSwitches(t *testing.T) {
 		t.Errorf("%d status polls in 3.2 s after two switches: more than one poll loop", n)
 	}
 }
+
+// numbered is a workspace with an id (daemonOpts.ids).
+type numbered struct {
+	rpc.Workspace
+	id int64
+}
+
+func (w numbered) ID() int64   { return w.id }
+func (w numbered) UID() string { return fmt.Sprint("uid-", w.id) }
 
 // goneWorkspaces is a set some of whose workspaces go while it is served (daemonOpts.gone).
 type goneWorkspaces struct {

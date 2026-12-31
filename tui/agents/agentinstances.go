@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 	"github.com/yongjohnlee80/golib/errs"
@@ -81,6 +82,10 @@ type AgentInstance struct {
 	// time a field it is made of changes: the start runs off the loop (StartAsync, and golib's own
 	// retry on Enter or i), so it reads it, never the instance, which the loop writes
 	launch atomic.Pointer[agentLaunch]
+	// show is how to show its process, which runs in a session's own already (Rejoin); nil otherwise
+	show func() (terminal.TerminalProcess, error)
+	// registered is its crew session from its registration on, before it is known to run
+	registered CrewSession
 }
 
 // agentLaunch is an agent tab's start as the loop last set it up (republishLaunch): the instance's
@@ -98,6 +103,8 @@ type agentLaunch struct {
 	env        procenv.Env
 	environ    []string // agentEnviron's, for the process
 	profileEnv []string // its profile's (AgentProfile.environ), for the after-steps
+	hosted     HostedAgent
+	show       func() (terminal.TerminalProcess, error) // how to show the process that runs already, nil for a start
 }
 
 // republishLaunch sets instance's launch to what its fields say now. On the loop:
@@ -109,6 +116,7 @@ func (a *Agents) republishLaunch(instance *AgentInstance) {
 		refusal: instance.refusal, crewed: instance.crewed, context: instance.context,
 		kind: instance.profile.kind(), setup: instance.setup, line: instance.line, env: env,
 		environ: agentEnviron(env, instance), profileEnv: instance.profile.environ(env),
+		hosted: hostedOf(instance), show: instance.show,
 	})
 }
 
@@ -208,7 +216,7 @@ func (a *Agents) syncInstances() {
 			}
 			found = true
 			if tab.Running && tab.Generation != instance.generation {
-				instance.token = fmt.Sprintf("agent-%d", agentIncarnation.Add(1))
+				instance.token = newToken()
 			}
 			instance.running, instance.generation = tab.Running && !instance.closing, tab.Generation
 		}
@@ -257,6 +265,16 @@ func (a *Agents) agentTabsChanged() {
 	a.c.Set("App.agentTitle", a.c.Tr("autodoc.text.agentinstances.agent_2"))
 }
 
+// addTab is instance's tab, whose start is runAgent's.
+func (a *Agents) addTab(panel feature.TerminalPanel, instance *AgentInstance, p AgentProfile) (terminal.TerminalTabID, error) {
+	filled, _ := fillAgentCommand(a.seams.Env(), p.Command, instance.workspace) // what can't be filled in is refused by its start
+	path, args := agentArgv(a.seams.Env(), filled)
+	return panel.Add(p.Codename, feature.TerminalConfig{Command: path, Args: args, Dir: instance.dir,
+		Exited:       func(code int) { a.instanceExited(instance, code) },
+		Start:        func(c pty.Cmd) (terminal.TerminalProcess, error) { return a.runAgent(instance, c) },
+		StartingText: a.c.Tr("autodoc.text.terminal.starting")})
+}
+
 func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 	a.syncInstances()
 	if a.stopping {
@@ -284,6 +302,14 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 	if instance != nil && (instance.running || instance.starting) {
 		return instance, a.selectInstance(instance)
 	}
+	if instance == nil && a.Untabbed != nil { // it runs in the session already: it is shown, and never started twice
+		if r, ok := a.Untabbed(p.Codename); ok {
+			if err := a.rejoin(panel, r, p); err != nil {
+				return nil, err
+			}
+			return a.instances[p.Codename], nil
+		}
+	}
 	if instance != nil && !instance.profile.sameLaunch(p) {
 		return nil, fmt.Errorf("close the old agent tab before starting its edited command: %w", ErrAgentStale)
 	}
@@ -307,13 +333,9 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 	}
 	env := append(p.envList(a.seams.Env()), a.AgentEnv(ws, dir, p)...) // AutoDoc's own after the profile's: AutoDoc's win
 	filled, fillErr := fillAgentCommand(a.seams.Env(), p.Command, ws)  // refused below, once its tab is there
-	path, args := agentArgv(a.seams.Env(), filled)
 	if instance == nil {
 		instance = &AgentInstance{profile: p, workspace: ws, owner: panel, dir: dir}
-		id, err := panel.Add(p.Codename, feature.TerminalConfig{Command: path, Args: args, Dir: dir,
-			Exited:       func(code int) { a.instanceExited(instance, code) },
-			Start:        func(c pty.Cmd) (terminal.TerminalProcess, error) { return a.runAgent(instance, c) },
-			StartingText: a.c.Tr("autodoc.text.terminal.starting")})
+		id, err := a.addTab(panel, instance, p)
 		if err != nil {
 			return nil, err
 		}
@@ -363,7 +385,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		// once its session's context is written, and a refused registration starts nothing. The
 		// answer is checked before either: a tab closed or restarted meanwhile, or a window whose
 		// scope, epoch or daemon changed, ends the session instead
-		instance.token = fmt.Sprintf("agent-%d", agentIncarnation.Add(1))
+		instance.token = newToken()
 		instance.starting = true
 		token := instance.token
 		stale := func() bool {
@@ -395,7 +417,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		a.listAgents()
 		return instance, nil
 	}
-	instance.token = fmt.Sprintf("agent-%d", agentIncarnation.Add(1))
+	instance.token = newToken()
 	// started off the loop: its tab is shown at once, saying it is starting, and a start that fails
 	// says so when it lands, as a start answered at once did
 	a.start(panel, instance, func(err error) {
@@ -478,6 +500,7 @@ func (a *Agents) registerCrew(panel feature.TerminalPanel, instance *AgentInstan
 			if instance.context, err = a.Crew.Publish(s); err != nil {
 				a.Crew.Exit(s, crew.EndedStartFailed)
 			}
+			instance.registered = s
 			a.republishLaunch(instance)
 		}
 		if err != nil {
@@ -557,6 +580,9 @@ func (a *Agents) runAgent(instance *AgentInstance, c pty.Cmd) (terminal.Terminal
 	if l.refusal != nil {
 		return nil, l.refusal
 	}
+	if l.show != nil {
+		return l.show()
+	}
 	if l.crewed {
 		if l.context == "" {
 			return nil, ErrCrewStartHere
@@ -580,9 +606,13 @@ func (a *Agents) runAgent(instance *AgentInstance, c pty.Cmd) (terminal.Terminal
 	// environment, and bound to it: stopped if the CLI fails to start or when it ends, and closing
 	// the CLI's terminal if it ends first (agentserver.go). A Codex shell runs under this server,
 	// not the CLI, so `autodoc --editor` there needs it.
-	var server *agentServer
+	var server *agentserver.Server
+	hosted, plan := a.seams.Hosted(), agentserver.Plan{}
 	if l.crewed && len(l.setup.Server) > 0 {
-		srv, err := StartAgentServer(l.setup.Server, l.setup.ServerSocket, c.Dir, c.Env, a.seams.ServerReady())
+		plan = agentserver.Plan{Argv: l.setup.Server, Socket: l.setup.ServerSocket, Ready: a.seams.ServerReady()}
+	}
+	if hosted == nil && len(plan.Argv) > 0 {
+		srv, err := agentserver.Start(plan, c.Dir, c.Env)
 		if err != nil {
 			return nil, err
 		}
@@ -592,12 +622,15 @@ func (a *Agents) runAgent(instance *AgentInstance, c pty.Cmd) (terminal.Terminal
 	if spawn == nil {
 		spawn = func(c pty.Cmd) (terminal.TerminalProcess, error) { return pty.Start(c) }
 	}
+	if hosted != nil { // its server is then the session's process's to run, as it is
+		spawn = func(c pty.Cmd) (terminal.TerminalProcess, error) { return hosted(c, l.hosted, plan) }
+	}
 	proc, err := spawn(c)
 	if server != nil {
 		if err != nil {
-			server.stop() // the CLI didn't start: nothing of its server is left
+			server.Stop() // the CLI didn't start: nothing of its server is left
 		} else {
-			proc = bindServer(proc, server)
+			proc = agentserver.Bind(proc, server)
 		}
 	}
 	if err == nil && l.crewed {
@@ -754,8 +787,12 @@ func (a *Agents) tellNotStarted(instance *AgentInstance) {
 }
 
 func (a *Agents) instanceExited(instance *AgentInstance, code int) {
-	instance.context = "" // its session ends with it: a next start registers a new one
+	goesOn := a.GoOn != nil && a.GoOn() // it didn't exit: another window has it now, which is said once for all
+	instance.context = ""               // its session ends with it: a next start registers a new one
 	a.republishLaunch(instance)
+	if goesOn {
+		instance.session = CrewSession{}
+	}
 	if instance.session.ID != "" && !a.stopping { // stopping: the window's release ends every session
 		s := instance.session
 		if a.mayBeStarting(instance) {
@@ -781,6 +818,9 @@ func (a *Agents) instanceExited(instance *AgentInstance, code int) {
 		a.agentRunning, a.agentRunningLabel = "", ""
 	}
 	a.listAgents()
+	if goesOn {
+		return
+	}
 	name := instance.profile.Name
 	switch code {
 	case 0:

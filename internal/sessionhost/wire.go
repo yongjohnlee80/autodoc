@@ -1,11 +1,15 @@
 package sessionhost
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"time"
+
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 )
 
 // Protocol is what a window and a host speak. A host lives on through updates, so a window speaks to
@@ -35,6 +39,7 @@ const (
 	kindClose                  // hang the program up, and forget it once it has ended
 	kindLetGo                  // the answer to the host's: nothing of the session's goes on here
 	kindEnd                    // end the session: every program is hung up, and the host ends
+	kindCrew                   // crewAsk; answered with kindCrewed
 )
 
 const (
@@ -47,6 +52,8 @@ const (
 	kindSized                     // size: the screen changed here
 	kindEnded                     // ended: the program is over, after all it wrote
 	kindTakeover                  // another window takes the session: let go
+	kindCrewed                    // crewAnswer
+	kindCrewIs                    // Crew: what the session's crew is to it has changed
 )
 
 // maxFrame bounds a frame's bytes: a screen with a full scrollback on a wide terminal is a few MB.
@@ -95,7 +102,9 @@ func told(k kind, term uint32, v any) frame {
 }
 
 func (f frame) read(v any) error {
-	if err := json.Unmarshal(f.body, v); err != nil {
+	d := json.NewDecoder(bytes.NewReader(f.body))
+	d.UseNumber() // a whole number stays one
+	if err := d.Decode(v); err != nil {
 		return fmt.Errorf("sessionhost: a frame of kind %d: %w", f.kind, err)
 	}
 	return nil
@@ -117,12 +126,14 @@ type welcome struct {
 	// Unanswered is that the window it was taken from did not say that it let go: what it had begun
 	// may still be done there.
 	Unanswered bool `json:"unanswered,omitempty"`
+	Crew       Crew `json:"crew"`
 }
 
 // Terminal is one of a session's terminals.
 type Terminal struct {
 	ID    uint32 `json:"id"`
 	Label string `json:"label"`
+	About string `json:"about,omitempty"` // the Plan's
 	Ended bool   `json:"ended,omitempty"`
 	Code  int    `json:"code,omitempty"`
 }
@@ -150,6 +161,34 @@ type Plan struct {
 	Dir   string   `json:"-"` // planBytes
 	Rows  int      `json:"rows"`
 	Cols  int      `json:"cols"`
+	// Crew is the agent's crew session, "" for none: the host tells the daemon when the program ends.
+	Crew string `json:"crew,omitempty"`
+	// About is the window's own word on the program, kept for the next one as it is: never a secret.
+	About string `json:"about,omitempty"`
+	// Server is the agent's own server, run beside it and ended with it; none without an Argv.
+	Server agentserver.Plan `json:"-"` // planBytes
+}
+
+// Crew is what the session's crew is to it: its scope and epoch are there once it was claimed.
+type Crew struct {
+	State CrewState `json:"state,omitempty"` // "" is a session without a crew
+	Scope string    `json:"scope,omitempty"`
+	Epoch int64     `json:"epoch,omitempty"`
+}
+
+// crewAsk is a crew verb of a host's that the window asks for: Params are what comes after the
+// scope, the run token and the epoch, which the host puts there.
+type crewAsk struct {
+	No     uint32 `json:"no"`
+	Verb   string `json:"verb"`
+	Params []any  `json:"params"`
+}
+
+type crewAnswer struct {
+	No     uint32 `json:"no"`
+	Result any    `json:"result,omitempty"`
+	Code   int64  `json:"code,omitempty"` // the daemon's; 0 with Err is that no answer came
+	Err    string `json:"err,omitempty"`
 }
 
 // planBytes is a Plan as it goes over the connection: a path, an argument or a variable is any bytes,
@@ -159,6 +198,10 @@ type planBytes struct {
 	Args [][]byte `json:"args,omitempty"`
 	Env  [][]byte `json:"env"`
 	Dir  []byte   `json:"dir"`
+
+	Server       [][]byte      `json:"server,omitempty"`
+	ServerSocket []byte        `json:"server_socket,omitempty"`
+	ServerReady  time.Duration `json:"server_ready,omitempty"`
 }
 
 type planRest Plan // without its methods
@@ -185,7 +228,8 @@ func stringsOf(all [][]byte) []string {
 }
 
 func (p Plan) MarshalJSON() ([]byte, error) {
-	w := planWire{planRest(p), planBytes{Path: []byte(p.Path), Args: bytesOf(p.Args), Env: bytesOf(p.Env), Dir: []byte(p.Dir)}}
+	w := planWire{planRest(p), planBytes{Path: []byte(p.Path), Args: bytesOf(p.Args), Env: bytesOf(p.Env), Dir: []byte(p.Dir),
+		Server: bytesOf(p.Server.Argv), ServerSocket: []byte(p.Server.Socket), ServerReady: p.Server.Ready}}
 	return json.Marshal(w)
 }
 
@@ -196,6 +240,9 @@ func (p *Plan) UnmarshalJSON(b []byte) error {
 	}
 	*p = Plan(w.planRest)
 	p.Path, p.Args, p.Env, p.Dir = string(w.planBytes.Path), stringsOf(w.planBytes.Args), stringsOf(w.planBytes.Env), string(w.planBytes.Dir)
+	if len(w.planBytes.Server) > 0 {
+		p.Server = agentserver.Plan{Argv: stringsOf(w.planBytes.Server), Socket: string(w.ServerSocket), Ready: w.ServerReady}
+	}
 	return nil
 }
 
@@ -232,4 +279,25 @@ func (f frame) screen() (rows, cols int, draw []byte, err error) {
 		return 0, 0, nil, errors.New("sessionhost: a screen without its size")
 	}
 	return int(binary.BigEndian.Uint32(f.body)), int(binary.BigEndian.Uint32(f.body[4:])), f.body[8:], nil
+}
+
+// whole is v, read from JSON, with its whole numbers as the daemon's client has them: int64.
+func whole(v any) any {
+	switch v := v.(type) {
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			return n
+		}
+		f, _ := v.Float64()
+		return f
+	case []any:
+		for i := range v {
+			v[i] = whole(v[i])
+		}
+	case map[string]any:
+		for k := range v {
+			v[k] = whole(v[k])
+		}
+	}
+	return v
 }

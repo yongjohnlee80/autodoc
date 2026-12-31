@@ -197,6 +197,7 @@ type Host struct {
 	terminals  *terminals
 	agents     *agents.Agents
 	crew       *crew.CrewHost   // the window's crew scope (crewhost.go)
+	work       *workSession     // the session whose own process the agents live in; nil: they are the window's
 	crewInbox  *crew.Inbox      // the human's crew inbox in this window (crewinbox.go)
 	inboxView  *crew.InboxView  // the inbox dialog: the user's mail, SPC a i (crewinboxview.go)
 	grantsView *crew.GrantsView // Agent permissions: the grants given, and Revoke (grants.go)
@@ -536,6 +537,8 @@ type Options struct {
 	// seams are the program's waits, addresses and test hooks (seams.go); nil is defaultSeams. The
 	// host copies them as it is made.
 	seams *seams
+	// work is the session whose own process the agents live in (EnvSessionHost); nil: the window's
+	work *workSession
 }
 
 // New builds the program over session. Nothing runs, and nothing dials, until Run.
@@ -616,11 +619,26 @@ func newHost(session *Session, opt Options) *Host {
 	h.terminals.startLua = h.startLuaShell
 	h.terminals.shellSpawn = h.shellSpawnSeam
 	h.agents = agents.NewAgents(unboundPanelHost(core{h}), &h.seams, opt.AgentDir, opt.ConfigPath)
-	h.crew = crew.NewHost(core{h}, h.seams.env, opt.AgentDir, crew.HostHooks{
+	hooks := crew.HostHooks{
 		DeliverJob:  h.agents.DeliverFallback,
 		OnClaim:     func() { h.crewInbox.RecheckFallbacks() }, // the scope changed hands: what waited for a host may not
 		OnTodoFiles: h.todoFilesChanged,
-	})
+	}
+	if h.work = opt.work; h.work != nil { // the agents live in a session's own process (worksession.go)
+		h.seams.agentHosted, h.terminals.work = h.work.run, h.work
+		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }
+		h.agents.GoOn = sessionCore{core{h}, h.work}.SessionGoesOn
+		h.work.joined = func() { core{h}.Post(h.rejoinAgents) }
+		h.agents.Untabbed = func(codename string) (agents.RunningAgent, bool) {
+			if r := h.work.untabbed(codename); len(r) > 0 {
+				return r[0], true
+			}
+			return agents.RunningAgent{}, false
+		}
+		h.crew = crew.NewHost(sessionCore{core{h}, h.work}, h.seams.env, opt.AgentDir, hooks)
+	} else {
+		h.crew = crew.NewHost(core{h}, h.seams.env, opt.AgentDir, hooks)
+	}
 	h.agents.Crew = h.crew
 	h.crewInbox, h.inboxView = crew.NewInbox(core{h}, h.agents.RaiseSession, h.crew.TookJob)
 	h.agents.Inbox = h.crewInbox
@@ -774,12 +792,40 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 		tuidecl.Files(dialogDisk()),
 		// The too-small screen's Quit is AutoDoc's own, which asks before unsaved changes are lost;
 		// the caller's options come after, and may set another.
-		tuidecl.AppOptions(append([]tuicore.AppOption{tuicore.WithQuit(h.quit), tuicore.WithOnStopping(h.reg.Stopping),
+		tuidecl.AppOptions(append([]tuicore.AppOption{tuicore.WithQuit(h.quit), tuicore.WithOnStopping(h.stopping),
 			// one failing command never takes AutoDoc down; a panic golib will not contain ends Run with
 			// it, so the unsaved work is kept and a report written (crash.go)
 			tuicore.WithHandlerRecover(h.contained), tuicore.WithPanicPolicy(tuicore.PanicReturn)}, opt.App...)...),
 	)
 	return append(opts, opt.ProgramOptions...)
+}
+
+// rejoinAgents gives the session's running agents their tabs, once the window has the session and has
+// read their profiles, whichever comes last.
+func (h *Host) rejoinAgents() {
+	if h.work != nil && h.luaPrefsRead {
+		h.work.stillUntabbed(h.agents.Rejoin(h.work.untabbed("")))
+		if n := h.work.waitingShells(); n > 0 {
+			if h.panelOpen["terminal"] {
+				h.terminals.rejoin()
+			} else {
+				if n == 1 {
+					h.notify(h.tr("autodoc.crew.session_shell"))
+				} else {
+					h.notify(h.trf("autodoc.crew.session_shells", n))
+				}
+			}
+		}
+	}
+}
+
+// stopping is the program's end beginning, before a terminal is closed: agents that live in a
+// session's own process are let go of first, so closing their terminals ends none.
+func (h *Host) stopping() {
+	if h.work != nil {
+		h.work.leave()
+	}
+	h.reg.Stopping()
 }
 
 // Run runs the program until it quits; the session and every background call end with it.

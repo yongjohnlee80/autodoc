@@ -781,6 +781,13 @@ func (s *Session) StoreID() string {
 	return s.storeID
 }
 
+// Protocol is what the daemon answers this session in, as its hello said: an older daemon's own.
+func (s *Session) Protocol() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.proto
+}
+
 // EventsHead is the event log's head when this connection said hello: where following it begins.
 func (s *Session) EventsHead() int64 {
 	s.mu.Lock()

@@ -1,12 +1,15 @@
 package sessionhost
 
 import (
+	"context"
+	"crypto/rand"
 	"errors"
 	"net"
 	"sort"
 	"sync"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/core/crew"
 	"github.com/yongjohnlee80/golib/tui/pty"
 )
 
@@ -20,6 +23,14 @@ type Options struct {
 	// one before it ends; 0 is 30 s.
 	Lonely time.Duration
 
+	// Daemon, when not nil, is the daemon in which the session keeps the crew scope Scope, as Proc.
+	Daemon      Daemon
+	Scope, Proc string
+	// Alone, when not nil, serves the session's agents while no window is there: it is run then, and
+	// its context ends when one comes. AloneAfter is how long after the last one; 0 is 3 s.
+	Alone      func(context.Context, Alone)
+	AloneAfter time.Duration
+
 	start  func(pty.Cmd) (program, error) // a test's; nil starts a pseudo-terminal
 	behind int                            // a test's; 0 is maxBehind
 }
@@ -30,6 +41,7 @@ const acceptAgain = 100 * time.Millisecond
 // Host keeps one session's terminals. Serve runs it.
 type Host struct {
 	opts Options
+	crew *keeper // nil without a daemon
 
 	// turn is held by the connection that is attaching, from the look at who has the session until it
 	// has it: two windows that want it are taken one after the other.
@@ -48,6 +60,10 @@ type Host struct {
 	// or had its terminal: the host ends after the last. It is added to only with mu held and the
 	// host not ending, so never once finish waits.
 	alive sync.WaitGroup
+
+	jobs   map[string]job // the crew's jobs that were handed out and not reported done, by id (jobs.go)
+	moved  chan struct{}  // closed, and made anew, each time at changes
+	served sync.WaitGroup
 }
 
 // attachment is one window's hold of the session. What it orders is taken only while the host's at
@@ -58,6 +74,10 @@ type attachment struct {
 	letGo chan struct{} // closed once the window said that it let go
 	once  sync.Once
 	gone  chan struct{} // closed once its connection is over
+	// crewed are the agent sessions registered for this window that have no program yet, and unsure
+	// the registrations whose answer was lost, by their instance: both end with the window
+	crewed map[string]bool
+	unsure map[string][]any
 }
 
 // New returns a host with no terminal.
@@ -68,13 +88,20 @@ func New(o Options) *Host {
 	if o.Lonely == 0 {
 		o.Lonely = 30 * time.Second
 	}
+	if o.AloneAfter == 0 {
+		o.AloneAfter = aloneAfter
+	}
 	if o.behind == 0 {
 		o.behind = maxBehind
 	}
 	if o.start == nil {
 		o.start = func(c pty.Cmd) (program, error) { return pty.Start(c) }
 	}
-	return &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{})}
+	h := &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{}), moved: make(chan struct{})}
+	if o.Daemon != nil {
+		h.crew = newKeeper(o.Daemon, o.Scope, rand.Text(), o.Proc, h.crewIs)
+	}
+	return h
 }
 
 // Serve answers the connections of ln, which lets in this user's processes alone (internal/ipc),
@@ -82,6 +109,7 @@ func New(o Options) *Host {
 // returns once every program is over.
 func (h *Host) Serve(ln net.Listener) error {
 	h.look()
+	defer h.keepCrew()()
 	go func() {
 		<-h.done
 		_ = ln.Close()
@@ -147,6 +175,12 @@ func (h *Host) finish() {
 		}()
 	}
 	h.alive.Wait()
+}
+
+// move says that at has changed, with the lock held.
+func (h *Host) move() {
+	close(h.moved)
+	h.moved = make(chan struct{})
 }
 
 func (h *Host) end() {
@@ -225,11 +259,13 @@ func (h *Host) serve(c net.Conn) {
 		had := h.at == a
 		if had {
 			h.at = nil
+			h.move()
 		}
 		h.mu.Unlock()
 		if had {
 			a.out.drop()
 		}
+		h.endCrewOf(a)
 		h.look()
 	}()
 	for {
@@ -275,7 +311,7 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 		answered = h.release(old)
 	}
 
-	a := &attachment{conn: c, letGo: make(chan struct{}), gone: make(chan struct{})}
+	a := &attachment{conn: c, letGo: make(chan struct{}), gone: make(chan struct{}), crewed: map[string]bool{}, unsure: map[string][]any{}}
 	a.out = newSender(c)
 	a.out.behind = h.opts.behind
 	h.mu.Lock()
@@ -285,7 +321,8 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 		return nil, &refusal{Code: refusedEnding}
 	}
 	h.at = a
-	a.out.send(told(kindWelcome, 0, welcome{Protocol: hi.Protocol, Session: h.opts.Session, Terminals: h.list(), Unanswered: !answered}))
+	h.move()
+	a.out.send(told(kindWelcome, 0, welcome{Protocol: hi.Protocol, Session: h.opts.Session, Terminals: h.list(), Unanswered: !answered, Crew: h.crew.is()}))
 	h.mu.Unlock()
 	h.look()
 	return a, nil
@@ -348,6 +385,13 @@ func (h *Host) order(a *attachment, f frame) bool {
 		}
 		go h.open(a, o) // a slow start holds up nothing else that the window says
 		return true
+	case kindCrew:
+		var ask crewAsk
+		if f.read(&ask) != nil {
+			return false
+		}
+		h.holding(a, func() { go h.crewCall(a, ask) })
+		return true
 	case kindEnd:
 		if h.holding(a, func() {}) {
 			h.end()
@@ -400,6 +444,7 @@ func (h *Host) open(a *attachment, o opening) {
 	}
 	kept := h.holding(a, func() {
 		h.terminals[id] = t
+		delete(a.crewed, o.Plan.Crew)
 		a.out.send(told(kindOpened, id, opened{No: o.No}))
 	})
 	if !kept {
@@ -409,6 +454,9 @@ func (h *Host) open(a *attachment, o opening) {
 	}
 	go func() {
 		<-t.done
+		if o.Plan.Crew != "" && h.crew != nil {
+			h.crew.ended(o.Plan.Crew, crew.EndedExit)
+		}
 		h.look()
 	}()
 }

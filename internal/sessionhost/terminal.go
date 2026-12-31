@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/golib/tui/pty"
 	"github.com/yongjohnlee80/golib/tui/vt"
 )
@@ -33,9 +34,11 @@ type program interface {
 // else. Drawing a long scrollback or breaking its lines anew takes a while, with the screen's lock
 // held: errands do it, and nobody else waits for that lock but the program.
 type held struct {
-	id    uint32
-	label string
-	prog  program
+	id     uint32
+	label  string
+	about  string
+	crewed bool // its program is a crew agent, whose codename is the label
+	prog   program
 
 	mu  sync.Mutex // the screen, and what is sent of it: a cut between them is a cut between two bytes
 	scr *vt.Screen
@@ -52,11 +55,24 @@ func startTerminal(id uint32, p Plan, start func(pty.Cmd) (program, error)) (*he
 	if p.Rows < 1 || p.Cols < 1 || p.Rows > maxSize || p.Cols > maxSize {
 		return nil, errors.New("sessionhost: a terminal of no size")
 	}
+	var server *agentserver.Server
+	if len(p.Server.Argv) > 0 {
+		var err error
+		if server, err = agentserver.Start(p.Server, p.Dir, append([]string{}, p.Env...)); err != nil {
+			return nil, err
+		}
+	}
 	prog, err := start(pty.Cmd{Path: p.Path, Args: p.Args, Env: append([]string{}, p.Env...), Dir: p.Dir, Rows: p.Rows, Cols: p.Cols})
 	if err != nil {
+		if server != nil {
+			server.Stop()
+		}
 		return nil, err
 	}
-	t := &held{id: id, label: p.Label, prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
+	if server != nil {
+		prog = agentserver.Bind(prog, server)
+	}
+	t := &held{id: id, label: p.Label, about: p.About, crewed: p.Crew != "", prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
 	t.scr = vt.New(p.Rows, p.Cols, vt.WithReply(func(b []byte) { t.in.add(b) }))
 	go t.run()
 	go t.jobs.run(t)
@@ -98,7 +114,7 @@ func (t *held) run() {
 }
 
 func (t *held) info() Terminal {
-	i := Terminal{ID: t.id, Label: t.label}
+	i := Terminal{ID: t.id, Label: t.label, About: t.about}
 	if code := t.over.Load(); code != nil {
 		i.Ended, i.Code = true, *code
 	}

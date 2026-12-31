@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/golib/tui/pty"
@@ -21,6 +22,11 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 )
+
+// startServer is agentserver.Start, its plan's parts one by one.
+func startServer(argv []string, socket, dir string, environ []string, ready time.Duration) (*agentserver.Server, error) {
+	return agentserver.Start(agentserver.Plan{Argv: argv, Socket: socket, Ready: ready}, dir, environ)
+}
 
 // fakeServer is a server's argv that makes socket (a file stands in) and runs until stopped, its
 // command line naming socket for as long as it runs, as a real one's does (`codex app-server
@@ -136,7 +142,7 @@ func serverDir(t *testing.T) (dir, socket string) {
 // the pid file not written).
 func TestAnAgentServerRunsInItsOwnGroupUntilStopped(t *testing.T) {
 	dir, socket := serverDir(t)
-	s, err := StartAgentServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
+	s, err := startServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,17 +150,17 @@ func TestAnAgentServerRunsInItsOwnGroupUntilStopped(t *testing.T) {
 	if pgid, err := syscall.Getpgid(pid); err != nil || pgid != pid || pgid == syscall.Getpgrp() {
 		t.Fatalf("the server's group %d (%v), want its own (%d), not the window's (%d)", pgid, err, pid, syscall.Getpgrp())
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, serverPidFile)); err != nil || strings.TrimSpace(string(b)) != strconv.Itoa(pid) {
+	if b, err := os.ReadFile(filepath.Join(dir, agentserver.PidFile)); err != nil || strings.TrimSpace(string(b)) != strconv.Itoa(pid) {
 		t.Fatalf("the pid file %q %v, want %d", b, err, pid)
 	}
-	s.stop()
+	s.Stop()
 	if !eventually(t, func() bool { return !alive(pid) }) {
 		t.Fatal("the stopped server still runs")
 	}
-	if _, err := os.Stat(filepath.Join(dir, serverPidFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, agentserver.PidFile)); !os.IsNotExist(err) {
 		t.Fatalf("the pid file after the stop: %v, want it gone", err)
 	}
-	s.stop() // again: nothing more
+	s.Stop() // again: nothing more
 }
 
 // TestStoppingAServerEndsItsWholeGroup: a server whose child outlives the SIGTERM (it ignores it,
@@ -163,13 +169,13 @@ func TestAnAgentServerRunsInItsOwnGroupUntilStopped(t *testing.T) {
 func TestStoppingAServerEndsItsWholeGroup(t *testing.T) {
 	dir, socket := serverDir(t)
 	child := `sh -c 'trap "" TERM; touch "$1"; while :; do sleep 1; done' child "$1" & exec sleep 300`
-	s, err := StartAgentServer([]string{"sh", "-c", child, "sh", socket}, socket, dir, os.Environ(), newFakeSeams().serverReady)
+	s, err := startServer([]string{"sh", "-c", child, "sh", socket}, socket, dir, os.Environ(), newFakeSeams().serverReady)
 	if err != nil {
 		t.Fatal(err)
 	}
 	pgid := s.Cmd.Process.Pid
 	t.Cleanup(func() { _ = syscall.Kill(-pgid, syscall.SIGKILL) })
-	s.stop()
+	s.Stop()
 	if !eventually(t, func() bool { return len(processesNaming(socket)) == 0 }) {
 		t.Fatalf("the server's child outlives its stop: %v", processesNaming(socket))
 	}
@@ -179,11 +185,11 @@ func TestStoppingAServerEndsItsWholeGroup(t *testing.T) {
 // its ready wait is stopped, its pid file removed, and the start refused (the mutant: left running).
 func TestAServerThatNeverListensIsStoppedAndRefused(t *testing.T) {
 	dir, socket := serverDir(t)
-	s, err := StartAgentServer(fakeServer(t, socket, false), socket, dir, os.Environ(), 300*time.Millisecond)
+	s, err := startServer(fakeServer(t, socket, false), socket, dir, os.Environ(), 300*time.Millisecond)
 	if err == nil || s != nil || !strings.Contains(err.Error(), "didn't listen") {
 		t.Fatalf("a server that never listens: %v %v, want refused", s, err)
 	}
-	b, _ := os.ReadFile(filepath.Join(dir, serverPidFile))
+	b, _ := os.ReadFile(filepath.Join(dir, agentserver.PidFile))
 	if len(b) != 0 {
 		t.Fatalf("its pid file is left: %q", b)
 	}
@@ -212,15 +218,15 @@ func TestAStaleServerIsStoppedFirst(t *testing.T) {
 	var reaped sync.WaitGroup
 	reaped.Add(1)
 	go func() { _, _ = stale.Process.Wait(); reaped.Done() }()
-	pidFile := filepath.Join(dir, serverPidFile)
+	pidFile := filepath.Join(dir, agentserver.PidFile)
 	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(stale.Process.Pid)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := StartAgentServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
+	s, err := startServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.stop()
+	defer s.Stop()
 	done := make(chan struct{})
 	go func() { reaped.Wait(); close(done) }()
 	select {
@@ -230,15 +236,15 @@ func TestAStaleServerIsStoppedFirst(t *testing.T) {
 	}
 
 	other := start([]string{"sleep", "300"}) // a pid the file names that is no server of this folder
-	s.stop()
+	s.Stop()
 	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(other.Process.Pid)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s2, err := StartAgentServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
+	s2, err := startServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s2.stop()
+	defer s2.Stop()
 	if !alive(other.Process.Pid) {
 		t.Fatal("another process the pid file named was stopped")
 	}
@@ -269,11 +275,11 @@ func TestTheServersPidFileStaysOutOfTheContextsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s, err := StartAgentServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
+	s, err := startServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.stop()
+	defer s.Stop()
 	done := make(chan struct{})
 	go func() { reaped.Wait(); close(done) }()
 	select {
@@ -292,7 +298,7 @@ func TestTheServersPidFileStaysOutOfTheContextsFolder(t *testing.T) {
 	if !slices.Equal(names, []string{"s1"}) {
 		t.Fatalf("the crew folder holds %q, want its one session context alone", names)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, serverPidFile)); err != nil || strings.TrimSpace(string(b)) != strconv.Itoa(s.Cmd.Process.Pid) {
+	if b, err := os.ReadFile(filepath.Join(dir, agentserver.PidFile)); err != nil || strings.TrimSpace(string(b)) != strconv.Itoa(s.Cmd.Process.Pid) {
 		t.Fatalf("the pid file in the agent folder: %q %v, want %d", b, err, s.Cmd.Process.Pid)
 	}
 }
@@ -357,12 +363,12 @@ func environMap(environ []string) map[string]string {
 // dead --remote, and no server outlives its CLI (the mutants: either side's end not passed on).
 func TestTheServerAndItsCLIEndTogether(t *testing.T) {
 	dir, socket := serverDir(t)
-	s, err := StartAgentServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
+	s, err := startServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cli := newFakeTerminal()
-	proc := bindServer(cli, s)
+	proc := agentserver.Bind(cli, s)
 	close(cli.ended)
 	_, _ = proc.Wait()
 	if !eventually(t, func() bool { return !alive(s.Cmd.Process.Pid) }) {
@@ -370,19 +376,19 @@ func TestTheServerAndItsCLIEndTogether(t *testing.T) {
 	}
 
 	dir, socket = serverDir(t)
-	s, err = StartAgentServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
+	s, err = startServer(fakeServer(t, socket, true), socket, dir, os.Environ(), newFakeSeams().serverReady)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cli = newFakeTerminal()
-	_ = bindServer(cli, s)
+	_ = agentserver.Bind(cli, s)
 	_ = syscall.Kill(-s.Cmd.Process.Pid, syscall.SIGKILL) // the server dies first
 	select {
 	case <-cli.closed:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the server died and its CLI's terminal stays open")
 	}
-	s.stop()
+	s.Stop()
 }
 
 // crewKinds are four agents, one of each kind the crew guide names.
