@@ -120,6 +120,7 @@ func TestAnotherProgramsSessions(t *testing.T) {
 		t.Errorf("it starts again as %+v", in)
 	}
 	r.h.nextSession, r.h.nextFolder = "", ""
+	r.h.work.leave()
 	r.h.work = &workSession{id: "mine", product: p.Name}
 	if err := r.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Session: "mine", Folder: root}) {
 		t.Errorf("at an update it starts again as %+v", in)

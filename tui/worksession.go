@@ -149,10 +149,12 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 	if w, err := s.now(); w != nil || err != nil {
 		return w, err
 	}
-	s.mu.Lock()
-	take := s.take
-	s.mu.Unlock()
+	take := s.takes()
 	w, err := s.connect(ctx, take)
+	if errors.Is(err, sessionhost.ErrBusy) && !take && s.takes() { // agreed to while this try was under way
+		take = true
+		w, err = s.connect(ctx, take)
+	}
 	if err != nil && !attachRefused(err) && sessionhost.Runs(ctx, s.stateDir, s.ID()) {
 		return nil, err // it is there, and doesn't answer as it should: it is tried again, with no other beside it
 	}
@@ -182,6 +184,9 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 	}()
 	return w, nil
 }
+
+// takes is whether the user agreed to take the session from the window that has it.
+func (s *workSession) takes() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.take }
 
 // leaving is how long a window that has just closed may still be the session's: its process hears of it a
 // moment later, and a restart is quicker.
@@ -612,9 +617,13 @@ func (h *Host) joinedSession() {
 		h.work.choose = false
 		h.sessionList.atStart()
 	}
-	core{h}.Go(func(ctx context.Context) any { // what the sessions that are gone had not told: tried again at the next attach
-		return sessionhost.ReportLeft(ctx, h.work.stateDir, h.session)
-	}, func(any) {})
+	h.reportLeft()
+}
+
+// reportLeft tells the daemon what the sessions that are gone had not told. A window without a crew has its
+// session before it has a daemon, so it does that at each connection too.
+func (h *Host) reportLeft() {
+	core{h}.Go(func(ctx context.Context) any { return sessionhost.ReportLeft(ctx, h.work.stateDir, h.session) }, func(any) {})
 }
 
 // endedSession says that the session is this window's no more, on the loop.
@@ -671,6 +680,10 @@ func (h *Host) attachSession() {
 			return
 		case a.Err() == nil:
 			h.attachFails = false
+			return
+		}
+		if h.work.takes() && errors.Is(a.Err(), sessionhost.ErrBusy) { // agreed to as this try ended
+			h.attachSession()
 			return
 		}
 		if !(sessionCore{core{h}, h.work}).SessionSays(a.Err()) && !h.attachFails { // once an outage

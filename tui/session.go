@@ -90,6 +90,9 @@ func (h *Host) start() {
 			h.set("App.aboutSocket", h.session.Address()) // told at each connect, and not before
 			h.adoptGrants()
 		}
+		if h.work != nil && h.crewless() {
+			h.reportLeft()
+		}
 		h.loadStageRanker(false)
 		h.loadWorkspaces()
 		h.followEvents()
