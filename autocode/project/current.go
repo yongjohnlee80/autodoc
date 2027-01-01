@@ -10,7 +10,7 @@ type Host interface {
 	// ProjectMoved is told once the project is another: what was asked for the one before is stale.
 	ProjectMoved()
 	// ProjectSession goes to folder's session, the window starting again, or runs here to move this one.
-	ProjectSession(folder string, here func())
+	ProjectSession(folder string, still func() bool, here func())
 	// UseWorkspace enters a workspace that is ready, and else changes nothing and answers an error.
 	UseWorkspace(name string) error
 	// Go runs work off the loop, and then on it with what work answers.
@@ -91,10 +91,7 @@ func (c *Current) Switch(dir string, done func(error)) {
 				done(err)
 				return
 			}
-			c.host.ProjectSession(f.to.Root, func() {
-				if asked != c.asked {
-					return
-				}
+			c.host.ProjectSession(f.to.Root, func() bool { return asked == c.asked }, func() {
 				c.host.Go(func(context.Context) any { return found{err: c.records.opened(f.to)} }, func(v any) {
 					if asked != c.asked {
 						return

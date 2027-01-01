@@ -505,7 +505,24 @@ func (c sessionCore) askToTake(name string) {
 			c.s.mu.Unlock()
 			c.h.attachSession()
 		},
+		OnNo: func() {
+			if c.h.crewless() && c.s.another() { // with a crew, the agents and the scope are the session's that was left
+				c.h.attachSession()
+			}
+		},
 	})
+}
+
+// another has this window go on in a new session, and leave the one it was to have to the window that has it;
+// false when it has one.
+func (s *workSession) another() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.w != nil || s.why != nil {
+		return false
+	}
+	s.id, s.fresh, s.take, s.asked, s.from = sessionhost.NewID(), true, false, false, sessionFrom{}
+	return true
 }
 
 // ownSession is whether id is the session that this window has: not one that another took from it.
@@ -613,6 +630,11 @@ func (h *Host) tellSession() {
 	}
 }
 
+// sessionInUse is whether this window's session has something in it: a file open, or a program that runs.
+func (h *Host) sessionInUse() bool {
+	return h.sessionUsed == h.work.ID() || len(h.layout().Files) > 0 || len(h.runningInSession()) > 0
+}
+
 // useSession says that the session is used: from then on the daemon knows it, and lists it.
 func (h *Host) useSession() {
 	if id := h.work.ID(); h.sessionUsed != id {
@@ -681,6 +703,7 @@ func (h *Host) attachSession() {
 		return
 	}
 	h.attaching = true
+	id := h.work.ID()
 	core{h}.Go(func(ctx context.Context) any {
 		_, err := h.work.attached(ctx)
 		return feature.Answered(true, err)
@@ -694,7 +717,7 @@ func (h *Host) attachSession() {
 			h.attachFails = false
 			return
 		}
-		if h.work.takes() && errors.Is(a.Err(), sessionhost.ErrBusy) { // agreed to as this try ended
+		if (h.work.takes() || h.work.ID() != id) && errors.Is(a.Err(), sessionhost.ErrBusy) { // agreed to, or left for another, as this try ended
 			h.attachSession()
 			return
 		}

@@ -170,27 +170,35 @@ func (h *Host) kbRenamed(from, to string) {
 }
 
 // ProjectSession leaves this window's session for folder's (docs/decisions/sessions.md#another-programs-sessions).
-func (c core) ProjectSession(folder string, here func()) {
+func (c core) ProjectSession(folder string, still func() bool, here func()) {
 	h := c.h
 	if h.work == nil {
 		here()
 		return
 	}
 	c.Go(func(ctx context.Context) any { return sessionhost.LiveIn(ctx, h.work.stateDir, folder) }, func(v any) {
+		if !still() {
+			return
+		}
 		id, _ := v.(string)
 		if h.ownSession(id) || id == "" && h.sessionFolder() == "" {
 			here()
 			return
 		}
-		h.sessionList.leaveFor(id, sessionFrom{}, folder)
+		if id == "" {
+			id = FreshSession
+		}
+		h.sessionList.leave(id, sessionFrom{}, folder, still)
 	})
 }
 
 // BeneathSession puts the question away while open runs: closed from under another dialog, it would take that
 // one with it.
 func (c core) BeneathSession(open func()) {
-	asked := c.h.sessionList.start
+	l := c.h.sessionList
+	asked := l.start
 	if asked {
+		l.layered++
 		c.h.closeDialog("sessions")
 	}
 	open()
