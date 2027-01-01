@@ -61,6 +61,7 @@ type Host struct {
 
 	mu        sync.Mutex
 	terminals map[uint32]*held
+	starting  map[uint32]startingAgent // those whose program is being started, by their terminal's id to be (editor.go)
 	last      uint32
 	at        *attachment // the window that has the session, nil for none
 	ending    bool
@@ -116,7 +117,7 @@ func New(o Options) *Host {
 	if o.start == nil {
 		o.start = func(c pty.Cmd) (program, error) { return pty.Start(c) }
 	}
-	h := &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{}), moved: make(chan struct{})}
+	h := &Host{opts: o, terminals: map[uint32]*held{}, starting: map[uint32]startingAgent{}, conns: map[net.Conn]bool{}, done: make(chan struct{}), moved: make(chan struct{})}
 	if o.Daemon != nil {
 		h.crew = newKeeper(o.Daemon, o.Scope, rand.Text(), o.Proc, h.crewIs)
 		if o.NoCrew {
@@ -482,23 +483,31 @@ func (h *Host) order(a *attachment, f frame) bool {
 // has started when the window has the session no more is hung up again, and was never the session's.
 func (h *Host) open(a *attachment, o opening) {
 	var id uint32
-	if !h.holding(a, func() { h.last++; id = h.last; h.alive.Add(1) }) {
+	if !h.holding(a, func() {
+		h.last++
+		id = h.last
+		h.alive.Add(1)
+		h.starting[id] = startingAgent{by: a, label: o.Plan.Label, token: o.Plan.Editor}
+	}) {
 		return
 	}
 	t, err := startTerminal(id, o.Plan, h.opts.start)
 	if err != nil {
+		h.notStarted(id)
 		h.alive.Done()
 		a.out.send(told(kindOpened, 0, opened{No: o.No, Err: err.Error()}))
 		return
 	}
 	kept := h.holding(a, func() {
 		h.terminals[id] = t
+		delete(h.starting, id) // under one lock, so that its token is known without a break
 		delete(a.crewed, o.Plan.Crew)
 		h.log.add(t.kind()+"_started", t.label, "")
 		h.noted.Add(1)
 		a.out.send(told(kindOpened, id, opened{No: o.No}))
 	})
 	if !kept {
+		h.notStarted(id)
 		defer h.alive.Done()
 		t.hangUp()
 		return

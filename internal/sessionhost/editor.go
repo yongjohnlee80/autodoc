@@ -105,11 +105,35 @@ func (h *Host) ServeEditor(ln net.Listener, addr string) {
 	go func() { <-h.done; cancel() }()
 }
 
-// agentOf is the agent that runs with token, "" for none. With the lock held.
+// startingAgent is an agent whose program is being started for by's window: it, a hook of its or its
+// server may call before the start is over.
+type startingAgent struct {
+	by           *attachment
+	label, token string
+}
+
+// notStarted forgets a start that came to nothing.
+func (h *Host) notStarted(id uint32) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.starting, id)
+}
+
+// agentOf is the agent that runs with token, or is being started with it for the window that has the
+// session, "" for none. One whose window lost the session meanwhile is hung up, and reaches no other.
+// With the lock held.
 func (h *Host) agentOf(token string) string {
+	is := func(its string) bool {
+		return token != "" && its != "" && subtle.ConstantTimeCompare([]byte(token), []byte(its)) == 1
+	}
 	for _, t := range h.terminals {
-		if token != "" && t.editor != "" && t.over.Load() == nil && subtle.ConstantTimeCompare([]byte(token), []byte(t.editor)) == 1 {
+		if is(t.editor) && t.over.Load() == nil {
 			return t.label
+		}
+	}
+	for _, s := range h.starting {
+		if is(s.token) && s.by == h.at {
+			return s.label
 		}
 	}
 	return ""

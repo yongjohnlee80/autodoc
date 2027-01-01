@@ -12,14 +12,17 @@ import (
 
 	"github.com/yongjohnlee80/golib/server/rpc"
 	"github.com/yongjohnlee80/golib/server/rpc/msgpackrpc"
+	"github.com/yongjohnlee80/golib/tui/pty"
 )
 
 // editorStage is a stage with an editor address, and agent calls there.
 type editorStage struct{ *stage }
 
-func newEditorStage(t *testing.T) editorStage {
+func newEditorStage(t *testing.T) editorStage { t.Helper(); return newEditorStageOf(t, Options{}) }
+
+func newEditorStageOf(t *testing.T, o Options) editorStage {
 	t.Helper()
-	return editorStage{newStage(t, Options{}, func(h *Host) {
+	return editorStage{newStage(t, o, func(h *Host) {
 		at := filepath.Join(t.TempDir(), "e")
 		ln, err := net.Listen("unix", at)
 		if err != nil {
@@ -133,6 +136,62 @@ func TestAnAgentIsKnownByItsTokenInEveryWindow(t *testing.T) {
 	if _, err := s.call(ctx, "secret-2", "editor.read"); !refusedAs(err, CodeNoWindow, "older version") {
 		t.Errorf("in an older window: %v", err)
 	}
+}
+
+// TestAnAgentIsKnownAsItStarts: its program, or a server of its, may call before the start is over. A start
+// that failed leaves no token behind, and one whose window lost the session reaches no other window.
+func TestAnAgentIsKnownAsItStarts(t *testing.T) {
+	type answer struct {
+		got any
+		err error
+	}
+	early := make(chan answer, 1) // what the call in the middle of the start heard; Open may return before it
+	var s editorStage
+	s = newEditorStageOf(t, Options{start: func(c pty.Cmd) (program, error) {
+		if c.Path == "taken" {
+			s.attach(true, says("two"))
+		}
+		got, err := s.call(context.Background(), "secret-"+c.Path, "editor.read")
+		early <- answer{got, err}
+		if c.Path == "fails" {
+			return nil, errors.New("no such program")
+		}
+		p := newPlay()
+		s.plays <- p
+		return p, nil
+	}})
+	w := s.attach(false, says("one"))
+	open := func(path string) error {
+		_, err := w.Open(Plan{Label: "scribe", Path: path, Rows: 6, Cols: 30, Editor: "secret-" + path})
+		return err
+	}
+	none := func(path string) {
+		t.Helper()
+		if _, err := s.call(t.Context(), "secret-"+path, "editor.read"); !refusedAs(err, rpc.CodeAccessDenied, "not the token") {
+			t.Errorf("%s, afterwards: %v", path, err)
+		}
+		s.h.mu.Lock()
+		defer s.h.mu.Unlock()
+		if len(s.h.starting) != 0 {
+			t.Errorf("%s: %d are still being started", path, len(s.h.starting))
+		}
+	}
+
+	if err, a := open("runs"), <-early; err != nil || a.err != nil || a.got.(map[string]any)["agent"] != "scribe" {
+		t.Fatalf("as it starts: %v %v, opened %v", a.got, a.err, err)
+	}
+	if _, err := s.call(t.Context(), "secret-runs", "editor.read"); err != nil {
+		t.Errorf("once it runs: %v", err)
+	}
+	if err, a := open("fails"), <-early; err == nil || a.err != nil {
+		t.Errorf("one that fails: opened %v, its call %v", err, a.err)
+	}
+	none("fails")
+	if err, a := open("taken"), <-early; err == nil || !refusedAs(a.err, rpc.CodeAccessDenied, "not the token") {
+		t.Errorf("one whose window lost the session: opened %v, its call %v %v", err, a.got, a.err)
+	}
+	s.until("the taken start is forgotten", func() bool { s.h.mu.Lock(); defer s.h.mu.Unlock(); return len(s.h.starting) == 0 })
+	none("taken")
 }
 
 // TestACallThatWaitsEndsWithItsWindow: it is told that the window changed, and from the moment the session
