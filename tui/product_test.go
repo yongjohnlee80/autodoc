@@ -162,6 +162,8 @@ func TestAProductIsOfferedNoRestartThatWouldNotHelp(t *testing.T) {
 	}{
 		{"the installed one is as old", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "the installed autodoc v2 does not serve it either", ""},
 		{"the program says what it needs", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "needs AutoDoc v9 or newer, and v2 is installed here", "v9"},
+		{"and its daemon names no run", "", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "needs AutoDoc v9 or newer, and v2 is installed here", "v9"},
+		{"what is installed cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1"); g.says(t, "exit--version", "1") }, "the one installed here didn't say what it is. If it is older", "v9"},
 		{"its range cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1") }, "the installed autodoc v2 does not serve it either", ""},
 		{"the daemon names no run", "", rpc.Protocol - 1, nil, "does not say which run it is", ""},
 		{"the daemon is newer", "run-new", rpc.Protocol + 1, nil, "Update this program", "v9"},

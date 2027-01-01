@@ -6726,6 +6726,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <source>%1 needs AutoDoc %2 or newer, and %3 is installed here. Update AutoDoc: in its own window, Help › About, or by running its install line again. Then choose Retry.</source>
         <translation>%1 には AutoDoc %2 以降が必要ですが、インストールされているのは %3 です。AutoDoc を更新してください。AutoDoc のウィンドウの「ヘルプ › バージョン情報」から、またはインストール用のコマンドをもう一度実行します。その後「再試行」を選んでください。</translation>
     </message>
+    <message id="autodoc.text.product.needs_an_autodoc">
+        <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 には AutoDoc %2 以降が必要です。実行中のものは %3 で、インストールされているもののバージョンは確認できませんでした。古い場合は更新してください。AutoDoc のウィンドウの「ヘルプ › バージョン情報」から、またはインストール用のコマンドをもう一度実行します。その後「再試行」を選んでください。</translation>
+    </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
         <translation>%1 は AutoDoc プロトコル %2 を使用しており、実行中のバックエンド autodoc %3 (プロトコル %4) が対応するものより古いです。このプログラムを更新してから、もう一度お試しください。</translation>

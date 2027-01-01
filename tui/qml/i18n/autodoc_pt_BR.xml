@@ -6730,6 +6730,10 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
         <source>%1 needs AutoDoc %2 or newer, and %3 is installed here. Update AutoDoc: in its own window, Help › About, or by running its install line again. Then choose Retry.</source>
         <translation>%1 precisa do AutoDoc %2 ou mais novo, e aqui está instalado o %3. Atualize o AutoDoc: na janela dele, Ajuda › Sobre, ou executando de novo a linha de instalação. Depois escolha Tentar de novo.</translation>
     </message>
+    <message id="autodoc.text.product.needs_an_autodoc">
+        <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 precisa do AutoDoc %2 ou mais novo. O que está em execução é o %3, e o instalado aqui não disse qual é. Se for mais antigo, atualize-o: na janela do AutoDoc, Ajuda › Sobre, ou executando de novo a linha de instalação. Depois escolha Tentar de novo.</translation>
+    </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
         <translation>%1 fala o protocolo %2 do AutoDoc, mais antigo que os oferecidos pelo backend em execução: autodoc %3 (protocolo %4). Atualize este programa e tente de novo.</translation>
