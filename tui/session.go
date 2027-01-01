@@ -92,6 +92,7 @@ func (h *Host) start() {
 		}
 		if h.work != nil && h.crewless() {
 			h.reportLeft()
+			h.sessionList.connected()
 		}
 		h.loadStageRanker(false)
 		h.loadWorkspaces()

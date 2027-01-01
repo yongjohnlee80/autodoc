@@ -2,6 +2,7 @@
 // the one under the cursor (sessionlist.go). Enter opens a live one in this window's place.
 Dialog {
     closeOnQ: true
+    onClosed: App.sessionsClosed()
     maxWidthPercent: 90
     maxHeightPercent: 80
     title: App.sessionsTitle

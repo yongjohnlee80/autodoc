@@ -707,6 +707,7 @@ func TestAWindowWithoutACrewHasItsSession(t *testing.T) {
 		nobody := NewSession(filepath.Join(t.TempDir(), "nobody.sock"), nil)
 		opt := productOptions(Options{work: work, seams: seamsFor(t)}, p)
 		h := newHost(nobody.As(p.Name).NoOlder(), opt)
+		h.folderGone = "/src/away"
 		h.attachEvery = 50 * time.Millisecond
 		s := decltest.RunWith(t, 100, 30, h.attach, h.options(opt)...)
 		t.Cleanup(h.cancel)
@@ -717,6 +718,7 @@ func TestAWindowWithoutACrewHasItsSession(t *testing.T) {
 	r := window(work)
 	r.waitWithin(t, "attached, at the second try and with no daemon", daemonWait, has(work))
 	r.waitWithin(t, "the failure said", daemonWait, func() bool { return r.said("no room for a process") == 1 })
+	r.waitWithin(t, "that its folder is gone", daemonWait, func() bool { return r.said("The folder /src/away, where the session was, is gone.") == 1 })
 	was := work.ID()
 	if err := sessionhost.End(context.Background(), dir, was); err != nil {
 		t.Fatal(err)

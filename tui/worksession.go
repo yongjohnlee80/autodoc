@@ -30,6 +30,9 @@ const EnvSessionHost = "AUTODOC_SESSION_HOST"
 // AskSession stands for a new session, unless the user chooses one that is live as AutoDoc starts.
 const AskSession = "?"
 
+// FreshSession stands for a new session of another program's, with nothing asked.
+const FreshSession = "+"
+
 // workSession is the window's hold of that session. Its methods are safe on any goroutine; those that
 // attach may take a while, and run off the loop.
 type workSession struct {
@@ -51,6 +54,7 @@ type workSession struct {
 	ending     bool                  // the user ended it: it is told as this window goes
 	take       bool                  // the user agreed to take it from the window that has it
 	asked      bool                  // and was asked, on the loop
+	ran        string                // the session in which this window last started a program, running still or not
 	shellsSaid *sessionhost.Window   // the attachment whose shells with no tab the user was told of. The loop's
 	// ended is told that the session's window is over though this one didn't leave: another took it, or
 	// its process is gone. Set before the program runs; called off the loop.
@@ -145,23 +149,39 @@ func (s *workSession) first(ctx context.Context) error {
 // attached is the attachment, made when there is none yet: the session's process is started when it
 // doesn't run. One that ended is not made again: the window has left, or another has the session.
 func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error) {
+	for {
+		w, err := s.attach(ctx)
+		if !errors.Is(err, errAnother) {
+			return w, err
+		}
+	}
+}
+
+// errAnother is an attachment to a session that this window has given up for another meanwhile.
+var errAnother = errors.New("the window goes on in another session")
+
+func (s *workSession) attach(ctx context.Context) (*sessionhost.Window, error) {
 	s.attaching.Lock()
 	defer s.attaching.Unlock()
 	if w, err := s.now(); w != nil || err != nil {
 		return w, err
 	}
-	take := s.takes()
-	w, err := s.connect(ctx, take)
+	take, id := s.takes(), s.ID()
+	w, err := s.connect(ctx, id, take)
 	if errors.Is(err, sessionhost.ErrBusy) && !take && s.takes() { // agreed to while this try was under way
 		take = true
-		w, err = s.connect(ctx, take)
+		w, err = s.connect(ctx, id, take)
 	}
-	if err != nil && !attachRefused(err) && sessionhost.Runs(ctx, s.stateDir, s.ID()) {
+	if err != nil && s.ID() != id {
+		return nil, errAnother
+	}
+	if err != nil && !attachRefused(err) && sessionhost.Runs(ctx, s.stateDir, id) {
 		return nil, err // it is there, and doesn't answer as it should: it is tried again, with no other beside it
 	}
 	if err != nil && !attachRefused(err) {
 		if err = s.begin(ctx); err == nil || errors.Is(err, sessionhost.ErrRuns) {
-			w, err = s.connect(ctx, take)
+			id = s.ID()
+			w, err = s.connect(ctx, id, take)
 		}
 	}
 	if err != nil {
@@ -172,6 +192,10 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 	if s.why != nil { // it left meanwhile
 		w.Leave()
 		return nil, s.why
+	}
+	if s.id != id {
+		w.Leave()
+		return nil, errAnother
 	}
 	s.w, s.take, s.shells, s.agents = w, false, shellsOf(w), agentsOf(w)
 	if s.joined != nil {
@@ -193,9 +217,9 @@ func (s *workSession) takes() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.
 // moment later, and a restart is quicker.
 const leaving = 2 * time.Second
 
-func (s *workSession) connect(ctx context.Context, take bool) (*sessionhost.Window, error) {
+func (s *workSession) connect(ctx context.Context, id string, take bool) (*sessionhost.Window, error) {
 	for end := time.Now().Add(leaving); ; {
-		w, err := sessionhost.Connect(ctx, s.stateDir, s.ID(), cmp.Or(s.product, agents.HostProduct), take, nil)
+		w, err := sessionhost.Connect(ctx, s.stateDir, id, cmp.Or(s.product, agents.HostProduct), take, nil)
 		if !errors.Is(err, sessionhost.ErrBusy) || time.Now().After(end) {
 			return w, err
 		}
@@ -310,6 +334,9 @@ func (s *workSession) open(c pty.Cmd, plan sessionhost.Plan) (terminal.TerminalP
 	if err != nil {
 		return nil, err
 	}
+	s.mu.Lock()
+	s.ran = s.id
+	s.mu.Unlock()
 	return ours{m}, nil
 }
 
@@ -502,7 +529,24 @@ func (c sessionCore) askToTake(name string) {
 			c.s.mu.Unlock()
 			c.h.attachSession()
 		},
+		OnNo: func() {
+			if c.h.crewless() && c.s.another() { // with a crew, the agents and the scope are the session's that was left
+				c.h.attachSession()
+			}
+		},
 	})
+}
+
+// another has this window go on in a new session, and leave the one it was to have to the window that has it;
+// false when it has one.
+func (s *workSession) another() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.w != nil || s.why != nil {
+		return false
+	}
+	s.id, s.fresh, s.take, s.asked, s.from = sessionhost.NewID(), true, false, false, sessionFrom{}
+	return true
 }
 
 // ownSession is whether id is the session that this window has: not one that another took from it.
@@ -594,17 +638,28 @@ func (h *Host) tellSession() {
 	if w, _ := h.work.now(); w != nil {
 		used := h.sessionUsed == h.work.ID()
 		where, folder := h.ws, h.sessionFolder()
+		f := sessionhost.Facts{Workspace: h.ws, WorkspaceUID: h.wsUID, Folder: folder, Used: used}
 		if folder != "" {
 			where = filepath.Base(folder)
+			f.Workspace, f.WorkspaceUID = "", "" // the session is in its folder, whichever KB stands beside it
 		}
 		name := where + ", " + time.Now().Format("2 Jan 15:04")
 		defer h.layOut() // the workspace is entered, maybe last of all
-		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID, Folder: folder, Used: used})
+		f.Name = name
+		w.Tell(f)
 		if id := h.work.ID(); h.sessionNamed != id { // another process's is another session, with a name of its own
 			h.sessionNamed, h.sessionName = id, ""
 			h.learnSessionName(name)
 		}
 	}
+}
+
+// hasRun is whether this window started a program in the session it has.
+func (s *workSession) hasRun() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.ran != "" && s.ran == s.id }
+
+// sessionInUse is whether this window's session has something in it, or had: a file open, or a program.
+func (h *Host) sessionInUse() bool {
+	return h.work != nil && (h.sessionUsed == h.work.ID() || h.work.hasRun() || len(h.layout().Files) > 0 || len(h.runningInSession()) > 0)
 }
 
 // useSession says that the session is used: from then on the daemon knows it, and lists it.

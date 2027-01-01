@@ -6,16 +6,27 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	autodocconfig "github.com/yongjohnlee80/autodoc/core/config"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui"
 )
 
 // home gives the run folders of the test's own, and an autodoc that is this test binary.
 func home(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
+	tmp := "" // short: a session's socket is in it, and macOS has a long one of its own
+	if runtime.GOOS == "darwin" {
+		tmp = "/tmp"
+	}
+	dir, err := os.MkdirTemp(tmp, "ac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	for _, v := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "AppData", "LocalAppData"} {
 		t.Setenv(v, dir)
 	}
@@ -24,7 +35,38 @@ func home(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Setenv(EnvAutodoc, exe)
+	t.Cleanup(func() { // before the folder goes
+		for _, id := range running(t) {
+			if err := sessionhost.End(context.Background(), stateDir(t), id); err != nil {
+				t.Errorf("the session %s did not end: %v", id, err)
+			}
+		}
+	})
 	return dir
+}
+
+func stateDir(t *testing.T) string {
+	t.Helper()
+	_, state, err := folders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+// running are the ids of the sessions whose process answers.
+func running(t *testing.T) (ids []string) {
+	t.Helper()
+	logs, err := filepath.Glob(filepath.Join(sessionhost.Folder(stateDir(t)), "*.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range logs {
+		if id := strings.TrimSuffix(filepath.Base(l), ".log"); sessionhost.Runs(context.Background(), stateDir(t), id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // launched has run record what it would launch, in place of a window.
@@ -53,6 +95,9 @@ func TestARunIsAWindowOverAProject(t *testing.T) {
 	var out, errs bytes.Buffer
 	if code := run([]string{proj}, &out, &errs); code != 7 || !*window {
 		t.Fatalf("exit %d, a window %v: %s", code, *window, errs.String())
+	}
+	if got.NoSession == (autodocconfig.Sessions{}).On() {
+		t.Error("a session is opened where AutoDoc opens none by default, or the other way round")
 	}
 	p := got.Product
 	if p.Name != "autocode" || p.Title != "AutoCode" || !filepath.IsAbs(p.Autodoc) || p.Project() != proj || p.KB() != "" {
@@ -89,6 +134,10 @@ func TestWhatStopsARun(t *testing.T) {
 		{[]string{"--serve"}, "", 2, "", "usage: autocode"},
 		{[]string{"-h"}, "", 0, "", "usage: autocode"},
 		{[]string{filepath.Join(t.TempDir(), "gone")}, "", 1, "", "autocode:"},
+		{[]string{"session", "no-such"}, "", 2, "", "usage: autocode session <command>"},
+		{[]string{"session", "help"}, "", 0, "", ""},
+		{[]string{tui.SessionHostFlag, "x"}, "no-such-autodoc", 2, "", tui.SessionHostFlag + " is how autocode starts"},
+		{[]string{"session", "list"}, "no-such-autodoc", 1, "", "github.com/yongjohnlee80/autodoc/releases"},
 		{nil, "no-such-autodoc", 1, "", "github.com/yongjohnlee80/autodoc/releases"},
 		{[]string{"--version"}, "no-such-autodoc", 0, "autocode " + version + "\n", ""},
 	} {
@@ -96,8 +145,57 @@ func TestWhatStopsARun(t *testing.T) {
 			t.Setenv(EnvAutodoc, c.autodoc)
 		}
 		var out, errs bytes.Buffer
-		if code := run(c.args, &out, &errs); code != c.code || out.String() != c.out || !strings.Contains(errs.String(), c.errsay) {
+		if code := run(c.args, &out, &errs); code != c.code || c.out != "" && out.String() != c.out || !strings.Contains(errs.String(), c.errsay) {
 			t.Errorf("%q: exit %d, out %q, err %q; want %d, %q, and %q said", c.args, code, out.String(), errs.String(), c.code, c.out, c.errsay)
+		}
+	}
+}
+
+// TestAStartAgainGoesToItsSession: the session and the folder that a window is started again with go over
+// the arguments, --no-session among them; a folder that is gone opens no project, and is named. It is
+// said once: the next start goes by its arguments.
+func TestAStartAgainGoesToItsSession(t *testing.T) {
+	home(t)
+	folder := func() string {
+		d, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	named, its := folder(), folder()
+	gone := filepath.Join(named, "gone")
+	const env = "AUTOCODE_SESSION_NEXT"
+	got, _ := launched(t)
+	for _, c := range []struct {
+		next          tui.RelaunchIn
+		project, gone string
+		none          bool
+	}{
+		{tui.RelaunchIn{Session: "abc", Folder: its}, its, "", false},
+		{tui.RelaunchIn{From: "abc", Folder: its}, its, "", false},
+		{tui.RelaunchIn{Session: "abc", Folder: gone}, "", gone, false},
+		{tui.RelaunchIn{Session: "abc"}, named, "", false},
+		{tui.RelaunchIn{Folder: its}, its, "", true},
+		{tui.RelaunchIn{Session: tui.FreshSession, Folder: its}, its, "", false}, // from a window that had a session, whatever the flag
+		{tui.RelaunchIn{}, named, "", true},
+	} {
+		if s := c.next.Next(); s != "" {
+			t.Setenv(env, s)
+		}
+		var out, errs bytes.Buffer
+		if code := run([]string{"--no-session", named}, &out, &errs); code != 7 {
+			t.Fatalf("%+v: exit %d: %s", c.next, code, errs.String())
+		}
+		session := c.next.Session
+		if session == "" && c.next.From == "" {
+			session = tui.FreshSession // the folder is named
+		}
+		if got.Session != session || got.SessionFrom != c.next.From || got.Product.Project() != c.project || got.FolderGone != c.gone || got.NoSession != c.none {
+			t.Errorf("%+v: session %q from %q, in %q, gone %q, none %v", c.next, got.Session, got.SessionFrom, got.Product.Project(), got.FolderGone, got.NoSession)
+		}
+		if s, ok := os.LookupEnv(env); ok {
+			t.Errorf("%s is still %q", env, s)
 		}
 	}
 }

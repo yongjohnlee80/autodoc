@@ -148,6 +148,11 @@ func (s *ScriptedCore) UseWorkspace(name string) error {
 }
 func (s *ScriptedCore) ProjectMoved() { s.Project++ }
 
+func (*ScriptedCore) BeneathSession(open func()) { open() }
+
+// ProjectSession has the window go on as it is: it has no session.
+func (*ScriptedCore) ProjectSession(_ string, _ func() bool, here func()) { here() }
+
 // BufferText is the page's, as buffer 1.
 func (s *ScriptedCore) BufferText(n int) ([]byte, uint64, bool) {
 	return s.CurrentPage.Text, uint64(s.CurrentPage.Version), n == 1
