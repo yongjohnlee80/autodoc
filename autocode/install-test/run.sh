@@ -123,7 +123,7 @@ cat >"$R/releases.json" <<'EOF'
 [{"prerelease": false, "draft": true, "tag_name": "autocode/v0.15.0"},
  {"body": "} ] { \"draft\": false \\", "prerelease": true, "tag_name": "autocode/v0.12.0", "draft": false},
  {"assets": [{"tag_name": "autocode/v0.14.0", "draft": false, "prerelease": false}], "prerelease": false,
-  "author": {"draft": true}, "draft": false, "tag_name": "autocode/v0.10.0", "x": null, "y": [1, "]"]},
+  "author": {"draft": true}, "draft": false, "tag_name": "autocode/v0.10.0", "x": null, "y": [1, "]", -2.5e+3, [], {}, true]},
  {"tag_name": "autocode/v0.2.0", "draft": false, "prerelease": false}]
 EOF
 out=$(inst); st=$?
@@ -138,12 +138,19 @@ n=0
 for cut in '[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}, {"tag_name": "autocode/v0.10' \
 	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false},' \
 	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false},]' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false,}]' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false "prerelease": false}]' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false} {}]' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}}' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}] []' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false, "id": x}]' \
 	'{"message": "Not Found"}' '<html>[]</html>' ''; do
 	printf '%s' "$cut" >"$R/releases.json"
 	out=$(inst); st=$?
 	case "$st $out" in "4 "*"couldn't read the list"*) n=$((n + 1)) ;; *) echo "$cut: status $st; $out" ;; esac
 done
-[ $n -eq 6 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "a list cut short, or none: exit 4, not an older version" || bad "a list cut short, or none: exit 4, not an older version" "$n of 6 refused, it says $(says)"
+[ $n -eq 13 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "a list cut short, no JSON, or none: exit 4, not an older version" || bad "a list cut short, no JSON, or none: exit 4, not an older version" "$n of 13 refused, it says $(says)"
 
 fresh pages
 hundred=$(i=0; while [ $i -lt 99 ]; do printf 'v0.0.%s ' $i; i=$((i + 1)); done)
@@ -284,6 +291,7 @@ publish=$(sed -n '/^  publish:$/,$p' "$flow")
 case $before in *"contents: write"* | *"gh release"* | *GH_TOKEN*) held=0 ;; *"contents: read"*) held=1 ;; *) held=0 ;; esac
 printf '%s\n' "$publish" | sed -n 2p | grep -qxF "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/autocode/v')" || held=0
 [ "$(printf '%s\n' "$publish" | grep -c '^  [a-z]')" -eq 1 ] || held=0 # and no job after it
+printf '%s\n' "$before" | grep -qF '"push refs/tags/autocode/v"*) VERSION="${GITHUB_REF_NAME#autocode/}" ;;' || held=0 # nor has one the tag's version
 [ $held -eq 1 ] && ok "no tag, no publish" || bad "no tag, no publish" "release-autocode.yml could publish without one"
 
 # publish.sh, on a gh that keeps a release in a folder (its state in draft, latest and pre), and fails at the

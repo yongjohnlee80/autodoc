@@ -1,7 +1,7 @@
 # A pushed autocode/v* tag builds AutoCode for each platform and attaches the archives, with
 # checksums, to that tag's GitHub release. AutoDoc's own releases are release.yml's.
 #
-# Run by hand on a branch (gh workflow run release-autocode.yml --ref <branch>) it is a rehearsal: the same
+# Run by hand (gh workflow run release-autocode.yml --ref <branch>) it is a rehearsal: the same
 # archives, as the run's artifacts, of a version that says what it is, and nothing is published.
 # autocode/install-test/run.sh holds it to that.
 name: release autocode
@@ -50,8 +50,8 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: |
-          case "${GITHUB_REF}" in
-            refs/tags/autocode/v*) VERSION="${GITHUB_REF_NAME#autocode/}" ;;
+          case "${GITHUB_EVENT_NAME} ${GITHUB_REF}" in # by hand it is a rehearsal, on a tag too
+            "push refs/tags/autocode/v"*) VERSION="${GITHUB_REF_NAME#autocode/}" ;;
             *) VERSION="v0.0.0-rehearsal.${GITHUB_RUN_NUMBER}" ;;
           esac
           OUT="autocode-${VERSION}-${GOOS}-${GOARCH}${{ matrix.suffix }}"
