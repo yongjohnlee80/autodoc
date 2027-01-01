@@ -221,6 +221,14 @@ func TestAutodocIsFoundWhereItsInstallerPutIt(t *testing.T) {
 	if _, err := autodocBin(); err == nil || !strings.Contains(err.Error(), "AutoDoc "+needsAutodoc+" or newer") || !strings.Contains(err.Error(), "autodoc/releases") {
 		t.Errorf("with none anywhere: %v", err)
 	}
+	got, window := launched(t)
+	var out, errs bytes.Buffer
+	if code := run([]string{t.TempDir()}, &out, &errs); code != 7 || !*window || got.Product.Autodoc != usualAutodoc() || !filepath.IsAbs(got.Product.Autodoc) {
+		t.Errorf("a window, which is to say it itself: exit %d, %+v: %s", code, got.Product, errs.String())
+	}
+	if code := run([]string{"--tui", t.TempDir()}, &out, &errs); code != 1 || !strings.HasPrefix(errs.String(), "autocode: AutoCode runs on AutoDoc ") {
+		t.Errorf("in a terminal: exit %d, %q", code, errs.String())
+	}
 	exe, usual := "autodoc", filepath.Join(dir, ".local", "bin")
 	if runtime.GOOS == "windows" {
 		exe, usual = "autodoc.exe", filepath.Join(dir, "Programs", "AutoDoc")

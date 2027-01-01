@@ -655,7 +655,11 @@ func (h *Host) tellSession() {
 }
 
 // hasRun is whether this window started a program in the session it has.
-func (s *workSession) hasRun() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.ran != "" && s.ran == s.id }
+func (s *workSession) hasRun() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ran != "" && s.ran == s.id
+}
 
 // sessionInUse is whether this window's session has something in it, or had: a file open, or a program.
 func (h *Host) sessionInUse() bool {

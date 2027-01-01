@@ -306,8 +306,8 @@ func (h *Host) embeddedQML() fs.FS {
 	if h.seams.embeddedQML != nil {
 		return tuidecl.Static(h.seams.embeddedQML)
 	}
-	if h.product.hasProjects() {
-		return tuidecl.Static(byProject{qmlFiles})
+	if h.product != nil {
+		return tuidecl.Static(productFiles{FS: qmlFiles, title: h.product.Title, projects: h.product.hasProjects()})
 	}
 	return tuidecl.Static(qmlFiles)
 }

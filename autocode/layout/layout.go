@@ -32,6 +32,7 @@ var pieces = []struct {
 // without are the lines of AutoDoc's menus that do nothing here: AutoCode runs no agents yet.
 var without = []struct{ what, line string }{
 	{"Go › Inbox", `            MenuItem { text: qsTrId("autodoc.main.inbox"); onTriggered: App.openInbox() }`},
+	{"Go › Agent permissions", `            MenuItem { text: qsTrId("autodoc.main.agent_permissions"); onTriggered: App.openGrants() }`},
 	{"Go › Agent", `            MenuItem { text: qsTrId("autodoc.main.agent"); checkable: true; checked: App.agentShown; onTriggered: App.toggleAgent() }`},
 	{"System › Agent profiles", `            MenuItem { text: qsTrId("autodoc.main.agent_profiles"); onTriggered: App.openAgentProfiles() }`},
 	{"System › Set up an agent", `            MenuItem { text: qsTrId("autodoc.main.set_up_an_agent"); onTriggered: App.openAgentSetup() }`},

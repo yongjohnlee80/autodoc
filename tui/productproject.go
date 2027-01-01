@@ -8,6 +8,8 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
@@ -31,15 +33,21 @@ func (p *Product) project() string {
 // hasProjects is whether p's windows are on a folder each.
 func (p *Product) hasProjects() bool { return p != nil && p.Project != nil }
 
-// byProject is the program's QML with the list of sessions headed by project: a table's column has its
+// productFiles is the window's QML and texts for the program called title: its name stands where AutoDoc's
+// does (inItsName), and, with projects, the list of sessions is headed by project: a table's column has its
 // title from the text alone, and no binding.
-type byProject struct{ fs.FS }
+type productFiles struct {
+	fs.FS
+	title    string
+	projects bool
+}
 
 const sessionsQML = "dialogs/Sessions.qml"
 
-func (f byProject) Open(name string) (fs.File, error) {
+func (f productFiles) Open(name string) (fs.File, error) {
 	file, err := f.FS.Open(name)
-	if err != nil || name != sessionsQML {
+	texts := strings.HasPrefix(name, "i18n/") && strings.HasSuffix(name, ".xml")
+	if err != nil || !texts && (!f.projects || name != sessionsQML) {
 		return file, err
 	}
 	defer func() { _ = file.Close() }()
@@ -51,7 +59,37 @@ func (f byProject) Open(name string) (fs.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &readFile{Reader: bytes.NewReader(bytes.Replace(b, []byte(`"WORKSPACE"`), []byte(`"PROJECT"`), 1)), info: info}, nil
+	if texts {
+		b = inItsName(b, f.title)
+	} else {
+		b = bytes.Replace(b, []byte(`"WORKSPACE"`), []byte(`"PROJECT"`), 1)
+	}
+	return &readFile{Reader: bytes.NewReader(b), info: info}, nil
+}
+
+var (
+	catalogMessage = regexp.MustCompile(`(?s)<message id="([^"]+)">.*?</message>`)
+	autodocsName   = regexp.MustCompile(`AutoDoc(이|가|은|는|을|를|과|와)?`)
+)
+
+// aboutAutodoc are the texts that mean AutoDoc itself whoever shows them, by the beginning of their ids.
+var aboutAutodoc = []string{"autodoc.text.product.", "autodoc.notice.product.", "autodoc.dialog.mismatch.", "autodoc.text.settings.root_overlaps_autodoc_dirs",
+	"autodoc.text.update.", "autodoc.notice.update.", "autodoc.notice.startup."}
+
+// inItsName is a catalog of AutoDoc's with title where its texts name AutoDoc as the program the user is in. A
+// Korean particle goes by the sound a name ends in, which isn't known of title: both forms are given, as the
+// texts do for the names they are filled with.
+func inItsName(catalog []byte, title string) []byte {
+	both := map[string]string{"이": "이(가)", "가": "이(가)", "은": "은(는)", "는": "은(는)", "을": "을(를)", "를": "을(를)", "과": "과(와)", "와": "과(와)"}
+	return catalogMessage.ReplaceAllFunc(catalog, func(m []byte) []byte {
+		id := string(catalogMessage.FindSubmatch(m)[1])
+		if slices.ContainsFunc(aboutAutodoc, func(p string) bool { return strings.HasPrefix(id, p) }) {
+			return m
+		}
+		return autodocsName.ReplaceAllFunc(m, func(n []byte) []byte {
+			return []byte(title + both[strings.TrimPrefix(string(n), "AutoDoc")])
+		})
+	})
 }
 
 // readFile is a file whose bytes were read already.

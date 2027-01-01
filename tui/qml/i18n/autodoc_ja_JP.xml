@@ -2003,6 +2003,10 @@
         <source>filter</source>
         <translation>絞り込み</translation>
     </message>
+    <message id="autodoc.dialog.mismatch.connecting_to_autodoc">
+        <source>connecting to AutoDoc</source>
+        <translation>AutoDoc への接続</translation>
+    </message>
     <message id="autodoc.dialog.mismatch.backend_version_mismatch">
         <source>backend version mismatch</source>
         <translation>バックエンドのバージョン不一致</translation>
@@ -5272,6 +5276,10 @@ WHAT A KEY NEEDS
         <source>the choice of %1 as the KB was not saved; pick it again to try again</source>
         <translation>%1 を KB に選んだことを保存できませんでした。もう一度選ぶと再試行します</translation>
     </message>
+    <message id="autodoc.notice.product.not_connected">
+        <source>%1 isn't connected to AutoDoc</source>
+        <translation>%1 は AutoDoc に接続していません</translation>
+    </message>
     <message id="autodoc.notice.product.the_installed_autodoc_does_not_serve">
         <source>restart: %1 needs AutoDoc protocol %2, which the installed autodoc %3 does not serve. Nothing was stopped: update AutoDoc first</source>
         <translation>再起動: %1 には AutoDoc プロトコル %2 が必要ですが、インストール済みの autodoc %3 は対応していません。何も停止していません。先に AutoDoc を更新してください</translation>
@@ -6474,6 +6482,14 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <source>%1 · read-only</source>
         <translation>%1 · 読み取り専用</translation>
     </message>
+    <message id="autodoc.text.files.save_the_draft_in_the_project">
+        <source>save it in the project: a name, or a path in its folder</source>
+        <translation>プロジェクトに保存: 名前、またはフォルダー内のパス</translation>
+    </message>
+    <message id="autodoc.text.files.not_in_the_project">
+        <source>%1 is not in the project's folder: give a path in it, or a whole path</source>
+        <translation>%1 はプロジェクトのフォルダーの外です。フォルダー内のパスか、絶対パスを指定してください</translation>
+    </message>
     <message id="autodoc.text.files.save_the_draft_a_path_in_the_workspace_md_is_add">
         <source>save the draft: a path in the workspace; .md is added when it has none · Enter on a file takes its folder</source>
         <translation>下書きを保存: ワークスペース内のパス。拡張子がなければ .md を付加 · ファイル上で Enter を押すとそのフォルダーを使用</translation>
@@ -6729,6 +6745,14 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.product.needs_an_autodoc">
         <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
         <translation>%1 には AutoDoc %2 以降が必要です。実行中のものは %3 で、インストールされているもののバージョンは確認できませんでした。古い場合は更新してください。AutoDoc のウィンドウの「ヘルプ › バージョン情報」から、またはインストール用のコマンドをもう一度実行します。その後「再試行」を選んでください。</translation>
+    </message>
+    <message id="autodoc.text.product.an_older_autodoc_runs_still">
+        <source>%1 needs AutoDoc %2 or newer. AutoDoc %4 is installed, but an older one, %3, still runs in the background. Restart Now stops it and starts the installed one.</source>
+        <translation>%1 には AutoDoc %2 以降が必要です。AutoDoc %4 がインストールされていますが、古い %3 がまだバックグラウンドで動いています。「今すぐ再起動」でこれを停止し、インストール済みのものを起動します。</translation>
+    </message>
+    <message id="autodoc.text.product.no_autodoc_is_installed">
+        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</source>
+        <translation>%1 は AutoDoc と一緒に動作しますが、このコンピューターには見つかりませんでした。AutoDoc %2 以降をインストールしてください。お使いのシステム用のコマンドは github.com/yongjohnlee80/autodoc にあります。その後「再試行」を選んでください。別の方法でインストールした場合は、%1 を起動し直してください。</translation>
     </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>

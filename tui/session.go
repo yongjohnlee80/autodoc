@@ -32,6 +32,13 @@ func (h *Host) start() {
 			var ce *ConnectError
 			var me *MismatchError
 			switch {
+			case h.product != nil && h.product.Needs != "" && errors.Is(err, errNotInstalled):
+				h.notifyOngoing(toastConnection, h.trf("autodoc.notice.product.not_connected", h.product.Title))
+				h.showNoAutodoc()
+			case errors.As(err, &me) && me.Server < me.Client && h.product != nil:
+				h.showWhere("older backend")
+				h.notifyOngoing(toastConnection, h.trf("autodoc.notice.product.not_connected", h.product.Title)) // the dialog says why, and what to do
+				h.showMismatch(me)
 			case errors.As(err, &me) && me.Server < me.Client:
 				h.showWhere("older backend")
 				h.notifyOngoing(toastConnection, h.trf("autodoc.notice.session.the_backend_is_autodoc_protocol_older_than_this", me.Version, me.Server, me.Client))
