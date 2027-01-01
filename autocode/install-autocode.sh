@@ -214,15 +214,16 @@ EOF
 	say "Added the launcher $entry."
 }
 
-# install_autodoc runs AutoDoc's own installer, its newest release's, and reports whether AutoDoc is there
-# after it. Its stdin is no part of this script, which a shell may still be reading from its own.
+# install_autodoc runs AutoDoc's own installer, its newest release's, from where this one's releases are, and
+# reports whether AutoDoc is there after it. Its stdin is no part of this script, which a shell may still be
+# reading from its own.
 install_autodoc() {
 	if ! fetch "$base/latest/download/install-autodoc.sh" "$tmp/install-autodoc.sh"; then
 		warn "AutoDoc's installer didn't download"
 		return 1
 	fi
 	say ""
-	sh "$tmp/install-autodoc.sh" </dev/null || warn "AutoDoc's installer ended with an error"
+	sh "$tmp/install-autodoc.sh" --base-url "$base" </dev/null || warn "AutoDoc's installer ended with an error"
 	[ -x "$HOME/.local/bin/autodoc" ]
 }
 
@@ -249,10 +250,15 @@ check_autodoc() {
 		say ""
 		say "AutoCode runs on AutoDoc, and AutoDoc isn't installed."
 		if ask "Install AutoDoc now, with its own installer?"; then
-			if install_autodoc; then return 0; fi
-			say ""
-			say "AutoDoc isn't installed yet, and AutoCode won't start before."
+			if install_autodoc; then
+				autodoc="$HOME/.local/bin/autodoc"
+			else
+				say ""
+				say "AutoDoc isn't installed yet, and AutoCode won't start before."
+			fi
 		fi
+	fi
+	if [ -z "$autodoc" ]; then
 		say "Install it ($AUTODOC_LEAST or newer) with:"
 		say "  $get"
 		return 0

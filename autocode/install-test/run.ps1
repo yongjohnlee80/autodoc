@@ -91,9 +91,9 @@ function Inst([string[]]$More = @()) {
 	return $code
 }
 # Answered is Inst without -Yes, with Answer to what it asks; no launcher, so that it asks one thing.
-function Answered([string]$Answer) {
+function Answered([string]$Answer, [string[]]$Shell = @()) {
 	$ErrorActionPreference = "Continue"
-	$Answer | & $ps -NoProfile -ExecutionPolicy Bypass -File $script -NoLauncher -BaseUrl $base *> (Join-Path $work "out.txt")
+	$Answer | & $ps -NoProfile @Shell -ExecutionPolicy Bypass -File $script -NoLauncher -BaseUrl $base *> (Join-Path $work "out.txt")
 	$code = $LASTEXITCODE
 	$global:out = [string](Get-Content -Raw -LiteralPath (Join-Path $work "out.txt"))
 	return $code
@@ -218,6 +218,10 @@ try {
 	$code = Answered "y"
 	Cell "AutoDoc's installer fails: it says so, and the line" ($code -eq 0 -and $out -match "ended with an error" -and $out -match "won't start before" -and $out -match "install-autodoc\.ps1 \| iex") "exit ${code}: $out"
 	Remove-Item -LiteralPath $theirs
+	$code = Answered "y"
+	Cell "AutoDoc's installer out of reach: it says so, and the line" ($code -eq 0 -and $out -match "didn't download" -and $out -match "won't start before" -and $out -match "install-autodoc\.ps1 \| iex") "exit ${code}: $out"
+	$code = Answered "y" @("-NonInteractive")
+	Cell "AutoDoc missing, in a PowerShell that can't ask: the line, and on to the end" ($code -eq 0 -and $out -match "install-autodoc\.ps1 \| iex" -and $out -match "Done\." -and $out -notmatch "didn't download") "exit ${code}: $out"
 	Fake $installed "autodoc v9.0.0"
 	$env:AUTOCODE_AUTODOC = "no-such-autodoc"
 	$code = Inst

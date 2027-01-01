@@ -84,6 +84,12 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 	}
 	function Numbers([string]$V) { return [Version](($V -replace "^v", "") -replace "-.*$", "") }
 
+	# Ask is whether the user answers yes. With -Yes, or nobody who can answer, it is no.
+	function Ask([string]$Question) {
+		if ($Yes -or -not [Environment]::UserInteractive) { return $false }
+		try { return (Read-Host "$Question [y/N]") -match "^(y|yes)$" } catch { return $false } # PowerShell was started with -NonInteractive
+	}
+
 	# Shortcut adds a Start menu shortcut. One that runs this program is kept as it is; one that runs
 	# another is replaced only when the user says so (-Yes asks nothing, and keeps it).
 	function Shortcut {
@@ -93,8 +99,7 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 		if (Test-Path -LiteralPath $lnk) {
 			$old = $shell.CreateShortcut($lnk).TargetPath
 			if ($old -eq $bin) { return }
-			$answer = if ($Yes -or -not [Environment]::UserInteractive) { "" } else { Read-Host "The Start menu shortcut runs $old. Point it at $bin? [y/N]" }
-			if ($answer -notmatch "^(y|yes)$") { Say "Kept the Start menu shortcut, which runs $old."; return }
+			if (-not (Ask "The Start menu shortcut runs $old. Point it at $bin?")) { Say "Kept the Start menu shortcut, which runs $old."; return }
 		}
 		New-Item -ItemType Directory -Force -Path $menu | Out-Null
 		$s = $shell.CreateShortcut($lnk)
@@ -106,15 +111,15 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 		Say "Added the Start menu shortcut AutoCode."
 	}
 
-	# Install-Autodoc runs AutoDoc's own installer, its newest release's, in a PowerShell of its own, and
-	# answers whether AutoDoc is there after it.
+	# Install-Autodoc runs AutoDoc's own installer, its newest release's, from where this one's releases are,
+	# in a PowerShell of its own, and answers whether AutoDoc is there after it.
 	function Install-Autodoc {
 		$file = Join-Path $tmp "install-autodoc.ps1"
 		try { Fetch "$base/latest/download/install-autodoc.ps1" $file } catch { Say "AutoDoc's installer didn't download: $_"; return $false }
 		Say ""
 		$ErrorActionPreference = "Continue" # what it says on stderr is no error of this script's (Windows PowerShell 5.1)
 		$shell = if ($PSVersionTable.PSEdition -eq "Core") { (Get-Process -Id $PID).Path } else { "powershell.exe" } # the ISE is none
-		& $shell -NoProfile -ExecutionPolicy Bypass -File $file | Out-Host
+		& $shell -NoProfile -ExecutionPolicy Bypass -File $file -BaseUrl $base | Out-Host
 		if ($LASTEXITCODE -ne 0) { Say "AutoDoc's installer ended with an error." }
 		return (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA "Programs\AutoDoc\autodoc.exe"))
 	}
@@ -137,17 +142,20 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 		if (Test-Path -LiteralPath $record) {
 			Get-Content -LiteralPath $record -Encoding UTF8 | ForEach-Object { if ($_ -match '^bin\s*=\s*"(.*)"\s*$') { $places += $Matches[1].Replace("\\", "\") } }
 		}
-		$places += Join-Path $env:LOCALAPPDATA "Programs\AutoDoc\autodoc.exe"
+		$usual = Join-Path $env:LOCALAPPDATA "Programs\AutoDoc\autodoc.exe"
+		$places += $usual
 		$autodoc = $places | Where-Object { $_ -ne "" -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
 		if (-not $autodoc) {
 			Say ""
 			Say "AutoCode runs on AutoDoc, and AutoDoc isn't installed."
-			$answer = if ($Yes -or -not [Environment]::UserInteractive) { "" } else { Read-Host "Install AutoDoc now, with its own installer? [y/N]" }
-			if ($answer -match "^(y|yes)$") {
-				if (Install-Autodoc) { return }
-				Say ""
-				Say "AutoDoc isn't installed yet, and AutoCode won't start before."
+			if (Ask "Install AutoDoc now, with its own installer?") {
+				if (Install-Autodoc) { $autodoc = $usual } else {
+					Say ""
+					Say "AutoDoc isn't installed yet, and AutoCode won't start before."
+				}
 			}
+		}
+		if (-not $autodoc) {
 			Say "Install it ($AutodocLeast or newer) with:"
 			Say $get
 			return
