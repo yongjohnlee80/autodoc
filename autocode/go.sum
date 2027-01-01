@@ -59,8 +59,8 @@ github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UV
 github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
 github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
-github.com/yongjohnlee80/autodoc v0.3.21 h1:wjm8CV5RRVDJE0dukqusnc+hBkYY7WpqzXvJ2Ql3N38=
-github.com/yongjohnlee80/autodoc v0.3.21/go.mod h1:6FR1Dvo4TQ3CfR/o1m0PhjCH3Uhy57X5q71TP2Hg/oI=
+github.com/yongjohnlee80/autodoc v0.3.22-0.20270101171348-04c283e6bd47 h1:2IbbIDbqshaOli42Vxz2UztGzmW0SGHZxwv4r+INsmE=
+github.com/yongjohnlee80/autodoc v0.3.22-0.20270101171348-04c283e6bd47/go.mod h1:yHR/2vIe2k4IsWlOdMsS8KoxDRB2rhR6B6JR+T1JySM=
 github.com/yongjohnlee80/gio v0.1.8 h1:00LVZ0it5y7ABRYwuu7+Hvi4FY/mkDDmkfnxZpdf73A=
 github.com/yongjohnlee80/gio v0.1.8/go.mod h1:xdK1KMXzzmXQ6tTVMgCe0o5BVm003fo/u9yJ7OK6iko=
 github.com/yongjohnlee80/golib v0.8.73 h1:GojPbLzYBcoTxHJF48itOVH1ikip7YZOkAfAhHl77kE=
