@@ -137,8 +137,9 @@ type Setup struct {
 //     notice. A Neovim host gets them as --settings; a window writes them into the agent's folder
 //     itself, so its Argv holds only --mcp-config, when it takes the crew MCP server.
 //   - OpenCode: AutoDoc's plugin, written into in.DataDir (AutoDoc's own folder, so setup writes
-//     it), and the OPENCODE_CONFIG_CONTENT that loads it, in.Env's own value extended; told its
-//     command (in.Command), a server of its own (--standalone) where the OpenCode takes one.
+//     it), and the OPENCODE_CONFIG_CONTENT that loads it, in.Env's own value extended; no tabs
+//     (openCodeWithoutTabs); told its command (in.Command), a server of its own (--standalone)
+//     where the OpenCode takes one.
 //   - Codex: one step after its start, the agent's autodoc registering the folder's thread, looking
 //     until it is found (crew endpoint --codex-here --wait); given in.Servers, an app-server of its
 //     own carrying them (Server), the TUI attached to it (codexSetup).
@@ -790,8 +791,8 @@ func UnreadCommand(kind string, words []string) (notices []string, err error) {
 }
 
 // opencodeSetup is AutoDoc's plugin, written into in.DataDir, and the OPENCODE_CONFIG_CONTENT that
-// loads it, the guide's commands allowed, and the mail mode its plugin wakes with (EnvMailVia);
-// and, told its command, a server of its own (opencodeOwnServer).
+// loads it, the guide's commands allowed, no tabs (openCodeWithoutTabs), and the mail mode its
+// plugin wakes with (EnvMailVia); and, told its command, a server of its own (opencodeOwnServer).
 func opencodeSetup(in SetupInput, _ string, s *Setup) error {
 	if in.DataDir == "" { // its plugin is a file of AutoDoc's own: with no folder for it, nowhere
 		return fmt.Errorf("%w: OpenCode's plugin needs one, and none was given", ErrDataDir)
@@ -827,6 +828,9 @@ func opencodeSetup(in SetupInput, _ string, s *Setup) error {
 		s.MailVia = MailViaMCP
 	}
 	s.Env["OPENCODE_CONFIG_CONTENT"] = v
+	if s.Env[envOpenCodeCLI], err = openCodeWithoutTabs(in.Env[envOpenCodeCLI]); err != nil {
+		return err
+	}
 	via, err := s.MailVia.MarshalText()
 	if err != nil {
 		return err

@@ -1252,6 +1252,27 @@ the session doesn't start until someone answers it.
 In the code: `core/crew/setup.go`, `core/crew/allow.go`, `core/crew/claude.go`, `tui/agenthook.go`,
 `tui/agentclaude.go`, `app/crewsetup.go`, `app/crewclaudesettings.go`
 
+## An OpenCode agent has no tabs
+
+Decided 2027-01-01. An OpenCode agent's TUI is started with its tabs off. The setup says so in
+`OPENCODE_CLI_CONFIG_CONTENT`, which OpenCode 2 merges key by key over the user's own `cli.json` for
+that one start, so the user's own OpenCode keeps its tabs, and the agent the user's theme and the rest.
+
+OpenCode 2 keeps its list of tabs in one file for the user, by folder (or one list for all, by a setting
+of the user's), never by agent. Two agents in one folder would share the list, and one could go on with
+the other's conversation. A wake shows the conversation the agent last chatted in, and what a host types
+goes to the one that shows: with several open, neither need be the one meant.
+
+- **Tabs that a value already set turns on are off all the same.** The rest of that value is kept. One that
+  can't be read refuses the start, as for `OPENCODE_CONFIG_CONTENT`, and its text is not shown.
+- **Conversations can still be changed** from OpenCode's own list. The one last chatted in is the one woken.
+- An OpenCode 1 has no tabs, and does not read the variable.
+
+Read and tried on OpenCode 2.5.1, in a home of its own: with the variable it offers no command for tabs and
+writes no list; without it, it does both.
+
+In the code: `openCodeWithoutTabs` in `core/crew/opencodeplugin.go`
+
 ## The agent guide and commands
 
 The crew and mail part of every agent's guide comes from the daemon (`crew.guide`), for the agent's
