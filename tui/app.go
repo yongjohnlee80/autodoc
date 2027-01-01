@@ -291,6 +291,7 @@ type Host struct {
 	sessionNone          string                     // why this window has no session, though it was to have one; said at the start
 	workspaceGone        string                     // the workspace the session was in, which the daemon has no more; said at the start
 	layoutAsked          bool                       // the session's layout was asked for (sessionlayout.go)
+	layoutKnown          bool                       // and the daemon has answered
 	nextFolder           string                     // and the folder it is in
 	nextFrom             sessionFrom                // what a relaunch opens anew, for a session that is over
 	sessionShelled       string                     // the session whose name was asked for again once a shell ran in it
@@ -833,14 +834,15 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 
 // rejoinAgents gives the session's running agents their tabs, once the window has the session and has
 // read their profiles, whichever comes last. The preferences are read again at each change, so the
-// shells that wait for the terminal panel are told of once an attach.
+// shells that wait for the terminal panel are told of once an attach, when the session's layout is known and
+// did not open it.
 func (h *Host) rejoinAgents() {
 	if h.work != nil && h.luaPrefsRead {
 		h.work.rejoin(h.agents.Rejoin)
 		if w, n := h.work.waitingShells(); n > 0 {
 			if h.panelOpen["terminal"] {
 				h.terminals.rejoin()
-			} else if h.work.shellsSaid != w {
+			} else if h.layoutKnown && h.work.shellsSaid != w {
 				h.work.shellsSaid = w
 				if n == 1 {
 					h.notify(h.tr("autodoc.crew.session_shell"))

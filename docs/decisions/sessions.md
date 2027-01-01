@@ -185,7 +185,8 @@ Decided 2026-12-31. A session keeps which files are open in it, which one is sho
 by name, within five seconds of a change. It keeps no text: unsaved text is asked about, or recovered, as
 ever.
 
-- **A window that comes to a live session** finds its files open.
+- **A window that comes to a live session** finds its files open, and the terminal panel when that was open
+  on a shell of the session's. The keyboard stays in the page. A shell whose panel was closed is told of.
 - **A session that is over** is opened again as a new one, asked first: with its files, and its agents
   started anew or not. An agent's program ended with the old session and starts anew, in the folder it had when
   that is free; whether it goes on with an earlier conversation is its own matter (Claude Code's `--continue`

@@ -92,6 +92,9 @@ func (h *Host) start() {
 		}
 		if h.work != nil && h.crewless() {
 			h.reportLeft()
+			if h.sessionNamed != "" { // asked for before there was a daemon to answer
+				h.learnSessionName(h.sessionName)
+			}
 			h.sessionList.connected()
 		}
 		h.loadStageRanker(false)

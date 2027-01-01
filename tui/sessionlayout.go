@@ -13,7 +13,8 @@ import (
 	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
 )
 
-// A SESSION'S LAYOUT — the files that are open in it, the one shown, and the agents that run, kept with
+// A SESSION'S LAYOUT — the files that are open in it, the one shown, whether the terminal panel is, and the
+// agents that run, kept with
 // the session (docs/decisions/sessions.md). A window that comes to a session finds its files open; a new
 // session made from one that is over finds them too, and starts its agents anew when the user asked for
 // that. Names only are kept: never a text, and never what an agent printed.
@@ -28,6 +29,9 @@ type sessionLayout struct {
 	Files  []layoutFile `json:"files,omitempty"`
 	Shown  int          `json:"shown"` // which of them, -1 for none
 	Agents []string     `json:"agents,omitempty"`
+	// Terminal is that the terminal panel is open, on a shell of the session's: a window that comes back
+	// opens it. A new session has no shell to show in it.
+	Terminal bool `json:"terminal,omitempty"`
 }
 
 type layoutFile struct {
@@ -47,7 +51,7 @@ type sessionFrom struct {
 
 // layout is what is open now.
 func (h *Host) layout() sessionLayout {
-	l := sessionLayout{Shown: -1, Agents: h.agents.RunningCodenames()}
+	l := sessionLayout{Shown: -1, Agents: h.agents.RunningCodenames(), Terminal: h.panelOpen["terminal"] && h.terminals.sessionShells() > 0}
 	for _, b := range h.buffers {
 		f := layoutFile{WS: b.file.ws, UID: h.uidOf(b.file.ws), Path: b.file.path, Raw: b.file.raw}
 		if b.file.open {
@@ -101,15 +105,30 @@ func (h *Host) layOut() {
 			core{h}.After(h.layoutEvery, func() { h.layoutAsked = false; h.layOut() })
 			return
 		}
+		h.layoutKnown = true
 		var l sessionLayout
 		if a.Err() == nil && a.Value != "" && json.Unmarshal([]byte(a.Value), &l) == nil { // a new session has none
 			h.openLayout(l, from.agents)
 		}
 		if from.id != h.work.ID() {
 			a.Value = "" // it is another's: this session has none yet
+		} else if _, n := h.work.waitingShells(); l.Terminal && n > 0 {
+			h.showTerminals()
 		}
+		h.rejoinAgents() // the shells that are not shown are told of
 		h.keepLayout(h.work.ID(), a.Value)
 	})
+}
+
+// showTerminals opens the terminal panel with the session's shells in it, as it was. The keyboard stays where
+// it is: nobody asked for the panel just now, and may be typing already.
+func (h *Host) showTerminals() {
+	page := h.within("editor")
+	h.showPanel("terminal")
+	h.terminals.rejoin()
+	if page {
+		h.focusEditor()
+	}
 }
 
 // openLayout opens l's files beside what is open already, and starts its agents.
@@ -175,7 +194,7 @@ func (h *Host) keepLayout(id, kept string) {
 			h.sessionShelled = id
 			h.learnSessionName(h.sessionName)
 		}
-		if err != nil || now == kept || kept == "" && len(l.Files)+len(l.Agents) == 0 { // an empty session leaves no trace
+		if err != nil || now == kept || kept == "" && len(l.Files)+len(l.Agents) == 0 && !l.Terminal { // an empty session leaves no trace
 			h.keepLayout(id, kept)
 			return
 		}
