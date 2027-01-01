@@ -834,10 +834,10 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 func (h *Host) rejoinAgents() {
 	if h.work != nil && h.luaPrefsRead {
 		h.work.rejoin(h.agents.Rejoin)
-		if n := h.work.waitingShells(); n > 0 {
+		if w, n := h.work.waitingShells(); n > 0 {
 			if h.panelOpen["terminal"] {
 				h.terminals.rejoin()
-			} else if w, _ := h.work.now(); h.work.shellsSaid != w {
+			} else if h.work.shellsSaid != w {
 				h.work.shellsSaid = w
 				if n == 1 {
 					h.notify(h.tr("autodoc.crew.session_shell"))

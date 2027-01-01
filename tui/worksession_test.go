@@ -143,7 +143,23 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 		}
 		r.h.work.shellsSaid = nil // as after another
 		r.h.answersRead()
-		return [2]int{once, told()}
+		again := told()
+		// the session is another window's, or gone: its shells are no news here, whatever was said before
+		attached := func(w *sessionhost.Window) (was *sessionhost.Window) {
+			r.h.work.mu.Lock()
+			defer r.h.work.mu.Unlock()
+			was, r.h.work.w = r.h.work.w, w
+			return was
+		}
+		was := attached(nil)
+		r.h.answersRead()
+		r.h.work.shellsSaid = nil
+		r.h.answersRead()
+		attached(was)
+		if n := told(); n != again {
+			t.Errorf("told of the shell %d times with no session attached", n-again)
+		}
+		return [2]int{once, again}
 	}), [2]int{1, 2}; got != want {
 		t.Errorf("told of the shell %v times, want %v", got, want)
 	}

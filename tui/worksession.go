@@ -350,11 +350,15 @@ func (s *workSession) runningShells() []runningShell {
 	return out
 }
 
-// waitingShells is how many of them have no tab yet.
-func (s *workSession) waitingShells() int {
+// waitingShells is how many of them have no tab yet, and the attachment they are of: none without a live
+// one, whose shells are another window's, or gone.
+func (s *workSession) waitingShells() (*sessionhost.Window, int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.shells)
+	if s.w == nil || s.w.Err() != nil {
+		return nil, 0
+	}
+	return s.w, len(s.shells)
 }
 
 // end has the session ended with this window.
@@ -560,7 +564,8 @@ func (h *Host) quitOutside() {
 func (h *Host) runningInSession() []string {
 	out := h.agents.RunningCodenames()
 	out = append(out, h.work.untabbedNames()...)
-	shells := h.work.waitingShells() + h.terminals.sessionShells()
+	_, waiting := h.work.waitingShells()
+	shells := waiting + h.terminals.sessionShells()
 	switch {
 	case shells == 1:
 		out = append(out, h.tr("autodoc.crew.session_one_terminal"))
