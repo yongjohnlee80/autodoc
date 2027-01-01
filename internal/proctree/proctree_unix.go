@@ -34,6 +34,9 @@ func replace(path string, args, env []string, _ func(Ended)) error {
 // releaseConsoleIfAlone has no console to give up.
 func releaseConsoleIfAlone() bool { return false }
 
+// takeCtrlC has nothing to do: a program on a terminal of its own takes that one's signals.
+func takeCtrlC() error { return nil }
+
 // noWindow has nothing to do: no program is given a window for its output here.
 func noWindow(*exec.Cmd) {}
 

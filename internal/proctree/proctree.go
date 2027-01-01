@@ -25,6 +25,11 @@ func StartDetached(cmd *exec.Cmd) error {
 	return cmd.Start()
 }
 
+// TakeCtrlC has Ctrl+C end what this process starts from now on, as it does in any terminal. On Windows a
+// process started with StartDetached is told to ignore it, being in a group of its own, and hands that on to
+// every program it starts, those on a console of their own too. Elsewhere it changes nothing.
+func TakeCtrlC() error { return takeCtrlC() }
+
 // Apart is argv run in a memory group of its own, named name: when the group this process is in runs
 // out of memory, the system may end all of it, and a session of its own (StartDetached) does not leave
 // it. nil where nothing offers that: only systemd does, for a user whose manager runs, which is known

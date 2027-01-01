@@ -72,6 +72,9 @@ func Run(ctx context.Context, stateDir string, o Options, ready io.WriteCloser) 
 		return err
 	}
 	defer ln.Remove()
+	if err := proctree.TakeCtrlC(); err != nil { // for the programs in its terminals: this process was started detached
+		fmt.Fprintln(os.Stderr, "session host: Ctrl+C may not stop a program in a terminal:", err)
+	}
 	o.Journal = journalPath(stateDir, o.Session)
 	h := New(o)
 	defer h.openEditor(stateDir)()
