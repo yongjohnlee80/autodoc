@@ -126,16 +126,19 @@ func (h *Host) layOut() {
 func (h *Host) showTerminals() {
 	h.showPanel("terminal")
 	h.terminals.rejoin(false)
-	h.terminalInFront()
+	h.terminalInFront(100)
 }
 
 // terminalInFront has the terminal panel over the page. As a window starts, a view may have been given the
 // keyboard before it was laid out: it gets it with the next layout, and its window comes to the front then,
-// over a panel opened meanwhile.
-func (h *Host) terminalInFront() {
+// over a panel opened meanwhile. That is looked for tries times, a second in all, and the panel left as it is
+// when the keyboard still waits then: for a view that isn't laid out at all.
+func (h *Host) terminalInFront(tries int) {
 	c, _ := h.p.Find("editor")
 	if o, ok := c.(widgetcore.ContextOwner); ok && o.Context() != nil && o.Context().FocusPending() {
-		core{h}.After(10*time.Millisecond, h.terminalInFront)
+		if tries > 0 {
+			core{h}.After(10*time.Millisecond, func() { h.terminalInFront(tries - 1) })
+		}
 	} else if h.panelOpen["terminal"] {
 		h.raisePanel("terminal")
 	}
