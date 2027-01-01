@@ -17,7 +17,8 @@ AutoCode is AutoDoc's UI over a project folder: a program of its own, in this re
   AutoCode's are published without the mark, and the workflow fails if one ever has it.
 - **It serves nothing.** It runs on the daemon of the AutoDoc that is installed: the one named in
   `$AUTOCODE_AUTODOC`, else the one on the PATH, else where AutoDoc's installer put it. Who has too old a one is
-  told which release is needed ([Another program runs the UI](contract.md#another-program-runs-the-ui)).
+  told which release is needed; who has none is told in the window, for a program started from the desktop's menu
+  has nobody who reads what it prints ([Another program runs the UI](contract.md#another-program-runs-the-ui)).
 
 In the code: `autocode/go.mod`, `autocode/cmd/autocode`, `.github/workflows/release-autocode.yml`
 
@@ -42,6 +43,8 @@ whole path, symlinks resolved.
   AutoCode wrote is kept.
 - **With no folder named, the last project opens.** When its folder is gone the start page does:
   another project is never opened unasked.
+- **A new file goes into the project's folder,** called just what was typed: no `.md` is added, whichever KB
+  stands beside the project.
 - **A move cannot half happen.** All that can fail comes first, and an error leaves the window where
   it was, with nothing told to anyone. Then the project, the KB and what follows them change in one
   turn of the loop.
@@ -84,3 +87,33 @@ Decided 2026-12-31. A project's terminals and open files go on without the windo
 
 In the code: `autocode/cmd/autocode`, `ProjectSession` in `tui/productproject.go`, `LiveIn` in
 `internal/sessionhost/journal.go`
+
+## Installing it
+
+Decided 2027-01-01. AutoCode has installers of its own, `autocode/install-autocode.sh` and
+`install-autocode.ps1`, and nobody needs them to use AutoDoc. Each downloads a release's archive, checks it
+against its sha256, and puts the program where AutoDoc's installer puts AutoDoc's: `~/.local/bin`, or
+`%LOCALAPPDATA%\Programs\AutoCode`. An entry in the desktop's menu goes with it on Linux and Windows. Run
+again, an installer updates.
+
+- **The newest release is looked up in the list of releases.** AutoCode's are in AutoDoc's repository, under
+  `autocode/v*` tags, and never marked the latest: AutoDoc's installers and its look for an update ask GitHub
+  for that one. So the installer takes the highest version in the whole list. A draft, one marked a
+  prerelease, and one with a suffix, a release candidate, are installed only when they are named.
+- **AutoDoc is the user's.** When it is missing, or older than AutoCode needs, AutoCode is installed all the
+  same, and the installer says what to run. It changes nothing of AutoDoc's. The version it asks for is the
+  one that `autocode` itself needs, and a test holds the two together.
+- **Nothing changes before all is checked:** the checksum, and the version that the new program says. A
+  failure leaves the old program as it was. Windows can't replace a program that runs, so there the old one
+  is renamed first; an install that is cut off just then is put right by the next, before it needs the
+  network.
+- **Each archive has the licences** of AutoCode and of everything that build is made from, which
+  `autocode/notices.sh` gathers from the modules themselves: from the folders of the packages that go into
+  it, and of the files they embed. A part without a licence stops the release.
+- **The icon is one drawing,** `autocode/icon/autocode.svg`. `make-icon.sh` beside it makes the picture for
+  Linux and the resource that puts it into `autocode.exe`; both are committed.
+- **The release can be rehearsed.** Run by hand, its workflow builds every archive under a version that says
+  what it is, and keeps them with the run. Only a pushed `autocode/v*` tag publishes.
+
+In the code: `autocode/install-autocode.sh`, `autocode/install-autocode.ps1`, `autocode/install-test`,
+`autocode/notices.sh`, `autocode/icon`, `.github/workflows/release-autocode.yml`

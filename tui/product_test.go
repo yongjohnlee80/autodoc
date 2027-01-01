@@ -162,6 +162,8 @@ func TestAProductIsOfferedNoRestartThatWouldNotHelp(t *testing.T) {
 	}{
 		{"the installed one is as old", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "the installed autodoc v2 does not serve it either", ""},
 		{"the program says what it needs", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "needs AutoDoc v9 or newer, and v2 is installed here", "v9"},
+		{"and its daemon names no run", "", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "needs AutoDoc v9 or newer, and v2 is installed here", "v9"},
+		{"what is installed cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1"); g.says(t, "exit--version", "1") }, "the one installed here didn't say what it is. If it is older", "v9"},
 		{"its range cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1") }, "the installed autodoc v2 does not serve it either", ""},
 		{"the daemon names no run", "", rpc.Protocol - 1, nil, "does not say which run it is", ""},
 		{"the daemon is newer", "run-new", rpc.Protocol + 1, nil, "Update this program", "v9"},
@@ -564,5 +566,43 @@ func TestTheDaemonIsLookedForSeldom(t *testing.T) {
 		if at, want := during(7), []int{0, 2, 6}; !slices.Equal(at, want) {
 			t.Errorf("%v: after a connection, asked after %v s, want %v", is, at, want)
 		}
+	}
+}
+
+// TestAProductWithoutAnAutodocSaysSo in its window, and connects once one is installed there.
+func TestAProductWithoutAnAutodocSaysSo(t *testing.T) {
+	g := newProductRig(t, "v9")
+	g.p.Needs = "v9"
+	bin := g.p.Autodoc
+	g.p.Autodoc = filepath.Join(t.TempDir(), filepath.Base(bin)) // with the .exe that Windows runs it by
+	r := g.run(t)
+	said, offered := r.refused(t)
+	if offered || !strings.Contains(said, "none was found on this computer. Install AutoDoc v9 or newer") {
+		t.Errorf("a restart offered: %v; it says %q", offered, said)
+	}
+	sock := restartSock(t)
+	startDaemonWith(t, sock, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{version: "v9"})
+	g.finds(t, sock)
+	if err := os.Symlink(bin, g.p.Autodoc); err != nil { // installed meanwhile
+		t.Skip(err)
+	}
+	onLoop(r, func() bool { r.h.retryMismatch(); return true })
+	r.waitWithin(t, "the daemon", daemonWait, func() bool {
+		return onLoop(r, func() bool { return r.h.connected && !r.h.mismatchOpen })
+	})
+}
+
+// TestAnOlderAutodocThatRunsStill: a program that says what it needs names releases, not protocols, when the
+// right one is installed and the old one runs yet.
+func TestAnOlderAutodocThatRunsStill(t *testing.T) {
+	sock := restartSock(t)
+	otherDaemonAs(t, sock, rpc.Protocol-1, "run-old")
+	g := newProductRig(t, "v9")
+	g.p.Needs = "v9"
+	g.names(t, printedDaemon{Address: sock, Instance: "run-old"})
+	r := g.run(t)
+	said, offered := r.refused(t)
+	if want := fmt.Sprintf("needs AutoDoc v9 or newer. AutoDoc v9 is installed, but an older one, v-p%d, still runs", rpc.Protocol-1); !offered || !strings.Contains(said, want) || strings.Contains(said, "protocol") {
+		t.Errorf("a restart offered: %v; it says %q, want %q in it", offered, said, want)
 	}
 }

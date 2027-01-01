@@ -1,0 +1,290 @@
+#!/bin/sh
+# autocode/install-test/run.sh: the cells of AutoCode's installer (docs/decisions/autocode.md#installing-it).
+#
+# Each runs install-autocode.sh against a fake release made here (a file:// --base-url), in a fresh HOME,
+# and checks what it did on disk. The fake autocode is a shell script that answers --version.
+#
+#   sh autocode/install-test/run.sh        (from the repo's root; Linux or macOS; needs curl, tar)
+#
+# It prints a PASS or FAIL line per cell; its exit status is the number of failures.
+set -u
+
+here=$(cd "$(dirname "$0")" && pwd)
+script="$here/../install-autocode.sh"
+work=$(mktemp -d 2>/dev/null || mktemp -d -t autocode-installer-test)
+trap 'rm -rf "$work"' EXIT
+pass=0
+fail=0
+
+case $(uname -s) in Linux) os=linux ;; Darwin) os=darwin ;; *) echo "linux or macOS only" >&2; exit 1 ;; esac
+case $(uname -m) in x86_64 | amd64) arch=amd64 ;; aarch64 | arm64) arch=arm64 ;; *) arch=$(uname -m) ;; esac
+if command -v sha256sum >/dev/null 2>&1; then sum() { sha256sum "$1" | cut -d' ' -f1; }; else sum() { shasum -a 256 "$1" | cut -d' ' -f1; }; fi
+
+ok() { pass=$((pass + 1)); echo "PASS  $1"; }
+bad() { fail=$((fail + 1)); echo "FAIL  $1: $2"; }
+
+R="$work/release"
+
+# fake FILE NAME VERSION makes a program that says "NAME VERSION".
+fake() {
+	mkdir -p "$(dirname "$1")"
+	printf '#!/bin/sh\n[ "${1:-}" = --version ] && echo "%s %s"\n' "$2" "$3" >"$1"
+	chmod 0755 "$1"
+}
+
+# publish VERSION [SAYS] adds that AutoCode release, its binary saying SAYS (VERSION when not given).
+publish() {
+	d="$R/download/autocode/$1"
+	n="autocode-$1-$os-$arch"
+	mkdir -p "$d"
+	fake "$work/build/$1/$n" autocode "${2:-$1}"
+	printf 'a picture' >"$work/build/$1/autocode.png"
+	tar -czf "$d/$n.tar.gz" -C "$work/build/$1" "$n" autocode.png
+	printf '%s  %s\n' "$(sum "$d/$n.tar.gz")" "$n.tar.gz" >"$d/$n.tar.gz.sha256"
+}
+
+# page FILE TAG... writes a page of the list of releases as GitHub's API does, in that order. TAG+pre is
+# marked a prerelease, and TAG+draft a draft.
+page() {
+	to="$R/$1"
+	shift
+	{
+		printf '['
+		sep=""
+		for t in "$@"; do
+			pre=false draft=false
+			case $t in *+pre) pre=true ;; *+draft) draft=true ;; esac
+			printf '%s\n  {\n    "url": "https://api.github.com/x",\n    "author": {\n      "login": "x"\n    },\n    "tag_name": "%s",\n    "name": "x",\n    "draft": %s,\n    "prerelease": %s,\n    "body": "a note,\\n\\"tag_name\\": \\"autocode/v9.9.9\\", \\"prerelease\\": false, of text"\n  }' "$sep" "${t%%+*}" "$draft" "$pre"
+			sep=,
+		done
+		printf '\n]\n'
+	} >"$to"
+}
+releases() { page releases.json "$@"; }
+
+publish v0.1.0
+publish v0.2.0
+publish v0.10.0
+publish v0.11.0-rc.1
+publish v0.12.0 v0.1.0
+releases v0.3.20 autocode/v0.1.0 v0.3.19
+
+# The commands that the installer may use, and no other: an autodoc of this machine's is not found.
+mkdir -p "$work/tools"
+for c in sh curl tar gzip awk sed grep sort head tail tr cut mktemp cp mv rm mkdir chmod cat uname sha256sum shasum update-desktop-database; do
+	f=$(command -v "$c") && ln -s "$f" "$work/tools/$c"
+done
+
+# fresh NAME starts a cell: a new HOME with a current AutoDoc in it and a dotfile per shell.
+fresh() {
+	H="$work/home $1" # a space, as a home may have
+	mkdir -p "$H"
+	for rc in .profile .bashrc .zshrc; do printf '# %s\n' "$rc" >"$H/$rc"; done
+	BIN="$H/.local/bin/autocode"
+	ENTRY="$H/.local/share/applications/autocode.desktop"
+	AD="$H/.local/bin/autodoc"
+	fake "$AD" autodoc v9.0.0
+}
+inst() { env -u XDG_DATA_HOME -u XDG_STATE_HOME -u AUTOCODE_AUTODOC HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
+says() { "$BIN" --version 2>/dev/null; }
+
+# A fresh install, with nothing of AutoDoc's touched and no rc file.
+fresh install
+mkdir -p "$H/.local/state/autodoc" && echo kept >"$H/.local/state/autodoc/install.toml"
+before=$(cksum "$AD" "$H"/.*rc "$H/.profile" "$H"/.local/state/autodoc/*)
+out=$(inst); st=$?
+[ $st -eq 0 ] && [ "$(says)" = "autocode v0.1.0" ] && ok "a fresh install" || bad "a fresh install" "status $st; $out"
+case $out in *"export PATH=\"$H/.local/bin:\$PATH\""*) ok "the PATH line printed" ;; *) bad "the PATH line printed" "$out" ;; esac
+case $out in *"AutoCode needs"* | *"isn't installed"*) bad "a current AutoDoc needs no word" "$out" ;; *) ok "a current AutoDoc needs no word" ;; esac
+[ "$(cksum "$AD" "$H"/.*rc "$H/.profile" "$H"/.local/state/autodoc/*)" = "$before" ] && ok "AutoDoc and the rc files untouched" || bad "AutoDoc and the rc files untouched" "a file changed"
+if [ "$os" = linux ]; then
+	grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ok "the desktop entry runs it" || bad "the desktop entry runs it" "$(cat "$ENTRY" 2>&1)"
+	grep -qx "Icon=autocode" "$ENTRY" && [ "$(cat "$H/.local/share/icons/hicolor/512x512/apps/autocode.png")" = "a picture" ] && ok "with AutoCode's icon" || bad "with AutoCode's icon" "$(cat "$ENTRY" 2>&1)"
+else
+	[ ! -e "$ENTRY" ] && ok "no desktop entry on a Mac" || bad "no desktop entry on a Mac" "$ENTRY"
+fi
+
+# Again: nothing changes. With newer releases: the highest version, whatever the list's order, and neither
+# AutoDoc's, nor a release candidate, nor what a note quotes.
+b=$(cksum "$BIN" "$ENTRY" 2>/dev/null)
+out=$(inst); st=$?
+case $out in *"installed already"*) again=1 ;; *) again=0 ;; esac
+[ $st -eq 0 ] && [ $again -eq 1 ] && [ "$(cksum "$BIN" "$ENTRY" 2>/dev/null)" = "$b" ] && ok "a rerun changes nothing" || bad "a rerun changes nothing" "status $st; $out"
+releases autocode/v0.11.0-rc.1 autocode/v0.12.0+pre autocode/v0.15.0+draft v0.3.20 autocode/v0.2.0 autocode/v0.10.0 autocode/v0.1.0
+out=$(inst); st=$?
+[ $st -eq 0 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "an update, to the highest version" || bad "an update, to the highest version" "status $st; $(says); $out"
+tr -d '\n' <"$R/releases.json" >"$work/one-line" && cp "$work/one-line" "$R/releases.json"
+fresh one-line
+out=$(inst); st=$?
+[ "$(says)" = "autocode v0.10.0" ] && ok "a list in one line is read too" || bad "a list in one line is read too" "status $st; $out"
+# the fields in any order, text that looks like an end, and a nested object with fields of the same names
+fresh order
+cat >"$R/releases.json" <<'EOF'
+[{"prerelease": false, "draft": true, "tag_name": "autocode/v0.15.0"},
+ {"body": "} ] { \"draft\": false \\", "prerelease": true, "tag_name": "autocode/v0.12.0", "draft": false},
+ {"assets": [{"tag_name": "autocode/v0.14.0", "draft": false, "prerelease": false}], "prerelease": false,
+  "author": {"draft": true}, "draft": false, "tag_name": "autocode/v0.10.0", "x": null, "y": [1, "]"]},
+ {"tag_name": "autocode/v0.2.0", "draft": false, "prerelease": false}]
+EOF
+out=$(inst); st=$?
+[ "$(says)" = "autocode v0.10.0" ] && ok "a release's fields in any order" || bad "a release's fields in any order" "status $st; $out"
+
+# lines that end anywhere; and a list that isn't whole, or isn't one, is no list
+fresh lines
+printf '[\n{"tag_name"\n:\n"autocode/v0.10.0","draft":\r\n\tfalse,"prerelease"\n: false\n}\n,{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}]' >"$R/releases.json"
+out=$(inst); st=$?
+[ "$(says)" = "autocode v0.10.0" ] && ok "a list whose lines end anywhere" || bad "a list whose lines end anywhere" "status $st; $out"
+n=0
+for cut in '[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}, {"tag_name": "autocode/v0.10' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false},' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}' \
+	'{"message": "Not Found"}' '<html>[]</html>' ''; do
+	printf '%s' "$cut" >"$R/releases.json"
+	out=$(inst); st=$?
+	case "$st $out" in "4 "*"couldn't read the list"*) n=$((n + 1)) ;; *) echo "$cut: status $st; $out" ;; esac
+done
+[ $n -eq 6 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "a list cut short, or none: exit 4, not an older version" || bad "a list cut short, or none: exit 4, not an older version" "$n of 6 refused, it says $(says)"
+
+fresh pages
+hundred=$(i=0; while [ $i -lt 99 ]; do printf 'v0.0.%s ' $i; i=$((i + 1)); done)
+# shellcheck disable=SC2086 # a word each
+page releases.json autocode/v0.2.0 $hundred
+page releases-2.json v0.0.100 autocode/v0.10.0
+out=$(inst); st=$?
+[ "$(says)" = "autocode v0.10.0" ] && ok "a higher version on a later page is found" || bad "a higher version on a later page is found" "status $st; $out"
+rm "$R/releases-2.json"
+out=$(inst); st=$?
+[ $st -eq 4 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "a page out of reach: exit 4, not an older version" || bad "a page out of reach: exit 4, not an older version" "status $st; $out"
+releases autocode/v0.1.0
+out=$(inst --version autocode/v0.11.0-rc.1); st=$?
+[ $st -eq 0 ] && [ "$(says)" = "autocode v0.11.0-rc.1" ] && ok "a version that is named, by its tag too" || bad "a version that is named, by its tag too" "status $st; $out"
+
+# What is refused leaves the old install as it was.
+fresh refused
+inst --version 0.1.0 >/dev/null
+b=$(cksum "$BIN")
+refused() { # NAME ARGS...
+	what=$1
+	shift
+	out=$(inst "$@"); st=$?
+	[ $st -eq 4 ] && [ "$(cksum "$BIN")" = "$b" ] && ok "$what: exit 4, the old one untouched" || bad "$what" "status $st; $(says); $out"
+}
+t="$R/download/autocode/v0.2.0/autocode-v0.2.0-$os-$arch.tar.gz"
+cp "$t.sha256" "$work/sha.keep"
+printf '%064d  x\n' 0 >"$t.sha256"
+refused "a checksum that doesn't match" --version v0.2.0
+: >"$t.sha256"
+refused "an empty checksum" --version v0.2.0
+cp "$work/sha.keep" "$t.sha256"
+cp "$t" "$work/tgz.keep"
+head -c 60 "$work/tgz.keep" >"$t"
+refused "a download cut short" --version v0.2.0
+cp "$work/tgz.keep" "$t"
+refused "a release that isn't there" --version v0.5.0
+refused "a binary that says another version" --version v0.12.0
+refused "releases out of reach" --base-url "file://$work/nowhere"
+releases v0.3.20 v0.3.19
+refused "no AutoCode released yet" --base-url "file://$R"
+case $out in *"no AutoCode release"*) ok "and it says so" ;; *) bad "and it says so" "$out" ;; esac
+releases autocode/v0.1.0
+
+# AutoDoc missing, too old, newer, and named by the variable that autocode itself reads.
+fresh missing
+rm "$AD"
+out=$(inst); st=$?
+case $out in *"AutoDoc isn't installed"*"install-autodoc.sh | sh"*) said=1 ;; *) said=0 ;; esac
+[ $st -eq 0 ] && [ $said -eq 1 ] && [ "$(says)" = "autocode v0.1.0" ] && [ ! -e "$AD" ] && ok "AutoDoc missing: AutoCode installed, and the line that installs AutoDoc" || bad "AutoDoc missing" "status $st; $out"
+least=$(sed -n 's/^AUTODOC_LEAST=\(v[0-9.]*\).*/\1/p' "$script")
+for v in v0.3.9 v0.2.99 "$least" "$least-rc.1" v0.10.0 v1.0.0; do
+	case $v in v0.3.9 | v0.2.99) want=1 ;; *) want=0 ;; esac
+	fake "$AD" autodoc "$v"
+	out=$(inst)
+	case $out in *"needs AutoDoc $least or newer, and $AD is $v."*) said=1 ;; *) said=0 ;; esac
+	[ $said -eq $want ] && [ "$("$AD" --version)" = "autodoc $v" ] && ok "AutoDoc $v, with $least needed" || bad "AutoDoc $v, with $least needed" "$out"
+done
+fake "$H/else/autodoc" autodoc v0.1.0
+out=$(env -u XDG_STATE_HOME AUTOCODE_AUTODOC="$H/else/autodoc" HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1)
+case $out in *"$H/else/autodoc is v0.1.0"*) ok "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" ;; *) bad "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" "$out" ;; esac
+fake "$AD" autodoc v9.0.0
+out=$(env -u XDG_STATE_HOME AUTOCODE_AUTODOC="$H/nowhere/autodoc" HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
+case $out in *"names an AutoDoc that can't be run, $H/nowhere/autodoc"*) said=1 ;; *) said=0 ;; esac
+[ $st -eq 0 ] && [ $said -eq 1 ] && ok "one that it names and isn't there is said, though another is installed" || bad "one that it names and isn't there is said, though another is installed" "status $st; $out"
+mkdir -p "$H/.local/state/autodoc"
+rm "$AD"
+printf 'method = "script"\nbin          = "%s"\n' "$H/else/autodoc" >"$H/.local/state/autodoc/install.toml"
+out=$(inst)
+case $out in *"$H/else/autodoc is v0.1.0"*) ok "the AutoDoc of its install record is found, off the PATH" ;; *) bad "the AutoDoc of its install record is found, off the PATH" "$out" ;; esac
+needs=$(sed -n 's/.*needsAutodoc *= *"\(v[0-9.]*\)".*/\1/p' "$here/../cmd/autocode/main.go")
+[ "$least" = "$needs" ] && ok "the least AutoDoc is the one that autocode needs" || bad "the least AutoDoc is the one that autocode needs" "the script says $least, cmd/autocode ${needs:-nothing}"
+psleast=$(sed -n 's/^\$AutodocLeast = "\(v[0-9.]*\)".*/\1/p' "$here/../install-autocode.ps1" | tr -d '\r')
+[ "$psleast" = "$least" ] && ok "install-autocode.ps1 needs the same" || bad "install-autocode.ps1 needs the same" "it says ${psleast:-nothing}"
+
+# The launcher: one that runs another autocode is kept, and --no-launcher adds none.
+if [ "$os" = linux ]; then
+	fresh other-launcher
+	mkdir -p "$(dirname "$ENTRY")"
+	printf '[Desktop Entry]\nExec=/opt/other/autocode\n' >"$ENTRY"
+	b=$(cksum "$ENTRY")
+	out=$(inst); st=$?
+	[ $st -eq 0 ] && [ "$(cksum "$ENTRY")" = "$b" ] && ok "a launcher that runs another autocode is kept" || bad "a launcher that runs another autocode is kept" "status $st; $out"
+fi
+fresh no-launcher
+out=$(inst --no-launcher --prefix="$H/own"); st=$?
+[ $st -eq 0 ] && [ -x "$H/own/bin/autocode" ] && [ ! -e "$ENTRY" ] && [ ! -e "$BIN" ] && ok "--no-launcher adds none, and --prefix is where it goes" || bad "--no-launcher, --prefix" "status $st; $out"
+
+# Systems with no build, and arguments it does not take.
+mkdir -p "$work/uname"
+system() { # NAME MACHINE WORDS
+	printf '#!/bin/sh\ncase "$1" in -s) echo %s ;; -m) echo %s ;; esac\n' "$1" "$2" >"$work/uname/uname"
+	chmod 0755 "$work/uname/uname"
+	fresh "on $1 $2"
+	out=$(env HOME="$H" PATH="$work/uname:$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
+	case $out in *"$3"*) said=1 ;; *) said=0 ;; esac
+	[ $st -eq 2 ] && [ $said -eq 1 ] && [ ! -e "$BIN" ] && ok "$1 $2: exit 2, nothing installed" || bad "$1 $2" "status $st; $out"
+}
+system MINGW64_NT-10.0 x86_64 install-autocode.ps1
+system FreeBSD amd64 FreeBSD
+system Linux riscv64 riscv64
+fresh usage
+for a in "--nope" "--version"; do
+	out=$(env HOME="$H" sh "$script" "$a" 2>&1); st=$?
+	[ $st -eq 1 ] && [ ! -e "$BIN" ] && ok "$a: exit 1" || bad "$a: exit 1" "status $st; $out"
+done
+
+# notices.sh, on a go that lists one module: its licences, those of an embedded file's folder too; and a
+# list that go could not finish is no list.
+M="$work/module"
+mkdir -p "$M/pkg/font" "$M/else" "$work/go" "$work/goroot"
+echo "the module's" >"$M/LICENSE"
+echo "the font's" >"$M/pkg/font/OFL.txt"
+echo "of no part" >"$M/else/LICENSE"
+echo "go's" >"$work/goroot/LICENSE"
+cat >"$work/go/go" <<EOF
+#!/bin/sh
+case "\$*" in
+"list -deps "*) printf '%s\t%s\t%s\t%s\n' "$M/pkg/." example.com/m v1.2.3 "$M" "$M/pkg/font/a.ttf" example.com/m v1.2.3 "$M"; exit "\${LIST_EXIT:-0}" ;;
+"list "*) echo example.com/autocode ;;
+"env GOROOT") echo "$work/goroot" ;;
+"env GOVERSION") echo go0 ;;
+esac
+EOF
+chmod 0755 "$work/go/go"
+out=$(PATH="$work/go:$PATH" sh "$here/../notices.sh" -tags gui 2>&1); st=$?
+case $out in *"go's"*"example.com/m v1.2.3 (LICENSE)"*"the module's"*"(pkg/font/OFL.txt)"*"the font's"*) all=1 ;; *) all=0 ;; esac
+case $out in *"of no part"*) all=0 ;; esac
+[ $st -eq 0 ] && [ $all -eq 1 ] && ok "notices.sh: a module's licence, and an embedded font's" || bad "notices.sh: a module's licence, and an embedded font's" "status $st; $out"
+LIST_EXIT=1 PATH="$work/go:$PATH" sh "$here/../notices.sh" >/dev/null 2>&1; st=$?
+[ $st -ne 0 ] && ok "notices.sh: a list cut short stops it" || bad "notices.sh: a list cut short stops it" "status $st"
+
+# release-autocode.yml: run by hand it is a rehearsal. Only the publish job may write, it runs for a pushed
+# tag alone, and nothing before it names a release.
+flow="$here/../../.github/workflows/release-autocode.yml"
+before=$(sed '/^  publish:$/,$d' "$flow")
+publish=$(sed -n '/^  publish:$/,$p' "$flow")
+case $before in *"contents: write"* | *"gh release"* | *GH_TOKEN*) held=0 ;; *"contents: read"*) held=1 ;; *) held=0 ;; esac
+printf '%s\n' "$publish" | sed -n 2p | grep -qxF "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/autocode/v')" || held=0
+[ "$(printf '%s\n' "$publish" | grep -c '^  [a-z]')" -eq 1 ] || held=0 # and no job after it
+[ $held -eq 1 ] && ok "no tag, no publish" || bad "no tag, no publish" "release-autocode.yml could publish without one"
+
+echo "AutoCode installer cells: PASS=$pass FAIL=$fail"
+exit "$fail"

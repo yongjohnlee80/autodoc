@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/module"
 	"github.com/yongjohnlee80/autodoc/core/store"
@@ -18,6 +19,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/golib/tui/decl/decltest"
+	"github.com/yongjohnlee80/golib/tui/pty"
 )
 
 // TestAnotherProgramsSessions: a window in a project tells its session the folder, and names it after that,
@@ -185,6 +187,44 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	own := second.ID()
 	onLoop(r3, func() bool { r3.h.work.leave(); return true })
 	_ = sessionhost.End(context.Background(), dir, own)
+
+	// left there while a try for it is still under way, which then succeeds because the other window has gone:
+	// the window has the new one all the same, and the first is free
+	hold, wants := &workSession{id: "held", fresh: true, stateDir: dir, product: p.Name, start: start}, &workSession{id: "held", stateDir: dir, product: p.Name, start: start}
+	works = append(works, hold, wants)
+	if _, err := hold.attached(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan error, 1)
+	go func() { _, err := wants.attached(context.Background()); got <- err }()
+	time.Sleep(200 * time.Millisecond) // it is told that the session is busy, and waits whether the other leaves
+	if !wants.another() {
+		t.Error("it has the session already")
+	}
+	hold.leave()
+	if err := <-got; err != nil || wants.ID() == "held" {
+		t.Errorf("it has %q, %v", wants.ID(), err)
+	}
+	free := &workSession{id: "held", stateDir: dir, product: p.Name, start: start}
+	works = append(works, free)
+	if _, err := free.attached(context.Background()); err != nil {
+		t.Errorf("the one it gave up isn't free: %v", err)
+	}
+	if wants.hasRun() {
+		t.Error("nothing was started in it")
+	}
+	run, err := wants.runShell(pty.Cmd{Path: os.Args[0], Args: []string{"-test.run=^$"}}, "shell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _ = run.Wait(); !wants.hasRun() {
+		t.Error("a program that has ended was none")
+	}
+	for _, w := range []*workSession{wants, free} {
+		id := w.ID()
+		w.leave()
+		_ = sessionhost.End(context.Background(), dir, id)
+	}
 
 	// the user goes to another project: its live session, whatever this window's own is
 	onLoop(r, func() bool {

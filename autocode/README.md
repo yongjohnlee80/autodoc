@@ -29,7 +29,8 @@ On Windows, in PowerShell:
 irm https://github.com/yongjohnlee80/autodoc/releases/latest/download/install-autodoc.ps1 | iex
 ```
 
-AutoCode needs AutoDoc v0.3.20 or newer. If yours is older, update it in its own window, **Help › About**.
+AutoCode needs AutoDoc v0.3.20 or newer. If yours is older, update it in its own window, **Help › About**. AutoCode
+tells you when AutoDoc is missing, too old, or still running in an older version.
 
 **2. Then AutoCode.** On Linux and macOS:
 
@@ -69,6 +70,8 @@ The first start asks whether you use Vim's keys. Either answer is fine, and **Op
 changes it later.
 
 - **Open a file** in the tree on the left with Enter. **Ctrl+S** saves it.
+- **Make a file:** **Ctrl+S** in a new page asks for its name, `hello.go` for example, and puts it in the
+  project's folder.
 - **Open a terminal** with **Go › Terminal**. It starts in the project's folder.
 - **Go to another project** with **Project › Open…**: choose one you had open before, or type a folder.
 - **Choose the project's knowledge base** with **Project › KB…**. AutoCode remembers it for the project.
