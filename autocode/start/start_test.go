@@ -157,7 +157,7 @@ func TestTyped(t *testing.T) {
 }
 
 func TestALongPathKeepsItsEnd(t *testing.T) {
-	for path, want := range map[string]string{"/src/한글": "/src/한글", "/home/someone/src/한글": "…src/한글"} {
+	for path, want := range map[string]string{"/src/한글": "/src/한글", "/home/someone/src/한글": "…/src/한글"} {
 		if got := lastOf(path, 8); got != want {
 			t.Errorf("%s: %q, want %q", path, got, want)
 		}
