@@ -632,7 +632,7 @@ func (h *Host) tellSession() {
 
 // sessionInUse is whether this window's session has something in it: a file open, or a program that runs.
 func (h *Host) sessionInUse() bool {
-	return h.sessionUsed == h.work.ID() || len(h.layout().Files) > 0 || len(h.runningInSession()) > 0
+	return h.work != nil && (h.sessionUsed == h.work.ID() || len(h.layout().Files) > 0 || len(h.runningInSession()) > 0)
 }
 
 // useSession says that the session is used: from then on the daemon knows it, and lists it.
