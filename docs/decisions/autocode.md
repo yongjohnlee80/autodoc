@@ -17,7 +17,8 @@ AutoCode is AutoDoc's UI over a project folder: a program of its own, in this re
   AutoCode's are published without the mark, and the workflow fails if one ever has it.
 - **It serves nothing.** It runs on the daemon of the AutoDoc that is installed: the one named in
   `$AUTOCODE_AUTODOC`, else the one on the PATH, else where AutoDoc's installer put it. Who has too old a one is
-  told which release is needed ([Another program runs the UI](contract.md#another-program-runs-the-ui)).
+  told which release is needed; who has none is told in the window, for a program started from the desktop's menu
+  has nobody who reads what it prints ([Another program runs the UI](contract.md#another-program-runs-the-ui)).
 
 In the code: `autocode/go.mod`, `autocode/cmd/autocode`, `.github/workflows/release-autocode.yml`
 
@@ -42,6 +43,8 @@ whole path, symlinks resolved.
   AutoCode wrote is kept.
 - **With no folder named, the last project opens.** When its folder is gone the start page does:
   another project is never opened unasked.
+- **A new file goes into the project's folder,** called just what was typed: no `.md` is added, whichever KB
+  stands beside the project.
 - **A move cannot half happen.** All that can fail comes first, and an error leaves the window where
   it was, with nothing told to anyone. Then the project, the KB and what follows them change in one
   turn of the loop.
