@@ -87,7 +87,7 @@ func TestReplaceRunsTheProgramInThisOnesPlace(t *testing.T) {
 	const run = "-test.run=^TestReplaceRunsTheProgramInThisOnesPlace$"
 	switch os.Getenv("PROCTREE_REPLACE") {
 	case "first":
-		err := Replace(os.Args[0], []string{os.Args[0], run, "the-new-argument"}, procenv.Env(os.Environ()).With("PROCTREE_REPLACE=second"))
+		err := Replace(os.Args[0], []string{os.Args[0], run, "the-new-argument"}, procenv.Env(os.Environ()).With("PROCTREE_REPLACE=second"), nil)
 		os.Stdout.WriteString("Replace returned: " + err.Error() + "\n")
 		os.Exit(9)
 	case "second":
@@ -105,7 +105,7 @@ func TestReplaceRunsTheProgramInThisOnesPlace(t *testing.T) {
 		t.Errorf("the program's output on this process's: %q", out)
 	}
 	missing := t.TempDir() + string(os.PathSeparator) + "no-such-program"
-	if err := Replace(missing, []string{missing}, os.Environ()); err == nil {
+	if err := Replace(missing, []string{missing}, os.Environ(), nil); err == nil {
 		t.Error("Replace of a program that does not exist returned no error")
 	}
 }

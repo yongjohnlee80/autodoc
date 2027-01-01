@@ -39,18 +39,19 @@ type workSession struct {
 	from     sessionFrom                                // whose layout it opens with; its own when none is named
 	choose   bool                                       // the user is asked for another, when one is live. The loop's
 
-	attaching sync.Mutex // one attach at a time
-	mu        sync.Mutex
-	id        string // its process's: one that is started has a new one (attached)
-	has       string // its crew scope, as its process said last
-	fresh     bool   // id is new, and no process was started under it yet
-	w         *sessionhost.Window
-	agents    []agents.RunningAgent // the agents that ran at the attach and have no tab yet
-	shells    []runningShell        // the shells that ran at the attach and have no tab yet
-	why       error                 // why there is no window any more: it left, or another took it. It isn't attached again
-	ending    bool                  // the user ended it: it is told as this window goes
-	take      bool                  // the user agreed to take it from the window that has it
-	asked     bool                  // and was asked, on the loop
+	attaching  sync.Mutex // one attach at a time
+	mu         sync.Mutex
+	id         string // its process's: one that is started has a new one (attached)
+	has        string // its crew scope, as its process said last
+	fresh      bool   // id is new, and no process was started under it yet
+	w          *sessionhost.Window
+	agents     []agents.RunningAgent // the agents that ran at the attach and have no tab yet
+	shells     []runningShell        // the shells that ran at the attach and have no tab yet
+	why        error                 // why there is no window any more: it left, or another took it. It isn't attached again
+	ending     bool                  // the user ended it: it is told as this window goes
+	take       bool                  // the user agreed to take it from the window that has it
+	asked      bool                  // and was asked, on the loop
+	shellsSaid *sessionhost.Window   // the attachment whose shells with no tab the user was told of. The loop's
 	// ended is told that the session's window is over though this one didn't leave: another took it, or
 	// its process is gone. Set before the program runs; called off the loop.
 	ended func(error)
@@ -349,11 +350,15 @@ func (s *workSession) runningShells() []runningShell {
 	return out
 }
 
-// waitingShells is how many of them have no tab yet.
-func (s *workSession) waitingShells() int {
+// waitingShells is how many of them have no tab yet, and the attachment they are of: none without a live
+// one, whose shells are another window's, or gone.
+func (s *workSession) waitingShells() (*sessionhost.Window, int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.shells)
+	if s.w == nil || s.w.Err() != nil {
+		return nil, 0
+	}
+	return s.w, len(s.shells)
 }
 
 // end has the session ended with this window.
@@ -559,7 +564,8 @@ func (h *Host) quitOutside() {
 func (h *Host) runningInSession() []string {
 	out := h.agents.RunningCodenames()
 	out = append(out, h.work.untabbedNames()...)
-	shells := h.work.waitingShells() + h.terminals.sessionShells()
+	_, waiting := h.work.waitingShells()
+	shells := waiting + h.terminals.sessionShells()
 	switch {
 	case shells == 1:
 		out = append(out, h.tr("autodoc.crew.session_one_terminal"))

@@ -26,8 +26,10 @@ func alive(pid int) bool {
 	return p.Signal(syscall.Signal(0)) == nil
 }
 
-// replace is exec.
-func replace(path string, args, env []string) error { return syscall.Exec(path, args, env) }
+// replace is exec, after which nobody is left to tell how the program ended.
+func replace(path string, args, env []string, _ func(Ended)) error {
+	return syscall.Exec(path, args, env)
+}
 
 // releaseConsoleIfAlone has no console to give up.
 func releaseConsoleIfAlone() bool { return false }
