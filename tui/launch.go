@@ -18,6 +18,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
 	"github.com/yongjohnlee80/autodoc/internal/profiling"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
@@ -52,6 +53,11 @@ type LaunchOptions struct {
 	// WorkspaceGone is the workspace that the session was in, when the daemon has it no more: the user is
 	// told, in the one that opens.
 	WorkspaceGone string
+	// FolderGone is the folder that the session of another program was in, when it is there no more: the
+	// user is told, and the session keeps it.
+	FolderGone string
+	// NoSession opens another program's window without a session: its terminals end with it.
+	NoSession bool
 	// Version is the program's own, for Help › About.
 	Version string
 	// BuildDate is the day the build was made (YYYY-MM-DD), beside the version in Help › About;
@@ -246,10 +252,30 @@ func launchProduct(ctx context.Context, o LaunchOptions) error {
 		return p.installed().version(ctx)
 	}
 	opts.AboutInfo = AboutInfo{Version: o.Version, BuildDate: o.BuildDate, Config: p.ConfigDir, Plugins: filepath.Join(p.ConfigDir, "plugins")}
+	none := ""
+	if p.Sessions && o.Session != "" && o.Session != AskSession && o.SessionFrom == "" && !sessionhost.Runs(ctx, p.StateDir, o.Session) {
+		o.SessionFrom, o.SessionInstead = o.Session, true // over meanwhile: a new one opens with its files
+	}
+	if o.SessionFrom != "" {
+		o.Session = sessionhost.NewID()
+	}
+	if !o.NoSession {
+		if opts.work, err = p.workSession(o.Session); err != nil {
+			return err
+		}
+	}
+	if opts.work != nil {
+		opts.sessionDir = p.StateDir
+		opts.work.from = sessionFrom{id: o.SessionFrom, instead: o.SessionInstead}
+		if err := opts.work.first(ctx); err != nil {
+			opts.work, none = nil, err.Error()
+		}
+	}
 	host, err := New(productSession(p), productOptions(opts, p))
 	if err != nil {
 		return err
 	}
+	host.folderGone, host.sessionNone = o.FolderGone, none
 	return host.Run(ctx)
 }
 

@@ -23,7 +23,10 @@ var execProgram = proctree.Replace
 
 // afterRun is what a UI's run ends with: its error, unless it asked to relaunch. dir is where the log of a
 // relaunch that went wrong goes, "" for AutoDoc's own (noteRelaunch).
-func afterRun(err error, dir string) error {
+func afterRun(err error, dir string) error { return afterRunOf(tui.EnvSessionNext, err, dir) }
+
+// afterRunOf is afterRun for the program whose next session is told in the variable next.
+func afterRunOf(next string, err error, dir string) error {
 	if !errors.Is(err, tui.ErrRelaunch) {
 		return err
 	}
@@ -34,7 +37,7 @@ func afterRun(err error, dir string) error {
 	env := os.Environ()
 	var in tui.RelaunchIn
 	if errors.As(err, &in) { // the arguments may name another session, or a new one
-		env = append(env, tui.EnvSessionNext+"="+in.Next())
+		env = append(env, next+"="+in.Next())
 	}
 	if xerr := execProgram(exe, os.Args, env, func(e proctree.Ended) { noteRelaunch(dir, e, time.Now()) }); xerr != nil {
 		noteRelaunch(dir, proctree.Ended{Path: exe, Err: xerr}, time.Now()) // the window has gone, and stderr may have no reader

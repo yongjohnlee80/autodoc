@@ -24,9 +24,12 @@ type Options struct {
 	// one before it ends; 0 is 30 s.
 	Lonely time.Duration
 
-	// Daemon, when not nil, is the daemon in which the session keeps the crew scope Scope, as Proc.
+	// Daemon, when not nil, is the daemon that is told what happens in the session, and in which the session
+	// keeps the crew scope Scope, as Proc.
 	Daemon      Daemon
 	Scope, Proc string
+	// NoCrew is a session whose program runs no agents: it claims no scope, and only tells what happens.
+	NoCrew bool
 	// With no Scope, Scopes are those that may be free, the oldest first: the session has the first that is,
 	// else a new one, and Claimed is told which.
 	Scopes  func() []string
@@ -110,6 +113,9 @@ func New(o Options) *Host {
 	h := &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{}), moved: make(chan struct{})}
 	if o.Daemon != nil {
 		h.crew = newKeeper(o.Daemon, o.Scope, rand.Text(), o.Proc, h.crewIs)
+		if o.NoCrew {
+			h.crew.state = CrewNone
+		}
 		h.crew.pick, h.crew.picked = o.Scopes, o.Claimed
 		h.log = newJournal(o.Journal, record{ID: o.Session, Product: o.Product, Scope: o.Scope, Proc: o.Proc, Created: time.Now().UnixNano()})
 		h.log.wake, h.crew.journal = h.crew.poke, h.log

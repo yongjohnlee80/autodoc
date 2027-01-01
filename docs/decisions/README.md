@@ -135,6 +135,7 @@ the code ever disagree, the code is right and the page is fixed.
 - [The list of sessions](sessions.md#the-list-of-sessions)
 - [What is open in a session](sessions.md#what-is-open-in-a-session)
 - [On by default](sessions.md#on-by-default)
+- [Another program's sessions](sessions.md#another-programs-sessions)
 
 ## [AutoCode](autocode.md)
 
