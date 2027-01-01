@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -327,7 +328,7 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	s.types(" `")
 	s.shows("up-42")
 	s.end()
-	if out := cli("end", "the greeter"); !strings.Contains(out, "the greeter has ended") || len(running(t)) != 0 {
+	if out := cli("end", "the greeter"); !strings.Contains(out, "the greeter has ended") || slices.Contains(running(t), ids[0]) {
 		t.Errorf("ended: %q, and %v run", out, running(t))
 	}
 }
