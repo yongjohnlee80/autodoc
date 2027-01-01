@@ -370,21 +370,22 @@ func TestAWindowComesBackToItsTerminal(t *testing.T) {
 	}
 	leave(r)
 
-	// the page or the tree has the keyboard as the panel comes, and keeps it: what is typed there is not for a
-	// shell. Over a dialog the panel doesn't come, nor when the page is alone, since nothing overtakes the
-	// panel's own wish for the keyboard then
+	// what has the keyboard as the panel comes keeps it: what is typed there is not for a shell
 	type place struct {
-		what  string
-		take  func(h *Host)
-		has   func(h *Host) bool
-		comes bool
+		what string
+		take func(h *Host)
+		has  func(h *Host) bool
+		late func(h *Host) // in the turn in which the panel comes: toTree
 	}
 	page := func(h *Host) bool { return h.within("editor") }
+	tree := func(h *Host) bool { return h.within("explorerTree") }
+	toTree := func(h *Host) { h.showPanel("explorer"); h.focusWindow("explorer") }
 	for _, c := range []place{
-		{"the page", (*Host).focusEditor, page, true},
-		{"the tree", func(h *Host) { h.showPanel("explorer"); h.focusWindow("explorer") }, func(h *Host) bool { return h.within("explorerTree") }, true},
-		{"a dialog", func(h *Host) { h.sessionList.open() }, func(h *Host) bool { return slices.IndexFunc(h.shownWindows(), h.hasKeyboard) < 0 }, false},
-		{"the page alone", func(h *Host) { h.toggleMenuBar(); h.focusEditor() }, func(h *Host) bool { return page(h) && h.prefs.menuHidden }, false},
+		{"the page", (*Host).focusEditor, page, nil},
+		{"the tree", toTree, tree, nil},
+		{"the tree, not laid out yet", (*Host).focusEditor, page, toTree},
+		{"a dialog", func(h *Host) { h.sessionList.open() }, func(h *Host) bool { return slices.IndexFunc(h.shownWindows(), h.hasKeyboard) < 0 }, nil},
+		{"the page alone", func(h *Host) { h.toggleMenuBar(); h.focusEditor() }, func(h *Host) bool { return page(h) && h.prefs.menuHidden }, nil},
 	} {
 		r = window()
 		r.waitWithin(t, "the shell waiting", daemonWait, func() bool {
@@ -393,10 +394,23 @@ func TestAWindowComesBackToItsTerminal(t *testing.T) {
 		has := func() bool { return onLoop(r, func() bool { return c.has(r.h) }) }
 		onLoop(r, func() bool { c.take(r.h); return true })
 		r.waitWithin(t, "the keyboard in "+c.what, daemonWait, has)
-		onLoop(r, func() bool { r.h.showTerminals(); return true })
-		time.Sleep(50 * time.Millisecond) // for a panel that takes it once it is laid out
-		if !has() || r.termShown() != c.comes {
-			t.Errorf("%s had the keyboard: has it %v; the panel open %v, want %v", c.what, has(), r.termShown(), c.comes)
+		onLoop(r, func() bool {
+			if c.late != nil {
+				c.late(r.h)
+				c.has = tree
+			}
+			r.h.showTerminals()
+			return true
+		})
+		r.waitWithin(t, "the panel, its shell in it", daemonWait, func() bool {
+			return r.termShown() && shells(r) == 1 && onLoop(r, func() bool { return len(r.h.terminals.starting) == 0 })
+		})
+		time.Sleep(50 * time.Millisecond) // for a panel or a tab that takes it once it is laid out
+		if !has() {
+			t.Errorf("%s had the keyboard, and hasn't after the terminal came", c.what)
+		}
+		if onLoop(r, func() bool { return r.h.panelCovered("terminal") }) {
+			t.Errorf("%s had the keyboard, and its window lies over the terminal", c.what)
 		}
 		onLoop(r, func() bool { r.h.closeDrawer("terminal"); return true })
 		time.Sleep(100 * time.Millisecond) // a few of layoutEvery

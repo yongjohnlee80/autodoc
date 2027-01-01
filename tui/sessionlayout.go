@@ -11,6 +11,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
+	widgetcore "github.com/yongjohnlee80/golib/tui/widget/core"
 )
 
 // A SESSION'S LAYOUT — the files that are open in it, the one shown, whether the terminal panel is, and the
@@ -121,41 +122,23 @@ func (h *Host) layOut() {
 }
 
 // showTerminals opens the terminal panel with the session's shells in it, as it was. The keyboard stays where
-// it is: nobody asked for the panel just now, and what is being typed would go to a shell. Where no window has
-// it, but a dialog, a menu or a field, the panel stays closed, and the shells are told of.
-//
-// A panel asks for the keyboard as it opens, and gets it once it is laid out, unless the keyboard moves
-// meanwhile. Giving it to who has it is no move, so it goes by another view and back, before anything is drawn;
-// with no other view to go by, the panel stays closed too.
+// it is: nobody asked for the panel just now, and what is being typed would go to a shell.
 func (h *Host) showTerminals() {
-	all := h.shownWindows()
-	i := slices.IndexFunc(all, h.hasKeyboard)
-	if i < 0 {
-		return
-	}
 	h.showPanel("terminal")
-	if !h.moveKeyboardFrom(all, i) {
-		h.closeDrawer("terminal")
-		h.focusWindow(all[i].panel)
-		return
-	}
-	h.focusWindow(all[i].panel)
 	h.terminals.rejoin(false)
-	h.raisePanel("terminal") // the window came to the front with the keyboard
+	h.terminalInFront()
 }
 
-// moveKeyboardFrom gives the keyboard to another view than window i of all, another window's or the menu bar,
-// and reports whether one took it.
-func (h *Host) moveKeyboardFrom(all []placedWindow, i int) bool {
-	for k, w := range all {
-		if k != i {
-			if h.focusWindow(w.panel); !h.hasKeyboard(all[i]) {
-				return true
-			}
-		}
+// terminalInFront has the terminal panel over the page. As a window starts, a view may have been given the
+// keyboard before it was laid out: it gets it with the next layout, and its window comes to the front then,
+// over a panel opened meanwhile.
+func (h *Host) terminalInFront() {
+	c, _ := h.p.Find("editor")
+	if o, ok := c.(widgetcore.ContextOwner); ok && o.Context() != nil && o.Context().FocusPending() {
+		core{h}.After(10*time.Millisecond, h.terminalInFront)
+	} else if h.panelOpen["terminal"] {
+		h.raisePanel("terminal")
 	}
-	h.keep(h.p.Call("menuBar", "forceActiveFocus"))
-	return !h.hasKeyboard(all[i])
 }
 
 // openLayout opens l's files beside what is open already, and starts its agents.

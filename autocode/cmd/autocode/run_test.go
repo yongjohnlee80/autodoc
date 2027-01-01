@@ -131,6 +131,23 @@ func (s screen) firstRun() {
 	}
 }
 
+// keepsTerminal waits until the daemon has kept that session id has its terminal panel open: what is open is
+// looked at every few seconds, and a window that ends before that comes back without it.
+func (s screen) keepsTerminal(id string) {
+	s.t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	var out []byte
+	for end := time.Now().Add(60 * time.Second); !strings.Contains(strings.ReplaceAll(string(out), `\`, ""), `"terminal":true`); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			s.t.Fatalf("the terminal was not kept; the session: %s (%v)", out, err)
+		}
+		out, err = exec.Command(exe, "--call", "session.history", fmt.Sprintf("[%q]", id)).CombinedOutput()
+	}
+}
+
 func (s screen) keys(ks ...tuicore.KeyEvent) {
 	s.t.Helper()
 	for _, k := range ks {
@@ -249,10 +266,14 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	s.types("echo up-$((40+2))")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEnter})
 	s.shows("up-42")
-	s.end()
 	ids := running(t)
 	if len(ids) != 1 {
-		t.Fatalf("after the window the sessions that run are %v, want one", ids)
+		t.Fatalf("the sessions that run are %v, want one", ids)
+	}
+	s.keepsTerminal(ids[0])
+	s.end()
+	if now := running(t); !slices.Equal(now, ids) {
+		t.Fatalf("after the window the sessions that run are %v, want %v", now, ids)
 	}
 	other := t.TempDir()
 	root, err := filepath.EvalSymlinks(dir)
@@ -310,7 +331,7 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	s.shows("OPENED BEFORE", "The folder ", "greeter, where the session was, is gone.")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
 	s.lacks("OPENED BEFORE")
-	s.types(" `")
+	s.types(" `") // the page got the keyboard back, and lies over the panel
 	s.shows("up-42")
 	s.end()
 	if out := cli("end", "the greeter"); !strings.Contains(out, "the greeter has ended") || slices.Contains(running(t), ids[0]) {
