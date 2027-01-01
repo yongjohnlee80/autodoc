@@ -22,6 +22,8 @@ func handOver(ctx context.Context, run func() error) error {
 	select {
 	case err := <-done:
 		return err
+		// NOTE: an opener ends at once when it fails, and may run as long as the app when it doesn't. Nothing
+		// tells the two apart but time.
 	case <-time.After(grace):
 	case <-ctx.Done():
 	}
