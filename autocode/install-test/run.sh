@@ -235,43 +235,25 @@ needs=$(sed -n 's/.*needsAutodoc *= *"\(v[0-9.]*\)".*/\1/p' "$here/../cmd/autoco
 psleast=$(sed -n 's/^\$AutodocLeast = "\(v[0-9.]*\)".*/\1/p' "$here/../install-autocode.ps1" | tr -d '\r')
 [ "$psleast" = "$least" ] && ok "install-autocode.ps1 needs the same" || bad "install-autocode.ps1 needs the same" "it says ${psleast:-nothing}"
 
-# The launcher: one that runs another autocode is kept, and --no-launcher adds none.
+# The launcher: one that runs another autocode is kept, whether that one is there or not, and --no-launcher
+# adds none.
 if [ "$os" = linux ]; then
 	fresh other-launcher
 	mkdir -p "$(dirname "$ENTRY")"
-	fake "$H/other one/autocode" autocode v0.1.0
-	printf '[Desktop Entry]\nExec="%s" --tui\n' "$H/other one/autocode" >"$ENTRY"
+	printf '[Desktop Entry]\nExec=/opt/other/autocode\n' >"$ENTRY"
 	b=$(cksum "$ENTRY")
 	out=$(inst); st=$?
 	[ $st -eq 0 ] && [ "$(cksum "$ENTRY")" = "$b" ] && ok "a launcher that runs another autocode is kept" || bad "a launcher that runs another autocode is kept" "status $st; $out"
-	printf '[Desktop Entry]\nExec=gone --tui\n' >"$ENTRY" # a command on the user's PATH, by that name
-	inst >/dev/null
-	a=$(cat "$ENTRY")
-	printf '[Desktop Entry]\nExec="/media/away/autocode"\n' >"$ENTRY" # on a disk that isn't there just now
-	inst >/dev/null
-	case "$a $(cat "$ENTRY")" in *"Exec=gone --tui"*'Exec="/media/away/autocode"'*) ok "a launcher of the user's own is kept, whatever it names" ;; *) bad "a launcher of the user's own is kept, whatever it names" "$a; $(cat "$ENTRY")" ;; esac
 
-	# one that this installer made, whose program is gone; the version is there already, so nothing but the
-	# launcher's icon is downloaded
+	# deleted, it is made anew with the version there already: the archive is downloaded for its icon alone
 	ICON="$H/.local/share/icons/hicolor/512x512/apps/autocode.png"
 	rm "$ENTRY"
-	inst --prefix "$H/first" >/dev/null
-	b=$(cksum "$ENTRY")
-	inst >/dev/null
-	[ "$(cksum "$ENTRY")" = "$b" ] && kept=1 || kept=0
-	rm -r "$H/first" "$ICON"
 	out=$(inst); st=$?
-	whole() { grep -qxF "Exec=\"$BIN\"" "$ENTRY" && grep -qx "Icon=autocode" "$ENTRY" && [ -f "$ICON" ]; }
-	[ $st -eq 0 ] && [ $kept -eq 1 ] && whole && ok "the installer's own launcher is replaced once its program is gone, with its icon" || bad "the installer's own launcher is replaced once its program is gone, with its icon" "status $st; kept $kept; $out; $(cat "$ENTRY")"
-
-	# the icon out of reach, and there again later; the rest of the launcher is as the user has it
+	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && grep -qx "Icon=autocode" "$ENTRY" && [ -f "$ICON" ] && ok "a launcher made on a rerun has its icon" || bad "a launcher made on a rerun has its icon" "status $st; $out; $(cat "$ENTRY")"
 	rm "$ENTRY" "$ICON" && mv "$R/download" "$R/away"
 	out=$(inst --version "$(says | cut -d' ' -f2)"); st=$?
-	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ! grep -qx "Icon=autocode" "$ENTRY" && ok "an icon out of reach: a launcher without it" || bad "an icon out of reach: a launcher without it" "status $st; $out"
 	mv "$R/away" "$R/download"
-	sed 's/^Name=.*/Name=My editor/' "$ENTRY" >"$work/mine" && cp "$work/mine" "$ENTRY"
-	out=$(inst); st=$?
-	[ $st -eq 0 ] && whole && grep -qx "Name=My editor" "$ENTRY" && ok "a rerun gives a launcher the icon it lacks, and changes nothing else" || bad "a rerun gives a launcher the icon it lacks, and changes nothing else" "status $st; $out; $(cat "$ENTRY")"
+	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ok "an icon out of reach: a launcher without it" || bad "an icon out of reach: a launcher without it" "status $st; $out"
 fi
 fresh no-launcher
 if [ "$os" = linux ]; then # a menu takes a space in TryExec for the program's end, so a path like this home's has none

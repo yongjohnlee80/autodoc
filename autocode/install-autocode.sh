@@ -167,48 +167,29 @@ older() {
 	[ "${1%%-*}" != "${2%%-*}" ] && [ "$(printf '%s\n%s\n' "${1%%-*}" "${2%%-*}" | sed 's/^v//' | sort -t . -k 1,1n -k 2,2n -k 3,3n | head -n 1)" = "$(printf '%s' "${1%%-*}" | sed 's/^v//')" ]
 }
 
-# get_icon puts the release's icon in place, and fails when there is none. The version may have been there
-# already, with nothing downloaded: its archive is fetched for it then.
-no_icon=applications-development # a launcher's without it
-get_icon() {
-	[ -d "$tmp/unpack" ] || [ -f "$icons/autocode.png" ] || (unpacked) 2>/dev/null || true
+# desktop_entry adds ~/.local/share/applications/autocode.desktop. One that runs this binary is kept as it
+# is; one that runs another is replaced only when the user says so.
+desktop_entry() {
+	apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+	entry="$apps/autocode.desktop"
+	if [ -f "$entry" ]; then
+		exec_line=$(sed -n 's/^Exec=//p' "$entry" | head -n 1)
+		[ "$exec_line" != "\"$bin\"" ] || return 0
+		say "A launcher exists already, $entry, running: $exec_line"
+		ask "Replace it with one that runs $bin?" || {
+			say "Kept it as it is. For a new one, delete that file and run this installer again."
+			return 0
+		}
+	fi
+	icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
+	# with the version there already nothing was downloaded; a launcher can do without its icon
+	[ -f "$icons/autocode.png" ] || [ -d "$tmp/unpack" ] || (unpacked) 2>/dev/null || true
 	if [ -f "$tmp/unpack/autocode.png" ]; then
 		mkdir -p "$icons"
 		cp "$tmp/unpack/autocode.png" "$icons/autocode.png"
 	fi
-	[ -f "$icons/autocode.png" ]
-}
-
-# desktop_entry adds ~/.local/share/applications/autocode.desktop. One that runs this binary is kept as it
-# is, and only gets the icon that it lacks. One that runs another is replaced only when the user says so, or
-# when it is as this installer made it (X-AutoCode-Installed names what it runs) and that program is gone.
-# Its TryExec, where it has one, has the desktop leave it out of the menu once the program is gone.
-desktop_entry() {
-	apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-	icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
-	entry="$apps/autocode.desktop"
 	icon=autocode
-	if [ -f "$entry" ]; then
-		exec_line=$(sed -n 's/^Exec=//p' "$entry" | head -n 1)
-		made=$(sed -n 's/^X-AutoCode-Installed=//p' "$entry" | head -n 1)
-		[ "$exec_line" = "\"$made\"" ] || made="" # the user's own by now
-		if [ "$exec_line" = "\"$bin\"" ]; then
-			[ -n "$made" ] && ! { [ -f "$icons/autocode.png" ] && grep -qx "Icon=autocode" "$entry"; } && get_icon || return 0
-			if grep -qx "Icon=$no_icon" "$entry"; then
-				sed "s/^Icon=.*/Icon=autocode/" "$entry" >"$apps/.autocode.desktop.new.$$" && mv -f "$apps/.autocode.desktop.new.$$" "$entry"
-			fi
-			say "Gave the launcher $entry its icon."
-			return 0
-		fi
-		if [ -z "$made" ] || [ -e "$made" ]; then
-			say "A launcher exists already, $entry, running: $exec_line"
-			ask "Replace it with one that runs $bin?" || {
-				say "Kept it as it is."
-				return 0
-			}
-		fi
-	fi
-	get_icon || icon=$no_icon
+	[ -f "$icons/autocode.png" ] || icon=applications-development # a release without its icon
 	mkdir -p "$apps"
 	cat >"$apps/.autocode.desktop.new.$$" <<EOF
 [Desktop Entry]
@@ -222,9 +203,9 @@ Terminal=false
 StartupWMClass=autocode
 Categories=Development;TextEditor;
 Keywords=code;project;notes;editor;
-X-AutoCode-Installed=$bin
 EOF
-	# some menus (Xfce's) read a space in TryExec as the program's end, and would never show the entry
+	# TryExec has the desktop leave it out of the menu once the program is gone. Some menus (Xfce's) read a
+	# space in it as the program's end, and would never show the entry.
 	case $bin in *[!a-zA-Z0-9/._+-]*) ;; *) printf 'TryExec=%s\n' "$bin" >>"$apps/.autocode.desktop.new.$$" ;; esac
 	mv -f "$apps/.autocode.desktop.new.$$" "$entry"
 	if have update-desktop-database; then update-desktop-database "$apps" >/dev/null 2>&1 || true; fi
