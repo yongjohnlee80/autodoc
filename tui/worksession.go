@@ -50,7 +50,7 @@ type workSession struct {
 	ending     bool                  // the user ended it: it is told as this window goes
 	take       bool                  // the user agreed to take it from the window that has it
 	asked      bool                  // and was asked, on the loop
-	shellsSaid bool                  // the user was told of the shells with no tab, once an attach. The loop's
+	shellsSaid *sessionhost.Window   // the attachment whose shells with no tab the user was told of. The loop's
 	// ended is told that the session's window is over though this one didn't leave: another took it, or
 	// its process is gone. Set before the program runs; called off the loop.
 	ended func(error)
@@ -598,7 +598,6 @@ func (h *Host) useSession() {
 // joinedSession is each attach's, on the loop.
 func (h *Host) joinedSession() {
 	h.tellSession()
-	h.work.shellsSaid = false
 	h.rejoinAgents()
 	if h.work.choose {
 		h.work.choose = false

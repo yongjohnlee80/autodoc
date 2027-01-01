@@ -137,7 +137,11 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 		r.h.answersRead()
 		r.h.answersRead()
 		once := told()
-		r.h.joinedSession()
+		r.h.joinedSession() // the same attach, told of after the preferences were read
+		if n := told(); n != once {
+			t.Errorf("the attach told of the shell again: %d times", n)
+		}
+		r.h.work.shellsSaid = nil // as after another
 		r.h.answersRead()
 		return [2]int{once, told()}
 	}), [2]int{1, 2}; got != want {

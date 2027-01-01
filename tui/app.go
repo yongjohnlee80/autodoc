@@ -827,8 +827,8 @@ func (h *Host) rejoinAgents() {
 		if n := h.work.waitingShells(); n > 0 {
 			if h.panelOpen["terminal"] {
 				h.terminals.rejoin()
-			} else if !h.work.shellsSaid {
-				h.work.shellsSaid = true
+			} else if w, _ := h.work.now(); h.work.shellsSaid != w {
+				h.work.shellsSaid = w
 				if n == 1 {
 					h.notify(h.tr("autodoc.crew.session_shell"))
 				} else {
