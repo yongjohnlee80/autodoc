@@ -52,10 +52,11 @@ AutoDoc isn't changed.
 
 **Or with a package manager**, on Linux and macOS:
 
-- Homebrew, which installs AutoDoc too. On Linux, both are the terminal version:
+- Homebrew, with AutoDoc. Name both, as Homebrew installs from a tap only what you name yourself. On Linux,
+  both are the terminal version:
 
   ```sh
-  brew install yongjohnlee80/tap/autocode
+  brew install yongjohnlee80/tap/autodoc yongjohnlee80/tap/autocode
   ```
 
 - mise, beside an AutoDoc you already have. Use both lines as they are: the two programs come from one
