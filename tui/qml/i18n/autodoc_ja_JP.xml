@@ -1428,8 +1428,8 @@
         <translation>ターミナル %1 個</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>Sessions (&amp;l)…</source>
-        <translation>セッション(&amp;l)…</translation>
+        <source>&amp;Sessions…</source>
+        <translation>セッション(&amp;s)…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -3676,6 +3676,10 @@ WHAT A KEY NEEDS
         <source>send the selection or the clipboard</source>
         <translation>選択範囲またはクリップボードを送る</translation>
     </message>
+    <message id="autodoc.key.sessions">
+        <source>sessions</source>
+        <translation>セッション</translation>
+    </message>
     <message id="autodoc.key.set_file_a_adds_d_clears">
         <source>set (file), a adds, d clears</source>
         <translation>設定(ファイル)、a追加、d消去</translation>
@@ -4173,8 +4177,8 @@ WHAT A KEY NEEDS
         <translation>保存(&amp;s)</translation>
     </message>
     <message id="autodoc.main.search">
-        <source>&amp;Search…</source>
-        <translation>検索(&amp;s)…</translation>
+        <source>Sear&amp;ch…</source>
+        <translation>検索(&amp;c)…</translation>
     </message>
     <message id="autodoc.main.search_2">
         <source>Sea&amp;rch</source>
@@ -6717,6 +6721,14 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>このバックエンドを使うすべてのプログラムは切断され、自動で再接続します。古いバイナリから起動した AutoDoc のウィンドウは、閉じて起動し直す必要があります。先に作業を保存してください。</translation>
+    </message>
+    <message id="autodoc.text.product.needs_a_newer_autodoc">
+        <source>%1 needs AutoDoc %2 or newer, and %3 is installed here. Update AutoDoc: in its own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 には AutoDoc %2 以降が必要ですが、インストールされているのは %3 です。AutoDoc を更新してください。AutoDoc のウィンドウの「ヘルプ › バージョン情報」から、またはインストール用のコマンドをもう一度実行します。その後「再試行」を選んでください。</translation>
+    </message>
+    <message id="autodoc.text.product.needs_an_autodoc">
+        <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 には AutoDoc %2 以降が必要です。実行中のものは %3 で、インストールされているもののバージョンは確認できませんでした。古い場合は更新してください。AutoDoc のウィンドウの「ヘルプ › バージョン情報」から、またはインストール用のコマンドをもう一度実行します。その後「再試行」を選んでください。</translation>
     </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>

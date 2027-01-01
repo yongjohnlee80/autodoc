@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -32,6 +33,9 @@ type Product struct {
 	// Autodoc is the installed autodoc, by absolute path, and AutodocConfig its config file (""
 	// is its default). This program never reads that config.
 	Autodoc, AutodocConfig string
+	// Needs is the first release of AutoDoc that serves this program, "v0.3.20" say: who has an older one
+	// is told it in place of a protocol's number. "" is a program that doesn't say.
+	Needs string
 	// ConfigDir, absolute, holds the program's plugins/, lua/, themes/, keymap.xml and graph.toml:
 	// the folder a gated script may not write. StateDir holds what the UI keeps between runs.
 	ConfigDir, StateDir string
@@ -158,7 +162,8 @@ func (p *Product) workSession(id string) (*workSession, error) {
 		return nil, nil
 	}
 	choose := id == "" || id == AskSession
-	if choose {
+	fresh := choose || id == FreshSession
+	if fresh {
 		id = sessionhost.NewID()
 	}
 	if err := sessionhost.CheckID(id); err != nil {
@@ -168,7 +173,7 @@ func (p *Product) workSession(id string) (*workSession, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &workSession{id: id, fresh: choose, stateDir: p.StateDir, product: p.Name, choose: choose, start: func(ctx context.Context, id string) error {
+	return &workSession{id: id, fresh: fresh, stateDir: p.StateDir, product: p.Name, choose: choose, start: func(ctx context.Context, id string) error {
 		args := []string{SessionHostFlag, id, SessionStateFlag, p.StateDir, SessionAutodocFlag, p.Autodoc}
 		if p.AutodocConfig != "" {
 			config, err := filepath.Abs(p.AutodocConfig) // the process works in a folder of its own
@@ -181,12 +186,17 @@ func (p *Product) workSession(id string) (*workSession, error) {
 	}}, nil
 }
 
-// The daemon is asked for again after findAgain, and twice as long after each time that none answered, up
-// to findSeldom: each time is a run of the installed autodoc.
+// The daemon is asked for again after findAgain, and twice as long after each time that led to none, or to
+// one that doesn't serve this program, up to findSeldom: each time is a run of the installed autodoc. One
+// that was not asked for again within findHeld of when it could be was connected to: it starts over.
 const (
 	findAgain  = 2 * time.Second
 	findSeldom = time.Minute
+	findHeld   = 10 * time.Second
 )
+
+// errAskedJustNow is a daemon looked for again too soon.
+var errAskedJustNow = errors.New("the installed autodoc was asked where its daemon is just now")
 
 // FindDaemon finds the daemon of the installed autodoc bin, and starts none: what a session's process,
 // which may wait for one for days, has as its finder. Asked too soon it answers as it did.
@@ -204,22 +214,21 @@ func FindDaemon(bin, config string) func(context.Context) (client.Found, error) 
 
 func seldom(find func(context.Context) (client.Found, error), now func() time.Time) func(context.Context) (client.Found, error) {
 	var mu sync.Mutex
-	var next time.Time
-	var none error
+	var next time.Time // zero before the first
+	var last error
 	wait := findAgain
 	return func(ctx context.Context) (client.Found, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if none != nil && now().Before(next) {
-			return client.Found{}, none
+		if now().Before(next) {
+			return client.Found{}, cmp.Or(last, errAskedJustNow)
+		}
+		if now().After(next.Add(findHeld)) {
+			wait = findAgain
 		}
 		f, err := find(ctx)
-		if none = err; err != nil {
-			next, wait = now().Add(wait), min(2*wait, findSeldom)
-			return f, err
-		}
-		wait = findAgain
-		return f, nil
+		last, next, wait = err, now().Add(wait), min(2*wait, findSeldom)
+		return f, err
 	}
 }
 

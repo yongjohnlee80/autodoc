@@ -158,11 +158,15 @@ func TestAProductIsOfferedNoRestartThatWouldNotHelp(t *testing.T) {
 		proto          int64
 		script         func(t *testing.T, g *productRig)
 		says           string
+		needs          string
 	}{
-		{"the installed one is as old", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "the installed autodoc v2 does not serve it either"},
-		{"its range cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1") }, "the installed autodoc v2 does not serve it either"},
-		{"the daemon names no run", "", rpc.Protocol - 1, nil, "does not say which run it is"},
-		{"the daemon is newer", "run-new", rpc.Protocol + 1, nil, "Update this program"},
+		{"the installed one is as old", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "the installed autodoc v2 does not serve it either", ""},
+		{"the program says what it needs", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "needs AutoDoc v9 or newer, and v2 is installed here", "v9"},
+		{"and its daemon names no run", "", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "needs AutoDoc v9 or newer, and v2 is installed here", "v9"},
+		{"what is installed cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1"); g.says(t, "exit--version", "1") }, "the one installed here didn't say what it is. If it is older", "v9"},
+		{"its range cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1") }, "the installed autodoc v2 does not serve it either", ""},
+		{"the daemon names no run", "", rpc.Protocol - 1, nil, "does not say which run it is", ""},
+		{"the daemon is newer", "run-new", rpc.Protocol + 1, nil, "Update this program", "v9"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -173,6 +177,7 @@ func TestAProductIsOfferedNoRestartThatWouldNotHelp(t *testing.T) {
 				c.script(t, g)
 			}
 			g.names(t, printedDaemon{Address: sock, Instance: c.instance})
+			g.p.Needs = c.needs
 			r := g.run(t)
 			said, offered := r.refused(t)
 			if offered || !strings.Contains(said, c.says) {
@@ -535,33 +540,31 @@ func TestAProductSaysWhoItIs(t *testing.T) {
 	}
 }
 
-// TestTheDaemonIsLookedForSeldom: while none answers, twice as long is waited each time, up to a minute;
-// asked sooner, the answer is the one before. A daemon that was found is asked for at once.
+// TestTheDaemonIsLookedForSeldom: twice as long is waited each time, up to a minute, whether none answered or
+// one did that this program can't use; after a connection that held it starts over.
 func TestTheDaemonIsLookedForSeldom(t *testing.T) {
-	now, asked, none := time.Unix(0, 0), 0, errors.New("none answers")
-	is := none
-	find := seldom(func(context.Context) (client.Found, error) { asked++; return client.Found{}, is }, func() time.Time { return now })
-	var at []int
-	for s := 0; s <= 200; s++ {
-		was := asked
-		if _, err := find(t.Context()); !errors.Is(err, none) {
-			t.Fatalf("after %d s: %v", s, err)
+	for _, is := range []error{errors.New("none answers"), nil} {
+		now, asked := time.Unix(1000, 0), 0
+		find := seldom(func(context.Context) (client.Found, error) { asked++; return client.Found{}, is }, func() time.Time { return now })
+		during := func(seconds int) (at []int) {
+			for s := range seconds {
+				was := asked
+				if _, err := find(t.Context()); asked == was && err == nil || is != nil && !errors.Is(err, is) {
+					t.Fatalf("after %d s: %v", s, err)
+				}
+				if asked > was {
+					at = append(at, s)
+				}
+				now = now.Add(time.Second)
+			}
+			return at
 		}
-		if asked > was {
-			at = append(at, s)
+		if at, want := during(200), []int{0, 2, 6, 14, 30, 62, 122, 182}; !slices.Equal(at, want) {
+			t.Errorf("%v: asked after %v s, want %v", is, at, want)
 		}
-		now = now.Add(time.Second)
-	}
-	if want := []int{0, 2, 6, 14, 30, 62, 122, 182}; !slices.Equal(at, want) {
-		t.Errorf("asked after %v s, want %v", at, want)
-	}
-	now, is, asked = now.Add(time.Minute), nil, 0
-	for range 2 {
-		if _, err := find(t.Context()); err != nil {
-			t.Fatal(err)
+		now = now.Add(time.Hour) // connected meanwhile
+		if at, want := during(7), []int{0, 2, 6}; !slices.Equal(at, want) {
+			t.Errorf("%v: after a connection, asked after %v s, want %v", is, at, want)
 		}
-	}
-	if asked != 2 {
-		t.Errorf("a daemon that answers was asked for %d times, want 2", asked)
 	}
 }

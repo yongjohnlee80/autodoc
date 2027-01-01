@@ -1428,8 +1428,8 @@
         <translation>%1 terminais</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>Sessions (&amp;l)…</source>
-        <translation>Sessões (&amp;l)…</translation>
+        <source>&amp;Sessions…</source>
+        <translation>&amp;Sessões…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -3680,6 +3680,10 @@ O QUE UMA TECLA PRECISA
         <source>send the selection or the clipboard</source>
         <translation>enviar seleção ou o que foi copiado</translation>
     </message>
+    <message id="autodoc.key.sessions">
+        <source>sessions</source>
+        <translation>sessões</translation>
+    </message>
     <message id="autodoc.key.set_file_a_adds_d_clears">
         <source>set (file), a adds, d clears</source>
         <translation>definir; a adiciona, d limpa</translation>
@@ -4177,8 +4181,8 @@ O QUE UMA TECLA PRECISA
         <translation>&amp;Salvar</translation>
     </message>
     <message id="autodoc.main.search">
-        <source>&amp;Search…</source>
-        <translation>Bu&amp;scar…</translation>
+        <source>Sear&amp;ch…</source>
+        <translation>Bus&amp;car…</translation>
     </message>
     <message id="autodoc.main.search_2">
         <source>Sea&amp;rch</source>
@@ -6721,6 +6725,14 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>Todos os programas neste backend são desconectados e se reconectam sozinhos. Uma janela do AutoDoc iniciada de um binário mais antigo precisa ser fechada e iniciada de novo. Salve seu trabalho antes.</translation>
+    </message>
+    <message id="autodoc.text.product.needs_a_newer_autodoc">
+        <source>%1 needs AutoDoc %2 or newer, and %3 is installed here. Update AutoDoc: in its own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 precisa do AutoDoc %2 ou mais novo, e aqui está instalado o %3. Atualize o AutoDoc: na janela dele, Ajuda › Sobre, ou executando de novo a linha de instalação. Depois escolha Tentar de novo.</translation>
+    </message>
+    <message id="autodoc.text.product.needs_an_autodoc">
+        <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 precisa do AutoDoc %2 ou mais novo. O que está em execução é o %3, e o instalado aqui não disse qual é. Se for mais antigo, atualize-o: na janela do AutoDoc, Ajuda › Sobre, ou executando de novo a linha de instalação. Depois escolha Tentar de novo.</translation>
     </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>

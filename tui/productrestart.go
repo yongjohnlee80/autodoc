@@ -20,6 +20,7 @@ import (
 type installedBuild struct {
 	version string // "?" when it could not be read
 	serves  bool   // it serves this program's protocol. Not when its range could not be read
+	older   bool   // its range was read, and ends before that protocol
 }
 
 // installedAsk bounds what the installed autodoc is asked about itself, which it answers with no
@@ -41,7 +42,7 @@ func (a installedAutodoc) build(ctx context.Context, wait time.Duration) install
 		version <- v
 	}()
 	oldest, newest, err := a.protocols(ctx)
-	return installedBuild{version: <-version, serves: err == nil && oldest <= rpc.Protocol && rpc.Protocol <= newest}
+	return installedBuild{version: <-version, serves: err == nil && oldest <= rpc.Protocol && rpc.Protocol <= newest, older: err == nil && newest < rpc.Protocol}
 }
 
 // refusedError is a daemon's refusal of this program's protocol, with the installed build as it was
@@ -70,8 +71,12 @@ func (h *Host) productMismatch(m *MismatchError, old *client.OlderServer) (strin
 	switch {
 	case m.Server > m.Client:
 		return h.trf("autodoc.text.product.needs_an_update", name, m.Client, m.Version, m.Server), false
+	case h.product.Needs != "" && installed.older && installed.version != "?": // a restart wouldn't help, whether the daemon can be named or not
+		return h.trf("autodoc.text.product.needs_a_newer_autodoc", name, h.product.Needs, installed.version), false
 	case old == nil || old.Instance == "":
 		return h.trf("autodoc.text.product.the_backend_names_no_run", name, m.Client, m.Version, m.Server), false
+	case !installed.serves && h.product.Needs != "":
+		return h.trf("autodoc.text.product.needs_an_autodoc", name, h.product.Needs, m.Version), false
 	case !installed.serves:
 		return h.trf("autodoc.text.product.needs_another_autodoc", name, m.Client, m.Version, m.Server, installed.version), false
 	case h.restartAccepted: // it answered after a restart this program asked for: offered again, it would loop

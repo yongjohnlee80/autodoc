@@ -31,6 +31,10 @@
         <source>Filter, or a folder's path</source>
         <translation>筛选，或文件夹路径</translation>
     </message>
+    <message id="autocode.start.gone">
+        <source>The folder %1, where the session was, is gone.</source>
+        <translation>会话所在的文件夹 %1 已不存在。</translation>
+    </message>
     <message id="autocode.start.recent">
         <source>OPENED BEFORE</source>
         <translation>打开过的项目</translation>

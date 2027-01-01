@@ -165,7 +165,7 @@ In the code: `quitSession` in `tui/worksession.go`
 
 ## The list of sessions
 
-Decided 2026-12-31. *Go › Sessions…* (`:sessions`) lists the live sessions first, then those that are
+Decided 2026-12-31. *Go › Sessions…* (`:sessions`, `SPC S`) lists the live sessions first, then those that are
 over, with the last of what happened in the one under the cursor.
 
 - **Open** starts AutoDoc again in the chosen session, in this one's place. The session that is left goes
@@ -226,5 +226,7 @@ sessions of its own (`tui.Product.Sessions`). Without it, its terminals are its 
 - **A window that starts again in another session is told the folder too**, so the program opens the right
   project, whatever its arguments say, and with the daemon away. When the folder is gone, the user is told,
   and the session's terminals are there all the same.
+- **A program may give each folder a session of its own** (`Core.ProjectSession`): its window then leaves for
+  the one that is live there, or a new one, when the user opens another folder.
 
 In the code: `app/productsession.go`, `workSession` in `tui/product.go`, `attachSession` in `tui/worksession.go`

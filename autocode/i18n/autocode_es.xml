@@ -31,6 +31,10 @@
         <source>Filter, or a folder's path</source>
         <translation>Filtro, o la ruta de una carpeta</translation>
     </message>
+    <message id="autocode.start.gone">
+        <source>The folder %1, where the session was, is gone.</source>
+        <translation>La carpeta %1, donde estaba la sesión, ya no existe.</translation>
+    </message>
     <message id="autocode.start.recent">
         <source>OPENED BEFORE</source>
         <translation>ABIERTOS ANTES</translation>

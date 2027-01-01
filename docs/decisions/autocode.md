@@ -15,8 +15,9 @@ AutoCode is AutoDoc's UI over a project folder: a program of its own, in this re
   in one repository.
 - **AutoDoc's latest release stays the repository's latest.** Installers ask GitHub for it, so
   AutoCode's are published without the mark, and the workflow fails if one ever has it.
-- **It serves nothing.** It runs on the daemon of the AutoDoc that is installed, found on the PATH or
-  named in `$AUTOCODE_AUTODOC` ([Another program runs the UI](contract.md#another-program-runs-the-ui)).
+- **It serves nothing.** It runs on the daemon of the AutoDoc that is installed: the one named in
+  `$AUTOCODE_AUTODOC`, else the one on the PATH, else where AutoDoc's installer put it. Who has too old a one is
+  told which release is needed ([Another program runs the UI](contract.md#another-program-runs-the-ui)).
 
 In the code: `autocode/go.mod`, `autocode/cmd/autocode`, `.github/workflows/release-autocode.yml`
 
@@ -61,6 +62,29 @@ folder in it, so there, and on macOS, each folder that was read has a watch of i
 
 In the code: `autocode/tree`
 
+## Each project has a session of its own
+
+Decided 2026-12-31. A project's terminals and open files go on without the window, in a
+[session](sessions.md#another-programs-sessions) of AutoCode's own.
+
+- **A session is in one project for good.** To open another project is to go to its session: the last used
+  that is live there, else a new one. The window starts again for it, asked first over unsaved files. The
+  session that is left goes on when something runs in it, and ends when nothing does. The other way, one
+  session that moves along, would leave the terminals of several projects in one place.
+- **A window that has no project yet keeps its session** for the first one opened, unless one is live there.
+- **`autocode <folder>` asks nothing**: it opens that project's session. With no folder named, the user is
+  asked when a session is live, and a new one is in the last project.
+- **A session has one window.** A second window on the project asks whether to take it over. Left there, it
+  has a new session of its own in the same project, so a project can have two.
+- **No daemon is needed to find a project's session.** Each session keeps its folder in a file of its own.
+- **When a session's folder is gone** the start page says which, and the session's terminals are there.
+- **On macOS a window has no session yet**, as AutoDoc's: `autocode --no-session=false` opens one, to try it.
+- **`autocode --no-session`** opens a window without one, whose terminals end with it. `autocode session`
+  lists, renames and ends them without a window; a folder of that name is `autocode ./session`.
+
+In the code: `autocode/cmd/autocode`, `ProjectSession` in `tui/productproject.go`, `LiveIn` in
+`internal/sessionhost/journal.go`
+
 ## Installing it
 
 Decided 2027-01-01. AutoCode has installers of its own, `autocode/install-autocode.sh` and
@@ -83,9 +107,10 @@ again, an installer updates.
 - **Each archive has the licences** of AutoCode and of everything that build is made from, which
   `autocode/notices.sh` gathers from the modules themselves: from the folders of the packages that go into
   it, and of the files they embed. A part without a licence stops the release.
-
 - **The icon is one drawing,** `autocode/icon/autocode.svg`. `make-icon.sh` beside it makes the picture for
   Linux and the resource that puts it into `autocode.exe`; both are committed.
+- **The release can be rehearsed.** Run by hand, its workflow builds every archive under a version that says
+  what it is, and keeps them with the run. Only a pushed `autocode/v*` tag publishes.
 
 In the code: `autocode/install-autocode.sh`, `autocode/install-autocode.ps1`, `autocode/install-test`,
 `autocode/notices.sh`, `autocode/icon`, `.github/workflows/release-autocode.yml`

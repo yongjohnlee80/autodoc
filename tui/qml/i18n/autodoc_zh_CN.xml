@@ -1428,8 +1428,8 @@
         <translation>%1 个终端</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>Sessions (&amp;l)…</source>
-        <translation>会话(&amp;L)…</translation>
+        <source>&amp;Sessions…</source>
+        <translation>会话(&amp;S)…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -3665,6 +3665,10 @@ WHAT A KEY NEEDS
         <source>send the selection or the clipboard</source>
         <translation>发送所选内容或剪贴板</translation>
     </message>
+    <message id="autodoc.key.sessions">
+        <source>sessions</source>
+        <translation>会话</translation>
+    </message>
     <message id="autodoc.key.set_file_a_adds_d_clears">
         <source>set (file), a adds, d clears</source>
         <translation>设置(文件)，a 添加，d 清除</translation>
@@ -4162,8 +4166,8 @@ WHAT A KEY NEEDS
         <translation>保存(&amp;S)</translation>
     </message>
     <message id="autodoc.main.search">
-        <source>&amp;Search…</source>
-        <translation>搜索(&amp;S)…</translation>
+        <source>Sear&amp;ch…</source>
+        <translation>搜索(&amp;C)…</translation>
     </message>
     <message id="autodoc.main.search_2">
         <source>Sea&amp;rch</source>
@@ -6706,6 +6710,14 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>使用此后端的所有程序都会断开连接，并自动重新连接。从旧版程序启动的 AutoDoc 窗口需要关闭后重新启动。请先保存您的工作。</translation>
+    </message>
+    <message id="autodoc.text.product.needs_a_newer_autodoc">
+        <source>%1 needs AutoDoc %2 or newer, and %3 is installed here. Update AutoDoc: in its own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 需要 AutoDoc %2 或更高版本，而这里安装的是 %3。请更新 AutoDoc：在它自己的窗口中打开“帮助 › 关于”，或重新运行其安装命令。然后选择“重试”。</translation>
+    </message>
+    <message id="autodoc.text.product.needs_an_autodoc">
+        <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 需要 AutoDoc %2 或更高版本。正在运行的是 %3，而这里安装的版本无法确认。如果它较旧，请更新：在 AutoDoc 自己的窗口中打开“帮助 › 关于”，或重新运行其安装命令。然后选择“重试”。</translation>
     </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
