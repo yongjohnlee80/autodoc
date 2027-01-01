@@ -1,6 +1,7 @@
 package crew
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -75,3 +76,22 @@ func ProcGone(ref string) bool { return procDead(ref) }
 // argv[0]'s base name), and false when none is, or the platform can't tell: an agy agent's bridge
 // finds the agy it runs under, to end with it.
 func AncestorNamed(name string) (int, bool) { return ancestorNamed(name) }
+
+// UnderSharedOpenCode reports whether the nearest OpenCode this process runs under is the user's
+// shared background server (sharedOpenCode), a shell or another program between them passed over.
+// That server has the environment of whoever started it, so the crew context a process finds there
+// may be another's. False where no OpenCode is above, or the platform can't tell (Windows).
+func UnderSharedOpenCode() bool {
+	pid, ok := ancestorNamed("opencode")
+	if !ok {
+		return false
+	}
+	argv, err := procArgv(pid)
+	return err == nil && sharedOpenCode(argv)
+}
+
+// sharedOpenCode is whether argv is OpenCode 2's shared background server: `opencode serve
+// --service` (2.5.1). An agent's private one is `opencode serve --stdio --port 0`.
+func sharedOpenCode(argv []string) bool {
+	return slices.Contains(argv, "serve") && slices.Contains(argv, "--service")
+}

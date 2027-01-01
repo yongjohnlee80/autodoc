@@ -1026,7 +1026,18 @@ rules in its first 24,000 bytes too.
   only: `crew.SetupFor` refuses any path that isn't local to it, and hosts write the files private to
   their user, since they may name the session's context.
 
-In the code: `app/crewmcp.go`, `app/crewcli.go`, `app/crewsetup.go`, `core/crew/scheduler.go`,
+- Under OpenCode's shared background server (`opencode serve --service`) every tool refuses an
+  OpenCode agent's context, before the daemon is asked anything, so no mail is leased. That server
+  keeps the environment of whoever started it, so who asks may be the user's own OpenCode. The
+  settings given back to an agent's shells close the usual way there; this is for an agent started
+  there by an older host, and for a user who has AutoDoc's MCP server in their own OpenCode.
+  - The nearest OpenCode above the server decides, a shell or another program between passed over,
+    so an agent's private server works under a shared one too. Another kind's context is not refused:
+    a Claude agent may run somewhere under a shared OpenCode, and is itself all the same.
+  - Where the processes above can't be read (Windows), it goes on as before: refusing would take the
+    mail from every OpenCode agent there.
+
+In the code: `app/crewmcp.go`, `app/crewcli.go`, `app/crewsetup.go`, `core/crew/proc.go`, `core/crew/scheduler.go`,
 `core/crew/guide.go`, `core/crew/setup.go`
 
 ## Wake acceptance not tool approvals

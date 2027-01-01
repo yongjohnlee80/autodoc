@@ -232,6 +232,43 @@ func TestTheCrewMCPServerIsTheMailCommands(t *testing.T) {
 	}
 }
 
+// TestTheCrewMCPServerRefusesUnderOpenCodesSharedServer (docs/decisions/crew.md#the-crew-mcp-server):
+// there every tool refuses an OpenCode agent's context, saying what to do and nothing of the
+// session, and has asked the daemon nothing: the agent's own server then receives the mail. Another
+// kind's agent, which may run somewhere under that server, has its tools.
+func TestTheCrewMCPServerRefusesUnderOpenCodesSharedServer(t *testing.T) {
+	d := newCrewDaemon(t)
+	t.Chdir(t.TempDir())
+	ope := d.agentOfKind("ope", "agent-1", "store-1", crew.KindOpenCode)
+	gold := d.agent("gold", "agent-2", "store-1")
+	was := underSharedOpenCode
+	t.Cleanup(func() { underSharedOpenCode = was })
+
+	underSharedOpenCode = func() bool { return true }
+	g := d.mcp(gold)
+	if text, failed := g.tool("mail_send", map[string]any{"to": []string{"ope"}, "body": "pineapple"}); failed {
+		t.Fatalf("a Claude agent's mail_send somewhere under a shared OpenCode: %s", text)
+	}
+	shared := d.mcp(ope)
+	args := map[string]map[string]any{"mail_ack": {"id": "x"}, "mail_renew": {"id": "x"}, "mail_show": {"id": "x"},
+		"mail_reply": {"id": "x", "body": "b"}, "mail_send": {"to": []string{"gold"}, "body": "b"}}
+	for _, name := range MCPTools() {
+		text, failed := shared.tool(name, args[name])
+		if !failed || text != errSharedOpenCode.Error() || shared.waiting != text {
+			t.Errorf("%s under the shared server: %q (error %v, last line %q), want the refusal alone", name, text, failed, shared.waiting)
+		}
+	}
+	if !strings.Contains(errSharedOpenCode.Error(), crew.OpenCodeStandalone) {
+		t.Errorf("the refusal %q doesn't name %s", errSharedOpenCode, crew.OpenCodeStandalone)
+	}
+
+	underSharedOpenCode = func() bool { return false }
+	own := d.mcp(ope)
+	if items := own.received(); len(items) != 1 || items[0]["message"].(map[string]any)["body"] != "pineapple" || items[0]["attempts"] != float64(0) {
+		t.Fatalf("the agent's own mail_receive after the refusals: %v, want the message, never leased before", items)
+	}
+}
+
 // TestTheCrewMCPServerSaysWhenMailWaits (docs/decisions/crew.md#the-crew-mcp-server): every tool
 // result ends with how much mail the session may receive, and when some waits, to receive it once
 // the step is done; initialize's instructions say to act on it. Once initialized, the server tells

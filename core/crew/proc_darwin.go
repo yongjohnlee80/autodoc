@@ -4,6 +4,7 @@ package crew
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -97,21 +98,41 @@ func ParentOf(pid int) (int, error) {
 	return int(kp.Eproc.Ppid), nil
 }
 
-// argv0Base is the base name of pid's argv[0] (kern.procargs2: argc, the exec path, NUL padding,
-// then argv), "" when it can't be read.
+// argv0Base is the base name of pid's argv[0], "" when it can't be read.
 func argv0Base(pid int) string {
-	b, err := unix.SysctlRaw("kern.procargs2", pid)
-	if err != nil || len(b) < 4 {
+	argv, err := procArgv(pid)
+	if err != nil {
 		return ""
 	}
+	return filepath.Base(argv[0])
+}
+
+// procArgv is pid's command line, its words as it was given them (kern.procargs2: argc, the exec
+// path, NUL padding, argv, then the environment, which is not read).
+func procArgv(pid int) ([]string, error) {
+	b, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) < 4 {
+		return nil, fmt.Errorf("crew: process %d's arguments are short", pid)
+	}
+	argc := int(binary.NativeEndian.Uint32(b))
 	b = b[4:]
 	i := bytes.IndexByte(b, 0) // past the exec path
-	if i < 0 {
-		return ""
+	if i < 0 || argc < 1 {
+		return nil, fmt.Errorf("crew: process %d's arguments name no command", pid)
 	}
-	b = bytes.TrimLeft(b[i:], "\x00")
-	first, _, _ := bytes.Cut(b, []byte{0})
-	return filepath.Base(string(first))
+	var argv []string
+	for b = bytes.TrimLeft(b[i:], "\x00"); len(argv) < argc; {
+		word, rest, more := bytes.Cut(b, []byte{0})
+		argv = append(argv, string(word))
+		if !more {
+			break
+		}
+		b = rest
+	}
+	return argv, nil
 }
 
 // ancestorNamed walks the process table from this process's parent up to pid 1 for the first

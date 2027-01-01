@@ -127,3 +127,12 @@ func ancestorNamed(name string) (int, bool) {
 	}
 	return 0, false
 }
+
+// procArgv is pid's command line, its words as it was given them.
+func procArgv(pid int) ([]string, error) {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00"), nil
+}
