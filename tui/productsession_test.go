@@ -339,6 +339,9 @@ func TestAWindowComesBackToItsTerminal(t *testing.T) {
 	if r.focused("terminalView") {
 		t.Error("the terminal has the keyboard, which nobody gave it")
 	}
+	if onLoop(r, func() bool { return r.h.panelCovered("terminal") }) {
+		t.Error("the page lies over the terminal")
+	}
 	if r.noticed("A terminal runs on in this session") {
 		t.Error("the shell that is shown is told of")
 	}

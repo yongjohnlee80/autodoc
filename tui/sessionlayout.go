@@ -128,6 +128,7 @@ func (h *Host) showTerminals() {
 	h.terminals.rejoin()
 	if page {
 		h.focusEditor()
+		h.raisePanel("terminal") // the page came to the front with the keyboard
 	}
 }
 
