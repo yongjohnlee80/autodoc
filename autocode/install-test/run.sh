@@ -350,7 +350,7 @@ all=$(ls "$P/dist")
 
 store whole
 out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
-order=$(sed -n 's/^release \(create\|upload\|edit\) .*/\1/p' "$STORE/log" | tr '\n' ' ')
+order=$(sed -nE 's/^release (create|upload|edit) .*/\1/p' "$STORE/log" | tr '\n' ' ')
 [ $st -eq 0 ] && [ "$order" = "create upload edit " ] && grep -q '^release create .*--draft ' "$STORE/log" && [ "$(ls "$STORE/release/files")" = "$all" ] && [ "$(cat "$STORE/release/draft")" = false ] && [ ! -e "$STORE/release/pre" ] &&
 	ok "a release is a draft until it is whole" || bad "a release is a draft until it is whole" "status $st; $order; $out"
 
@@ -370,20 +370,20 @@ store public
 mkdir -p "$STORE/release/files" && echo false >"$STORE/release/draft"
 echo "in use" >"$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz"
 out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
-[ $st -ne 0 ] && [ "$(ls "$STORE/release/files")" = autocode-v0.3.0-linux-amd64.tar.gz ] && ! grep -q '^release \(create\|upload\|edit\)' "$STORE/log" &&
+[ $st -ne 0 ] && [ "$(ls "$STORE/release/files")" = autocode-v0.3.0-linux-amd64.tar.gz ] && ! grep -qE '^release (create|upload|edit)' "$STORE/log" &&
 	ok "a public release that lacks a file: an error, and nothing is added" || bad "a public release that lacks a file: an error, and nothing is added" "status $st; $out"
 for f in $all; do echo "in use" >"$STORE/release/files/$f"; done
 out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
-[ $st -eq 0 ] && [ "$(sort -u "$STORE"/release/files/*)" = "in use" ] && ! grep -q '^release \(create\|upload\|edit\)' "$STORE/log" &&
+[ $st -eq 0 ] && [ "$(sort -u "$STORE"/release/files/*)" = "in use" ] && ! grep -qE '^release (create|upload|edit)' "$STORE/log" &&
 	ok "a public release that is whole: nothing is changed" || bad "a public release that is whole: nothing is changed" "status $st; $out"
 
 store unseen
 out=$(LIST_FAILS=1 publish_sh autocode/v0.3.0 "$P/dist"); st=$?
-[ $st -ne 0 ] && ! grep -q '^release \(create\|upload\|edit\)' "$STORE/log" && ok "releases that can't be listed: nothing is begun" || bad "releases that can't be listed: nothing is begun" "status $st; $out"
+[ $st -ne 0 ] && ! grep -qE '^release (create|upload|edit)' "$STORE/log" && ok "releases that can't be listed: nothing is begun" || bad "releases that can't be listed: nothing is begun" "status $st; $out"
 store twice
 mkdir -p "$STORE/release/files" && printf 'true\ntrue\n' >"$STORE/release/draft"
 out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
-[ $st -ne 0 ] && ! grep -q '^release \(create\|upload\|edit\)' "$STORE/log" && ok "two drafts of a tag: an error, and neither is changed" || bad "two drafts of a tag: an error, and neither is changed" "status $st; $out"
+[ $st -ne 0 ] && ! grep -qE '^release (create|upload|edit)' "$STORE/log" && ok "two drafts of a tag: an error, and neither is changed" || bad "two drafts of a tag: an error, and neither is changed" "status $st; $out"
 
 store candidate
 out=$(publish_sh autocode/v0.3.0-rc.1 "$P/dist"); st=$?
