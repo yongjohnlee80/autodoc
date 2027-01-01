@@ -2159,13 +2159,13 @@
         <source>filter</source>
         <translation>filter</translation>
     </message>
-    <message id="autodoc.dialog.mismatch.connecting_to_autodoc">
-        <source>connecting to AutoDoc</source>
-        <translation>connecting to AutoDoc</translation>
-    </message>
     <message id="autodoc.dialog.mismatch.backend_version_mismatch">
         <source>backend version mismatch</source>
         <translation>backend version mismatch</translation>
+    </message>
+    <message id="autodoc.dialog.mismatch.connecting_to_autodoc">
+        <source>connecting to AutoDoc</source>
+        <translation>connecting to AutoDoc</translation>
     </message>
     <message id="autodoc.dialog.mismatch.not_now">
         <source>&amp;Not Now</source>
@@ -5551,13 +5551,13 @@ WHAT A KEY NEEDS
         <source>restart: one is under way already</source>
         <translation>restart: one is under way already</translation>
     </message>
-    <message id="autodoc.notice.product.the_choice_of_kb_was_not_saved">
-        <source>the choice of %1 as the KB was not saved; pick it again to try again</source>
-        <translation>the choice of %1 as the KB was not saved; pick it again to try again</translation>
-    </message>
     <message id="autodoc.notice.product.not_connected">
         <source>%1 isn't connected to AutoDoc</source>
         <translation>%1 isn't connected to AutoDoc</translation>
+    </message>
+    <message id="autodoc.notice.product.the_choice_of_kb_was_not_saved">
+        <source>the choice of %1 as the KB was not saved; pick it again to try again</source>
+        <translation>the choice of %1 as the KB was not saved; pick it again to try again</translation>
     </message>
     <message id="autodoc.notice.product.the_installed_autodoc_does_not_serve">
         <source>restart: %1 needs AutoDoc protocol %2, which the installed autodoc %3 does not serve. Nothing was stopped: update AutoDoc first</source>
@@ -7113,6 +7113,10 @@ Revoked, its next use of %2 is refused, and asks you again by a card.</translati
         <source>no workspace</source>
         <translation>no workspace</translation>
     </message>
+    <message id="autodoc.text.files.not_in_the_project">
+        <source>%1 is not in the project's folder: give a path in it, or a whole path</source>
+        <translation>%1 is not in the project's folder: give a path in it, or a whole path</translation>
+    </message>
     <message id="autodoc.text.files.open_simplified_its_text_read_only_or_raw_its_ht">
         <source>Open %1 simplified, its text read-only, or raw, its HTML to edit?</source>
         <translation>Open %1 simplified, its text read-only, or raw, its HTML to edit?</translation>
@@ -7121,17 +7125,13 @@ Revoked, its next use of %2 is refused, and asks you again by a card.</translati
         <source>%1 · read-only</source>
         <translation>%1 · read-only</translation>
     </message>
-    <message id="autodoc.text.files.save_the_draft_in_the_project">
-        <source>save it in the project: a name, or a path in its folder</source>
-        <translation>save it in the project: a name, or a path in its folder</translation>
-    </message>
-    <message id="autodoc.text.files.not_in_the_project">
-        <source>%1 is not in the project's folder: give a path in it, or a whole path</source>
-        <translation>%1 is not in the project's folder: give a path in it, or a whole path</translation>
-    </message>
     <message id="autodoc.text.files.save_the_draft_a_path_in_the_workspace_md_is_add">
         <source>save the draft: a path in the workspace; .md is added when it has none · Enter on a file takes its folder</source>
         <translation>save the draft: a path in the workspace; .md is added when it has none · Enter on a file takes its folder</translation>
+    </message>
+    <message id="autodoc.text.files.save_the_draft_in_the_project">
+        <source>save it in the project: a name, or a path in its folder</source>
+        <translation>save it in the project: a name, or a path in its folder</translation>
     </message>
     <message id="autodoc.text.files.unsaved_close">
         <source>%1 has unsaved changes. Save them before you close it?</source>
@@ -7849,6 +7849,10 @@ Revoked, its next use of %2 is refused, and asks you again by a card.</translati
         <source>this terminal does not draw images (no kitty graphics)</source>
         <translation>this terminal does not draw images (no kitty graphics)</translation>
     </message>
+    <message id="autodoc.text.product.an_older_autodoc_runs_still">
+        <source>%1 needs AutoDoc %2 or newer. AutoDoc %4 is installed, but an older one, %3, still runs in the background. Restart Now stops it and starts the installed one.</source>
+        <translation>%1 needs AutoDoc %2 or newer. AutoDoc %4 is installed, but an older one, %3, still runs in the background. Restart Now stops it and starts the installed one.</translation>
+    </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</translation>
@@ -7861,14 +7865,6 @@ Revoked, its next use of %2 is refused, and asks you again by a card.</translati
         <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
         <translation>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</translation>
     </message>
-    <message id="autodoc.text.product.an_older_autodoc_runs_still">
-        <source>%1 needs AutoDoc %2 or newer. AutoDoc %4 is installed, but an older one, %3, still runs in the background. Restart Now stops it and starts the installed one.</source>
-        <translation>%1 needs AutoDoc %2 or newer. AutoDoc %4 is installed, but an older one, %3, still runs in the background. Restart Now stops it and starts the installed one.</translation>
-    </message>
-    <message id="autodoc.text.product.no_autodoc_is_installed">
-        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</source>
-        <translation>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</translation>
-    </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
         <translation>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</translation>
@@ -7876,6 +7872,10 @@ Revoked, its next use of %2 is refused, and asks you again by a card.</translati
     <message id="autodoc.text.product.needs_another_autodoc">
         <source>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4), and the installed autodoc %5 does not serve it either. Update AutoDoc, then try again.</source>
         <translation>%1 needs AutoDoc protocol %2. The running backend is autodoc %3 (protocol %4), and the installed autodoc %5 does not serve it either. Update AutoDoc, then try again.</translation>
+    </message>
+    <message id="autodoc.text.product.no_autodoc_is_installed">
+        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</source>
+        <translation>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</translation>
     </message>
     <message id="autodoc.text.product.no_kb">
         <source>no KB</source>
