@@ -148,16 +148,13 @@ func TestADaemonHoldsWhatItCannotReadAgain(t *testing.T) {
 	}
 	// disk deletes it
 	e.remove("b.go")
-	if st := status(); st.Held != 1 {
-		t.Fatalf("after deleting b.go: status %+v", st)
-	}
+	// the store has it before the count does, here and below
+	e.eventually("b.go deleted, and no more held", func() bool { return status().Held == 1 })
 	// the rules delete it; included again, it is this daemon's
 	e.open(options{Match: testMatch})
 	e.ix.Touch("a.go")
 	e.eventually("a.go excluded", func() bool { _, ok, _ := e.store.Version(context.Background(), "a.go"); return !ok })
-	if st := status(); st.Held != 0 {
-		t.Fatalf("after excluding a.go: status %+v", st)
-	}
+	e.eventually("nothing held once a.go is excluded", func() bool { return status().Held == 0 })
 	e.open(options{Match: goAndMarkdown})
 	e.ix.Touch("a.go")
 	e.indexedAt("a.go")
