@@ -67,6 +67,34 @@ func TestSetupForOpenCodeToldItsCommandGivesItAServerOfItsOwn(t *testing.T) {
 	}
 }
 
+// TestSetupForOpenCodeGivesItNoTabs: OpenCode 2 keeps its tabs by folder, so two agents in one would
+// share them. The tabs are off for the agent's start, whatever a value already set says of them, and
+// the rest of that value stays; one that can't be read refuses the start and is not shown.
+func TestSetupForOpenCodeGivesItNoTabs(t *testing.T) {
+	dir := opencodeOnPath(t, opencodeNewerHelp)
+	set := func(v string) (crew.Setup, error) {
+		in := opencodeToldItsCommand(t, dir, "opencode")
+		if v != "" {
+			in.Env["OPENCODE_CLI_CONFIG_CONTENT"] = v
+		}
+		return crew.SetupFor(in, "")
+	}
+	for v, want := range map[string]string{
+		"": `{"tabs":{"mode":"off"}}`,
+		`{"theme":{"name":"a<b"},"n":9007199254740993}`: `{"n":9007199254740993,"tabs":{"mode":"off"},"theme":{"name":"a<b"}}`,
+		`{"tabs":{"mode":"on","layout":"vertical"}}`:    `{"tabs":{"layout":"vertical","mode":"off"}}`,
+	} {
+		if s, err := set(v); err != nil || s.Env["OPENCODE_CLI_CONFIG_CONTENT"] != want {
+			t.Errorf("%s: %s, %v; want %s", v, s.Env["OPENCODE_CLI_CONFIG_CONTENT"], err, want)
+		}
+	}
+	for _, v := range []string{"private", `["private"]`, "null", `{"tabs":"private"}`, `{} "private"`, `{}}`} {
+		if _, err := set(v); err == nil || !strings.Contains(err.Error(), "OPENCODE_CLI_CONFIG_CONTENT") || strings.Contains(err.Error(), "private") {
+			t.Errorf("%s: %v; want a refusal that names the variable and not its value", v, err)
+		}
+	}
+}
+
 // TestSetupForOpenCodeAsksTheProgramItsCommandNamesByPath: a command that names its program by a
 // path is asked at that path, whatever else of the name stands on the agent's PATH. A host that
 // starts the command through a shell which finds a bare name another way than the OS does (the
