@@ -49,6 +49,24 @@ AutoDoc isn't changed.
 
 **To update**, run the same line again. AutoCode doesn't look for new versions by itself yet.
 
+**Or with a package manager**, on Linux and macOS:
+
+- Homebrew, which installs AutoDoc too. On Linux, both are the terminal version:
+
+  ```sh
+  brew install yongjohnlee80/tap/autocode
+  ```
+
+- mise, beside an AutoDoc you already have. Use both lines as they are: the two programs come from one
+  repository, and the first line tells mise which is which.
+
+  ```sh
+  mise tool-alias set autocode 'github:yongjohnlee80/autodoc[version_prefix=autocode/v,matching=autocode-,rename_exe=autocode]'
+  mise use -g autocode
+  ```
+
+These two update it in their own way: `brew upgrade autocode`, `mise upgrade autocode`.
+
 | System | What works |
 |---|---|
 | Linux (x86-64, ARM) | The window and the terminal version |
