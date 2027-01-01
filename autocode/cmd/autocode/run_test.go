@@ -265,15 +265,10 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		}
 	}
 	next := tui.RelaunchIn{Session: ids[0], Folder: root}
-	again := func() screen {
-		t.Helper()
-		s := onScreenIn(t, other, next)
-		s.shows("AutoCode dev") // About, over the window
-		s.keys(tuicore.KeyEvent{Code: 'q', Text: "q"})
-		s.lacks("AutoCode dev")
-		return s
-	}
-	s = again()
+	s = onScreenIn(t, other, next)
+	s.shows("AutoCode dev") // About, over the window
+	s.types("q")
+	s.lacks("AutoCode dev")
 	s.shows("greeter/", "bee.txt", "terminal runs on in this session")
 	s.types(" `")
 	s.shows("up-42")
@@ -305,10 +300,13 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
-	s = again()
+	s = onScreenIn(t, other, next)
 	s.shows("open a project", "The folder "+root[:20])
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
 	s.lacks("open a project")
+	s.shows("AutoCode dev") // About was under the page
+	s.types("q")
+	s.lacks("AutoCode dev")
 	s.types(" `")
 	s.shows("up-42")
 	s.end()
