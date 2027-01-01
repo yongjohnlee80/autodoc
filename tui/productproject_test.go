@@ -504,7 +504,7 @@ func TestAnotherProgramsTextsNameItself(t *testing.T) {
 			t.Errorf("%s: the program is named %d times", name, named)
 		}
 	}
-	got := renamed([]byte(`<message id="x"><translation>AutoDoc이 AutoDoc의 창을 AutoDoc을</translation></message>`), "AutoCode")
+	got := inItsName([]byte(`<message id="x"><translation>AutoDoc이 AutoDoc의 창을 AutoDoc을</translation></message>`), "AutoCode")
 	if want := "AutoCode이(가) AutoCode의 창을 AutoCode을(를)"; !strings.Contains(string(got), want) {
 		t.Errorf("%s, want %s in it", got, want)
 	}
