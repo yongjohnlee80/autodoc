@@ -20,7 +20,7 @@ Bun.plugin({
   },
 });
 const { tui, default: tuiPart } = await import("./tui.js");
-const { server, waker, default: serverPart } = await import("./server.js");
+const { before, server, waker, default: serverPart } = await import("./server.js");
 
 let fake, path, ctx, stop, savedPath;
 
@@ -475,4 +475,27 @@ test("the server's part puts the waker in every shell's environment, and with no
   const outside = serverCtx();
   await serverPart.setup(outside); // as OpenCode calls it, outside a crew session
   expect(outside.hooks).toEqual([]);
+});
+
+test("the agent's shells get OpenCode's settings as they were before AutoDoc's setup, in its TUI's private server alone", async () => {
+  const own = ["bun", "/$bunfs/root/opencode", "serve", "--stdio", "--port", "0"];
+  const shared = ["bun", "/$bunfs/root/opencode", "serve", "--service"];
+  const env = { AUTODOC_CREW_CONTEXT: "/nowhere/.autodoc-crew/s1", AUTODOC_OPENCODE_CONFIG_BEFORE: "unset" };
+  expect(before(env, own)).toBe(null);
+  expect(before({ ...env, AUTODOC_OPENCODE_CONFIG_BEFORE: 'set:{"theme":"x"}' }, own)).toBe('{"theme":"x"}');
+  expect(before(env, shared)).toBe(undefined); // its shells have their client's environment
+  expect(before({ AUTODOC_OPENCODE_CONFIG_BEFORE: "unset" }, own)).toBe(undefined); // no crew session
+  expect(before({ AUTODOC_CREW_CONTEXT: "/x" }, own)).toBe(undefined); // a setup that didn't say
+  expect(before({ ...env, AUTODOC_OPENCODE_CONFIG_BEFORE: "" }, own)).toBe(undefined); // or said nothing known
+  const shell = async (pid, config) => {
+    const s = serverCtx();
+    await server(s, pid, config);
+    const event = { command: "opencode models", cwd: "/w", env: { PATH: "/usr/bin", OPENCODE_CONFIG_CONTENT: '{"mcp":{"autodoc":{}}}' } };
+    for (const [, hook] of s.hooks) hook(event);
+    return event.env;
+  };
+  expect(await shell(4242, null)).toEqual({ PATH: "/usr/bin", AUTODOC_CREW_WAKER: "4242" });
+  expect(await shell(4242, '{"theme":"x"}')).toEqual({ PATH: "/usr/bin", AUTODOC_CREW_WAKER: "4242", OPENCODE_CONFIG_CONTENT: '{"theme":"x"}' });
+  expect(await shell(null, null)).toEqual({ PATH: "/usr/bin" }); // no one process wakes it: the settings all the same
+  expect(await shell(4242, undefined)).toEqual({ PATH: "/usr/bin", AUTODOC_CREW_WAKER: "4242", OPENCODE_CONFIG_CONTENT: '{"mcp":{"autodoc":{}}}' });
 });

@@ -236,6 +236,15 @@ const mcpWaitingNote = "AutoDoc mail is waiting: call mail_receive, a tool of th
 // daemon's mail.wait answers at once while any is waiting, so it can't wait for the next.
 const mcpRecheck = 30 * time.Second
 
+// errSharedOpenCode is every tool's answer to an OpenCode agent's context under OpenCode's shared
+// background server: that server keeps the environment of whoever started it, so who asks may be the
+// user's own OpenCode, or another agent.
+var errSharedOpenCode = errors.New("no crew tools here: this OpenCode runs on the user's shared background server, which may hold another agent's identity. " +
+	"A crew agent needs a server of its own: tell the user to start it with `opencode --standalone`, or to update AutoDoc or auto-agents and start it again, which adds that")
+
+// underSharedOpenCode is crew.UnderSharedOpenCode; tests replace it.
+var underSharedOpenCode = crew.UnderSharedOpenCode
+
 // crewMCPMain runs `autodoc crew mcp`: newline-delimited JSON-RPC 2.0 on stdin and stdout, one
 // request at a time, until stdin closes. A tool's failure is its result (isError, the daemon's or
 // the argument's message), never the server's. Once initialized, it also watches the session's
@@ -248,7 +257,23 @@ func crewMCPMain(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer)
 	if wd, err := os.Getwd(); err == nil {
 		cwd = wd
 	}
-	session := func() (sessionContext, error) { return findSessionContext(envPath, cwd) }
+	shared, sharedErr := underSharedOpenCode() // asked once, at the start: a parent that ends leaves another in its place
+	sayUnknown := sync.OnceFunc(func() {
+		fmt.Fprintf(stderr, "autodoc: can't tell whether this runs under OpenCode's shared background server, so its tools work as if it didn't: %v\n", sharedErr)
+	})
+	session := func() (sessionContext, error) {
+		c, err := findSessionContext(envPath, cwd)
+		if err != nil || c.Kind != crew.KindOpenCode { // another kind's agent has its own process between
+			return c, err
+		}
+		if shared {
+			return sessionContext{}, errSharedOpenCode // before the daemon is asked anything: no mail is leased
+		}
+		if sharedErr != nil { // NOTE: unknown is not refused: a passing read error would take a right agent's mail
+			sayUnknown()
+		}
+		return c, nil
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	var watching sync.WaitGroup
 	defer func() { cancel(); watching.Wait() }()

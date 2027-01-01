@@ -101,10 +101,23 @@ func TestSetupForOpenCodeLoadsAutoDocsPlugin(t *testing.T) {
 		Plugin []string
 	}
 	slices.Sort(keys)
-	if err := json.Unmarshal([]byte(s.Env["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil || !slices.Equal(keys, []string{crew.EnvMailVia, "OPENCODE_CLI_CONFIG_CONTENT", "OPENCODE_CONFIG_CONTENT"}) ||
-		s.Env[crew.EnvMailVia] != "cli" ||
+	if err := json.Unmarshal([]byte(s.Env["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil || !slices.Equal(keys, []string{crew.EnvMailVia, crew.EnvOpenCodeBefore, "OPENCODE_CLI_CONFIG_CONTENT", "OPENCODE_CONFIG_CONTENT"}) ||
+		s.Env[crew.EnvMailVia] != "cli" || s.Env[crew.EnvOpenCodeBefore] != "set:"+env["OPENCODE_CONFIG_CONTENT"] ||
 		cfg.Theme != "x" || len(cfg.Plugin) != 1 || !strings.HasSuffix(cfg.Plugin[0], "/opencode/"+crew.OpenCodePluginName) || len(s.Argv) != 0 {
-		t.Errorf("OpenCode's setup: %+v %v, want OPENCODE_CONFIG_CONTENT (the agent's own kept and the plugin added), no tabs, and the plugin's mail mode, cli", s, err)
+		t.Errorf("OpenCode's setup: %+v %v, want OPENCODE_CONFIG_CONTENT (the agent's own kept and the plugin added), no tabs, the value before it, and the plugin's mail mode, cli", s, err)
+	}
+
+	// none of the agent's own, under an agent whose setup said one: said as unset, and not by an empty value
+	none, err := crew.SetupFor(crew.SetupInput{Kind: crew.KindOpenCode, Host: crew.HostNvim, Autodoc: "a", Env: map[string]string{crew.EnvOpenCodeBefore: "set:{}"}, DataDir: data}, "")
+	if before := none.Env[crew.EnvOpenCodeBefore]; err != nil || before != "unset" {
+		t.Errorf("with no OPENCODE_CONFIG_CONTENT: %q, %v; want unset", before, err)
+	}
+
+	// one that is no JSON object: the agent doesn't start, and nothing is answered for it
+	for _, bad := range []string{`{"theme":`, `{} {}`, `[]`} {
+		if s, err := crew.SetupFor(crew.SetupInput{Kind: crew.KindOpenCode, Host: crew.HostNvim, Autodoc: "a", Env: map[string]string{"OPENCODE_CONFIG_CONTENT": bad}, DataDir: data}, ""); err == nil || len(s.Env) != 0 {
+			t.Errorf("OPENCODE_CONFIG_CONTENT %q: env %v, %v; want it refused", bad, s.Env, err)
+		}
 	}
 }
 

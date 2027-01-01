@@ -669,9 +669,15 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
     one the user's other OpenCodes share. OpenCode unloads a server plugin once its folder has had
     no session activity for a while (an hour by default), which is when an agent waits for mail; a
     TUI part stays for the TUI's life. And only the TUI can show a session.
-  - The server's part does one thing: it names the session's waker (`AUTODOC_CREW_WAKER`) in every
-    shell the agent starts, so an opencode run there does nothing, as OpenCode 1's plugin sees to
-    from its own process. It acts only in a server that is its TUI's own (`--standalone`).
+  - The server's part names the session's waker (`AUTODOC_CREW_WAKER`) in every shell the agent
+    starts, so an opencode run there does nothing, as OpenCode 1's plugin sees to from its own
+    process. It acts only in a server that is its TUI's own (`--standalone`).
+  - It also gives those shells `OPENCODE_CONFIG_CONTENT` as it was before the setup, which says it in
+    `AUTODOC_OPENCODE_CONFIG_BEFORE` (`unset`, or `set:` and the value, never empty). A plain `opencode` there, `opencode models`
+    or `opencode session list` too, starts the user's shared server and leaves it running with the
+    shell's environment. With the agent's own value, each plain opencode of the user's then had
+    AutoDoc's tools there and acted as the agent, its mail included (seen on 2.5.1). The price: an
+    opencode that an agent starts in its shell has no crew tools; the `autodoc` CLI works there.
   - A session the plugin makes at load starts on the model the TUI is on and the agent its command
     line names: OpenCode 2 gives a prompt no model of its own, so a wake can't name one.
   - One entry loads the folder in both: the key `plugin`, with the folder's file URL (read on
@@ -1022,7 +1028,21 @@ rules in its first 24,000 bytes too.
   only: `crew.SetupFor` refuses any path that isn't local to it, and hosts write the files private to
   their user, since they may name the session's context.
 
-In the code: `app/crewmcp.go`, `app/crewcli.go`, `app/crewsetup.go`, `core/crew/scheduler.go`,
+- Under OpenCode's shared background server (`opencode serve --service`) every tool refuses an
+  OpenCode agent's context, before the daemon is asked anything, so no mail is leased. That server
+  keeps the environment of whoever started it, so who asks may be the user's own OpenCode. The
+  settings given back to an agent's shells close the usual way there; this is for an agent started
+  there by an older host, and for a user who has AutoDoc's MCP server in their own OpenCode.
+  - The nearest OpenCode above the server decides, a shell or another program between passed over,
+    so an agent's private server works under a shared one too. Another kind's context is not refused:
+    a Claude agent may run somewhere under a shared OpenCode, and is itself all the same.
+  - Where the processes above can't be read, it is not known, which is neither: the tools work, and
+    the server says so once on its stderr. Refusing would take a right agent's mail for a passing
+    read error.
+  - Not covered: AutoDoc's MCP server in the user's own OpenCode, on a shared server started from the
+    shell of another kind's agent. Its context is that agent's, which is not refused.
+
+In the code: `app/crewmcp.go`, `app/crewcli.go`, `app/crewsetup.go`, `core/crew/proc.go`, `core/crew/scheduler.go`,
 `core/crew/guide.go`, `core/crew/setup.go`
 
 ## Wake acceptance not tool approvals
