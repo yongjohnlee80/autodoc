@@ -17,7 +17,8 @@ It is built on [AutoDoc](../README.md), a knowledge base of Markdown files, and 
 
 ## Install
 
-**1. AutoDoc first**, if you don't have it. On Linux and macOS:
+**1. AutoDoc first**, if you don't have it. (Or go on to step 2: AutoCode's installer offers to install it.)
+On Linux and macOS:
 
 ```sh
 curl -fsSL https://github.com/yongjohnlee80/autodoc/releases/latest/download/install-autodoc.sh | sh
@@ -73,7 +74,7 @@ back: `mise unuse -g github:yongjohnlee80/autodoc`, then `mise use -g github:yon
 | System | What works |
 |---|---|
 | Linux (x86-64) | The window and the terminal version |
-| Linux (ARM) | The same two. Built automatically; nobody has started it yet |
+| Linux (ARM64) | The same two. Built automatically; the terminal version starts under an emulator, and **nobody has tried it on a real machine yet** |
 | Windows 11 (x86-64) | The window and the terminal version. The program isn't signed, so Windows may say that the publisher is unknown |
 | macOS (Intel, Apple silicon) | It is built and tested automatically, but **nobody has tried it by hand yet**. Start it from a terminal: there is no app to click. Terminals end with the window there, unless you start it with `--no-session=false` |
 
