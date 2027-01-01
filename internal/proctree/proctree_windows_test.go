@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -100,7 +101,7 @@ func TestWhatFollowsGivingUpTheConsoleReachesTheLog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no log: %v", err)
 	}
-	for _, want := range []string{"said on stderr", "a crash's report", "goroutine"} {
+	for _, want := range []string{"said on stderr", "logged", "a crash's report", "goroutine"} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("the log lacks %q:\n%s", want, got)
 		}
@@ -139,6 +140,7 @@ func TestAProgramGivesUpItsConsoleOnlyWhenAlone(t *testing.T) {
 			}
 			SetStderr(f)
 			fmt.Fprintln(os.Stderr, "said on stderr")
+			log.Print("logged")
 			panic("a crash's report")
 		}
 		os.Exit(4)
@@ -178,7 +180,8 @@ func TestAProgramGivesUpItsConsoleOnlyWhenAlone(t *testing.T) {
 
 // TestAProgramWithoutItsConsoleStartsAnother: one that gave up its console starts a program on its own
 // standard files, as Replace does, however many objects have taken the numbers of the console's handles,
-// and collecting the console's files closes none of those. A standard file that was no console's is kept.
+// and collecting the console's files closes none of those. What the log package writes is in its standard
+// error, whose first copy that package has. A standard file that was no console's is kept.
 func TestAProgramWithoutItsConsoleStartsAnother(t *testing.T) {
 	const run = "-test.run=^TestAProgramWithoutItsConsoleStartsAnother$"
 	switch os.Getenv("PROCTREE_LEFT") {
@@ -225,6 +228,7 @@ func TestAProgramWithoutItsConsoleStartsAnother(t *testing.T) {
 				os.Exit(0)
 			}
 		}
+		log.Print("a line of the log")
 		cmd := exec.Command(os.Args[0], run)
 		cmd.Env = procenv.Env(os.Environ()).With("PROCTREE_LEFT=second")
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -254,7 +258,7 @@ func TestAProgramWithoutItsConsoleStartsAnother(t *testing.T) {
 	if got, err := os.ReadFile(report); err != nil || string(got) != "started: <nil>" {
 		t.Errorf("%q, %v", got, err)
 	}
-	if got, err := os.ReadFile(report + ".stderr"); err != nil || !strings.Contains(string(got), "the second's word") {
+	if got, err := os.ReadFile(report + ".stderr"); err != nil || !strings.Contains(string(got), "the second's word") || !strings.Contains(string(got), "a line of the log") {
 		t.Errorf("its standard error, a file, has %q, %v", got, err)
 	}
 }
