@@ -16,10 +16,13 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 	"github.com/yongjohnlee80/autodoc/core/crew/crewtest"
+	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/golib/tui/decl/decltest"
+	"github.com/yongjohnlee80/golib/tui/pty"
 )
 
 // toldEditor is a call of the page as an agent makes it: with what its own environment, written to file
@@ -155,4 +158,69 @@ func TestAnAgentReachesThePageOfTheNextWindow(t *testing.T) {
 	if w, err := three.h.work.now(); err == nil {
 		w.End()
 	}
+}
+
+// TestAStartOfACodexAgentThatRunsLeavesItsToken: Codex's tools know the token by a file of the agent's
+// folder. A start that is prepared, and then finds the agent running in the session, leaves that file as
+// the agent reads it; one that goes ahead writes its own.
+func TestAStartOfACodexAgentThatRunsLeavesItsToken(t *testing.T) {
+	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+	r := runTUI(t, NewSession(d.sock, nil), Options{EditorDir: shortDir(t)})
+	r.connected(t)
+	sock := make(chan string, 1)
+	sock <- "/nowhere" // no daemon: the session is held all the same
+	session, _ := heldSession(t, sock)
+	cx := agents.HostedAgent{Codename: "cx", Dir: t.TempDir()}
+	file := filepath.Join(cx.Dir, ".autodoc-editor-credential")
+	start := func(s *workSession, script string) {
+		t.Helper()
+		s.edit = func(context.Context, string, string, []any) (any, error) { return "the page", nil }
+		env := onLoop(r, func() []string {
+			return r.h.agents.AgentEnv(feature.Workspace{Name: "kb"}, cx.Dir, agents.AgentProfile{Codename: "cx", Command: "codex"})
+		})
+		if _, err := s.run(pty.Cmd{Path: "/bin/sh", Args: []string{"-c", script}, Env: env, Dir: "/", Rows: 5, Cols: 20}, cx, agentserver.Plan{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page := func(s *workSession) (any, error) {
+		t.Helper()
+		token, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := s.now()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cli, err := golibrpc.Dial(t.Context(), w.EditorAddr(), msgpackrpc.New(nil), golibrpc.ClientNetwork(ipc.Network), golibrpc.WithConnDialer(ipc.RPCDialer))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cli.Close()
+		return cli.Call(t.Context(), "editor.workspace", string(token))
+	}
+	one, two := session(), session()
+	start(one, "exec cat")
+	if got, err := page(one); err != nil || got != "the page" {
+		t.Fatalf("in the window that started it: %v %v", got, err)
+	}
+	was, _ := os.ReadFile(file)
+	one.leave()
+	start(two, "exec cat") // prepared, and attached only then
+	w, err := two.now()
+	if err != nil || len(w.Terminals()) != 1 {
+		t.Fatalf("the agent was started again: %v", err)
+	}
+	if got, err := page(two); err != nil || got != "the page" {
+		t.Errorf("the agent that ran has lost the page: %v %v", got, err)
+	}
+	cx.Codename = "another" // in the same folder, which has one agent at a time: its start goes ahead
+	start(two, "exec cat")
+	if now, _ := os.ReadFile(file); string(now) == string(was) {
+		t.Error("a start that went ahead left the file of the one before")
+	}
+	if got, err := page(two); err != nil || got != "the page" {
+		t.Errorf("the agent that was started: %v %v", got, err)
+	}
+	w.End()
 }

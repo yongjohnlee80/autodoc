@@ -95,7 +95,7 @@ type attachment struct {
 	unsure map[string][]any
 	// answers is that the window takes the agents' calls of the page, edits those it has not answered
 	answers  bool
-	edits    map[uint32]chan editAnswer
+	edits    map[uint32]waitingEdit
 	lastEdit uint32
 }
 
@@ -341,7 +341,7 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 	}
 
 	a := &attachment{conn: c, letGo: make(chan struct{}), gone: make(chan struct{}), crewed: map[string]bool{}, unsure: map[string][]any{},
-		answers: hi.Edits, edits: map[uint32]chan editAnswer{}}
+		answers: hi.Edits, edits: map[uint32]waitingEdit{}}
 	a.out = newSender(c)
 	a.out.behind = h.opts.behind
 	h.mu.Lock()

@@ -618,11 +618,10 @@ func (h *Agents) AgentEnv(ws feature.Workspace, dir string, p AgentProfile) []st
 			token := h.newEditorToken(codename)
 			env = append(env, "AUTODOC_EDITOR="+path, "AUTODOC_AGENT="+codename, "AUTODOC_EDITOR_TOKEN="+token)
 			// Codex's tool shells drop every variable named *TOKEN* (its shell environment policy), so a
-			// Codex agent's token is a file of its own folder too, which a name Codex keeps points to
+			// Codex agent's token is a file of its own folder too, which a name Codex keeps points to. It is
+			// written once the start goes ahead (WriteEditorCredential)
 			if p.kind() == crew.KindCodex && dir != "" {
-				if file, err := writeEditorCredential(dir, token); err == nil {
-					env = append(env, EnvEditorCredentialFile+"="+file)
-				}
+				env = append(env, EnvEditorCredentialFile+"="+filepath.Join(dir, editorCredentialFile))
 			}
 		}
 	}
@@ -637,13 +636,18 @@ const EnvEditorCredentialFile = "AUTODOC_EDITOR_CREDENTIAL_FILE"
 // editorCredentialFile is that file, in the agent's own folder.
 const editorCredentialFile = ".autodoc-editor-credential"
 
-// writeEditorCredential writes token as the agent folder dir's editor credential file, private to
-// this user from its creation (userperm: 0600 on Unix, an access list on Windows), through a
-// temporary file renamed over it, and answers its path. The secret is never in the environment
-// Codex's tools see: only the file's path is.
-func writeEditorCredential(dir, token string) (string, error) {
-	path := filepath.Join(dir, editorCredentialFile)
-	return path, WritePrivate(path, []byte(token))
+// WriteEditorCredential writes the token that environ holds as the editor credential file of p's folder,
+// when environ names that file: private to this user from its creation (userperm: 0600 on Unix, an
+// access list on Windows), through a temporary file renamed over it. The secret is never in the
+// environment Codex's tools see: only the file's path is. It is called as p's program is about to start,
+// and not before: one that turns out to run already reads the file as it is.
+func (p HostedAgent) WriteEditorCredential(environ []string) error {
+	env := procenv.Env(environ)
+	path := filepath.Join(p.Dir, editorCredentialFile)
+	if p.Dir == "" || env.Get(EnvEditorCredentialFile) != path {
+		return nil
+	}
+	return WritePrivate(path, []byte(env.Get("AUTODOC_EDITOR_TOKEN")))
 }
 
 // writePrivate makes path hold text, private to this user from its creation (userperm: 0600 on

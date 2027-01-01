@@ -62,6 +62,9 @@ func TestAgentsReachThePageThroughTheEditorSocket(t *testing.T) {
 	cenv := onLoop(r, func() []string {
 		return r.h.agents.AgentEnv(feature.Workspace{Name: "kb"}, codexDir, agents.AgentProfile{Codename: "cx", Command: "codex"})
 	})
+	if err := (agents.HostedAgent{Dir: codexDir}).WriteEditorCredential(cenv); err != nil { // as its start goes ahead
+		t.Fatal(err)
+	}
 	file := ""
 	for _, kv := range cenv {
 		if v, ok := strings.CutPrefix(kv, agents.EnvEditorCredentialFile+"="); ok {

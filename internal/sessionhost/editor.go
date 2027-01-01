@@ -1,13 +1,16 @@
 package sessionhost
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yongjohnlee80/golib/server/rpc"
 	"github.com/yongjohnlee80/golib/server/rpc/msgpackrpc"
@@ -34,6 +37,8 @@ var (
 		Message: "no AutoDoc window has this session open, so there is no page and no terminal: ask again once the user has opened it"}
 	errOldWindow = &rpc.Error{Code: CodeNoWindow,
 		Message: "the AutoDoc window that has this session is an older version, which agents reach only from the window they were started in: ask the user to update it"}
+	errTooMany = &rpc.Error{Code: rpc.CodeInvalidParams,
+		Message: fmt.Sprintf("%d of your calls wait for the window already: wait for their answers first", maxEdits)}
 	errWindowWent = &rpc.Error{Code: CodeNoWindow,
 		Message: "the window changed before it answered: what it had begun may have been done, so look first, then ask again"}
 )
@@ -44,10 +49,23 @@ type EditFunc func(ctx context.Context, agent, verb string, params []any) (any, 
 
 // editAsk is a call that the window is asked to answer.
 type editAsk struct {
-	No     uint32 `json:"no"`
-	Agent  string `json:"agent"`
-	Verb   string `json:"verb"`
-	Params []any  `json:"params,omitempty"`
+	No     uint32          `json:"no"`
+	Agent  string          `json:"agent"`
+	Verb   string          `json:"verb"`
+	Params json.RawMessage `json:"params"` // a list
+}
+
+// What may wait in this process, which holds all of the session's agents: calls of one agent, and a
+// call's params in bytes.
+const (
+	maxEdits      = 32
+	maxEditParams = 4 << 20
+)
+
+// waitingEdit is a call that the window has not answered.
+type waitingEdit struct {
+	agent  string
+	answer chan editAnswer
 }
 
 // editAnswer is its answer, and with No alone the host's word that nobody waits for one any more.
@@ -103,7 +121,11 @@ func (h *Host) edit(ctx context.Context, req *rpc.Request) (any, error) {
 	if len(req.Params) > 0 {
 		token, _ = req.Params[0].(string)
 	}
-	a, no, answer, err := h.askWindow(token, req)
+	params, err := editParams(req.Params)
+	if err != nil {
+		return nil, err
+	}
+	a, no, answer, err := h.askWindow(token, req.Method, params)
 	if err != nil {
 		return nil, err
 	}
@@ -126,8 +148,51 @@ func (h *Host) edit(ctx context.Context, req *rpc.Request) (any, error) {
 	}
 }
 
+// editParams are the params after the token, as they go to the window: JSON, so what it would change on
+// the way, and with it the page, is refused.
+func editParams(params []any) (json.RawMessage, error) {
+	refused := func(why string) error { return &rpc.Error{Code: rpc.CodeInvalidParams, Message: why} }
+	if len(params) == 0 {
+		return json.RawMessage("[]"), nil
+	}
+	if !isText(params[1:]) {
+		return nil, refused("the params hold bytes, or text that is no UTF-8")
+	}
+	b, err := json.Marshal(params[1:])
+	switch {
+	case err != nil:
+		return nil, refused("the params can't be passed on to the window")
+	case len(b) > maxEditParams:
+		return nil, refused(fmt.Sprintf("the params are %d bytes: at most %d are passed on to the window", len(b), maxEditParams))
+	}
+	return b, nil
+}
+
+// isText is whether every string in v is UTF-8, and nothing in it is bytes.
+func isText(v any) bool {
+	switch v := v.(type) {
+	case []byte:
+		return false
+	case string:
+		return utf8.ValidString(v)
+	case []any:
+		for _, e := range v {
+			if !isText(e) {
+				return false
+			}
+		}
+	case map[string]any:
+		for k, e := range v {
+			if !utf8.ValidString(k) || !isText(e) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // askWindow sends the call to the window there is, under one lock with the look at who that is.
-func (h *Host) askWindow(token string, req *rpc.Request) (a *attachment, no uint32, answer chan editAnswer, err error) {
+func (h *Host) askWindow(token, verb string, params json.RawMessage) (a *attachment, no uint32, answer chan editAnswer, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	agent := h.agentOf(token)
@@ -140,22 +205,27 @@ func (h *Host) askWindow(token string, req *rpc.Request) (a *attachment, no uint
 	if !a.answers {
 		return nil, 0, nil, errOldWindow
 	}
-	a.lastEdit++
-	f, err := tell(kindEdit, 0, editAsk{No: a.lastEdit, Agent: agent, Verb: req.Method, Params: req.Params[1:]})
-	if err != nil {
-		return nil, 0, nil, &rpc.Error{Code: rpc.CodeInvalidParams, Message: "the params can't be passed on to the window"}
+	waiting := 0
+	for _, e := range a.edits {
+		if e.agent == agent {
+			waiting++
+		}
 	}
+	if waiting >= maxEdits {
+		return nil, 0, nil, errTooMany
+	}
+	a.lastEdit++
 	answer = make(chan editAnswer, 1)
-	a.edits[a.lastEdit] = answer
-	a.out.send(f)
+	a.edits[a.lastEdit] = waitingEdit{agent, answer}
+	a.out.send(told(kindEdit, 0, editAsk{No: a.lastEdit, Agent: agent, Verb: verb, Params: params}))
 	return a, a.lastEdit, answer, nil
 }
 
 // edited is a's answer to a call. With the lock held.
 func (a *attachment) edited(got editAnswer) {
-	if answer := a.edits[got.No]; answer != nil {
+	if e, ok := a.edits[got.No]; ok {
 		delete(a.edits, got.No)
-		answer <- got
+		e.answer <- got
 	}
 }
 
@@ -184,7 +254,7 @@ func (w *Window) answerEdit(ask editAsk) {
 	w.mu.Unlock()
 	go func() {
 		defer w.editOver(ask.No)
-		params, _ := whole(ask.Params).([]any)
+		params := ask.params()
 		out := editAnswer{No: ask.No}
 		v, err := w.edit(ctx, ask.Agent, ask.Verb, params)
 		var re *rpc.Error
@@ -202,6 +272,16 @@ func (w *Window) answerEdit(ask editAsk) {
 		}
 		w.out.send(f)
 	}()
+}
+
+// params are the call's, with whole numbers as the window's own socket has them.
+func (e editAsk) params() []any {
+	var v []any
+	d := json.NewDecoder(bytes.NewReader(e.Params))
+	d.UseNumber()
+	_ = d.Decode(&v) // the host wrote it
+	whole(v)
+	return v
 }
 
 // editOver ends the call of that number, if it still goes on.

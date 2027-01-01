@@ -322,6 +322,9 @@ func (s *workSession) run(c pty.Cmd, p agents.HostedAgent, server agentserver.Pl
 	if r := s.untabbed(p.Codename); len(r) > 0 { // attached only now, it runs there already: never a second one
 		return r[0].Show()
 	}
+	if err := p.WriteEditorCredential(c.Env); err != nil {
+		return nil, err
+	}
 	about, err := json.Marshal(p)
 	if err != nil {
 		return nil, err

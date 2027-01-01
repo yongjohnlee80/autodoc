@@ -105,6 +105,12 @@ func TestAnAgentIsKnownByItsTokenInEveryWindow(t *testing.T) {
 		t.Errorf("params that are no JSON: %v", err)
 	}
 
+	for what, param := range map[string]any{"bytes": []byte("a"), "no UTF-8": "a\xff", "deep in": map[string]any{"a": []any{"\xff"}}, "too much": strings.Repeat("a", maxEditParams)} {
+		if got, err := s.call(ctx, "secret-1", "editor.insert", 1, 1, param); !refusedAs(err, rpc.CodeInvalidParams, "the params") {
+			t.Errorf("%s: %v %v", what, got, err)
+		}
+	}
+
 	w.Leave()
 	s.until("no window", func() bool {
 		_, err := s.call(ctx, "secret-1", "editor.read")
@@ -166,6 +172,38 @@ func TestACallThatWaitsEndsWithItsWindow(t *testing.T) {
 		if err := <-answered; !refusedAs(err, CodeNoWindow, "the window changed") {
 			t.Errorf("%s: %v", how, err)
 		}
+	}
+}
+
+// TestOneAgentsCallsAreBounded: those that wait, and another agent's go through all the same.
+func TestOneAgentsCallsAreBounded(t *testing.T) {
+	s := newEditorStage(t)
+	begun := make(chan struct{}, maxEdits)
+	w := s.attach(false, func(ctx context.Context, agent, _ string, _ []any) (any, error) {
+		if agent == "scribe" {
+			begun <- struct{}{}
+			<-ctx.Done()
+		}
+		return "done", nil
+	})
+	s.agent(w, "scribe", "secret-1")
+	s.agent(w, "critic", "secret-2")
+	over := make(chan struct{}, maxEdits)
+	for range maxEdits {
+		go func() { _, _ = s.call(t.Context(), "secret-1", "editor.read"); over <- struct{}{} }()
+	}
+	for range maxEdits {
+		s.wait("a call reaches the window", begun)
+	}
+	if _, err := s.call(t.Context(), "secret-1", "editor.read"); !refusedAs(err, rpc.CodeInvalidParams, "wait for the window already") {
+		t.Errorf("one more: %v", err)
+	}
+	if got, err := s.call(t.Context(), "secret-2", "editor.read"); err != nil || got != "done" {
+		t.Errorf("another agent's: %v %v", got, err)
+	}
+	w.Leave()
+	for range maxEdits {
+		s.wait("the calls end with the window", over)
 	}
 }
 

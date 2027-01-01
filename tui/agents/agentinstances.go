@@ -613,6 +613,11 @@ func (a *Agents) runAgent(instance *AgentInstance, c pty.Cmd) (terminal.Terminal
 	if l.crewed && len(l.setup.Server) > 0 {
 		plan = agentserver.Plan{Argv: l.setup.Server, Socket: l.setup.ServerSocket, Ready: a.seams.ServerReady()}
 	}
+	if hosted == nil { // in a session it is written there, where it is known whether the agent runs already
+		if err := l.hosted.WriteEditorCredential(c.Env); err != nil {
+			return nil, err
+		}
+	}
 	if hosted == nil && len(plan.Argv) > 0 {
 		srv, err := agentserver.Start(plan, c.Dir, c.Env)
 		if err != nil {
