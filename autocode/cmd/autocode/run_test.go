@@ -246,7 +246,10 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	s.firstRun()
 	s.shows("greeter/", "bee.txt")
 	s.types(" `")
-	s.until("prompt", func(at string) bool { return strings.Contains(at, "│$") || strings.Contains(at, "│#") }) // root's is #
+	s.until("prompt", func(at string) bool { // "$", root's "#", or macOS's "sh-3.2$"
+		_, panel, open := strings.Cut(at, "┌ terminal")
+		return open && (strings.Contains(panel, "$ ") || strings.Contains(panel, "# "))
+	})
 	s.types("echo up-$((40+2))")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEnter})
 	s.shows("up-42")

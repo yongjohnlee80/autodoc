@@ -401,8 +401,9 @@ type Core interface {
 	// in one project for good, so a window whose session has one leaves it for the last used that is live
 	// in folder, or a new one there: the program starts again, asked first over unsaved changes. here runs
 	// when the window goes on as it is, for the program to move it: it has no session, or one with no
-	// project yet and none is live in folder.
-	ProjectSession(folder string, here func())
+	// project yet and none is live in folder. still, asked on the loop whenever it has waited, is whether the
+	// user wants to go there yet: once it says no, nothing more happens.
+	ProjectSession(folder string, still func() bool, here func())
 	// BeneathSession runs open, which opens a dialog that the program opens by itself as the window starts,
 	// and keeps the question of which session to open over it, when that is asked: its answer may make the
 	// dialog needless.

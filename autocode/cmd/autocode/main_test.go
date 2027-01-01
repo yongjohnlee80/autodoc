@@ -176,6 +176,7 @@ func TestAStartAgainGoesToItsSession(t *testing.T) {
 		{tui.RelaunchIn{Session: "abc", Folder: gone}, "", gone, false},
 		{tui.RelaunchIn{Session: "abc"}, named, "", false},
 		{tui.RelaunchIn{Folder: its}, its, "", true},
+		{tui.RelaunchIn{Session: tui.FreshSession, Folder: its}, its, "", false}, // from a window that had a session, whatever the flag
 		{tui.RelaunchIn{}, named, "", true},
 	} {
 		if s := c.next.Next(); s != "" {

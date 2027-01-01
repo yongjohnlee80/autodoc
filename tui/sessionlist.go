@@ -27,7 +27,7 @@ const EnvSessionNext = "AUTODOC_SESSION_NEXT"
 
 // RelaunchIn is ErrRelaunch, into the session of that id; or into a new one that opens what From had open,
 // and starts its agents when Agents says so.
-// Neither is a new, empty one, in Folder.
+// Session may be FreshSession, a new one in Folder.
 type RelaunchIn struct {
 	Session string
 	From    string
@@ -101,6 +101,7 @@ type sessionList struct {
 	naming string // the id of the session that is being renamed
 	start  bool   // it is asked as AutoDoc starts: the live ones, and a new one
 
+	layered int  // how often it was put away for a dialog beneath it, and not heard of yet
 	unasked bool // that is to be asked, and no daemon has answered yet which are live
 }
 
@@ -138,12 +139,13 @@ func (l *sessionList) State() map[string]any {
 
 func (l *sessionList) Commands() map[string]feature.Command {
 	return map[string]feature.Command{
-		"App.openSessions":  feature.None(l.open),
-		"App.sessionShown":  feature.OneNumber("a row", l.show),
-		"App.sessionOpen":   feature.OneNumber("a row", l.enter),
-		"App.sessionRename": feature.OneNumber("a row", l.rename),
-		"App.sessionNamed":  feature.OneString("a name", l.named),
-		"App.sessionEnd":    feature.OneNumber("a row", l.end),
+		"App.openSessions":   feature.None(l.open),
+		"App.sessionsClosed": feature.None(l.closed),
+		"App.sessionShown":   feature.OneNumber("a row", l.show),
+		"App.sessionOpen":    feature.OneNumber("a row", l.enter),
+		"App.sessionRename":  feature.OneNumber("a row", l.rename),
+		"App.sessionNamed":   feature.OneString("a name", l.named),
+		"App.sessionEnd":     feature.OneNumber("a row", l.end),
 	}
 }
 
@@ -173,7 +175,7 @@ func (l *sessionList) atStart() {
 		if a.Err() != nil || !l.unasked { // an error is the list's to say, once asked for
 			return
 		}
-		if l.unasked = false; len(l.offered(a.Value)) < 2 {
+		if l.unasked = false; l.h.sessionInUse() || len(l.offered(a.Value)) < 2 {
 			return
 		}
 		l.start = true
@@ -190,10 +192,19 @@ func (l *sessionList) offered(all []store.WorkSession) []store.WorkSession {
 	return append(out, store.WorkSession{})
 }
 
+// closed is the list, or the question, closed in any way: the question is answered then.
+func (l *sessionList) closed() {
+	if l.layered > 0 {
+		l.layered--
+		return
+	}
+	l.start = false
+}
+
 // connected asks what could not be asked before there was a daemon: a window without a crew has its session
 // before it has one. Once the session is used the user has gone on without.
 func (l *sessionList) connected() {
-	if l.unasked && l.h.sessionUsed != l.h.work.ID() {
+	if l.unasked && !l.h.sessionInUse() {
 		l.atStart()
 	}
 }
@@ -354,8 +365,17 @@ func (l *sessionList) enter(i int) {
 
 // leaveFor starts the program again in session id, or in a new one made from another, in its folder.
 func (l *sessionList) leaveFor(id string, from sessionFrom, folder string) {
+	l.leave(id, from, folder, func() bool { return true })
+}
+
+// leave is leaveFor while still says so: the unsaved files are asked about first, and the user may have
+// chosen otherwise by then.
+func (l *sessionList) leave(id string, from sessionFrom, folder string, still func() bool) {
 	l.h.closeDialog("sessions")
 	l.h.guardAll(l.h.askBefore("quit"), func() {
+		if !still() {
+			return
+		}
 		if l.h.work != nil && l.h.ownSession(l.h.work.ID()) && len(l.h.runningInSession()) == 0 {
 			l.h.work.end() // as at quitting: nothing runs, so nothing is kept
 		}
@@ -517,8 +537,6 @@ func (h *Host) relaunched() error {
 		return RelaunchIn{From: h.nextFrom.id, Agents: h.nextFrom.agents, Folder: h.nextFolder}
 	case h.nextSession != "":
 		return RelaunchIn{Session: h.nextSession, Folder: h.nextFolder}
-	case h.nextFolder != "": // a new one there
-		return RelaunchIn{Folder: h.nextFolder}
 	case h.work != nil && !h.work.ends() && !errors.Is(h.work.gone(), sessionhost.ErrTaken):
 		return RelaunchIn{Session: h.work.ID(), Folder: h.sessionFolder()}
 	}

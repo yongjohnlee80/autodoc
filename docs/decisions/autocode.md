@@ -74,6 +74,8 @@ Decided 2026-12-31. A project's terminals and open files go on without the windo
 - **A window that has no project yet keeps its session** for the first one opened, unless one is live there.
 - **`autocode <folder>` asks nothing**: it opens that project's session. With no folder named, the user is
   asked when a session is live, and a new one is in the last project.
+- **A session has one window.** A second window on the project asks whether to take it over. Left there, it
+  has a new session of its own in the same project, so a project can have two.
 - **No daemon is needed to find a project's session.** Each session keeps its folder in a file of its own.
 - **When a session's folder is gone** the start page says which, and the session's terminals are there.
 - **On macOS a window has no session yet**, as AutoDoc's: `autocode --no-session=false` opens one, to try it.
