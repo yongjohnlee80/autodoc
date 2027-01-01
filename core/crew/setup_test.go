@@ -101,10 +101,10 @@ func TestSetupForOpenCodeLoadsAutoDocsPlugin(t *testing.T) {
 		Plugin []string
 	}
 	slices.Sort(keys)
-	if err := json.Unmarshal([]byte(s.Env["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil || !slices.Equal(keys, []string{crew.EnvMailVia, "OPENCODE_CONFIG_CONTENT"}) ||
+	if err := json.Unmarshal([]byte(s.Env["OPENCODE_CONFIG_CONTENT"]), &cfg); err != nil || !slices.Equal(keys, []string{crew.EnvMailVia, "OPENCODE_CLI_CONFIG_CONTENT", "OPENCODE_CONFIG_CONTENT"}) ||
 		s.Env[crew.EnvMailVia] != "cli" ||
 		cfg.Theme != "x" || len(cfg.Plugin) != 1 || !strings.HasSuffix(cfg.Plugin[0], "/opencode/"+crew.OpenCodePluginName) || len(s.Argv) != 0 {
-		t.Errorf("OpenCode's setup: %+v %v, want OPENCODE_CONFIG_CONTENT (the agent's own kept and the plugin added) and the plugin's mail mode, cli", s, err)
+		t.Errorf("OpenCode's setup: %+v %v, want OPENCODE_CONFIG_CONTENT (the agent's own kept and the plugin added), no tabs, and the plugin's mail mode, cli", s, err)
 	}
 }
 

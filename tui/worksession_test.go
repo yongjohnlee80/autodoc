@@ -121,6 +121,49 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 	r.keys(t, decltest.Type("hello again")...)
 	r.waitWithin(t, "what is typed", agentStartWait, func() bool { return strings.Contains(heardRaw(heardDir, "scribe"), "hello again") })
 
+	// a shell with no tab yet is told of once an attach, though the preferences are read at each change
+	if got, want := onLoop(r, func() [2]int {
+		told := func() (n int) {
+			for _, it := range r.h.noticeLog.Items {
+				if strings.Contains(it.Text, "A terminal runs on in this session") {
+					n++
+				}
+			}
+			return n
+		}
+		shells := func(s []runningShell) { r.h.work.mu.Lock(); r.h.work.shells = s; r.h.work.mu.Unlock() }
+		shells([]runningShell{{label: "sh"}})
+		defer shells(nil)
+		r.h.answersRead()
+		r.h.answersRead()
+		once := told()
+		r.h.joinedSession() // the same attach, told of after the preferences were read
+		if n := told(); n != once {
+			t.Errorf("the attach told of the shell again: %d times", n)
+		}
+		r.h.work.shellsSaid = nil // as after another
+		r.h.answersRead()
+		again := told()
+		// the session is another window's, or gone: its shells are no news here, whatever was said before
+		attached := func(w *sessionhost.Window) (was *sessionhost.Window) {
+			r.h.work.mu.Lock()
+			defer r.h.work.mu.Unlock()
+			was, r.h.work.w = r.h.work.w, w
+			return was
+		}
+		was := attached(nil)
+		r.h.answersRead()
+		r.h.work.shellsSaid = nil
+		r.h.answersRead()
+		attached(was)
+		if n := told(); n != again {
+			t.Errorf("told of the shell %d times with no session attached", n-again)
+		}
+		return [2]int{once, again}
+	}), [2]int{1, 2}; got != want {
+		t.Errorf("told of the shell %v times, want %v", got, want)
+	}
+
 	// and an agent that this window starts itself, in the same crew scope and epoch
 	onLoop(r, func() bool { _, err := r.h.agents.StartInstance(r.h.agents.Profiles()[1]); return err == nil })
 	r.waitWithin(t, "a second agent, in the crew", agentStartWait, func() bool { return len(liveAgents(t, m)) == 2 })

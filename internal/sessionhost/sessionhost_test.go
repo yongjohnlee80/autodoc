@@ -74,7 +74,8 @@ type stage struct {
 	over  chan struct{} // closed once Serve returned
 }
 
-func newStage(t *testing.T, o Options) *stage {
+// newStage serves it. before is done to it first, while nothing of it runs.
+func newStage(t *testing.T, o Options, before ...func(*Host)) *stage {
 	t.Helper()
 	s := &stage{t: t, plays: make(chan *play, 16), over: make(chan struct{}), addr: filepath.Join(t.TempDir(), "s")}
 	o.Session, o.Product = "s1", "autodoc"
@@ -82,6 +83,9 @@ func newStage(t *testing.T, o Options) *stage {
 		o.start = func(pty.Cmd) (program, error) { p := newPlay(); s.plays <- p; return p, nil }
 	}
 	s.h = New(o)
+	for _, do := range before {
+		do(s.h)
+	}
 	ln, err := net.Listen("unix", s.addr)
 	if err != nil {
 		t.Fatal(err)

@@ -832,14 +832,16 @@ func (h *Host) options(opt Options) []tuidecl.ProgramOption {
 }
 
 // rejoinAgents gives the session's running agents their tabs, once the window has the session and has
-// read their profiles, whichever comes last.
+// read their profiles, whichever comes last. The preferences are read again at each change, so the
+// shells that wait for the terminal panel are told of once an attach.
 func (h *Host) rejoinAgents() {
 	if h.work != nil && h.luaPrefsRead {
 		h.work.rejoin(h.agents.Rejoin)
-		if n := h.work.waitingShells(); n > 0 {
+		if w, n := h.work.waitingShells(); n > 0 {
 			if h.panelOpen["terminal"] {
 				h.terminals.rejoin()
-			} else {
+			} else if h.work.shellsSaid != w {
+				h.work.shellsSaid = w
 				if n == 1 {
 					h.notify(h.tr("autodoc.crew.session_shell"))
 				} else {

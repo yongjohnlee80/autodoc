@@ -54,7 +54,7 @@ func runUI(ctx context.Context, configPath, dev, workspace string, which session
 	if window {
 		return runGUI(ctx, o, b.guiDrawn, owned)
 	}
-	return afterRun(finishRun(tui.Launch(ctx, o), owned...))
+	return afterRun(finishRun(tui.Launch(ctx, o), owned...), "")
 }
 
 // launchOptions are the UI's, either build's: a page Open in browser writes draws its Vega-Lite

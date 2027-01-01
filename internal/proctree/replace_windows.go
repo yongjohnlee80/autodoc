@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -37,7 +38,10 @@ type program struct {
 // signal.Notify asks; Notify never blocks on it, so an event while one waits there is dropped, and
 // none is read. A console's Close, logoff or shutdown is not taken: Windows ends every process on
 // the console for those once its handlers return, the program with it, so nothing would be gained.
-func replace(path string, args, env []string) error {
+func replace(path string, args, env []string, ended func(Ended)) error {
+	if ended == nil {
+		ended = func(Ended) {}
+	}
 	next := program{path, args, env}
 	if waiter != 0 {
 		if _, err := os.Stat(path); err != nil { // the one that waits could tell nobody
@@ -50,12 +54,13 @@ func replace(path string, args, env []string) error {
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)
 	for first := true; ; first = false {
-		code, then, err := runInPlace(next)
+		code, then, err := runInPlace(next, ended)
 		switch {
 		case err != nil && first:
 			signal.Stop(interrupts)
 			return err
 		case err != nil: // whoever asked for it has ended
+			ended(Ended{Path: next.Path, Err: err})
 			fmt.Fprintf(os.Stderr, "starting %s: %v\n", next.Path, err)
 			os.Exit(1)
 		case then == nil:
@@ -66,8 +71,8 @@ func replace(path string, args, env []string) error {
 }
 
 // runInPlace runs p to its end: its exit code, and the program it handed over, nil for none. An error is
-// that p did not start.
-func runInPlace(p program) (code int, next *program, err error) {
+// that p did not start. One that handed none over is told of (ended).
+func runInPlace(p program, ended func(Ended)) (code int, next *program, err error) {
 	var r, w windows.Handle
 	if err := windows.CreatePipe(&r, &w, nil, 0); err != nil {
 		return 0, nil, err
@@ -84,6 +89,7 @@ func runInPlace(p program) (code int, next *program, err error) {
 	if err != nil {
 		return 0, nil, err
 	}
+	began := time.Now()
 	debug.FreeOSMemory() // this process only waits from here on
 	b, rerr := io.ReadAll(from)
 	_ = cmd.Wait() // its exit code is the answer, read below
@@ -93,10 +99,12 @@ func runInPlace(p program) (code int, next *program, err error) {
 			return 0, &n, nil
 		}
 	}
-	if cmd.ProcessState == nil {
-		return 1, nil, nil
+	code = 1
+	if cmd.ProcessState != nil {
+		code = cmd.ProcessState.ExitCode()
 	}
-	return cmd.ProcessState.ExitCode(), nil, nil
+	ended(Ended{Path: p.Path, Pid: cmd.Process.Pid, Code: code, Ran: time.Since(began)})
+	return code, nil, nil
 }
 
 // envWaiter tells a program that a process waits in replace for it: that one's pid, and the handle of the

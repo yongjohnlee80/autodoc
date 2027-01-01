@@ -22,10 +22,7 @@ func TestWhatHappensInASessionIsReported(t *testing.T) {
 	d := newPlayed()
 	path := filepath.Join(t.TempDir(), "s1.events")
 	proc, _ := crew.ProcRef(os.Getpid())
-	s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, Journal: path})
-	s.h.crew.mu.Lock()
-	s.h.crew.again = 1
-	s.h.crew.mu.Unlock()
+	s := newStage(t, Options{Daemon: d, Scope: keptScope, Proc: proc, Journal: path}, func(h *Host) { h.crew.again = 1 })
 	w := s.window(false, nil)
 	s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
 	if got := d.kept(); len(got) != 0 {

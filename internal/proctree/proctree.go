@@ -10,8 +10,10 @@
 package proctree
 
 import (
+	"log"
 	"os"
 	"os/exec"
+	"time"
 )
 
 // StartDetached starts cmd in a session (on Windows, a process group and no console) of its own, so
@@ -41,7 +43,20 @@ func Apart(name string, argv []string) []string {
 // and exits with its exit code, so whoever waits on this process sees the program's. A program that is
 // itself in another's place there hands the next one to the process that waits, and ends: one waits, never
 // a chain of them. The program starts in the folder of the process that waits.
-func Replace(path string, args, env []string) error { return replace(path, args, env) }
+//
+// ended, when not nil, is told by the process that waits how each program ended that asked for no other
+// in its place: whoever started it has gone, and can't say. On Unix nobody waits, and nothing is told.
+func Replace(path string, args, env []string, ended func(Ended)) error {
+	return replace(path, args, env, ended)
+}
+
+// Ended is how a program that ran in another's place ended.
+type Ended struct {
+	Path      string
+	Pid, Code int
+	Ran       time.Duration
+	Err       error // it did not start: Pid, Code and Ran say nothing
+}
 
 // ReleaseConsoleIfAlone gives up this process's console when no other process shares it, and
 // reports whether it did. A console-subsystem program started from a shortcut gets a console window
@@ -53,6 +68,9 @@ func ReleaseConsoleIfAlone() bool { return releaseConsoleIfAlone() }
 // SetStderr sends this process's standard error to f: os.Stderr, and on Windows the OS's own handle
 // too, so a runtime crash's report lands there rather than on a console that has gone.
 func SetStderr(f *os.File) {
+	if w, ok := log.Writer().(*os.File); ok && w == os.Stderr {
+		log.SetOutput(f) // the log package has a copy of its own
+	}
 	os.Stderr = f
 	setStderrHandle(f)
 }
