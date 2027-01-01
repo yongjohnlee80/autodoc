@@ -6,8 +6,9 @@
 #
 # What install-autocode.sh does, on Windows: the newest autocode/v* release (GitHub's "latest" is always
 # AutoDoc's), checked against its sha256, as PREFIX\autocode.exe (PREFIX defaults to
-# %LOCALAPPDATA%\Programs\AutoCode), with a Start menu shortcut. Run again, it updates. It says so when
-# AutoDoc is missing or too old, and changes nothing of it. The build is unsigned: Windows may say the
+# %LOCALAPPDATA%\Programs\AutoCode), with a Start menu shortcut. Run again, it updates. When
+# AutoDoc is missing it offers to run AutoDoc's own installer, and when it is too old it says what to
+# run. The build is unsigned: Windows may say the
 # publisher is unknown the first time it runs.
 #
 # Exit codes, as install-autocode.sh's: 0 installed or current; 2 no build for this system; 4 a download, a
@@ -105,9 +106,23 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 		Say "Added the Start menu shortcut AutoCode."
 	}
 
-	# Check-Autodoc says what to do when the AutoDoc that AutoCode would run on is missing or too old. It
-	# changes nothing: AutoDoc is the user's, and has its own installer. It looks where autocode does: on
-	# the PATH, in AutoDoc's install record, and where its installer puts it.
+	# Install-Autodoc runs AutoDoc's own installer, its newest release's, in a PowerShell of its own, and
+	# answers whether AutoDoc is there after it.
+	function Install-Autodoc {
+		$file = Join-Path $tmp "install-autodoc.ps1"
+		try { Fetch "$base/latest/download/install-autodoc.ps1" $file } catch { Say "AutoDoc's installer didn't download: $_"; return $false }
+		Say ""
+		$ErrorActionPreference = "Continue" # what it says on stderr is no error of this script's (Windows PowerShell 5.1)
+		$shell = if ($PSVersionTable.PSEdition -eq "Core") { (Get-Process -Id $PID).Path } else { "powershell.exe" } # the ISE is none
+		& $shell -NoProfile -ExecutionPolicy Bypass -File $file | Out-Host
+		if ($LASTEXITCODE -ne 0) { Say "AutoDoc's installer ended with an error." }
+		return (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA "Programs\AutoDoc\autodoc.exe"))
+	}
+
+	# Check-Autodoc looks for the AutoDoc that AutoCode would run on, where autocode does: on the PATH, in
+	# AutoDoc's install record, and where its installer puts it. It offers to install one that is missing
+	# (-Yes asks nothing, and installs none). Of one that is too old it says what to do and changes nothing:
+	# it is the user's, installed in a way of theirs.
 	function Check-Autodoc {
 		$get = "  irm $releases/latest/download/install-autodoc.ps1 | iex"
 		$name = if ($env:AUTOCODE_AUTODOC) { $env:AUTOCODE_AUTODOC } else { "autodoc" }
@@ -126,7 +141,14 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 		$autodoc = $places | Where-Object { $_ -ne "" -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
 		if (-not $autodoc) {
 			Say ""
-			Say "AutoCode runs on AutoDoc, and AutoDoc isn't installed. Install it ($AutodocLeast or newer) with:"
+			Say "AutoCode runs on AutoDoc, and AutoDoc isn't installed."
+			$answer = if ($Yes -or -not [Environment]::UserInteractive) { "" } else { Read-Host "Install AutoDoc now, with its own installer? [y/N]" }
+			if ($answer -match "^(y|yes)$") {
+				if (Install-Autodoc) { return }
+				Say ""
+				Say "AutoDoc isn't installed yet, and AutoCode won't start before."
+			}
+			Say "Install it ($AutodocLeast or newer) with:"
 			Say $get
 			return
 		}

@@ -7,7 +7,8 @@
 # It finds AutoCode's newest release (or the one --version names), downloads the build for this system,
 # checks it against the release's sha256, and installs it as PREFIX/bin/autocode (PREFIX defaults to
 # ~/.local), with a desktop entry on Linux. Run again, it updates. AutoCode runs on AutoDoc, which has an
-# installer of its own: this one says so when AutoDoc is missing or too old, and changes nothing of it.
+# installer of its own: when AutoDoc is missing this one offers to run it, and when it is too old says what
+# to run. It changes nothing of an AutoDoc that is there.
 #
 # AutoCode's releases are in AutoDoc's repository, under autocode/v* tags. GitHub's "latest" release there
 # is always AutoDoc's, so the newest AutoCode is looked up in the list of releases.
@@ -39,7 +40,8 @@ usage() {
 install-autocode.sh: install or update AutoCode for this user (no sudo)
 
   --version vX.Y.Z   install that release (default: the newest)
-  --yes              ask nothing: a launcher that runs another autocode is kept
+  --yes              ask nothing: a launcher that runs another autocode is kept, and a missing
+                     AutoDoc is named, not installed
   --no-launcher      don't add a desktop entry
   --prefix DIR       install under DIR (default ~/.local): DIR/bin/autocode
   --base-url URL     where the releases are (default the GitHub releases)
@@ -212,9 +214,21 @@ EOF
 	say "Added the launcher $entry."
 }
 
-# check_autodoc says what to do when the AutoDoc that AutoCode would run on is missing or too old. It
-# changes nothing: AutoDoc is the user's, and has its own installer. It looks where autocode does: on the
-# PATH, in AutoDoc's install record, and where its installer puts it.
+# install_autodoc runs AutoDoc's own installer, its newest release's, and reports whether AutoDoc is there
+# after it. Its stdin is no part of this script, which a shell may still be reading from its own.
+install_autodoc() {
+	if ! fetch "$base/latest/download/install-autodoc.sh" "$tmp/install-autodoc.sh"; then
+		warn "AutoDoc's installer didn't download"
+		return 1
+	fi
+	say ""
+	sh "$tmp/install-autodoc.sh" </dev/null || warn "AutoDoc's installer ended with an error"
+	[ -x "$HOME/.local/bin/autodoc" ]
+}
+
+# check_autodoc looks for the AutoDoc that AutoCode would run on, where autocode does: on the PATH, in
+# AutoDoc's install record, and where its installer puts it. It offers to install one that is missing. Of one
+# that is too old it says what to do and changes nothing: it is the user's, installed in a way of theirs.
 check_autodoc() {
 	get="curl -fsSL $RELEASES/latest/download/install-autodoc.sh | sh"
 	if [ -n "${AUTOCODE_AUTODOC:-}" ]; then
@@ -233,7 +247,13 @@ check_autodoc() {
 	done
 	if [ -z "$autodoc" ]; then
 		say ""
-		say "AutoCode runs on AutoDoc, and AutoDoc isn't installed. Install it ($AUTODOC_LEAST or newer) with:"
+		say "AutoCode runs on AutoDoc, and AutoDoc isn't installed."
+		if ask "Install AutoDoc now, with its own installer?"; then
+			if install_autodoc; then return 0; fi
+			say ""
+			say "AutoDoc isn't installed yet, and AutoCode won't start before."
+		fi
+		say "Install it ($AUTODOC_LEAST or newer) with:"
 		say "  $get"
 		return 0
 	fi

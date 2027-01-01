@@ -90,6 +90,14 @@ function Inst([string[]]$More = @()) {
 	$global:out = [string](Get-Content -Raw -LiteralPath (Join-Path $work "out.txt"))
 	return $code
 }
+# Answered is Inst without -Yes, with Answer to what it asks; no launcher, so that it asks one thing.
+function Answered([string]$Answer) {
+	$ErrorActionPreference = "Continue"
+	$Answer | & $ps -NoProfile -ExecutionPolicy Bypass -File $script -NoLauncher -BaseUrl $base *> (Join-Path $work "out.txt")
+	$code = $LASTEXITCODE
+	$global:out = [string](Get-Content -Raw -LiteralPath (Join-Path $work "out.txt"))
+	return $code
+}
 function Says([string]$Exe = $bin) { if (Test-Path -LiteralPath $Exe) { return [string](& $Exe) } else { return "" } }
 
 $kept = $env:LOCALAPPDATA, $env:APPDATA, $env:AUTOCODE_AUTODOC
@@ -190,6 +198,26 @@ try {
 	$code = Inst
 	Cell "AutoDoc missing: AutoCode installed, and the line that installs AutoDoc" ($code -eq 0 -and (Says) -eq "autocode v0.1.0" -and $out -match "AutoDoc isn't installed" -and $out -match "install-autodoc\.ps1 \| iex") "exit ${code}: $out"
 	$installed = Join-Path $env:LOCALAPPDATA "Programs\AutoDoc\autodoc.exe"
+	# and without -Yes it offers to install AutoDoc, by AutoDoc's own installer: here one that puts a fake
+	# AutoDoc there, or fails
+	New-Item -ItemType Directory -Force -Path (Join-Path $R "latest\download") | Out-Null
+	$theirs = Join-Path $R "latest\download\install-autodoc.ps1"
+	$fake = Join-Path $work "theirs\autodoc.exe"
+	Fake $fake "autodoc v9.0.0"
+	Set-Content -LiteralPath $theirs -Value @(
+		'$to = Join-Path $env:LOCALAPPDATA "Programs\AutoDoc"'
+		'New-Item -ItemType Directory -Force -Path $to | Out-Null'
+		"Copy-Item -LiteralPath '$fake' -Destination `$to"
+		'Write-Host "the installer of AutoDoc ran"')
+	$code = Answered "y"
+	Cell "AutoDoc missing, and yes: AutoDoc's installer runs" ($code -eq 0 -and $out -match "the installer of AutoDoc ran" -and $out -match "Done\." -and $out -notmatch "install-autodoc\.ps1 \| iex" -and (Says $installed) -eq "autodoc v9.0.0") "exit ${code}: $out"
+	Remove-Item -LiteralPath $installed -ErrorAction SilentlyContinue
+	$code = Answered "n"
+	Cell "AutoDoc missing, and no: the line that installs it" ($code -eq 0 -and $out -match "install-autodoc\.ps1 \| iex" -and -not (Test-Path -LiteralPath $installed)) "exit ${code}: $out"
+	Set-Content -LiteralPath $theirs -Value "exit 4"
+	$code = Answered "y"
+	Cell "AutoDoc's installer fails: it says so, and the line" ($code -eq 0 -and $out -match "ended with an error" -and $out -match "won't start before" -and $out -match "install-autodoc\.ps1 \| iex") "exit ${code}: $out"
+	Remove-Item -LiteralPath $theirs
 	Fake $installed "autodoc v9.0.0"
 	$env:AUTOCODE_AUTODOC = "no-such-autodoc"
 	$code = Inst
