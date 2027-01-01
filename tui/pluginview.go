@@ -86,6 +86,7 @@ type pluginView struct {
 	// where the pointer last was in the gesture, a cancel's place.
 	dragRun *pluginRun
 	dragAt  tuicore.Point
+	keys    cardKeys // what a card that is sent every key holds (pluginkeys.go)
 }
 
 // NativeView is a pixel surface's native view over the view's cells, where the window draws streams;
@@ -93,10 +94,10 @@ type pluginView struct {
 func (v *pluginView) NativeView() (any, bool) { return v.surfaceNative() }
 
 // surfaceMode: the run has a pixel surface shown, so the pointer goes to it in dp. A terminal's
-// surface whose pictures are off (pluginsurface_cells.go) shows the card's cells, and the pointer
-// goes to them as any card's does.
+// surface whose pictures are off (pluginsurface_cells.go) shows the card's cells, as does one whose
+// plugin asked for them (host.surface.shown), and the pointer goes to them as any card's does.
 func (v *pluginView) surfaceMode() bool {
-	if v.run == nil || v.run.surface == nil {
+	if !v.run.pixels() {
 		return false
 	}
 	return v.cellPicturesOf() == nil || v.cellSurfaceLive()
@@ -208,6 +209,10 @@ func (v *pluginView) attach(r *pluginRun) {
 	if v.dragRun != r {
 		v.endDrag()
 	}
+	if v.run != r { // what an earlier run was told is down is not r's
+		v.run = nil
+		v.syncKeys()
+	}
 	v.run, r.view = r, v
 	v.sentW, v.sentH = 0, 0
 	v.lastSurface = surfaceGeometry{} // r's surface has been told no geometry: its first paint tells it
@@ -219,6 +224,7 @@ func (v *pluginView) detach(r *pluginRun) {
 	if v.run == r {
 		v.endDrag()
 		v.run = nil
+		v.syncKeys()
 		v.MarkDirty()
 	}
 }
@@ -275,6 +281,7 @@ func (v *pluginView) Render(s tuicore.Surface) {
 		v.paintCellSurface(sz)
 		return
 	}
+	v.resizeHidden(sz)
 	v.run.mu.Lock()
 	frame := v.run.frame
 	v.run.mu.Unlock()
@@ -307,10 +314,12 @@ func (v *pluginView) RequestFocus() {
 // HandleEvent: Esc closes a dialog, or leaves a card's panel to close it (its Drawer's Esc); every
 // other key is the plugin's, q included: a card's q is the plugin's to give, through host.close. A
 // card is told when it takes the keys (a click, or its command) and gives them back, and a right
-// press on it opens its menu.
+// press on it opens its menu. A card with every key is pluginkeys.go's while it shows its pixels.
 func (v *pluginView) HandleEvent(ev tuicore.Event) bool {
 	r := v.run
+	v.syncKeys()
 	if _, ok := ev.(tuicore.PointerCaptureLostEvent); ok {
+		v.releaseButtons()
 		if dr := v.dragRun; dr != nil {
 			// the host took the pointer back (the panel closed, a menu opened): a cancel, never a
 			// release, which would click where the pointer happens to be
@@ -345,7 +354,7 @@ func (v *pluginView) HandleEvent(ev tuicore.Event) bool {
 			return v.openMenu(tuicore.Point{X: m.X, Y: m.Y})
 		}
 		if p, ok := v.surfacePointer(m); ok {
-			r.send(plugin.MethodSurfacePointer, plugin.SurfacePointerParams(p))
+			v.sendPointer(p)
 			return true
 		}
 		return m.Kind == tuicore.MouseWheel // a wheel over the surface is its own, sent or not
@@ -396,13 +405,24 @@ func (v *pluginView) HandleEvent(ev tuicore.Event) bool {
 		return false
 	}
 	if f, ok := ev.(tuicore.FocusEvent); ok {
+		if f.Terminal && !f.Gained {
+			v.releaseKeys() // the whole window lost the keyboard: what is let go now is never told
+		}
 		if !f.Terminal && !r.e.m.Modal() && f.Gained != r.focused && !r.closing {
 			r.focused = f.Gained
+			v.syncKeys()
 			r.send(plugin.MethodFocus, plugin.FocusParams(f.Gained))
 		}
 		return false
 	}
 	e, ok := ev.(tuicore.KeyEvent)
+	if ok && v.keys.taking {
+		if e.Kind != tuicore.KeyRelease && v.hostKey(e) {
+			return false
+		}
+		v.takeKey(e)
+		return true
+	}
 	if !ok || e.Kind == tuicore.KeyRelease {
 		return false
 	}

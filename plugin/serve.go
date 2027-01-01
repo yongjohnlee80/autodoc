@@ -77,6 +77,10 @@ type (
 	}
 	// Paster takes the user's paste chord on a focused surface (protocol 10).
 	Paster interface{ Paste(text string) }
+	// KeyPaster takes the pastes of a card with every key (protocol 13) that were asked for with a chord:
+	// chord is that key's press, and its release follows through Key. Text that came without one (a terminal's
+	// own paste, text dropped on the window) goes to Paster. text is "" for a clipboard with no text in it.
+	KeyPaster interface{ PasteKey(text string, chord Key) }
 )
 
 // Base is a Handler that does nothing: a service plugin, which has no dialog, embeds it and adds
@@ -128,6 +132,23 @@ func (p *Peer) WriteClipboard(text string) error {
 		return ErrNoSurface
 	}
 	return p.link.Notify(p.ctx, MethodClipboardWrite, ClipboardWriteParams(text))
+}
+
+// ErrNoForm is a surface hidden on a host that opened the plugin at a protocol before 13.
+var ErrNoForm = errors.New("plugin: the host speaks a protocol before 13, whose surface always shows its pixels")
+
+// SurfaceShown says whether the card shows its pixels (true, as it starts) or its cells (protocol 13): a form
+// before a picture, and after it. The surface stays meanwhile. A frame presented while the cells show is answered
+// "not_shown", and the latest one is what shows first when the pixels do again: present a fresh one, if need be,
+// before asking for them. Without a surface the cells show in any case, and this is ErrNoSurface.
+func (p *Peer) SurfaceShown(shown bool) error {
+	switch {
+	case p.surface == nil:
+		return ErrNoSurface
+	case p.protocol.Load() < 13:
+		return ErrNoForm
+	}
+	return p.link.Notify(p.ctx, MethodSurfaceShown, SurfaceShownParams(shown))
 }
 
 // ErrNoSession is a slot set on a host that opened the plugin at a protocol before 7.
@@ -517,10 +538,14 @@ func ServeConn(ctx context.Context, conn net.Conn, h Handler) error {
 				}
 			}
 		case MethodPaste:
-			if ps, ok := h.(Paster); ok && opened {
-				if text, err := ReadPaste(n.params); err == nil {
-					ps.Paste(text)
-				}
+			text, chord, err := ReadPasteKey(n.params)
+			if err != nil || !opened {
+				continue
+			}
+			if kp, ok := h.(KeyPaster); ok && chord != nil {
+				kp.PasteKey(text, *chord)
+			} else if ps, ok := h.(Paster); ok {
+				ps.Paste(text)
 			}
 		case MethodClose:
 			peer.closeReason.Store(ReadClose(n.params))

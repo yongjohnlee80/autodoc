@@ -72,6 +72,8 @@ type pluginRun struct {
 	// a pixel surface's (protocol 10, pluginsurface.go): its owner, the window's stream its view draws
 	// (the gui build's *gui.Stream), and, under mu, the caret its plugin last reported
 	surface       pixelSurface
+	cells         bool // the plugin has the card show its cells, not its surface (host.surface.shown); the loop's
+	noClipboard   bool // the card was told once that this terminal's clipboard can't be read
 	surfaceStream any
 	caret         plugin.Caret
 	caretOK       bool
@@ -417,6 +419,13 @@ func (r *pluginRun) onNote(method string, params []any) {
 				v.MarkDirty()
 			}
 		})
+	case plugin.MethodSurfaceShown:
+		shown, err := plugin.ReadSurfaceShown(params)
+		if err != nil || r.surface == nil || r.e.m.Protocol < 13 {
+			r.log.note("host.surface.shown refused: it wants a surface, at protocol 13, and shown, true or false")
+			return
+		}
+		r.pl.c.Post(func() { r.surfaceShown(shown) })
 	case plugin.MethodClipboardWrite:
 		if text, err := plugin.ReadClipboardWrite(params); err == nil && r.surface != nil {
 			r.pl.c.Post(func() {

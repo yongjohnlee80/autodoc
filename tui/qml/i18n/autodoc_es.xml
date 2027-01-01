@@ -5041,6 +5041,14 @@ LO QUE NECESITA UNA TECLA
         <source>%1 was put in the folder by hand: update it there</source>
         <translation>%1 se puso en la carpeta a mano: actualízalo allí</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.no_clipboard_here">
+        <source>%1: AutoDoc can't read this terminal's clipboard, so the key goes on alone. Paste with the terminal's own paste.</source>
+        <translation>%1: AutoDoc no puede leer el portapapeles de esta terminal, así que la tecla se envía sola. Pega con la función de pegar de la propia terminal.</translation>
+    </message>
+    <message id="autodoc.notice.pluginkeys.paste_failed">
+        <source>%1: nothing was pasted: %2</source>
+        <translation>%1: no se pegó nada: %2</translation>
+    </message>
     <message id="autodoc.notice.pluginpanels.card_hidden">
         <source>%1 card hidden: %2</source>
         <translation>tarjeta de %1 oculta: %2</translation>

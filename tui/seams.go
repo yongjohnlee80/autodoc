@@ -160,6 +160,9 @@ type seams struct {
 	// path runs without a window.
 	//lint:ignore U1000 only Linux's surface channel reads it (pluginsurface_linux.go)
 	surfaceSinkOf func(*plugins) (surfaceSink, any, bool)
+	// rawKeyboard, when a test sets it, is the window's keyboard to a card with every key
+	// (pluginkeys.go); nil is the backend's, which a terminal has none of.
+	rawKeyboard rawKeyboard
 
 	// env, when set (tests only), is the program's environment: its HOME, PATH, cache and temporary
 	// folders, and what a process it starts inherits. nil is the process's own, read through the os

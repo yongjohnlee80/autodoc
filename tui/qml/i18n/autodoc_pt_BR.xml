@@ -5040,6 +5040,14 @@ O QUE UMA TECLA PRECISA
         <source>%1 was put in the folder by hand: update it there</source>
         <translation>%1 foi posto na pasta à mão: atualize-o lá</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.no_clipboard_here">
+        <source>%1: AutoDoc can't read this terminal's clipboard, so the key goes on alone. Paste with the terminal's own paste.</source>
+        <translation>%1: o AutoDoc não consegue ler a área de transferência deste terminal, então a tecla segue sozinha. Cole com o recurso de colar do próprio terminal.</translation>
+    </message>
+    <message id="autodoc.notice.pluginkeys.paste_failed">
+        <source>%1: nothing was pasted: %2</source>
+        <translation>%1: nada foi colado: %2</translation>
+    </message>
     <message id="autodoc.notice.pluginpanels.card_hidden">
         <source>%1 card hidden: %2</source>
         <translation>cartão %1 oculto: %2</translation>
