@@ -81,5 +81,8 @@ again, an installer updates.
 - **Each archive has the licences** of AutoCode and of everything that build is made from, which
   `autocode/notices.sh` gathers from the modules themselves. A part without a licence stops the release.
 
+- **The icon is one drawing,** `autocode/icon/autocode.svg`. `make-icon.sh` beside it makes the picture for
+  Linux and the resource that puts it into `autocode.exe`; both are committed.
+
 In the code: `autocode/install-autocode.sh`, `autocode/install-autocode.ps1`, `autocode/install-test`,
-`autocode/notices.sh`, `.github/workflows/release-autocode.yml`
+`autocode/notices.sh`, `autocode/icon`, `.github/workflows/release-autocode.yml`

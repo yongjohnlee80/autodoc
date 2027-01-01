@@ -128,6 +128,13 @@ desktop_entry() {
 			return 0
 		}
 	fi
+	icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
+	if [ -f "$tmp/unpack/autocode.png" ]; then
+		mkdir -p "$icons"
+		cp "$tmp/unpack/autocode.png" "$icons/autocode.png"
+	fi
+	icon=autocode
+	[ -f "$icons/autocode.png" ] || icon=applications-development # a release without its icon
 	mkdir -p "$apps"
 	cat >"$apps/.autocode.desktop.new.$$" <<EOF
 [Desktop Entry]
@@ -136,8 +143,9 @@ Name=AutoCode
 GenericName=Code editor
 Comment=Work on a project with its notes and agents
 Exec="$bin"
-Icon=applications-development
+Icon=$icon
 Terminal=false
+StartupWMClass=autocode
 Categories=Development;TextEditor;
 Keywords=code;project;agents;editor;
 EOF

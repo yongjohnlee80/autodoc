@@ -51,12 +51,12 @@ jobs:
           # -s -w: no symbol table or DWARF; stack traces keep their function
           # names. -trimpath keeps the runner's paths out of the binary.
           go build -tags "${{ matrix.tags }}" -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.buildDate=$(date -u +%F)" -o "${OUT}${EXE}" ./cmd/autocode
-          # the licence, and those of what this very build is made from
-          cp ../LICENSE ../NOTICE .
+          # the licence, and those of what this very build is made from; the icon, for a desktop entry
+          cp ../LICENSE ../NOTICE icon/autocode.png .
           sh notices.sh -tags "${{ matrix.tags }}" > THIRD-PARTY-NOTICES.txt
           TEXTS="LICENSE NOTICE THIRD-PARTY-NOTICES.txt"
           if [ "${GOOS}" = windows ]; then ARCHIVE="${OUT}.zip"; zip -q "${ARCHIVE}" "${OUT}${EXE}" ${TEXTS}
-          else ARCHIVE="${OUT}.tar.gz"; tar czf "${ARCHIVE}" "${OUT}" ${TEXTS}; fi
+          else ARCHIVE="${OUT}.tar.gz"; tar czf "${ARCHIVE}" "${OUT}" ${TEXTS} autocode.png; fi
           shasum -a 256 "${ARCHIVE}" > "${ARCHIVE}.sha256" # on Ubuntu and macOS alike
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

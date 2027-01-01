@@ -38,7 +38,8 @@ publish() {
 	n="autocode-$1-$os-$arch"
 	mkdir -p "$d"
 	fake "$work/build/$1/$n" autocode "${2:-$1}"
-	tar -czf "$d/$n.tar.gz" -C "$work/build/$1" "$n"
+	printf 'a picture' >"$work/build/$1/autocode.png"
+	tar -czf "$d/$n.tar.gz" -C "$work/build/$1" "$n" autocode.png
 	printf '%s  %s\n' "$(sum "$d/$n.tar.gz")" "$n.tar.gz" >"$d/$n.tar.gz.sha256"
 }
 
@@ -90,6 +91,7 @@ case $out in *"AutoCode needs"* | *"isn't installed"*) bad "a current AutoDoc ne
 [ "$(cksum "$AD" "$H"/.*rc "$H/.profile" "$H"/.local/state/autodoc/*)" = "$before" ] && ok "AutoDoc and the rc files untouched" || bad "AutoDoc and the rc files untouched" "a file changed"
 if [ "$os" = linux ]; then
 	grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ok "the desktop entry runs it" || bad "the desktop entry runs it" "$(cat "$ENTRY" 2>&1)"
+	grep -qx "Icon=autocode" "$ENTRY" && [ "$(cat "$H/.local/share/icons/hicolor/512x512/apps/autocode.png")" = "a picture" ] && ok "with AutoCode's icon" || bad "with AutoCode's icon" "$(cat "$ENTRY" 2>&1)"
 else
 	[ ! -e "$ENTRY" ] && ok "no desktop entry on a Mac" || bad "no desktop entry on a Mac" "$ENTRY"
 fi
