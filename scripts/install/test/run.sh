@@ -16,6 +16,13 @@ scripts=$(cd "$here/.." && pwd)
 repo=$(cd "$scripts/../.." && pwd)
 work=$(mktemp -d 2>/dev/null || mktemp -d -t autodoc-installer-test)
 trap 'rm -rf "$work"' EXIT
+
+# Nothing of the tester's own is reached, whatever a cell forgets: this script's home and its XDG folders are
+# a folder that no cell may write into, and the last cell looks there.
+watched="$work/watched"
+mkdir -p "$watched"
+HOME=$watched XDG_DATA_HOME=$watched/data XDG_STATE_HOME=$watched/state XDG_CONFIG_HOME=$watched/config XDG_CACHE_HOME=$watched/cache
+export HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
 pass=0
 fail=0
 
@@ -76,8 +83,11 @@ fresh() {
 	ENTRY="$H/.local/share/applications/autodoc.desktop"
 	APP="$H/Applications/AutoDoc.app"
 }
-inst() { env -u XDG_STATE_HOME -u XDG_DATA_HOME HOME="$H" PATH="/usr/bin:/bin:/usr/sbin:/sbin" sh "$scripts/install-autodoc.sh" --base-url "file://$R" "$@"; }
-upd() { env -u XDG_STATE_HOME -u XDG_DATA_HOME HOME="$H" PATH="/usr/bin:/bin:/usr/sbin:/sbin" sh "$STATE/update.sh" --base-url "file://$R" "$@"; }
+# in_cell [NAME=VALUE]... COMMAND runs it with the cell's home and the system's tools, and nothing else of the
+# environment.
+in_cell() { env -i HOME="$H" PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$@"; }
+inst() { in_cell sh "$scripts/install-autodoc.sh" --base-url "file://$R" "$@"; }
+upd() { in_cell sh "$STATE/update.sh" --base-url "file://$R" "$@"; }
 rec() { sed -n "s/^$1[[:space:]]*=[[:space:]]*\"\(.*\)\"/\1/p" "$STATE/install.toml" 2>/dev/null; }
 launcher() { if [ "$os" = darwin ]; then echo "$APP"; else echo "$ENTRY"; fi; }
 
@@ -148,7 +158,7 @@ head -c 100 "$work/tgz.keep" >"$R/download/v1.1.0/autodoc-v1.1.0-$os-$arch.tar.g
 out=$(inst --yes 2>&1); st=$?
 cp "$work/tgz.keep" "$R/download/v1.1.0/autodoc-v1.1.0-$os-$arch.tar.gz"
 [ $st -eq 4 ] && [ "$(sum "$BIN")" = "$b1" ] && [ "$(sum "$STATE/update.sh")" = "$u1" ] && ok "a truncated download: exit 4, the old install untouched" || bad "a truncated download: exit 4, the old install untouched" "status $st; $out"
-out=$(env -u XDG_STATE_HOME HOME="$H" PATH=/usr/bin:/bin sh "$scripts/install-autodoc.sh" --yes --version v1.1.0 --base-url "file://$work/nowhere" 2>&1); st=$?
+out=$(in_cell sh "$scripts/install-autodoc.sh" --yes --version v1.1.0 --base-url "file://$work/nowhere" 2>&1); st=$?
 [ $st -eq 4 ] && [ "$(sum "$BIN")" = "$b1" ] && ok "an unreachable release: exit 4, the old install untouched" || bad "an unreachable release: exit 4, the old install untouched" "status $st; $out"
 latest v1.0.0
 
@@ -174,7 +184,7 @@ fresh update-fails
 inst --yes >/dev/null 2>&1
 latest v1.1.0
 b1=$(sum "$BIN"); u1=$(sum "$STATE/update.sh")
-out=$(env -u XDG_STATE_HOME HOME="$H" PATH=/usr/bin:/bin sh "$STATE/update.sh" --yes --base-url "file://$work/nowhere" 2>&1); st=$?
+out=$(in_cell sh "$STATE/update.sh" --yes --base-url "file://$work/nowhere" 2>&1); st=$?
 [ $st -eq 3 ] && [ "$(sum "$BIN")" = "$b1" ] && [ "$(sum "$STATE/update.sh")" = "$u1" ] && ok "update.sh with the release unreachable: exit 3, nothing changed" || bad "update.sh with the release unreachable: exit 3, nothing changed" "status $st; $out"
 cp "$R/download/v1.1.0/update.sh.sha256" "$work/updsha.keep"
 printf '%064d  update.sh\n' 0 >"$R/download/v1.1.0/update.sh.sha256"
@@ -222,9 +232,13 @@ fresh windows
 mkdir -p "$work/fakeuname"
 printf '#!/bin/sh\ncase "$1" in -s) echo MINGW64_NT-10.0 ;; -m) echo x86_64 ;; esac\n' >"$work/fakeuname/uname"
 chmod 0755 "$work/fakeuname/uname"
-out=$(env HOME="$H" PATH="$work/fakeuname:/usr/bin:/bin" sh "$scripts/install-autodoc.sh" --yes --base-url "file://$R" 2>&1); st=$?
+out=$(in_cell PATH="$work/fakeuname:/usr/bin:/bin" sh "$scripts/install-autodoc.sh" --yes --base-url "file://$R" 2>&1); st=$?
 case $out in *"install-autodoc.ps1"*) said=1 ;; *) said=0 ;; esac
 [ $st -eq 2 ] && [ $said -eq 1 ] && [ ! -e "$BIN" ] && ok "Windows: points at install-autodoc.ps1, installs nothing" || bad "Windows: points at install-autodoc.ps1, installs nothing" "status $st; $out"
+
+# The last cell: see watched.
+left=$(find "$watched" -mindepth 1)
+[ -z "$left" ] && ok "nothing is written outside a cell's own home" || bad "nothing is written outside a cell's own home" "$left"
 
 echo "installer cells: PASS=$pass FAIL=$fail"
 exit "$fail"

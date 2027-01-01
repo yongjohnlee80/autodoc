@@ -160,7 +160,8 @@ older() {
 }
 
 # desktop_entry adds ~/.local/share/applications/autocode.desktop. One that runs this binary is kept as it
-# is; one that runs another is replaced only when the user says so.
+# is; one that runs another is replaced only when the user says so. Its TryExec, where it has one, has the
+# desktop leave it out of the menu once the program is gone.
 desktop_entry() {
 	apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 	entry="$apps/autocode.desktop"
@@ -194,6 +195,8 @@ StartupWMClass=autocode
 Categories=Development;TextEditor;
 Keywords=code;project;notes;editor;
 EOF
+	# some menus (Xfce's) read a space in TryExec as the program's end, and would never show the entry
+	case $bin in *[!a-zA-Z0-9/._+-]*) ;; *) printf 'TryExec=%s\n' "$bin" >>"$apps/.autocode.desktop.new.$$" ;; esac
 	mv -f "$apps/.autocode.desktop.new.$$" "$entry"
 	if have update-desktop-database; then update-desktop-database "$apps" >/dev/null 2>&1 || true; fi
 	say "Added the launcher $entry."
