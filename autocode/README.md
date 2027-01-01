@@ -72,7 +72,8 @@ back: `mise unuse -g github:yongjohnlee80/autodoc`, then `mise use -g github:yon
 
 | System | What works |
 |---|---|
-| Linux (x86-64, ARM) | The window and the terminal version |
+| Linux (x86-64) | The window and the terminal version |
+| Linux (ARM) | The same two. Built automatically; nobody has started it yet |
 | Windows 11 (x86-64) | The window and the terminal version. The program isn't signed, so Windows may say that the publisher is unknown |
 | macOS (Intel, Apple silicon) | It is built and tested automatically, but **nobody has tried it by hand yet**. Start it from a terminal: there is no app to click. Terminals end with the window there, unless you start it with `--no-session=false` |
 
@@ -86,8 +87,11 @@ autocode                       # the project you had open last
 
 The terminal version, which Homebrew installs on Linux, has no window: it needs no `--tui`.
 
-If the command isn't found right after installing, open a new terminal: on some systems `~/.local/bin` is
-only on the `PATH` from then on. AutoCode is in your applications menu as well, on Linux and Windows.
+In Windows PowerShell, write `$HOME\work\greeter`: the `~` isn't understood there.
+
+If the command isn't found, the folder it's in isn't on your `PATH` yet. The installer's last lines say what
+to do: add the line it prints to your shell's rc file (on Windows, run it), then open a new terminal.
+AutoCode is in your applications menu as well, on Linux and Windows.
 
 The first start asks whether you use Vim's keys. Either answer is fine, and **Options › Editor mode**
 changes it later.
@@ -121,7 +125,7 @@ autocode session end <name>        # stop its terminals
 autocode --no-session <folder>     # a window whose terminals end with it
 ```
 
-A session lasts until you end it or the computer restarts.
+A session lasts until you end it, log out or restart the computer.
 
 ## Where its files are
 
