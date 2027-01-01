@@ -15,6 +15,7 @@ import (
 	"slices"
 
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 	"github.com/yongjohnlee80/autodoc/plugin"
 
 	regindex "github.com/yongjohnlee80/autodoc/core/registry"
@@ -361,7 +362,7 @@ func buildPlugin(ctx context.Context, env procenv.Env, logs string, m *manifest,
 	defer cancel()
 	log := openPluginLog(logs, m.Name+"-install")
 	defer log.Close()
-	cmd := exec.CommandContext(ctx, procenv.Resolve(env, m.Install.Build[0]), m.Install.Build[1:]...)
+	cmd := proctree.NoWindow(exec.CommandContext(ctx, procenv.Resolve(env, m.Install.Build[0]), m.Install.Build[1:]...))
 	cmd.Dir = dir
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.Env = append(feature.OwnEnviron(env), "AUTODOC_PLUGIN_DIR="+dir)
@@ -383,7 +384,7 @@ func buildPlugin(ctx context.Context, env procenv.Env, logs string, m *manifest,
 func git(ctx context.Context, env procenv.Env, timeout time.Duration, dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, procenv.Resolve(env, "git"), args...)
+	cmd := proctree.NoWindow(exec.CommandContext(ctx, procenv.Resolve(env, "git"), args...))
 	cmd.Dir = dir
 	cmd.Env = append(feature.OwnEnviron(env), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=") // git may run configured helpers
 	var out, errOut bytes.Buffer

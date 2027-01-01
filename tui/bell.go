@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 )
 
 // THE CORE'S BELL: what Core.Bell rings, for the crew's bell (crewbell.go) or any feature's. The
@@ -35,7 +36,7 @@ func (h *Host) ringBell() {
 	do(h, func(ctx context.Context) any {
 		ctx, cancel := context.WithTimeout(ctx, crewBellWait)
 		defer cancel()
-		return exec.CommandContext(ctx, path, args...).Run() // a sound not played is no failure to report
+		return proctree.NoWindow(exec.CommandContext(ctx, path, args...)).Run() // a sound not played is no failure to report
 	}, func(any) {})
 }
 

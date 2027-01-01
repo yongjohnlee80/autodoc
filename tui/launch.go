@@ -17,6 +17,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/registrations"
 	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/endpoint"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 	"github.com/yongjohnlee80/autodoc/internal/profiling"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -355,7 +356,7 @@ func InstalledVersion() (string, error) {
 
 // versionOf is what the autodoc at exe says its version is.
 func versionOf(exe string) (string, error) {
-	out, err := exec.Command(exe, "--version").Output()
+	out, err := proctree.NoWindow(exec.Command(exe, "--version")).Output()
 	if err != nil {
 		return "", err
 	}
