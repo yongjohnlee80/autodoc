@@ -4,7 +4,7 @@ go 1.26.12
 
 // A released AutoDoc, and no replace directive: AutoCode compiles from exactly what a tag builds. To
 // work on both at once: go work init . ./autocode, in the repository's root, never committed.
-require github.com/yongjohnlee80/autodoc v0.3.21
+require github.com/yongjohnlee80/autodoc v0.3.22-0.20270101170214-e2b9ba2a414b
 
 require github.com/yongjohnlee80/golib v0.8.73
 
