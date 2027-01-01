@@ -1,0 +1,128 @@
+<p><img src="icon/autocode.svg" alt="" width="96" height="96"></p>
+
+# AutoCode
+
+**An editor for a project folder, with your notes beside it and terminals that keep running.**
+
+AutoCode opens a folder and gives you its files, an editor, terminals, and the knowledge base that
+belongs to the project. Close the window and the terminals go on; open it again and they are there. It
+runs in a window of its own, or in your terminal.
+
+It is built on [AutoDoc](../README.md), a knowledge base of Markdown files, and **needs AutoDoc installed**.
+
+![AutoCode with a project open: its files on the left, a source file in the middle, a terminal below](media/autocode.png)
+
+> **This is a first release.** It is a small, quick editor for now. It has no language servers, no git
+> view, no debugger and no AI agents yet: see [What isn't there yet](#what-isnt-there-yet).
+
+## Install
+
+**1. AutoDoc first**, if you don't have it. On Linux and macOS:
+
+```sh
+curl -fsSL https://github.com/yongjohnlee80/autodoc/releases/latest/download/install-autodoc.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/yongjohnlee80/autodoc/releases/latest/download/install-autodoc.ps1 | iex
+```
+
+AutoCode needs AutoDoc v0.3.20 or newer. If yours is older, update it in its own window, **Help › About**.
+
+**2. Then AutoCode.** On Linux and macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yongjohnlee80/autodoc/main/autocode/install-autocode.sh | sh
+```
+
+On Windows:
+
+```powershell
+irm https://raw.githubusercontent.com/yongjohnlee80/autodoc/main/autocode/install-autocode.ps1 | iex
+```
+
+It is installed for you alone, with no `sudo` and no administrator rights, and its checksum is verified.
+AutoDoc isn't changed.
+
+**To update**, run the same line again. AutoCode doesn't look for new versions by itself yet.
+
+| System | What works |
+|---|---|
+| Linux (x86-64, ARM) | The window and the terminal version |
+| Windows 11 (x86-64) | The window and the terminal version. The program isn't signed, so Windows may say that the publisher is unknown |
+| macOS (Intel, Apple silicon) | It is built and tested automatically, but **nobody has tried it by hand yet**. Start it from a terminal: there is no app to click. Terminals end with the window there, unless you start it with `--no-session=false` |
+
+## First steps
+
+```sh
+autocode ~/work/greeter      # open a folder in a window
+autocode --tui ~/work/greeter   # the same, in this terminal
+autocode                     # the project you had open last
+```
+
+The first start asks whether you use Vim's keys. Either answer is fine, and **Options › Editor mode**
+changes it later.
+
+- **Open a file** in the tree on the left with Enter. **Ctrl+S** saves it.
+- **Open a terminal** with **Go › Terminal**. It starts in the project's folder.
+- **Go to another project** with **Project › Open…**: choose one you had open before, or type a folder.
+- **Choose the project's knowledge base** with **Project › KB…**. AutoCode remembers it for the project.
+  **Ctrl+G** searches it, by words and by meaning.
+- **Every key** is under **Help › Keys** (F1). With Vim's keys, Space shows a card of commands.
+
+## Sessions: your terminals go on without the window
+
+Each project has a **session**: its terminals and its open files. It doesn't end with the window.
+
+- **Closing the window** while something runs asks what to do. **Keep it live** is the first answer: your
+  build, server or test run goes on. If the window crashes, it goes on as well.
+- **Coming back:** `autocode <folder>` opens that project as you left it. `autocode` alone asks which
+  session to open when one is live.
+- **Changing project** leaves the first one's terminals running, and brings them back when you return.
+- **Go › Sessions…** lists them, with what happened in each; there you can rename one or end it.
+
+Without a window:
+
+```sh
+autocode session list              # those that are live; --all adds those that are over
+autocode session end <name>        # stop its terminals
+autocode --no-session <folder>     # a window whose terminals end with it
+```
+
+A session lasts until you end it or the computer restarts.
+
+## Where its files are
+
+AutoCode writes nothing into your project, and leaves AutoDoc's files alone.
+
+| | Linux and macOS | Windows |
+|---|---|---|
+| The program | `~/.local/bin/autocode` | `%LOCALAPPDATA%\Programs\AutoCode\autocode.exe` |
+| Your settings, keys and themes | `~/.config/autocode` | `%USERPROFILE%\.config\autocode` |
+| Its projects and sessions | `~/.local/state/autocode` | `%LOCALAPPDATA%\autocode` |
+
+**To remove it**, end its sessions, then delete these three. On Linux also
+`~/.local/share/applications/autocode.desktop`, on Windows the Start menu's AutoCode.
+
+AutoCode uses the AutoDoc on your `PATH`, or the one that its installer put in place. To use another, name
+it in `$AUTOCODE_AUTODOC`.
+
+## What isn't there yet
+
+In the order planned:
+
+1. **Editor:** split views, folding, search and replace across the project's files, quick file pickers,
+   making and moving files in the tree.
+2. **Language servers:** errors, completion, go to definition.
+3. **Git**, then **running and debugging**, then **AI agents** that work in the project.
+
+For AI agents beside your notes today, use [AutoDoc](../README.md).
+
+## More
+
+- [Why it is as it is](../docs/decisions/autocode.md): the decisions behind AutoCode.
+- [Report a problem](https://github.com/yongjohnlee80/autodoc/issues). Say `autocode --version` and
+  `autodoc --version`, and your system.
+- AutoCode is in AutoDoc's repository, in the folder `autocode/`, under [the same licence](../LICENSE).
