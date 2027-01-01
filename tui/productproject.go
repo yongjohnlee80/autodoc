@@ -186,6 +186,14 @@ func (c core) ProjectSession(folder string, here func()) {
 	})
 }
 
+// AskSessionFirst opens the question again where it is asked, which puts it on top.
+func (c core) AskSessionFirst() {
+	if c.h.sessionList.start {
+		c.h.closeDialog("sessions")
+		c.h.open("sessions")
+	}
+}
+
 // ProjectMoved is another program's project having changed: Product.Project answers the new one. What
 // was asked for the one before (feature.TicketProject) is stale from here, and the status line and
 // the page's title follow. The KB is the program's to settle next, on the same turn of the loop

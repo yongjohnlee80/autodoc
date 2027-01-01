@@ -591,12 +591,15 @@ func (h *Host) tellSession() {
 	if w, _ := h.work.now(); w != nil {
 		used := h.sessionUsed == h.work.ID()
 		where, folder := h.ws, h.sessionFolder()
+		f := sessionhost.Facts{Workspace: h.ws, WorkspaceUID: h.wsUID, Folder: folder, Used: used}
 		if folder != "" {
 			where = filepath.Base(folder)
+			f.Workspace, f.WorkspaceUID = "", "" // the session is in its folder, whichever KB stands beside it
 		}
 		name := where + ", " + time.Now().Format("2 Jan 15:04")
 		defer h.layOut() // the workspace is entered, maybe last of all
-		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID, Folder: folder, Used: used})
+		f.Name = name
+		w.Tell(f)
 		if id := h.work.ID(); h.sessionNamed != id { // another process's is another session, with a name of its own
 			h.sessionNamed, h.sessionName = id, ""
 			h.learnSessionName(name)

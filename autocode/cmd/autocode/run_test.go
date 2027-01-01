@@ -297,8 +297,25 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		t.Errorf("the history:\n%s", h)
 	}
 
+	if h := cli("history", "the greeter"); strings.Contains(h, "workspace changed") {
+		t.Errorf("a session that stayed in its project has moved:\n%s", h)
+	}
+
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
+	}
+	// with no folder named and the last project gone, the question comes before the start page
+	if out, err := exec.Command(os.Getenv(EnvAutodoc), "--call", "preference.set", `["tui.about.atstart","false"]`).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	s = onScreen(t, "")
+	s.shows("Open a session", "the greeter", "open a proj")
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
+	s.lacks("Open a session")
+	s.shows("open a project")
+	s.end()
+	if out, err := exec.Command(os.Getenv(EnvAutodoc), "--call", "preference.set", `["tui.about.atstart","true"]`).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
 	}
 	s = onScreenIn(t, other, next)
 	s.shows("open a project", "The folder "+root[:20])
