@@ -47,9 +47,15 @@ type cardPaste struct {
 const (
 	// pasteWait is how long a paste chord waits for the clipboard.
 	pasteWait = time.Second
-	// maxHeldKeys bounds the keys that wait behind a paste: more than anybody types in pasteWait.
-	maxHeldKeys = 256
+	// maxHeldKeys bounds the keys that wait behind a paste: more than anybody types in pasteWait. They go to the
+	// plugin at once, in a terminal each with a release, and have to fit in its queue (pluginQueue).
+	maxHeldKeys = 100
 )
+
+const _ = uint(pluginQueue - 2*(maxHeldKeys+1)) // doesn't compile when they wouldn't fit
+
+// errPasteOvertaken is a paste given up because more keys came behind it than wait.
+var errPasteOvertaken = errors.New("too many keys came before the clipboard answered")
 
 // pixels is whether the run has a surface and shows it. Its plugin may show the card's cells instead
 // (host.surface.shown, protocol 13).
@@ -61,11 +67,11 @@ func (v *pluginView) takesKeys() bool {
 	return r.pixels() && r.e.m.Surface.AllKeys() && r.focused && !r.hidden && !r.closing && v.surfaceMode()
 }
 
-// mayWriteClipboard is whether the plugin may write the clipboard now. For a card with every key the text comes
-// from the other machine, which could put a command there just before the user pastes into a terminal here: it may
-// only while the user is at the picture.
-func (v *pluginView) mayWriteClipboard() bool {
-	return !v.run.e.m.Surface.AllKeys() || v.takesKeys() && !v.keys.away
+// mayWriteClipboard is whether r, which was shown here when it asked, may write the clipboard now. For a card with
+// every key the text comes from the other machine, which could put a command there just before the user pastes into
+// a terminal here: it may only while the user is at its picture, and not at that of a run that took its place.
+func (v *pluginView) mayWriteClipboard(r *pluginRun) bool {
+	return !r.e.m.Surface.AllKeys() || v.run == r && v.takesKeys() && !v.keys.away
 }
 
 // syncKeys makes the keyboard what takesKeys says: at each event, and after each change of what it reads. In a
@@ -115,7 +121,10 @@ func (v *pluginView) releaseKeys() {
 // releaseButtons releases the pointer's buttons where the pointer was last.
 func (v *pluginView) releaseButtons() {
 	for _, button := range slices.Sorted(maps.Keys(v.keys.at)) {
-		p := v.keys.at[button]
+		p, ok := v.keys.at[button]
+		if !ok { // the release before it found a plugin that doesn't read, and ended its run
+			return
+		}
 		p.Kind, p.Button, p.Count, p.DX, p.DY = "release", button, 0, 0, 0
 		v.sendPointer(p)
 	}
@@ -151,10 +160,17 @@ func (v *pluginView) pressed(code rune, k plugin.Key) (told bool) {
 
 // takeKey is a key event of a card that takes every key.
 func (v *pluginView) takeKey(e tuicore.KeyEvent) {
+	if v.run == nil { // it ended at a key before this one
+		return
+	}
 	if p := v.keys.paste; p != nil {
 		if len(p.held) < maxHeldKeys {
 			p.held = append(p.held, e)
+			return
 		}
+		// none is thrown away, as it may be a release: the chord is given up, and the keys have their turn
+		v.clipboardRead(p, "", errPasteOvertaken)
+		v.takeKey(e)
 		return
 	}
 	if e.Kind == tuicore.KeyRelease {

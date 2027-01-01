@@ -813,16 +813,16 @@ It holds while the card shows its pixels and has the keys. Its cells get a card'
 - **`kind`** is `press`, `repeat` (the key is still down) or `release`. `text` is empty: `key` is the
   symbol the user's layout gives.
 - **One release for every press,** under the press's own `key`, also when the card loses the keys,
-  the window loses the keyboard, or the card shows its cells: nothing stays down that the user let
-  go elsewhere. The pointer's buttons are released the same way, and a drag's motion and release come
+  the window loses the keyboard, the card shows its cells, or it closes: nothing stays down that the
+  user let go elsewhere. The pointer's buttons are released the same way, and a drag's motion and release come
   from off the card too, with coordinates outside it.
 - **In a terminal** most keys come without a release. Each press brings its own at once there, a
   key can't be held, and a modifier pressed alone isn't told. `plugin.surface` has `releases: true`
   where they are real, as in the window.
 - **A paste.** Ctrl+V and Ctrl+Shift+V come as `plugin.paste {text, key}`: the clipboard's text, with
   the chord that asked for it, which is that key's press; its release follows. What is typed after
-  it comes after it. A clipboard that fails to answer within a second drops the chord, and the user
-  is told; so does text longer than one message holds (1 MiB). Where a terminal's clipboard can't be
+  it comes after it. A clipboard that fails to answer within a second, or before 100 more key events,
+  drops the chord, and the user is told; so does text longer than one message holds (1 MiB). Where a terminal's clipboard can't be
   read, the chord is a key like any other. A terminal's own paste and dropped text have no `key`.
 - **The clipboard is written only while the user is there.** `host.clipboard.write` is carried out while
   the card has the keys, shows its pixels, and is in the window with the keyboard. At any other time

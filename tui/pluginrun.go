@@ -41,6 +41,7 @@ type pluginRun struct {
 	view  *pluginView // nil for a service, which has no surface
 
 	ready, closing bool
+	ending         bool // a stop has begun (letGo): closing follows
 	// endReason is the run's end, sent in its plugin.close (protocol 7): set once, by the first stop
 	// (stopFor, or stopPlugins as AutoDoc quits), never changed by a later one. Under mu: shutdown
 	// reads it from any goroutine
@@ -429,7 +430,7 @@ func (r *pluginRun) onNote(method string, params []any) {
 	case plugin.MethodClipboardWrite:
 		if text, err := plugin.ReadClipboardWrite(params); err == nil && r.surface != nil {
 			r.pl.c.Post(func() {
-				if v := r.view; v != nil && v.Context() != nil && v.mayWriteClipboard() {
+				if v := r.view; v != nil && v.Context() != nil && v.mayWriteClipboard(r) {
 					v.Context().CopyToClipboard(text)
 				}
 			})
@@ -497,9 +498,10 @@ func (r *pluginRun) close(why string) {
 // session write the run sends from now is dropped, acceptSession) and freezes the reason, then
 // starts the shutdown; a later stop does nothing.
 func (r *pluginRun) stopFor(reason, why string) {
-	if r.closing {
+	if r.closing || r.ending {
 		return
 	}
+	r.letGo()
 	r.closing = true
 	r.mu.Lock()
 	r.endReason = reason
@@ -537,6 +539,15 @@ func (r *pluginRun) stopFor(reason, why string) {
 			msg = r.pl.c.Trf("autodoc.notice.pluginrun.reason_and_last_log_line", why, last)
 		}
 		r.pl.c.Notify(msg)
+	}
+}
+
+// letGo begins a stop: what is down at the run's card is released, ahead of plugin.close and before closing has
+// send drop it.
+func (r *pluginRun) letGo() {
+	r.ending = true // a queue that is full at one of these is not another stop
+	if v := r.view; v != nil && v.run == r {
+		v.releaseKeys()
 	}
 }
 
@@ -665,6 +676,7 @@ func (pl *plugins) stopPlugins() {
 		// the quit's stop transition, as stopFor's: fenced and its reason frozen before the
 		// shutdown, so no session write is accepted after, and the slots can go
 		if !r.closing {
+			r.letGo()
 			r.closing = true
 			r.mu.Lock()
 			r.endReason = plugin.CloseQuit

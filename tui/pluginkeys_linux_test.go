@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/plugin"
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 	tuicore "github.com/yongjohnlee80/golib/tui"
 )
 
@@ -121,6 +122,49 @@ func TestLeavingACardWithEveryKeyReleasesWhatIsDown(t *testing.T) {
 	}
 }
 
+// A card that is closed has what is down released too, ahead of its end, and so has one that is open as AutoDoc
+// quits. A paste that waits is given up, and its answer does nothing.
+func TestClosingACardWithEveryKeyReleasesWhatIsDown(t *testing.T) {
+	t.Parallel()
+	for name, stop := range map[string]func(*pluginRun){
+		"its close control": func(run *pluginRun) { run.stopFor(plugin.CloseOff, "") },
+		"AutoDoc quits":     func(run *pluginRun) { run.pl.stopPlugins() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, run, logs, at := keyedCard(t, &fakeRawKeys{})
+			r.keys(t, tuicore.MouseEvent{Kind: tuicore.MousePress, Button: tuicore.MouseLeft, X: at.X, Y: at.Y, Count: 1},
+				down(tuicore.KeyLeftControl, tuicore.ModCtrl), down('v', tuicore.ModCtrl))
+			waitReads(t, r, 1)
+			r.keys(t, down('a', 0))
+			onLoop(r, func() bool { stop(run); return true })
+			<-run.shutDone
+			wantKeys(t, logs, "C-Ctrl press", "C-Ctrl release")
+			if got := waitSaidN(t, logs, "card", "p ", 2); !strings.HasPrefix(got[1], "p release left") {
+				t.Errorf("the button was told as %q", got)
+			}
+			r.s.Backend.AnswerClipboard("too late", nil)
+			wantKeys(t, logs, "C-Ctrl press", "C-Ctrl release")
+		})
+	}
+}
+
+// A plugin that no longer reads as the user closes its card is closed once, and not told of as a failure.
+func TestClosingACardWhoseQueueIsFullEndsItOnce(t *testing.T) {
+	t.Parallel()
+	r, run, logs, at := keyedCard(t, &fakeRawKeys{})
+	r.keys(t, tuicore.MouseEvent{Kind: tuicore.MousePress, Button: tuicore.MouseLeft, X: at.X, Y: at.Y, Count: 1},
+		down(tuicore.KeyLeftControl, tuicore.ModCtrl), down('a', tuicore.ModCtrl))
+	keysSaid(t, logs, 2)
+	onLoop(r, func() bool { run.out.close(); run.stopFor(plugin.CloseOff, ""); return true }) // it takes no more
+	<-run.shutDone
+	for _, n := range onLoop(r, func() []feature.Notice { return slices.Clone(r.h.noticeLog.Items) }) {
+		if strings.Contains(n.Text, "not reading") {
+			t.Errorf("the user closed it, and was told %q", n.Text)
+		}
+	}
+}
+
 // When the whole window loses the keyboard, a key that is down is released: it may be let go elsewhere.
 func TestAWindowThatLosesTheKeyboardReleasesACardsKeys(t *testing.T) {
 	t.Parallel()
@@ -156,6 +200,37 @@ func TestACardWithEveryKeyWritesTheClipboardOnlyWhileTheUserIsThere(t *testing.T
 	write("another window in front", false)
 	r.keys(t, tuicore.FocusEvent{Terminal: true, Gained: true})
 	write("back again", true)
+}
+
+// What a run asked is not carried out once it was stopped, nor in the name of the run that has its card by then.
+func TestAStoppedRunDoesNotWriteTheClipboard(t *testing.T) {
+	t.Parallel()
+	r, old, logs, _ := keyedCard(t, &fakeRawKeys{})
+	late := func() string {
+		onLoop(r, func() bool {
+			old.onNote(plugin.MethodClipboardWrite, plugin.ClipboardWriteParams("stale"))
+			return true
+		})
+		return onLoop(r, func() string { return string(r.s.Backend.Clipboard()) }) // behind what onNote posted
+	}
+	onLoop(r, func() bool { old.stopFor(plugin.CloseOff, ""); return true })
+	if got := late(); got != "" {
+		t.Errorf("a stopped run wrote the clipboard: %q", got)
+	}
+	<-old.shutDone
+	run := r.openPlugin("card") // its log begins anew
+	waitSaid(t, logs, "card", "open ")
+	onLoop(r, func() bool { run.pl.keyboard = &fakeRawKeys{}; run.surface.Resize(rigGeometry); return true })
+	waitSaid(t, logs, "card", "surface gen 1")
+	onLoop(r, func() bool { run.view.RequestFocus(); return true })
+	waitSaid(t, logs, "card", "focus true")
+	was := onLoop(r, func() string { return string(r.s.Backend.Clipboard()) })
+	if run == old || !onLoop(r, func() bool { return run.view == old.view && run.view.mayWriteClipboard(run) }) {
+		t.Fatal("the card's next run is not at the same card, with its keys")
+	}
+	if got := late(); got != was {
+		t.Errorf("a run wrote the clipboard in the name of the one after it: %q", got)
+	}
 }
 
 // A drag keeps the pointer: its motion and its release reach the card from off it.
@@ -206,6 +281,29 @@ func TestAPasteTheClipboardFailsIsDropped(t *testing.T) {
 	waitReads(t, r, 1)
 	r.s.Backend.AnswerClipboard("now", nil)
 	wantKeys(t, logs, "a press", "a repeat", "a release", `paste "now" with v press ctrl=true`)
+}
+
+// More keys behind a paste than wait give it up. None of them is lost: a release among them would leave its key
+// down over there.
+func TestAPasteThatTooManyKeysFollowIsDropped(t *testing.T) {
+	t.Parallel()
+	r, _, logs, _ := keyedCard(t, &fakeRawKeys{})
+	r.keys(t, down(tuicore.KeyLeftControl, tuicore.ModCtrl), down('v', tuicore.ModCtrl))
+	waitReads(t, r, 1)
+	want := []string{"C-Ctrl press"}
+	for range maxHeldKeys / 2 {
+		r.keys(t, down('a', 0), up('a', 0))
+		want = append(want, "a press", "a release")
+	}
+	if got := saidLines(t, logs, "card", "k "); len(got) != 1 {
+		t.Fatalf("before one key too many the plugin was sent %q", got)
+	}
+	r.keys(t, up(tuicore.KeyLeftControl, 0), up('v', 0), down('b', 0), up('b', 0))
+	wantKeys(t, logs, append(want, "C-Ctrl release", "b press", "b release")...)
+	r.waitShown(t, "nothing was pasted")
+	r.s.Backend.AnswerClipboard("too late", nil)
+	r.keys(t, down('c', 0), up('c', 0))
+	wantKeys(t, logs, append(want, "C-Ctrl release", "b press", "b release", "c press", "c release")...)
 }
 
 // Text longer than one message to a plugin is not pasted, and the user is told: sent, it would end the plugin.

@@ -209,7 +209,8 @@ func (v *pluginView) attach(r *pluginRun) {
 	if v.dragRun != r {
 		v.endDrag()
 	}
-	if v.run != r { // what an earlier run was told is down is not r's
+	if v.run != r { // what an earlier run was told is down is its own to have released, and not r's
+		v.releaseKeys()
 		v.run = nil
 		v.syncKeys()
 	}

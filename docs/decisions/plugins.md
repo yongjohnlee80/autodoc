@@ -522,7 +522,8 @@ its plugin may show the card's cells in place of its pixels.
   ask for every key.
 - **Every press has one release, and the host sends it.** The plugin would hold a key down over there
   for as long as it waits, so the host keeps what is down and releases it whenever the card stops
-  being sent keys: the focus lost, the window's lost, the card hidden, its cells shown. A release
+  being sent keys: the focus lost, the window's lost, the card hidden or closed, its cells shown,
+  AutoDoc quitting. A release
   carries its press's name. The window names a key by its symbol, and a key pressed with Shift and
   let go without has another symbol by then, so a symbol that isn't down releases those that are.
 - **The pointer is held while a button is down,** for the same reason: a drag to the edge of the
@@ -532,7 +533,8 @@ its plugin may show the card's cells in place of its pixels.
   chords; it can't hold a key. The plugin is told which it has (`releases`).
 - **A paste is the chord with its text,** in one message and in its place. The plugin must set the
   other side's clipboard before the chord arrives there, and only the host can read this one. Keys
-  wait behind it, at most a second. A failed read drops the chord: pressed without its text it would
+  wait behind it, at most a second and at most 100 of them: one more gives the chord up, and none is
+  lost, as it may be a release. A failed read drops the chord: pressed without its text it would
   paste whatever was copied over there before.
 - **It writes the clipboard only while the user is at it.** What such a card writes comes from another
   machine, which decides when it does: just before the user pastes into a terminal here it could put a
