@@ -58,14 +58,14 @@ func (p *Page) Picks() map[string]feature.Picker {
 // Started opens the page in a window with no project.
 func (p *Page) Started() {
 	if p.cur.Root() == "" {
-		p.list(p.c.AskSessionFirst) // a session may be live, in a project
+		p.list(p.c.BeneathSession) // a session may be live, in a project
 	}
 }
 
 // Open lists the projects opened before, and opens the page.
-func (p *Page) Open() { p.list(func() {}) }
+func (p *Page) Open() { p.list(func(open func()) { open() }) }
 
-func (p *Page) list(opened func()) {
+func (p *Page) list(how func(open func())) {
 	p.c.Ticket(&p.typed, feature.TicketLocal)
 	label := p.c.Tr("autocode.start.label")
 	if p.gone != "" && p.cur.Root() == "" {
@@ -81,8 +81,7 @@ func (p *Page) list(opened func()) {
 			p.c.Failed(p.c.Tr("autocode.start.title"), a.Err()) // a folder can still be typed
 		}
 		p.pick.SetAll(a.Value)
-		p.pick.Open()
-		opened()
+		how(p.pick.Open)
 	})
 }
 

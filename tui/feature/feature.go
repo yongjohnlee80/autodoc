@@ -403,9 +403,10 @@ type Core interface {
 	// when the window goes on as it is, for the program to move it: it has no session, or one with no
 	// project yet and none is live in folder.
 	ProjectSession(folder string, here func())
-	// AskSessionFirst puts the question of which session to open, asked as the window starts, over a dialog
-	// that a program has just opened by itself: its answer may make that dialog needless.
-	AskSessionFirst()
+	// BeneathSession runs open, which opens a dialog that the program opens by itself as the window starts,
+	// and keeps the question of which session to open over it, when that is asked: its answer may make the
+	// dialog needless.
+	BeneathSession(open func())
 	// ProjectMoved is another program's word that its project is another folder now (tui.Product's
 	// Project): work asked for the one before is stale, and what shows the project follows. The
 	// program settles the KB next, on the same turn of the loop (UseWorkspace).

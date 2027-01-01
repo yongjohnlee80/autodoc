@@ -186,10 +186,15 @@ func (c core) ProjectSession(folder string, here func()) {
 	})
 }
 
-// AskSessionFirst opens the question again where it is asked, which puts it on top.
-func (c core) AskSessionFirst() {
-	if c.h.sessionList.start {
+// BeneathSession puts the question away while open runs: closed from under another dialog, it would take that
+// one with it.
+func (c core) BeneathSession(open func()) {
+	asked := c.h.sessionList.start
+	if asked {
 		c.h.closeDialog("sessions")
+	}
+	open()
+	if asked {
 		c.h.open("sessions")
 	}
 }
