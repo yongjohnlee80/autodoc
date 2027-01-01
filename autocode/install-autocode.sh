@@ -149,6 +149,14 @@ verified() {
 	fi
 }
 
+# unpacked downloads the version's archive, checked, and unpacks it into $tmp/unpack.
+unpacked() {
+	name="autocode-$version-$os-$arch"
+	verified "$name.tar.gz" || die 4 "$name.tar.gz didn't download, or didn't match its checksum: nothing was installed"
+	mkdir -p "$tmp/unpack"
+	tar -xzf "$tmp/$name.tar.gz" -C "$tmp/unpack" || die 4 "couldn't unpack $name.tar.gz: nothing was installed"
+}
+
 # version_of BIN prints the vX.Y.Z that BIN's --version names, "" when it names none.
 version_of() {
 	"$1" --version 2>/dev/null | sed -n 's/.*\(v[0-9][0-9]*\.[0-9][0-9.]*[^[:space:]]*\).*/\1/p' | head -n 1 || true
@@ -169,11 +177,13 @@ desktop_entry() {
 		[ "$exec_line" != "\"$bin\"" ] || return 0
 		say "A launcher exists already, $entry, running: $exec_line"
 		ask "Replace it with one that runs $bin?" || {
-			say "Kept it as it is."
+			say "Kept it as it is. For a new one, delete that file and run this installer again."
 			return 0
 		}
 	fi
 	icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
+	# with the version there already nothing was downloaded; a launcher can do without its icon
+	[ -f "$icons/autocode.png" ] || [ -d "$tmp/unpack" ] || (unpacked) 2>/dev/null || true
 	if [ -f "$tmp/unpack/autocode.png" ]; then
 		mkdir -p "$icons"
 		cp "$tmp/unpack/autocode.png" "$icons/autocode.png"
@@ -194,6 +204,9 @@ StartupWMClass=autocode
 Categories=Development;TextEditor;
 Keywords=code;project;notes;editor;
 EOF
+	# TryExec has the desktop leave it out of the menu once the program is gone. Some menus (Xfce's) read a
+	# space in it as the program's end, and would never show the entry.
+	case $bin in *[!a-zA-Z0-9/._+-]*) ;; *) printf 'TryExec=%s\n' "$bin" >>"$apps/.autocode.desktop.new.$$" ;; esac
 	mv -f "$apps/.autocode.desktop.new.$$" "$entry"
 	if have update-desktop-database; then update-desktop-database "$apps" >/dev/null 2>&1 || true; fi
 	say "Added the launcher $entry."
@@ -318,10 +331,7 @@ installed=""
 if [ "$installed" = "$version" ]; then
 	say "AutoCode $version is installed already ($bin)."
 else
-	name="autocode-$version-$os-$arch"
-	verified "$name.tar.gz" || die 4 "$name.tar.gz didn't download, or didn't match its checksum: nothing was installed"
-	mkdir -p "$tmp/unpack"
-	tar -xzf "$tmp/$name.tar.gz" -C "$tmp/unpack" || die 4 "couldn't unpack $name.tar.gz: nothing was installed"
+	unpacked
 	new="$tmp/unpack/$name"
 	[ -f "$new" ] || die 4 "$name.tar.gz holds no $name: nothing was installed"
 	chmod 0755 "$new"

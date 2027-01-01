@@ -13,6 +13,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 script="$here/../install-autocode.sh"
 work=$(mktemp -d 2>/dev/null || mktemp -d -t autocode-installer-test)
 trap 'rm -rf "$work"' EXIT
+
+# Nothing of the tester's own is reached, whatever a cell forgets: this script's home and its XDG folders are
+# a folder that no cell may write into, and the last cell looks there.
+watched="$work/watched"
+mkdir -p "$watched" "$work/scratch"
+HOME=$watched XDG_DATA_HOME=$watched/data XDG_STATE_HOME=$watched/state XDG_CONFIG_HOME=$watched/config XDG_CACHE_HOME=$watched/cache
+export HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
 pass=0
 fail=0
 
@@ -85,7 +92,9 @@ fresh() {
 	AD="$H/.local/bin/autodoc"
 	fake "$AD" autodoc v9.0.0
 }
-inst() { env -u XDG_DATA_HOME -u XDG_STATE_HOME -u AUTOCODE_AUTODOC HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
+# in_cell [NAME=VALUE]... COMMAND runs it with the cell's home and tools, and nothing else of the environment.
+in_cell() { env -i HOME="$H" TMPDIR="$work/scratch" PATH="$work/tools" "$@"; }
+inst() { in_cell sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
 says() { "$BIN" --version 2>/dev/null; }
 
 # A fresh install, with nothing of AutoDoc's touched and no rc file.
@@ -210,10 +219,10 @@ for v in v0.3.9 v0.2.99 "$least" "$least-rc.1" v0.10.0 v1.0.0; do
 	[ $said -eq $want ] && [ "$("$AD" --version)" = "autodoc $v" ] && ok "AutoDoc $v, with $least needed" || bad "AutoDoc $v, with $least needed" "$out"
 done
 fake "$H/else/autodoc" autodoc v0.1.0
-out=$(env -u XDG_STATE_HOME AUTOCODE_AUTODOC="$H/else/autodoc" HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1)
+out=$(in_cell AUTOCODE_AUTODOC="$H/else/autodoc" sh "$script" --yes --base-url "file://$R" 2>&1)
 case $out in *"$H/else/autodoc is v0.1.0"*) ok "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" ;; *) bad "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" "$out" ;; esac
 fake "$AD" autodoc v9.0.0
-out=$(env -u XDG_STATE_HOME AUTOCODE_AUTODOC="$H/nowhere/autodoc" HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
+out=$(in_cell AUTOCODE_AUTODOC="$H/nowhere/autodoc" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
 case $out in *"names an AutoDoc that can't be run, $H/nowhere/autodoc"*) said=1 ;; *) said=0 ;; esac
 [ $st -eq 0 ] && [ $said -eq 1 ] && ok "one that it names and isn't there is said, though another is installed" || bad "one that it names and isn't there is said, though another is installed" "status $st; $out"
 mkdir -p "$H/.local/state/autodoc"
@@ -226,7 +235,8 @@ needs=$(sed -n 's/.*needsAutodoc *= *"\(v[0-9.]*\)".*/\1/p' "$here/../cmd/autoco
 psleast=$(sed -n 's/^\$AutodocLeast = "\(v[0-9.]*\)".*/\1/p' "$here/../install-autocode.ps1" | tr -d '\r')
 [ "$psleast" = "$least" ] && ok "install-autocode.ps1 needs the same" || bad "install-autocode.ps1 needs the same" "it says ${psleast:-nothing}"
 
-# The launcher: one that runs another autocode is kept, and --no-launcher adds none.
+# The launcher: one that runs another autocode is kept, whether that one is there or not, and --no-launcher
+# adds none.
 if [ "$os" = linux ]; then
 	fresh other-launcher
 	mkdir -p "$(dirname "$ENTRY")"
@@ -234,8 +244,26 @@ if [ "$os" = linux ]; then
 	b=$(cksum "$ENTRY")
 	out=$(inst); st=$?
 	[ $st -eq 0 ] && [ "$(cksum "$ENTRY")" = "$b" ] && ok "a launcher that runs another autocode is kept" || bad "a launcher that runs another autocode is kept" "status $st; $out"
+
+	# deleted, it is made anew with the version there already: the archive is downloaded for its icon alone
+	ICON="$H/.local/share/icons/hicolor/512x512/apps/autocode.png"
+	rm "$ENTRY"
+	out=$(inst); st=$?
+	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && grep -qx "Icon=autocode" "$ENTRY" && [ -f "$ICON" ] && ok "a launcher made on a rerun has its icon" || bad "a launcher made on a rerun has its icon" "status $st; $out; $(cat "$ENTRY")"
+	rm "$ENTRY" "$ICON" && mv "$R/download" "$R/away"
+	out=$(inst --version "$(says | cut -d' ' -f2)"); st=$?
+	mv "$R/away" "$R/download"
+	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ok "an icon out of reach: a launcher without it" || bad "an icon out of reach: a launcher without it" "status $st; $out"
 fi
 fresh no-launcher
+if [ "$os" = linux ]; then # a menu takes a space in TryExec for the program's end, so a path like this home's has none
+	inst --prefix "$work/plain" >/dev/null
+	grep -qxF "TryExec=$work/plain/bin/autocode" "$ENTRY" && plain=1 || plain=0
+	rm "$ENTRY"
+	inst >/dev/null
+	[ $plain -eq 1 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ! grep -q "^TryExec" "$ENTRY" && ok "the desktop entry hides with its program, on a plain path" || bad "the desktop entry hides with its program, on a plain path" "$plain; $(cat "$ENTRY" 2>&1)"
+	rm "$ENTRY" "$BIN"
+fi
 out=$(inst --no-launcher --prefix="$H/own"); st=$?
 [ $st -eq 0 ] && [ -x "$H/own/bin/autocode" ] && [ ! -e "$ENTRY" ] && [ ! -e "$BIN" ] && ok "--no-launcher adds none, and --prefix is where it goes" || bad "--no-launcher, --prefix" "status $st; $out"
 
@@ -245,7 +273,7 @@ system() { # NAME MACHINE WORDS
 	printf '#!/bin/sh\ncase "$1" in -s) echo %s ;; -m) echo %s ;; esac\n' "$1" "$2" >"$work/uname/uname"
 	chmod 0755 "$work/uname/uname"
 	fresh "on $1 $2"
-	out=$(env HOME="$H" PATH="$work/uname:$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
+	out=$(in_cell PATH="$work/uname:$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
 	case $out in *"$3"*) said=1 ;; *) said=0 ;; esac
 	[ $st -eq 2 ] && [ $said -eq 1 ] && [ ! -e "$BIN" ] && ok "$1 $2: exit 2, nothing installed" || bad "$1 $2" "status $st; $out"
 }
@@ -254,7 +282,7 @@ system FreeBSD amd64 FreeBSD
 system Linux riscv64 riscv64
 fresh usage
 for a in "--nope" "--version"; do
-	out=$(env HOME="$H" sh "$script" "$a" 2>&1); st=$?
+	out=$(in_cell sh "$script" "$a" 2>&1); st=$?
 	[ $st -eq 1 ] && [ ! -e "$BIN" ] && ok "$a: exit 1" || bad "$a: exit 1" "status $st; $out"
 done
 
@@ -399,6 +427,10 @@ for c in "v0.3.0 dist" "autocode/main dist" 'autocode/v0.3.0" dist' "autocode/v0
 	publish_sh "${c% *}" "$P/${c#* }" >/dev/null || n=$((n + 1))
 done
 [ $n -eq 5 ] && [ ! -e "$STORE/log" ] && ok "another tag, no files, or one without a checksum: nothing is begun" || bad "another tag, no files, or one without a checksum: nothing is begun" "$n of 5 refused; $(cat "$STORE/log" 2>/dev/null)"
+
+# The last cell: see watched. The installers' temporary folders are to be gone too.
+left=$(find "$watched" "$work/scratch" -mindepth 1)
+[ -z "$left" ] && ok "nothing is left in the tester's home and XDG folders, nor in the temporary one" || bad "nothing is left in the tester's home and XDG folders, nor in the temporary one" "$left"
 
 echo "AutoCode installer cells: PASS=$pass FAIL=$fail"
 exit "$fail"
