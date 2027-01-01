@@ -587,10 +587,19 @@ func tomlValue(v any) string {
 // a value the host's own environment carries never decides it.
 const EnvMailVia = "AUTODOC_CREW_MAIL_VIA"
 
-// EnvOpenCodeBefore is $OPENCODE_CONFIG_CONTENT as it was before OpenCode's setup extended it, "" for
-// unset: the plugin gives the agent's shells that value back (opencode/server.js). The setup always
-// sets it, so the value of an agent above this one never decides it.
+// EnvOpenCodeBefore says what $OPENCODE_CONFIG_CONTENT was before OpenCode's setup extended it: the
+// plugin gives the agent's shells that value back (opencode/server.js). It is "unset", or "set:" and
+// the value: never empty, since an empty variable may not arrive everywhere. The setup always sets
+// it, so the value of an agent above this one never decides it.
 const EnvOpenCodeBefore = "AUTODOC_OPENCODE_CONFIG_BEFORE"
+
+// openCodeConfigBefore is EnvOpenCodeBefore's value for v, an $OPENCODE_CONFIG_CONTENT.
+func openCodeConfigBefore(v string) string {
+	if v == "" {
+		return "unset"
+	}
+	return "set:" + v
+}
 
 // OpenCodeStandalone is the flag that gives an OpenCode a server of its own, which ends with it,
 // in place of the user's shared background server (OpenCode 2).
@@ -797,7 +806,8 @@ func UnreadCommand(kind string, words []string) (notices []string, err error) {
 
 // opencodeSetup is AutoDoc's plugin, written into in.DataDir, and the OPENCODE_CONFIG_CONTENT that
 // loads it, the guide's commands allowed, no tabs (openCodeWithoutTabs), the value before it for the
-// agent's shells (EnvOpenCodeBefore), and the mail mode its plugin wakes with (EnvMailVia); and, told its command, a server of its own (opencodeOwnServer).
+// agent's shells (EnvOpenCodeBefore), and the mail mode its plugin wakes with (EnvMailVia); and, told
+// its command, a server of its own (opencodeOwnServer).
 func opencodeSetup(in SetupInput, _ string, s *Setup) error {
 	if in.DataDir == "" { // its plugin is a file of AutoDoc's own: with no folder for it, nowhere
 		return fmt.Errorf("%w: OpenCode's plugin needs one, and none was given", ErrDataDir)
@@ -833,7 +843,7 @@ func opencodeSetup(in SetupInput, _ string, s *Setup) error {
 		s.MailVia = MailViaMCP
 	}
 	s.Env["OPENCODE_CONFIG_CONTENT"] = v
-	s.Env[EnvOpenCodeBefore] = in.Env["OPENCODE_CONFIG_CONTENT"]
+	s.Env[EnvOpenCodeBefore] = openCodeConfigBefore(in.Env["OPENCODE_CONFIG_CONTENT"])
 	if s.Env[envOpenCodeCLI], err = openCodeWithoutTabs(in.Env[envOpenCodeCLI]); err != nil {
 		return err
 	}
