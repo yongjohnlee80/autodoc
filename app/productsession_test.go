@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui"
 	tuicore "github.com/yongjohnlee80/golib/tui"
@@ -119,9 +120,12 @@ func TestAnotherProgramIsToldItsNextSession(t *testing.T) {
 	was := execProgram
 	defer func() { execProgram = was }()
 	var got []string
-	execProgram = func(_ string, _, env []string) error { got = env; return errors.New("not replaced") }
+	execProgram = func(_ string, _, env []string, _ func(proctree.Ended)) error {
+		got = env
+		return errors.New("not replaced")
+	}
 	in := tui.RelaunchIn{Session: "abc", Folder: "/home/a b/greeter"}
-	_ = afterRunOf(nextOf("stand-in"), in)
+	_ = afterRunOf(nextOf("stand-in"), in, t.TempDir())
 	if !slices.Contains(got, "STAND_IN_SESSION_NEXT="+in.Next()) || slices.Contains(got, tui.EnvSessionNext+"="+in.Next()) {
 		t.Error("the session isn't named in the program's own variable, or in AutoDoc's too")
 	}
