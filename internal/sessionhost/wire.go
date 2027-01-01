@@ -41,6 +41,7 @@ const (
 	kindEnd                    // end the session: every program is hung up, and the host ends
 	kindCrew                   // crewAsk; answered with kindCrewed
 	kindFacts                  // Facts
+	kindEdited                 // editAnswer, to kindEdit
 )
 
 const (
@@ -55,6 +56,8 @@ const (
 	kindTakeover                  // another window takes the session: let go
 	kindCrewed                    // crewAnswer
 	kindCrewIs                    // Crew: what the session's crew is to it has changed
+	kindEdit                      // editAsk, of a window that answers them; answered with kindEdited
+	kindEditOver                  // editAnswer, its number alone: nobody waits for that answer any more
 )
 
 // maxFrame bounds a frame's bytes: a screen with a full scrollback on a wide terminal is a few MB.
@@ -95,11 +98,20 @@ func readFrame(r io.Reader) (frame, error) {
 
 // told is a frame whose bytes are v as JSON.
 func told(k kind, term uint32, v any) frame {
-	b, err := json.Marshal(v)
+	f, err := tell(k, term, v)
 	if err != nil {
 		panic(err) // every v is a struct of this file's
 	}
-	return frame{kind: k, term: term, body: b}
+	return f
+}
+
+// tell is told for a v that holds what somebody else made, and may be no JSON, or too much of it.
+func tell(k kind, term uint32, v any) (frame, error) {
+	b, err := json.Marshal(v)
+	if err == nil && len(b) > maxFrame {
+		err = fmt.Errorf("sessionhost: a frame of %d bytes", len(b))
+	}
+	return frame{kind: k, term: term, body: b}, err
 }
 
 func (f frame) read(v any) error {
@@ -117,6 +129,8 @@ type hello struct {
 	Product  string `json:"product"`
 	// Takeover is that the user agreed to take the session from the window that has it.
 	Takeover bool `json:"takeover,omitempty"`
+	// Edits is that the window answers the agents' calls of the page (kindEdit). An older one doesn't say so.
+	Edits bool `json:"edits,omitempty"`
 }
 
 // welcome is the host's answer: the window is attached.
@@ -128,6 +142,8 @@ type welcome struct {
 	// may still be done there.
 	Unanswered bool `json:"unanswered,omitempty"`
 	Crew       Crew `json:"crew"`
+	// Editor is where the session's agents reach the page (EditorAddr). An older host has none.
+	Editor string `json:"editor,omitempty"`
 }
 
 // Terminal is one of a session's terminals.
@@ -166,6 +182,9 @@ type Plan struct {
 	Crew string `json:"crew,omitempty"`
 	// About is the window's own word on the program, kept for the next one as it is: never a secret.
 	About string `json:"about,omitempty"`
+	// Editor is the token that the agent is known by at the session's editor address, which its Env has
+	// too; "" for a program that is no agent. The host keeps it in memory alone.
+	Editor string `json:"editor,omitempty"`
 	// Server is the agent's own server, run beside it and ended with it; none without an Argv.
 	Server agentserver.Plan `json:"-"` // planBytes
 }

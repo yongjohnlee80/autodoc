@@ -61,6 +61,7 @@ type Host struct {
 
 	mu        sync.Mutex
 	terminals map[uint32]*held
+	starting  map[uint32]startingAgent // those whose program is being started, by their terminal's id to be (editor.go)
 	last      uint32
 	at        *attachment // the window that has the session, nil for none
 	ending    bool
@@ -72,6 +73,8 @@ type Host struct {
 	// or had its terminal: the host ends after the last. It is added to only with mu held and the
 	// host not ending, so never once finish waits.
 	alive sync.WaitGroup
+
+	editorAt string // where the agents reach the page, "" for nowhere (editor.go); set before Serve
 
 	jobs   map[string]job // the crew's jobs that were handed out and not reported done, by id (jobs.go)
 	moved  chan struct{}  // closed, and made anew, each time at changes
@@ -91,6 +94,10 @@ type attachment struct {
 	// the registrations whose answer was lost, by their instance: both end with the window
 	crewed map[string]bool
 	unsure map[string][]any
+	// answers is that the window takes the agents' calls of the page, edits those it has not answered
+	answers  bool
+	edits    map[uint32]waitingEdit
+	lastEdit uint32
 }
 
 // New returns a host with no terminal.
@@ -110,7 +117,7 @@ func New(o Options) *Host {
 	if o.start == nil {
 		o.start = func(c pty.Cmd) (program, error) { return pty.Start(c) }
 	}
-	h := &Host{opts: o, terminals: map[uint32]*held{}, conns: map[net.Conn]bool{}, done: make(chan struct{}), moved: make(chan struct{})}
+	h := &Host{opts: o, terminals: map[uint32]*held{}, starting: map[uint32]startingAgent{}, conns: map[net.Conn]bool{}, done: make(chan struct{}), moved: make(chan struct{})}
 	if o.Daemon != nil {
 		h.crew = newKeeper(o.Daemon, o.Scope, rand.Text(), o.Proc, h.crewIs)
 		if o.NoCrew {
@@ -334,7 +341,8 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 		answered = h.release(old)
 	}
 
-	a := &attachment{conn: c, letGo: make(chan struct{}), gone: make(chan struct{}), crewed: map[string]bool{}, unsure: map[string][]any{}}
+	a := &attachment{conn: c, letGo: make(chan struct{}), gone: make(chan struct{}), crewed: map[string]bool{}, unsure: map[string][]any{},
+		answers: hi.Edits, edits: map[uint32]waitingEdit{}}
 	a.out = newSender(c)
 	a.out.behind = h.opts.behind
 	h.mu.Lock()
@@ -350,7 +358,7 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 		took = "from another window"
 	}
 	h.log.add("attached", "", took)
-	a.out.send(told(kindWelcome, 0, welcome{Protocol: hi.Protocol, Session: h.opts.Session, Terminals: h.list(), Unanswered: !answered, Crew: h.crew.is()}))
+	a.out.send(told(kindWelcome, 0, welcome{Protocol: hi.Protocol, Session: h.opts.Session, Terminals: h.list(), Unanswered: !answered, Crew: h.crew.is(), Editor: h.editorAt}))
 	h.mu.Unlock()
 	h.look()
 	return a, nil
@@ -427,6 +435,13 @@ func (h *Host) order(a *attachment, f frame) bool {
 		}
 		h.holding(a, func() { h.log.tell(facts) })
 		return true
+	case kindEdited:
+		var got editAnswer
+		if f.read(&got) != nil {
+			return false
+		}
+		h.holding(a, func() { a.edited(got) })
+		return true
 	case kindEnd:
 		if h.holding(a, func() {}) {
 			h.end("by the user")
@@ -468,23 +483,31 @@ func (h *Host) order(a *attachment, f frame) bool {
 // has started when the window has the session no more is hung up again, and was never the session's.
 func (h *Host) open(a *attachment, o opening) {
 	var id uint32
-	if !h.holding(a, func() { h.last++; id = h.last; h.alive.Add(1) }) {
+	if !h.holding(a, func() {
+		h.last++
+		id = h.last
+		h.alive.Add(1)
+		h.starting[id] = startingAgent{by: a, label: o.Plan.Label, token: o.Plan.Editor}
+	}) {
 		return
 	}
 	t, err := startTerminal(id, o.Plan, h.opts.start)
 	if err != nil {
+		h.notStarted(id)
 		h.alive.Done()
 		a.out.send(told(kindOpened, 0, opened{No: o.No, Err: err.Error()}))
 		return
 	}
 	kept := h.holding(a, func() {
 		h.terminals[id] = t
+		delete(h.starting, id) // under one lock, so that its token is known without a break
 		delete(a.crewed, o.Plan.Crew)
 		h.log.add(t.kind()+"_started", t.label, "")
 		h.noted.Add(1)
 		a.out.send(told(kindOpened, id, opened{No: o.No}))
 	})
 	if !kept {
+		h.notStarted(id)
 		defer h.alive.Done()
 		t.hangUp()
 		return
