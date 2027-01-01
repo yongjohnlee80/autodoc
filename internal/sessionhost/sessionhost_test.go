@@ -6,6 +6,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -77,7 +78,12 @@ type stage struct {
 // newStage serves it. before is done to it first, while nothing of it runs.
 func newStage(t *testing.T, o Options, before ...func(*Host)) *stage {
 	t.Helper()
-	s := &stage{t: t, plays: make(chan *play, 16), over: make(chan struct{}), addr: filepath.Join(t.TempDir(), "s")}
+	dir, err := os.MkdirTemp("", "s") // short, without the test's name: a socket's path is
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	s := &stage{t: t, plays: make(chan *play, 16), over: make(chan struct{}), addr: filepath.Join(dir, "s")}
 	o.Session, o.Product = "s1", "autodoc"
 	if o.start == nil {
 		o.start = func(pty.Cmd) (program, error) { p := newPlay(); s.plays <- p; return p, nil }
