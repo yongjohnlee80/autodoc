@@ -7837,6 +7837,14 @@ Revoked, its next use of %2 is refused, and asks you again by a card.</translati
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</translation>
     </message>
+    <message id="autodoc.text.product.needs_a_newer_autodoc">
+        <source>%1 needs AutoDoc %2 or newer, and %3 is installed here. Update AutoDoc: in its own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 needs AutoDoc %2 or newer, and %3 is installed here. Update AutoDoc: in its own window, Help › About, or by running its install line again. Then choose Retry.</translation>
+    </message>
+    <message id="autodoc.text.product.needs_an_autodoc">
+        <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</translation>
+    </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
         <translation>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</translation>
