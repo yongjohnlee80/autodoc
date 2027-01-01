@@ -216,6 +216,53 @@ out=$(inst); st=$?
 case $out in *"AutoDoc isn't installed"*"install-autodoc.sh | sh"*) said=1 ;; *) said=0 ;; esac
 [ $st -eq 0 ] && [ $said -eq 1 ] && [ "$(says)" = "autocode v0.1.0" ] && [ ! -e "$AD" ] && ok "AutoDoc missing: AutoCode installed, and the line that installs AutoDoc" || bad "AutoDoc missing" "status $st; $out"
 least=$(sed -n 's/^AUTODOC_LEAST=\(v[0-9.]*\).*/\1/p' "$script")
+# and with someone at the terminal it offers to install AutoDoc, by AutoDoc's own installer: here one that
+# puts a fake AutoDoc there, or fails. util-linux's script gives a command a terminal, and it our answer.
+if [ "$os" = linux ] && script -qec true /dev/null >/dev/null 2>&1 </dev/null; then
+	mkdir -p "$R/latest/download"
+	theirs="$R/latest/download/install-autodoc.sh"
+	# answered ANSWER runs the installer in the cell, and gives that answer to what it asks.
+	answered() {
+		printf '%s\n' "$1" | script -qec "env -i HOME='$H' TMPDIR='$work/scratch' PATH='$work/tools' sh '$script' --no-launcher --base-url 'file://$R'" /dev/null 2>&1
+	}
+	{
+		echo 'mkdir -p "$HOME/.local/bin"'
+		echo 'printf "#!/bin/sh\necho autodoc v9.0.0\n" >"$HOME/.local/bin/autodoc"'
+		echo 'chmod 0755 "$HOME/.local/bin/autodoc"'
+		echo 'echo "the installer of AutoDoc ran"'
+	} >"$theirs"
+	out=$(answered y)
+	case $out in *"Install AutoDoc now"*"the installer of AutoDoc ran"*"Done."*) end=1 ;; *) end=0 ;; esac
+	case $out in *"install-autodoc.sh | sh"*) end=0 ;; esac
+	[ $end -eq 1 ] && [ "$("$AD" --version)" = "autodoc v9.0.0" ] && ok "AutoDoc missing, and yes: AutoDoc's installer runs" || bad "AutoDoc missing, and yes: AutoDoc's installer runs" "$out"
+	rm -f "$AD"
+	out=$(inst); st=$?
+	case $out in *"install-autodoc.sh | sh"*) end=1 ;; *) end=0 ;; esac
+	case $out in *"the installer of AutoDoc ran"*) end=0 ;; esac
+	[ $st -eq 0 ] && [ $end -eq 1 ] && [ ! -e "$AD" ] && ok "AutoDoc missing, with --yes: nothing is asked or installed" || bad "AutoDoc missing, with --yes: nothing is asked or installed" "status $st; $out"
+	out=$(answered n)
+	case $out in *"Install AutoDoc now"*"install-autodoc.sh | sh"*"Done."*) end=1 ;; *) end=0 ;; esac
+	[ $end -eq 1 ] && [ ! -e "$AD" ] && ok "AutoDoc missing, and no: the line that installs it" || bad "AutoDoc missing, and no: the line that installs it" "$out"
+	# this installer piped into a shell, as the README has it, and an installer of AutoDoc that reads its
+	# stdin. By bash where there is one, as macOS' sh is: it reads a script as it goes, so that what is left of
+	# it could be taken from it; dash has read on already.
+	shell=$(command -v bash || command -v sh)
+	echo 'cat >/dev/null; mkdir -p "$HOME/.local/bin"; printf "#!/bin/sh\necho autodoc v0.1.0\n" >"$HOME/.local/bin/autodoc"; chmod 0755 "$HOME/.local/bin/autodoc"; echo "asked for $*"' >"$theirs"
+	out=$(printf 'y\n' | script -qec "env -i HOME='$H' TMPDIR='$work/scratch' PATH='$work/tools' '$shell' -s -- --no-launcher --base-url 'file://$R' <'$script'" /dev/null 2>&1)
+	case $out in *"asked for --base-url file://$R"*"needs AutoDoc $least"*"Done."*) end=1 ;; *) end=0 ;; esac
+	[ $end -eq 1 ] && ok "piped into a shell, from a mirror, and an AutoDoc that is too old all the same" || bad "piped into a shell, from a mirror, and an AutoDoc that is too old all the same" "$out"
+	rm -f "$AD"
+	echo 'exit 4' >"$theirs"
+	out=$(answered y)
+	case $out in *"ended with an error"*"won't start before"*"install-autodoc.sh | sh"*"Done."*) end=1 ;; *) end=0 ;; esac
+	[ $end -eq 1 ] && ok "AutoDoc's installer fails: it says so, and the line" || bad "AutoDoc's installer fails: it says so, and the line" "$out"
+	rm -f "$theirs"
+	out=$(answered y)
+	case $out in *"didn't download"*"won't start before"*"install-autodoc.sh | sh"*"Done."*) end=1 ;; *) end=0 ;; esac
+	[ $end -eq 1 ] && ok "AutoDoc's installer out of reach: it says so, and the line" || bad "AutoDoc's installer out of reach: it says so, and the line" "$out"
+else
+	echo "SKIP  the offer to install AutoDoc: no script(1) here to answer it with"
+fi
 for v in v0.3.9 v0.2.99 "$least" "$least-rc.1" v0.10.0 v1.0.0; do
 	case $v in v0.3.9 | v0.2.99) want=1 ;; *) want=0 ;; esac
 	fake "$AD" autodoc "$v"

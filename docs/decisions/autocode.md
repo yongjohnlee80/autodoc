@@ -101,8 +101,10 @@ again, an installer updates.
   for that one. So the installer takes the highest version in the whole list. A draft, one marked a
   prerelease, and one with a suffix, a release candidate, are installed only when they are named.
 - **AutoDoc is the user's.** When it is missing, or older than AutoCode needs, AutoCode is installed all the
-  same, and the installer says what to run. It changes nothing of AutoDoc's. The version it asks for is the
-  one that `autocode` itself needs, and a test holds the two together.
+  same. Of an older one the installer says what to run, and changes nothing: it may be Homebrew's or mise's.
+  A missing one it offers to install, by AutoDoc's own installer, and only when somebody answers yes: with
+  `--yes`, or nobody to ask, it says what to run. AutoCode's window says so too when it finds none. The
+  version that is asked for is the one that `autocode` itself needs, and a test holds the two together.
 - **Nothing changes before all is checked:** the checksum, and the version that the new program says. A
   failure leaves the old program as it was. Windows can't replace a program that runs, so there the old one
   is renamed first; an install that is cut off just then is put right by the next, before it needs the
