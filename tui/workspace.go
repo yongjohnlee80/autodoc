@@ -100,6 +100,8 @@ func (h *Host) loadWorkspaces() {
 			if h.product != nil {
 				h.reg.NoWorkspace()
 				h.showWhere("")
+				h.noWorkspace = true
+				h.tellSession()
 				if gen := h.session.Gen(); h.rechecked != gen { // no workspace to enter, whose enter checks them
 					h.rechecked = gen
 					h.recheckFile()
@@ -201,6 +203,7 @@ func (h *Host) enter(name string) {
 		h.leaveWorkspace()
 	}
 	h.ws, h.wsUID, h.entered = name, h.uidOf(name), true
+	h.noWorkspace = false
 	h.resetFiles()
 	h.focusSent = time.Time{}
 	if h.remember != nil {

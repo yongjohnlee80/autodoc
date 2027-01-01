@@ -66,10 +66,10 @@ func (h *Host) layout() sessionLayout {
 	return l
 }
 
-// layOut opens what the session had open, once this window has the session, is in a workspace and knows
-// the agents' profiles; from then on what is open is kept.
+// layOut opens what the session had open, once this window has the session, is in a workspace (another
+// program's window also with none to enter) and knows the agents' profiles; from then on what is open is kept.
 func (h *Host) layOut() {
-	if h.layoutAsked || h.work == nil || !h.entered || !h.luaPrefsRead {
+	if h.layoutAsked || h.work == nil || !h.entered && !h.noWorkspace || !h.luaPrefsRead {
 		return
 	}
 	if w, _ := h.work.now(); w == nil {
@@ -79,6 +79,9 @@ func (h *Host) layOut() {
 	if h.work.from.instead {
 		h.work.from.instead = false
 		h.notify(h.tr("autodoc.crew.session_instead"))
+	}
+	if h.folderGone != "" && h.product.project() == "" {
+		h.notify(h.trf("autodoc.crew.session_folder_gone", h.folderGone))
 	}
 	if h.workspaceGone != "" {
 		h.notify(h.trf("autodoc.crew.session_no_workspace", h.workspaceGone, h.ws))

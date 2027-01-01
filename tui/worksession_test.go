@@ -693,6 +693,45 @@ func TestAWindowWithoutACrewHasItsSession(t *testing.T) {
 	}
 }
 
+// TestTakingASessionWhileATryIsUnderWay: the try that finds it busy takes it, when the user has agreed since
+// it began, and doesn't leave that to the next.
+func TestTakingASessionWhileATryIsUnderWay(t *testing.T) {
+	dir, err := os.MkdirTemp("", "ws") // short: a socket's path is
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.MkdirAll(sessionhost.Folder(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), "a.sock"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	over := make(chan struct{})
+	go func() {
+		defer close(over)
+		_ = sessionhost.New(sessionhost.Options{Session: "a", Product: agents.HostProduct}).Serve(ln)
+	}()
+	defer func() { _ = sessionhost.End(context.Background(), dir, "a"); <-over }()
+	has, err := sessionhost.Connect(t.Context(), dir, "a", agents.HostProduct, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &workSession{id: "a", stateDir: dir}
+	said := time.AfterFunc(leaving/4, func() { s.mu.Lock(); s.take = true; s.mu.Unlock() })
+	defer said.Stop()
+	w, err := s.attached(t.Context())
+	if err != nil {
+		t.Fatalf("it is not taken: %v", err)
+	}
+	defer w.Leave()
+	<-has.Done()
+	if !errors.Is(has.Err(), sessionhost.ErrTaken) {
+		t.Errorf("the other window is told %v", has.Err())
+	}
+}
+
 // TestAWindowWhoseSessionCantBegin is told so before it shows, and one whose session runs starts none.
 func TestAWindowWhoseSessionCantBegin(t *testing.T) {
 	no := errors.New("no process can be started here")

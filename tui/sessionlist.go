@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -30,27 +31,34 @@ type RelaunchIn struct {
 	Session string
 	From    string
 	Agents  bool
+	// Folder is the one that another program's session is in, "" for none and for AutoDoc's.
+	Folder string
 }
 
 // Next is it as EnvSessionNext says it, and ReadNext reads that.
 func (r RelaunchIn) Next() string {
+	s := r.Session
 	switch {
-	case r.From == "":
-		return r.Session
-	case r.Agents:
-		return "again:" + r.From
+	case r.From != "" && r.Agents:
+		s = "again:" + r.From
+	case r.From != "":
+		s = "files:" + r.From
 	}
-	return "files:" + r.From
+	if r.Folder != "" {
+		s += " " + r.Folder // an id has no space
+	}
+	return s
 }
 
 func ReadNext(s string) RelaunchIn {
+	s, folder, _ := strings.Cut(s, " ")
 	if id, ok := strings.CutPrefix(s, "again:"); ok {
-		return RelaunchIn{From: id, Agents: true}
+		return RelaunchIn{From: id, Agents: true, Folder: folder}
 	}
 	if id, ok := strings.CutPrefix(s, "files:"); ok {
-		return RelaunchIn{From: id}
+		return RelaunchIn{From: id, Folder: folder}
 	}
-	return RelaunchIn{Session: s}
+	return RelaunchIn{Session: s, Folder: folder}
 }
 
 func (RelaunchIn) Error() string        { return ErrRelaunch.Error() }
@@ -104,12 +112,20 @@ func newSessionList(h *Host) *sessionList {
 		if h.ownSession(w.ID) {
 			state = h.tr("autodoc.crew.session_state_here")
 		}
-		return feature.RowOf{"key": w.ID, "name": w.Name, "workspace": w.Workspace, "state": state, "last": sessionTime(w.LastAttached)}
+		return feature.RowOf{"key": w.ID, "name": w.Name, "workspace": h.whereOf(w), "state": state, "last": sessionTime(w.LastAttached)}
 	})
 	return l
 }
 
 func sessionTime(at int64) string { return time.Unix(0, at).Format("2006-01-02 15:04") }
+
+// whereOf is where w is: in a project's folder, or in a workspace.
+func (h *Host) whereOf(w store.WorkSession) string {
+	if !h.product.hasProjects() || w.Folder == "" {
+		return w.Workspace
+	}
+	return filepath.Base(w.Folder)
+}
 
 func (*sessionList) Name() string { return "sessionList" }
 
@@ -186,7 +202,7 @@ func (h *Host) sessionsKnown(ctx context.Context) ([]store.WorkSession, error) {
 	if h.sessionDir != "" {
 		_ = sessionhost.ReportLeft(ctx, h.sessionDir, h.session) // tried again at the next listing
 	}
-	v, err := h.session.Call(ctx, "session.list", agents.HostProduct)
+	v, err := h.session.Call(ctx, "session.list", h.programName())
 	if err != nil {
 		return nil, err
 	}
@@ -206,12 +222,20 @@ func (h *Host) sessionsKnown(ctx context.Context) ([]store.WorkSession, error) {
 	return out, nil
 }
 
+// programName is the program whose sessions this window lists: AutoDoc's or another's own.
+func (h *Host) programName() string {
+	if h.product != nil {
+		return h.product.Name
+	}
+	return agents.HostProduct
+}
+
 // ownRow is this window's session, which the daemon isn't told of while it is empty; nil for none.
 func (h *Host) ownRow() *store.WorkSession {
 	if h.work == nil || !h.ownSession(h.work.ID()) {
 		return nil
 	}
-	return &store.WorkSession{ID: h.work.ID(), Product: agents.HostProduct, Name: h.sessionName, Workspace: h.ws, WorkspaceUID: h.wsUID,
+	return &store.WorkSession{ID: h.work.ID(), Product: h.programName(), Name: h.sessionName, Workspace: h.ws, WorkspaceUID: h.wsUID, Folder: h.sessionFolder(),
 		State: store.WorkLive, LastAttached: time.Now().UnixNano()}
 }
 
@@ -306,17 +330,17 @@ func (l *sessionList) enter(i int) {
 		l.h.closeDialog("sessions")
 		return
 	}
-	l.leaveFor(w.ID, sessionFrom{})
+	l.leaveFor(w.ID, sessionFrom{}, w.Folder)
 }
 
-// leaveFor starts AutoDoc again in session id, or in a new one made from another.
-func (l *sessionList) leaveFor(id string, from sessionFrom) {
+// leaveFor starts the program again in session id, or in a new one made from another, in its folder.
+func (l *sessionList) leaveFor(id string, from sessionFrom, folder string) {
 	l.h.closeDialog("sessions")
 	l.h.guardAll(l.h.askBefore("quit"), func() {
 		if l.h.work != nil && l.h.ownSession(l.h.work.ID()) && len(l.h.runningInSession()) == 0 {
 			l.h.work.end() // as at quitting: nothing runs, so nothing is kept
 		}
-		l.h.nextSession, l.h.nextFrom = id, from
+		l.h.nextSession, l.h.nextFrom, l.h.nextFolder = id, from, folder
 		l.h.relaunching.Store(true)
 		l.h.p.Quit()
 	})
@@ -324,14 +348,24 @@ func (l *sessionList) leaveFor(id string, from sessionFrom) {
 
 // again asks how to open w, which is over: its files, with its agents started anew or without.
 func (l *sessionList) again(w store.WorkSession) {
+	if l.h.crewless() {
+		l.h.ask(feature.Question{
+			Title: l.h.tr("autodoc.crew.session_again_title"),
+			Text:  l.h.trf("autodoc.crew.session_again_text_plain", w.Name),
+			Yes:   l.h.tr("autodoc.dialog.sessions.open"),
+			No:    l.h.tr("autodoc.crew.session_quit_cancel"),
+			OnYes: func() { l.leaveFor("", sessionFrom{id: w.ID}, w.Folder) },
+		})
+		return
+	}
 	l.h.ask(feature.Question{
 		Title:   l.h.tr("autodoc.crew.session_again_title"),
 		Text:    l.h.trf("autodoc.crew.session_again_text", w.Name),
 		Yes:     l.h.tr("autodoc.crew.session_again_start"),
 		Other:   l.h.tr("autodoc.crew.session_again_files"),
 		No:      l.h.tr("autodoc.crew.session_quit_cancel"),
-		OnYes:   func() { l.leaveFor("", sessionFrom{id: w.ID, agents: true}) },
-		OnOther: func() { l.leaveFor("", sessionFrom{id: w.ID}) },
+		OnYes:   func() { l.leaveFor("", sessionFrom{id: w.ID, agents: true}, "") },
+		OnOther: func() { l.leaveFor("", sessionFrom{id: w.ID}, "") },
 	})
 }
 
@@ -386,9 +420,9 @@ func (l *sessionList) end(i int) {
 		return
 	}
 	own := l.h.ownSession(w.ID)
-	text := "autodoc.crew.session_end_text"
+	text := l.h.plain("autodoc.crew.session_end_text", "autodoc.crew.session_end_text_plain")
 	if own {
-		text = "autodoc.crew.session_end_here_text"
+		text = l.h.plain("autodoc.crew.session_end_here_text", "autodoc.crew.session_end_here_text_plain")
 	}
 	l.h.ask(feature.Question{
 		Title: l.h.trf("autodoc.crew.session_end_title", w.Name),
@@ -461,11 +495,11 @@ func (h *Host) askSessionName(id string, then func(name string)) {
 func (h *Host) relaunched() error {
 	switch {
 	case h.nextFrom.id != "":
-		return RelaunchIn{From: h.nextFrom.id, Agents: h.nextFrom.agents}
+		return RelaunchIn{From: h.nextFrom.id, Agents: h.nextFrom.agents, Folder: h.nextFolder}
 	case h.nextSession != "":
-		return RelaunchIn{Session: h.nextSession}
+		return RelaunchIn{Session: h.nextSession, Folder: h.nextFolder}
 	case h.work != nil && !h.work.ends() && !errors.Is(h.work.gone(), sessionhost.ErrTaken):
-		return RelaunchIn{Session: h.work.ID()}
+		return RelaunchIn{Session: h.work.ID(), Folder: h.sessionFolder()}
 	}
 	return ErrRelaunch
 }

@@ -34,6 +34,7 @@ const AskSession = "?"
 // attach may take a while, and run off the loop.
 type workSession struct {
 	stateDir string
+	product  string                                     // whose windows may attach
 	start    func(ctx context.Context, id string) error // starts its process
 	from     sessionFrom                                // whose layout it opens with; its own when none is named
 	choose   bool                                       // the user is asked for another, when one is live. The loop's
@@ -86,7 +87,7 @@ func workSessionOf(id, stateDir, configPath, agentDir string) (*workSession, err
 		}
 		args = append(args, "--session-agents", agentDir)
 	}
-	return &workSession{id: id, fresh: choose, stateDir: stateDir, choose: choose, start: func(ctx context.Context, id string) error {
+	return &workSession{id: id, fresh: choose, stateDir: stateDir, product: agents.HostProduct, choose: choose, start: func(ctx context.Context, id string) error {
 		return sessionhost.Start(ctx, sessionhost.Launch{Exe: exe, Args: append(slices.Clone(args), "--session-host", id),
 			StateDir: stateDir, Session: id, Product: agents.HostProduct})
 	}}, nil
@@ -148,10 +149,12 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 	if w, err := s.now(); w != nil || err != nil {
 		return w, err
 	}
-	s.mu.Lock()
-	take := s.take
-	s.mu.Unlock()
+	take := s.takes()
 	w, err := s.connect(ctx, take)
+	if errors.Is(err, sessionhost.ErrBusy) && !take && s.takes() { // agreed to while this try was under way
+		take = true
+		w, err = s.connect(ctx, take)
+	}
 	if err != nil && !attachRefused(err) && sessionhost.Runs(ctx, s.stateDir, s.ID()) {
 		return nil, err // it is there, and doesn't answer as it should: it is tried again, with no other beside it
 	}
@@ -182,13 +185,16 @@ func (s *workSession) attached(ctx context.Context) (*sessionhost.Window, error)
 	return w, nil
 }
 
+// takes is whether the user agreed to take the session from the window that has it.
+func (s *workSession) takes() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.take }
+
 // leaving is how long a window that has just closed may still be the session's: its process hears of it a
 // moment later, and a restart is quicker.
 const leaving = 2 * time.Second
 
 func (s *workSession) connect(ctx context.Context, take bool) (*sessionhost.Window, error) {
 	for end := time.Now().Add(leaving); ; {
-		w, err := sessionhost.Connect(ctx, s.stateDir, s.ID(), agents.HostProduct, take, nil)
+		w, err := sessionhost.Connect(ctx, s.stateDir, s.ID(), cmp.Or(s.product, agents.HostProduct), take, nil)
 		if !errors.Is(err, sessionhost.ErrBusy) || time.Now().After(end) {
 			return w, err
 		}
@@ -371,7 +377,9 @@ func (s *workSession) gone() error { _, err := s.now(); return err }
 // sayNoSession tells the user why this window has no session, though it was to have one.
 func (h *Host) sayNoSession() {
 	if h.sessionNone != "" {
-		h.p.Post(func() { h.notify(h.trf("autodoc.crew.session_none", h.sessionNone)) })
+		h.p.Post(func() {
+			h.notify(h.trf(h.plain("autodoc.crew.session_none", "autodoc.crew.session_none_plain"), h.sessionNone))
+		})
 	}
 }
 
@@ -479,7 +487,7 @@ func (c sessionCore) SessionSays(err error) bool {
 func (c sessionCore) askToTake(name string) {
 	c.AskWhenFree(feature.Question{
 		Title: c.Tr("autodoc.crew.session_busy_title"),
-		Text:  c.Trf("autodoc.crew.session_busy_text", name),
+		Text:  c.Trf(c.h.plain("autodoc.crew.session_busy_text", "autodoc.crew.session_busy_text_plain"), name),
 		Yes:   c.Tr("autodoc.crew.session_take"),
 		No:    c.Tr("autodoc.crew.session_leave"),
 		Still: func() bool { w, err := c.s.now(); return w == nil && err == nil }, // the other left meanwhile, and this one has it
@@ -572,16 +580,20 @@ func (h *Host) endWork() {
 }
 
 // tellSession says where the session is now, and what to call it when it has no name yet: its
-// workspace and the time. On the loop.
+// workspace, or its project's folder, and the time. On the loop.
 func (h *Host) tellSession() {
-	if h.work == nil || !h.entered {
+	if h.work == nil || !h.entered && h.sessionFolder() == "" {
 		return
 	}
 	if w, _ := h.work.now(); w != nil {
 		used := h.sessionUsed == h.work.ID()
-		name := h.ws + ", " + time.Now().Format("2 Jan 15:04")
+		where, folder := h.ws, h.sessionFolder()
+		if folder != "" {
+			where = filepath.Base(folder)
+		}
+		name := where + ", " + time.Now().Format("2 Jan 15:04")
 		defer h.layOut() // the workspace is entered, maybe last of all
-		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID, Used: used})
+		w.Tell(sessionhost.Facts{Name: name, Workspace: h.ws, WorkspaceUID: h.wsUID, Folder: folder, Used: used})
 		if id := h.work.ID(); h.sessionNamed != id { // another process's is another session, with a name of its own
 			h.sessionNamed, h.sessionName = id, ""
 			h.learnSessionName(name)
@@ -605,24 +617,45 @@ func (h *Host) joinedSession() {
 		h.work.choose = false
 		h.sessionList.atStart()
 	}
-	core{h}.Go(func(ctx context.Context) any { // what the sessions that are gone had not told: tried again at the next attach
-		return sessionhost.ReportLeft(ctx, h.work.stateDir, h.session)
-	}, func(any) {})
+	h.reportLeft()
+}
+
+// reportLeft tells the daemon what the sessions that are gone had not told. A window without a crew has its
+// session before it has a daemon, so it does that at each connection too.
+func (h *Host) reportLeft() {
+	core{h}.Go(func(ctx context.Context) any { return sessionhost.ReportLeft(ctx, h.work.stateDir, h.session) }, func(any) {})
 }
 
 // endedSession says that the session is this window's no more, on the loop.
 func (h *Host) endedSession(err error) {
 	if errors.Is(err, sessionhost.ErrTaken) {
-		h.notify(h.trf("autodoc.crew.session_taken", cmp.Or(h.sessionName, h.work.ID())))
+		h.notify(h.trf(h.plain("autodoc.crew.session_taken", "autodoc.crew.session_taken_plain"), cmp.Or(h.sessionName, h.work.ID())))
 		h.nameSession("") // the status line names this window's own
 		return
 	}
-	h.notify(h.trf("autodoc.crew.session_gone", cmp.Or(h.sessionName, h.work.ID())))
+	h.notify(h.trf(h.plain("autodoc.crew.session_gone", "autodoc.crew.session_gone_plain"), cmp.Or(h.sessionName, h.work.ID())))
 	h.attachSession() // its scope is free: a new process has it, with no agent in it yet
 }
 
 // crewless is whether this window has no crew: another program's, which runs no agents.
 func (h *Host) crewless() bool { return h.product != nil }
+
+// sessionFolder is the folder that this window's session is in: the project's; or, with none open, the one
+// the session was in and that is gone.
+func (h *Host) sessionFolder() string {
+	if p := h.product.project(); p != "" {
+		return p
+	}
+	return h.folderGone
+}
+
+// plain is id, a text that names the agents, or in a window without any the one that doesn't.
+func (h *Host) plain(id, without string) string {
+	if h.crewless() {
+		return without
+	}
+	return id
+}
 
 // attachSession has the window attach to its session. The crew's claim does, in a window that has one; in
 // another the window itself does, tried again as often as the claim is: also when another window has the
@@ -647,6 +680,10 @@ func (h *Host) attachSession() {
 			return
 		case a.Err() == nil:
 			h.attachFails = false
+			return
+		}
+		if h.work.takes() && errors.Is(a.Err(), sessionhost.ErrBusy) { // agreed to as this try ended
+			h.attachSession()
 			return
 		}
 		if !(sessionCore{core{h}, h.work}).SessionSays(a.Err()) && !h.attachFails { // once an outage

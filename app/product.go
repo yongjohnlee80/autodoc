@@ -21,7 +21,7 @@ func RunProduct(ctx context.Context, o tui.LaunchOptions, window bool, stderr io
 	ctx, stop := uiSignals(ctx)
 	defer stop()
 	o.TermOptions, o.Chart = append(terminalOptions(), o.TermOptions...), chartSVG
-	run := func() error { return afterRun(finishRun(tui.Launch(ctx, o))) }
+	run := func() error { return afterRunOf(nextOf(o.Product.Name), finishRun(tui.Launch(ctx, o))) }
 	if window {
 		run = func() error { return runGUI(ctx, o, nil, nil) }
 	}

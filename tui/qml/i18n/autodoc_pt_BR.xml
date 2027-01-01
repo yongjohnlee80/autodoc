@@ -1367,6 +1367,10 @@
         <source>Another window has the session %1. If you take it over, its agents run on and are shown here; the other window lets them go.</source>
         <translation>Outra janela tem a sessão %1. Se você a assumir, os agentes dela continuam em execução e aparecem aqui; a outra janela os solta.</translation>
     </message>
+    <message id="autodoc.crew.session_busy_text_plain">
+        <source>Another window has the session %1. If you take it over, its terminals run on and are shown here; the other window lets them go.</source>
+        <translation>Outra janela tem a sessão %1. Se você a assumir, os terminais dela continuam em execução e aparecem aqui; a outra janela os solta.</translation>
+    </message>
     <message id="autodoc.crew.session_take">
         <source>&amp;Take it over</source>
         <translation>Assumir (&amp;t)</translation>
@@ -1379,9 +1383,21 @@
         <source>Another window took the session %1 over. Its agents run on there.</source>
         <translation>Outra janela assumiu a sessão %1. Os agentes dela continuam em execução lá.</translation>
     </message>
+    <message id="autodoc.crew.session_taken_plain">
+        <source>Another window took the session %1 over. Its terminals run on there.</source>
+        <translation>Outra janela assumiu a sessão %1. Os terminais dela continuam em execução lá.</translation>
+    </message>
+    <message id="autodoc.crew.session_folder_gone">
+        <source>The folder %1, where the session was, is gone.</source>
+        <translation>A pasta %1, onde a sessão estava, não existe mais.</translation>
+    </message>
     <message id="autodoc.crew.session_gone">
         <source>The process of the session %1 has ended, and its agents with it.</source>
         <translation>O processo da sessão %1 terminou, e os agentes dela também.</translation>
+    </message>
+    <message id="autodoc.crew.session_gone_plain">
+        <source>The process of the session %1 has ended, and its terminals with it.</source>
+        <translation>O processo da sessão %1 terminou, e os terminais dela também.</translation>
     </message>
     <message id="autodoc.crew.session_quit_title">
         <source>Keep this session live?</source>
@@ -1467,9 +1483,17 @@
         <source>Its agents and terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
         <translation>Seus agentes e terminais são parados. O que gravaram em arquivos permanece, e o histórico continua nesta lista.</translation>
     </message>
+    <message id="autodoc.crew.session_end_text_plain">
+        <source>Its terminals are stopped. What they wrote to files stays, and its history stays in this list.</source>
+        <translation>Seus terminais são parados. O que gravaram em arquivos permanece, e o histórico continua nesta lista.</translation>
+    </message>
     <message id="autodoc.crew.session_end_here_text">
         <source>It is this window's: AutoDoc closes too. Its agents and terminals are stopped. What they wrote to files stays.</source>
         <translation>É a desta janela: o AutoDoc também fecha. Seus agentes e terminais são parados. O que gravaram em arquivos permanece.</translation>
+    </message>
+    <message id="autodoc.crew.session_end_here_text_plain">
+        <source>It is this window's, which closes too. Its terminals are stopped. What they wrote to files stays.</source>
+        <translation>É a desta janela, que também fecha. Seus terminais são parados. O que gravaram em arquivos permanece.</translation>
     </message>
     <message id="autodoc.crew.session_state_here">
         <source>this window</source>
@@ -1539,6 +1563,10 @@
         <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
         <translation>%1 terminou. Uma nova sessão abre o espaço de trabalho e os arquivos dela. Os agentes podem ser iniciados de novo: o que disseram antes se perdeu.</translation>
     </message>
+    <message id="autodoc.crew.session_again_text_plain">
+        <source>%1 is over. A new session opens its files.</source>
+        <translation>%1 terminou. Uma nova sessão abre os arquivos dela.</translation>
+    </message>
     <message id="autodoc.crew.session_again_start">
         <source>&amp;Start its agents</source>
         <translation>Iniciar o&amp;s agentes</translation>
@@ -1562,6 +1590,10 @@
     <message id="autodoc.crew.session_none">
         <source>This window has no session, so its agents and terminals end with it: %1</source>
         <translation>Esta janela não tem sessão, então seus agentes e terminais terminam com ela: %1</translation>
+    </message>
+    <message id="autodoc.crew.session_none_plain">
+        <source>This window has no session, so its terminals end with it: %1</source>
+        <translation>Esta janela não tem sessão, então seus terminais terminam com ela: %1</translation>
     </message>
     <message id="autodoc.crew.session_shell">
         <source>A terminal runs on in this session. Open the terminal panel to see it.</source>
