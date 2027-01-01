@@ -1,6 +1,7 @@
 package explorer
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -48,6 +49,9 @@ func TestTheOutlineFollowsThePageAndItsCursor(t *testing.T) {
 	}
 	o.Shown(feature.Page{Ref: feature.FileRef{WS: "kb", Path: "notes.txt"}, Kind: kind.Text, Text: []byte("# not a heading\n")})
 	crumbs()
+	// a file outside every workspace, whose path is the OS's own: its name, not its path
+	o.Shown(feature.Page{Ref: feature.FileRef{Path: filepath.Join(t.TempDir(), "main.go")}, Kind: kind.Registered, Text: []byte("package main\n")})
+	crumbs("main")
 	conf := "server:\n  database:\n    host: db\n"
 	o.Shown(feature.Page{Ref: feature.FileRef{WS: "kb", Path: "conf.yaml"}, Kind: kind.YAML, Text: []byte(conf), Line: 2, At: at(conf, 2, 6)})
 	crumbs("server", "database", "host")

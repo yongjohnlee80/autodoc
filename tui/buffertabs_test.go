@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,6 +128,23 @@ func TestABufferTabsMenu(t *testing.T) {
 	})
 	if got := d.read(t, "kb", "b.md"); got != "Xbbb\n" {
 		t.Errorf("Discard wrote b.md: %q", got)
+	}
+}
+
+// TestAnOutsideFilesTabIsItsName: a file outside every workspace, whose path is the OS's own, is
+// named as a workspace's file is: by its name, and by its path beside another of that name.
+func TestAnOutsideFilesTabIsItsName(t *testing.T) {
+	a, b := filepath.Join(t.TempDir(), "main.go"), filepath.Join(t.TempDir(), "main.go")
+	open := func(n int, p string) *openBuffer {
+		return &openBuffer{n: n, file: openedFile{open: true, path: p}}
+	}
+	h := &Host{buffers: []*openBuffer{open(1, a)}}
+	if got := h.bufferTabLabel(h.buffers[0], 0); got != "main.go" {
+		t.Errorf("the tab of %s reads %q, want main.go", a, got)
+	}
+	h.buffers = append(h.buffers, open(2, b))
+	if got := []string{h.bufferTabLabel(h.buffers[0], 0), h.bufferTabLabel(h.buffers[1], 0)}; got[0] != a || got[1] != b {
+		t.Errorf("the tabs of two files of one name read %q, want their paths", got)
 	}
 }
 
