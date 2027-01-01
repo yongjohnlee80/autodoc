@@ -492,7 +492,7 @@ jobs:
       - name: shellcheck
         if: runner.os == 'Linux'
         # warnings and errors: the info notes are the scripts' deliberate `a && b || c`
-        run: shellcheck -s sh -S warning scripts/install/install-autodoc.sh scripts/install/update.sh scripts/install/test/run.sh autocode/install-autocode.sh autocode/install-test/run.sh autocode/notices.sh autocode/publish.sh autocode/icon/make-icon.sh
+        run: shellcheck -s sh -S warning scripts/install/install-autodoc.sh scripts/install/update.sh scripts/install/test/run.sh autocode/install-autocode.sh autocode/install-test/run.sh autocode/notices.sh autocode/coverage.sh autocode/publish.sh autocode/icon/make-icon.sh
       - name: the installer's cells
         if: runner.os != 'Windows'
         run: sh scripts/install/test/run.sh
@@ -734,7 +734,8 @@ jobs:
       # and nothing outside the module graph. app/gui_on.go builds only with the gui tag, which the
       # coverage run (cgo-free) never sets: its build is the gui-linux and macOS jobs'. The coverage
       # run sets the server tag, so app/server_off.go is left out: its cell runs in the test job's
-      # untagged step.
+      # untagged step. autocode/ is a module of its own, whose files no profile of this one's holds: the
+      # next step has the same policy for it.
       - name: enforce coverage policy
         id: coverage_policy
         continue-on-error: true
@@ -751,10 +752,26 @@ jobs:
             --require-changed-files \
             --exclude '^app/gui_on\.go$' \
             --exclude '^app/server_off\.go$' \
+            --exclude '^autocode/' \
             --format markdown > "$RUNNER_TEMP/coverage-report.md"
           status=$?
           cat "$RUNNER_TEMP/coverage-report.md" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/coverage-report.md"
+          exit "$status"
+
+      # after the step above, pass or fail: one report has both
+      - name: enforce coverage policy (AutoCode)
+        id: autocode_policy
+        continue-on-error: true
+        run: |
+          set +e
+          autocode/coverage.sh "$RUNNER_TEMP/coverage-base" "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/autocode-report.md"
+          status=$?
+          {
+            printf '\n# AutoCode\n\n'
+            cat "$RUNNER_TEMP/autocode-report.md"
+            [ -s "$RUNNER_TEMP/autocode-report.md" ] || echo "No report: its tests or the check itself failed. Open the workflow run."
+          } | tee -a "$RUNNER_TEMP/coverage-report.md" "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
       - name: upload coverage report
@@ -767,7 +784,7 @@ jobs:
           retention-days: 7
 
       - name: preserve coverage policy result
-        if: steps.coverage_policy.outcome == 'failure'
+        if: steps.coverage_policy.outcome == 'failure' || steps.autocode_policy.outcome == 'failure'
         run: exit 1
 
   # A pull request from a fork gets a read-only token, so only this repo's own
