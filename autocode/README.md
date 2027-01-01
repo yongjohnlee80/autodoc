@@ -103,8 +103,11 @@ AutoCode writes nothing into your project, and leaves AutoDoc's files alone.
 | Your settings, keys and themes | `~/.config/autocode` | `%USERPROFILE%\.config\autocode` |
 | Its projects and sessions | `~/.local/state/autocode` | `%LOCALAPPDATA%\autocode` |
 
-**To remove it**, end its sessions, then delete these three. On Linux also
-`~/.local/share/applications/autocode.desktop`, on Windows the Start menu's AutoCode.
+**To remove it**, end its sessions (`autocode session list` names them), then delete the program. Delete the
+other two as well to lose your settings, and its list of projects and sessions; the projects themselves are
+not touched. What the installer added besides: on Linux
+`~/.local/share/applications/autocode.desktop` and
+`~/.local/share/icons/hicolor/512x512/apps/autocode.png`, on Windows AutoCode in the Start menu.
 
 AutoCode uses the AutoDoc on your `PATH`, or the one that its installer put in place. To use another, name
 it in `$AUTOCODE_AUTODOC`.
