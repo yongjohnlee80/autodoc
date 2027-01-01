@@ -237,6 +237,15 @@ func (h *Agents) StoreAgentProfile(name, command, codename, envText, kind string
 			return refuse(h.c.Trf("autodoc.text.agentprofiles.codename_taken_by", a.Name))
 		}
 	}
+	// A name is one agent's too: its tab and every list go by it. Two that share one from before keep it
+	// until one is renamed.
+	if at < 0 || !sameName(agents[at].Name, name) {
+		for i, a := range agents {
+			if i != at && sameName(a.Name, name) {
+				return refuse(h.c.Trf("autodoc.text.agentprofiles.name_taken_by", a.Name, a.Codename))
+			}
+		}
+	}
 	if h.editingAgent != "" && (at < 0 || (h.editingAgentProfile != nil && !agents[at].Same(*h.editingAgentProfile))) {
 		return refuse(h.c.Tr("autodoc.text.agentprofiles.the_agent_profile_changed_open_it_again_before_s"))
 	}

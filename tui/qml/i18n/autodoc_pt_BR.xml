@@ -3322,7 +3322,7 @@ THE PANELS
   Preferences sets another edge or the centre: the default of System › Agent profiles… (SPC G),
   each profile a name and the command that starts it (claude, codex…).
   It starts in AutoDoc's own folder for the workspace, told about the workspace in AGENTS.md and
-  CLAUDE.md there, and keeps running while hidden. Each agent has a tab, named by its codename:
+  CLAUDE.md there, and keeps running while hidden. Each agent has a tab with its name:
   + on the strip offers the profiles (a running one goes to its tab, a stopped one starts), and
   a tab's menu (≡, a right click anywhere on the strip or on an empty panel, or Enter on the
   strip) has Go to ›, Restart, Close (asked first while the agent runs), Profiles…, Resume, Theme and
@@ -3452,7 +3452,7 @@ OS PAINÉIS
   Preferências defina outra borda ou o centro: o padrão de Sistema › Perfis de agente… (SPC G),
   cada perfil um nome e o comando que o inicia (claude, codex…).
   Ele começa na pasta própria do AutoDoc para o espaço de trabalho, informado sobre ele em AGENTS.md e
-  CLAUDE.md ali, e continua rodando enquanto oculto. Cada agente tem uma aba, com o nome do seu codinome:
+  CLAUDE.md ali, e continua rodando enquanto oculto. Cada agente tem uma aba com o seu nome:
   + na faixa oferece os perfis (um em execução vai para sua aba, um parado inicia), e
   o menu de uma aba (≡, um clique direito em qualquer ponto da faixa ou num painel vazio, ou Enter na
   faixa) tem Ir para ›, Reiniciar, Fechar (pergunta antes enquanto o agente roda), Perfis…, Continuar, Tema e
@@ -6369,6 +6369,10 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
     <message id="autodoc.text.agentprofiles.codename_taken_by">
         <source>codename taken by %1</source>
         <translation>codinome já usado por %1</translation>
+    </message>
+    <message id="autodoc.text.agentprofiles.name_taken_by">
+        <source>%1 is the name of another agent (%2)</source>
+        <translation>%1 é o nome de outro agente (%2)</translation>
     </message>
     <message id="autodoc.text.agentprofiles.edit">
         <source>edit %1</source>

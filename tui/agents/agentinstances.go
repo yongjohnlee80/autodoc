@@ -267,11 +267,33 @@ func (a *Agents) agentTabsChanged() {
 	a.c.Set("App.agentTitle", a.c.Tr("autodoc.text.agentinstances.agent_2"))
 }
 
+// tabLabel is what p's tab says: its name, as the panel's title has it, and its codename behind it
+// where another profile has the same name: two that had it before a name was one agent's.
+func (a *Agents) tabLabel(p AgentProfile) string {
+	for _, other := range a.Profiles() {
+		if other.Codename != p.Codename && sameName(other.Name, p.Name) {
+			return p.Name + " (" + p.Codename + ")"
+		}
+	}
+	return p.Name
+}
+
+// TabCodename is the codename of the agent whose tab id is, "" for none: what a script names the tab
+// by, whatever the tab says.
+func (a *Agents) TabCodename(id terminal.TerminalTabID) string {
+	for _, instance := range a.instances {
+		if instance.tab == id {
+			return instance.profile.Codename
+		}
+	}
+	return ""
+}
+
 // addTab is instance's tab, whose start is runAgent's.
 func (a *Agents) addTab(panel feature.TerminalPanel, instance *AgentInstance, p AgentProfile) (terminal.TerminalTabID, error) {
 	filled, _ := fillAgentCommand(a.seams.Env(), p.Command, instance.workspace) // what can't be filled in is refused by its start
 	path, args := agentArgv(a.seams.Env(), filled)
-	return panel.Add(p.Codename, feature.TerminalConfig{Command: path, Args: args, Dir: instance.dir,
+	return panel.Add(a.tabLabel(p), feature.TerminalConfig{Command: path, Args: args, Dir: instance.dir,
 		Exited:       func(code int) { a.instanceExited(instance, code) },
 		Start:        func(c pty.Cmd) (terminal.TerminalProcess, error) { return a.runAgent(instance, c) },
 		StartingText: a.c.Tr("autodoc.text.terminal.starting")})

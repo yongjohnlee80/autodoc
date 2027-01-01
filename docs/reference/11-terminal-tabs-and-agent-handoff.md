@@ -61,7 +61,7 @@ asked once while any runs.
 
 - **Adding Tabs (`+`)**:
   - In the **Terminal Panel**, clicking `+` (or selecting **New** from the strip menu `≡`) spawns a fresh login shell in the active workspace's root directory.
-  - In the **Agent Panel**, clicking `+` opens a menu of all configured agent profiles (`addRows` in `tui/agenttabs.go`), badging currently running profiles with `▶`. Selecting a running agent switches to its tab; selecting a stopped profile spawns it in a new tab named by its `codename`.
+  - In the **Agent Panel**, clicking `+` opens a menu of all configured agent profiles (`addRows` in `tui/agenttabs.go`), badging currently running profiles with `▶`. Selecting a running agent switches to its tab; selecting a stopped profile spawns it in a new tab that says its name. A script goes by its `codename` all the same (`agent/<codename>`). A name belongs to one profile: a second profile with it isn't saved.
 - **The Strip Menu's Rows**:
   - **Go to ›** — Jump directly to any open tab by label.
   - **Restart / Close** — In the Agent Panel, **Restart** (`restartAgent`) starts a stopped agent or prompts for confirmation (`&Yes, restart it`) before terminating a running agent and respawning its updated command in a fresh tab. **Close** (`closeAgent`) stops the process and removes the tab.

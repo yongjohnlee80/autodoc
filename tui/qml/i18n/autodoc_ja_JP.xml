@@ -3321,7 +3321,7 @@ THE PANELS
   Preferences sets another edge or the centre: the default of System › Agent profiles… (SPC G),
   each profile a name and the command that starts it (claude, codex…).
   It starts in AutoDoc's own folder for the workspace, told about the workspace in AGENTS.md and
-  CLAUDE.md there, and keeps running while hidden. Each agent has a tab, named by its codename:
+  CLAUDE.md there, and keeps running while hidden. Each agent has a tab with its name:
   + on the strip offers the profiles (a running one goes to its tab, a stopped one starts), and
   a tab's menu (≡, a right click anywhere on the strip or on an empty panel, or Enter on the
   strip) has Go to ›, Restart, Close (asked first while the agent runs), Profiles…, Resume, Theme and
@@ -3449,7 +3449,7 @@ WHAT A KEY NEEDS
   設定で別の端や中央にできます: システム › エージェントプロファイル… (SPC G) の既定が使われ、
   各プロファイルは名前と起動コマンド (claude、codex…) です。
   ワークスペース用の AutoDoc 専用フォルダーで起動し、そこの AGENTS.md と CLAUDE.md でワークスペースについて
-  知らされ、非表示の間も動き続けます。各エージェントにはコードネーム付きのタブがあります:
+  知らされ、非表示の間も動き続けます。各エージェントには名前の付いたタブがあります:
   タブ列の + でプロファイルを選択 (実行中のものはそのタブへ、停止中のものは起動)。
   タブのメニュー (≡、タブ列や空のパネル上の右クリック、またはタブ列上で
   Enter) には 移動先 ›、再起動、閉じる (エージェント実行中は先に確認)、プロファイル…、再開、テーマと
@@ -6365,6 +6365,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.agentprofiles.codename_taken_by">
         <source>codename taken by %1</source>
         <translation>コードネームは %1 が使用しています</translation>
+    </message>
+    <message id="autodoc.text.agentprofiles.name_taken_by">
+        <source>%1 is the name of another agent (%2)</source>
+        <translation>%1 は別のエージェント（%2）の名前です</translation>
     </message>
     <message id="autodoc.text.agentprofiles.edit">
         <source>edit %1</source>
