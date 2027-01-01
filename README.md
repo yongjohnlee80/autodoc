@@ -44,8 +44,8 @@ it, servers, containers and building from source included, is in
 ## AutoCode, an editor built on it
 
 [**AutoCode**](autocode/README.md) opens a project folder with its files, an editor, terminals that keep
-running when you close the window, and the project's notes beside them. It is a program of its own that
-runs on AutoDoc: [how to install it](autocode/README.md#install).
+running when you close the window (on Linux and Windows), and the project's notes beside them. It is a
+program of its own that runs on AutoDoc: [how to install it](autocode/README.md#install).
 
 ## What it is for
 
