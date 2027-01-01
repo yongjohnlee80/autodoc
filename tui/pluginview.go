@@ -405,11 +405,13 @@ func (v *pluginView) HandleEvent(ev tuicore.Event) bool {
 		return false
 	}
 	if f, ok := ev.(tuicore.FocusEvent); ok {
-		if f.Terminal && !f.Gained {
-			v.releaseKeys() // the whole window lost the keyboard: what is let go now is never told
-		}
-		if !f.Terminal && !r.e.m.Modal() && f.Gained != r.focused && !r.closing {
-			r.focused = f.Gained
+		if f.Terminal {
+			v.keys.away = !f.Gained
+			if !f.Gained {
+				v.releaseKeys() // what is let go now is never told
+			}
+		} else if !r.e.m.Modal() && f.Gained != r.focused && !r.closing {
+			r.focused, v.keys.away = f.Gained, false
 			v.syncKeys()
 			r.send(plugin.MethodFocus, plugin.FocusParams(f.Gained))
 		}

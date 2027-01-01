@@ -21,11 +21,15 @@ import (
 //     pointer is by then, also when the card stops being sent them first;
 //   - a paste chord with the clipboard's text, in its place among the keys.
 //
+// And it keeps the clipboard for the user: the plugin writes it only while the user is at the card
+// (mayWriteClipboard).
+//
 // Everything here is the loop's.
 
 // cardKeys is what such a card holds: its view's (pluginView.keys).
 type cardKeys struct {
 	taking bool // the card is sent every key now (syncKeys)
+	away   bool // the whole window, or terminal, lost the keyboard while the card had it
 	// down are the keys whose press the plugin was sent, by golib's code; at are its pointer's buttons, each
 	// with where the pointer was last. Both are released when the card stops taking
 	down map[rune]plugin.Key
@@ -56,6 +60,13 @@ func (r *pluginRun) pixels() bool { return r != nil && r.surface != nil && !r.ce
 func (v *pluginView) takesKeys() bool {
 	r := v.run
 	return r.pixels() && r.e.m.Surface.AllKeys() && r.focused && !r.hidden && !r.closing && v.surfaceMode()
+}
+
+// mayWriteClipboard is whether the plugin may write the clipboard now. For a card with every key the text comes
+// from the other machine, which could put a command there just before the user pastes into a terminal here: it may
+// only while the user is at the picture.
+func (v *pluginView) mayWriteClipboard() bool {
+	return !v.run.e.m.Surface.AllKeys() || v.takesKeys() && !v.keys.away
 }
 
 // syncKeys makes the keyboard what takesKeys says: at each event, and after each change of what it reads. In a

@@ -824,6 +824,9 @@ It holds while the card shows its pixels and has the keys. Its cells get a card'
   follows. What is typed after it comes after it. A clipboard that fails to answer within a second
   drops the chord, and the user is told. Where a terminal's clipboard can't be read, the chord is a
   key like any other. A terminal's own paste and dropped text have no `key`.
+- **The clipboard is written only while the user is there.** `host.clipboard.write` is carried out while
+  the card has the keys, shows its pixels, and is in the window with the keyboard. At any other time
+  it is dropped, and the plugin isn't told.
 - **No input method,** so `text_input` is refused beside it.
 
 **Cells in turn.** `host.surface.shown {shown: false}` shows the card's cells (`host.frame`), and

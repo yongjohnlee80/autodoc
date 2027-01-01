@@ -429,7 +429,7 @@ func (r *pluginRun) onNote(method string, params []any) {
 	case plugin.MethodClipboardWrite:
 		if text, err := plugin.ReadClipboardWrite(params); err == nil && r.surface != nil {
 			r.pl.c.Post(func() {
-				if v := r.view; v != nil && v.Context() != nil {
+				if v := r.view; v != nil && v.Context() != nil && v.mayWriteClipboard() {
 					v.Context().CopyToClipboard(text)
 				}
 			})

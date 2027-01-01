@@ -534,6 +534,11 @@ its plugin may show the card's cells in place of its pixels.
   other side's clipboard before the chord arrives there, and only the host can read this one. Keys
   wait behind it, at most a second. A failed read drops the chord: pressed without its text it would
   paste whatever was copied over there before.
+- **It writes the clipboard only while the user is at it.** What such a card writes comes from another
+  machine, which decides when it does: just before the user pastes into a terminal here it could put a
+  command there. So the host drops a write unless the card has the keys, shows its pixels, and its
+  window is the one with the keyboard. A lost window is the host's matter alone: it changes nothing
+  for the plugin, whose connection goes on, and no session keeps anything of it.
 - **No input method.** Raw keys and composed text exclude each other in the window. Another machine
   has an input method of its own.
 - **The install question says so,** as for the feed: the card takes every key, and the clipboard as

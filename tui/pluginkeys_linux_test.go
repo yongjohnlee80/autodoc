@@ -125,6 +125,35 @@ func TestAWindowThatLosesTheKeyboardReleasesACardsKeys(t *testing.T) {
 	wantKeys(t, logs, "x press", "x release", "y press", "y release")
 }
 
+// The other machine's text reaches the clipboard only while the user is at the picture: not before the card has
+// the keys, nor while another window has the keyboard.
+func TestACardWithEveryKeyWritesTheClipboardOnlyWhileTheUserIsThere(t *testing.T) {
+	t.Parallel()
+	r, _, logs, _ := keyedCard(t, &fakeRawKeys{})
+	wrote, was := 0, string(r.s.Backend.Clipboard())
+	if was != "" { // it wrote with its first surface, before it had the keys
+		t.Fatalf("a card without the keys wrote the clipboard: %q", was)
+	}
+	write := func(when string, want bool) {
+		t.Helper()
+		wrote++
+		r.keys(t, down('w', 0), up('w', 0))
+		waitSaidN(t, logs, "card", "wrote", wrote)
+		r.keys(t, down(tuicore.KeyLeftShift, 0), up(tuicore.KeyLeftShift, 0)) // the write was asked before these are said
+		waitSaidN(t, logs, "card", "k Shift release", wrote)
+		now := onLoop(r, func() string { return string(r.s.Backend.Clipboard()) })
+		if (now != was) != want {
+			t.Errorf("%s: the clipboard was written: %v; want %v", when, now != was, want)
+		}
+		was = now
+	}
+	write("at the picture", true)
+	r.keys(t, tuicore.FocusEvent{Terminal: true})
+	write("another window in front", false)
+	r.keys(t, tuicore.FocusEvent{Terminal: true, Gained: true})
+	write("back again", true)
+}
+
 // A drag keeps the pointer: its motion and its release reach the card from off it.
 func TestACardWithEveryKeyKeepsThePointerWhileAButtonIsDown(t *testing.T) {
 	t.Parallel()

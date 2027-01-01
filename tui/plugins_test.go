@@ -462,7 +462,8 @@ func (e *echo) say(line string) {
 }
 
 // keyed is echo at protocol 13 (mode "allkeys"): it says each key with its kind, each pointer event with where
-// it was, and a paste with the chord that asked for it. A press of f shows its cells, and one of p its pixels.
+// it was, and a paste with the chord that asked for it. A press of f shows its cells, one of p its pixels, and one of w writes
+// the clipboard.
 type keyed struct{ *echo }
 
 func (k keyed) Key(e plugin.Key) {
@@ -476,6 +477,10 @@ func (k keyed) Key(e plugin.Key) {
 		}
 	}
 	k.say(strings.TrimSpace(fmt.Sprintf("k %s%s %s", mods, e.Key, e.Kind)))
+	if e.Kind != "release" && e.Key == "w" {
+		_ = k.peer.WriteClipboard(fmt.Sprint("written ", len(k.lines)))
+		k.say("wrote")
+	}
 	if e.Kind != "release" && (e.Key == "f" || e.Key == "p") {
 		if err := k.peer.SurfaceShown(e.Key == "p"); err != nil {
 			k.say("shown: " + err.Error())
