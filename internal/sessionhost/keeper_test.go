@@ -294,16 +294,13 @@ func TestASessionClaimsAScopeThatIsFree(t *testing.T) {
 	proc, _ := crew.ProcRef(os.Getpid())
 	listed := []string{"autodoc:old", "autodoc:new"}
 	begin := func() (*stage, *Window, func() string) {
-		s := newStage(t, Options{Daemon: d, Proc: proc, Scopes: func() []string { return listed }, Claimed: func(scope string) {
+		s := newStage(t, Options{Daemon: d, Proc: proc, Scopes: func() (out []string) { d.set(func() { out = slices.Clone(listed) }); return }, Claimed: func(scope string) {
 			d.set(func() {
 				if !slices.Contains(listed, scope) {
 					listed = append(listed, scope)
 				}
 			})
-		}})
-		s.h.crew.mu.Lock()
-		s.h.crew.again = time.Millisecond
-		s.h.crew.mu.Unlock()
+		}}, func(h *Host) { h.crew.again = time.Millisecond })
 		w := s.window(false, nil)
 		s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
 		return s, w, func() string { return w.Crew().Scope }
