@@ -56,9 +56,13 @@ type workSession struct {
 	asked      bool                  // and was asked, on the loop
 	ran        string                // the session in which this window last started a program, running still or not
 	shellsSaid *sessionhost.Window   // the attachment whose shells with no tab the user was told of. The loop's
+	handed     map[string]bool       // the editor tokens that the session's process was given (handOver)
 	// ended is told that the session's window is over though this one didn't leave: another took it, or
 	// its process is gone. Set before the program runs; called off the loop.
 	ended func(error)
+	// edit answers the agents' calls of the page while this window has the session (Host.sessionEdit); nil
+	// takes none. Set before the program runs; called off the loop.
+	edit sessionhost.EditFunc
 	// joined is told of each attach, however the crew is. Set before the program runs; called off the loop.
 	joined func()
 }
@@ -218,8 +222,12 @@ func (s *workSession) takes() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.
 const leaving = 2 * time.Second
 
 func (s *workSession) connect(ctx context.Context, id string, take bool) (*sessionhost.Window, error) {
+	var more []sessionhost.WindowOption
+	if s.edit != nil {
+		more = append(more, sessionhost.Answers(s.edit))
+	}
 	for end := time.Now().Add(leaving); ; {
-		w, err := sessionhost.Connect(ctx, s.stateDir, id, cmp.Or(s.product, agents.HostProduct), take, nil)
+		w, err := sessionhost.Connect(ctx, s.stateDir, id, cmp.Or(s.product, agents.HostProduct), take, nil, more...)
 		if !errors.Is(err, sessionhost.ErrBusy) || time.Now().After(end) {
 			return w, err
 		}
@@ -308,17 +316,47 @@ func (s *workSession) call(ctx context.Context, verb string, params []any) (v an
 func (s *workSession) run(c pty.Cmd, p agents.HostedAgent, server agentserver.Plan) (terminal.TerminalProcess, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), crewWait)
 	defer cancel()
-	if _, err := s.attached(ctx); err != nil {
+	w, err := s.attached(ctx)
+	if err != nil {
 		return nil, err
+	}
+	editor := ""
+	if at := w.EditorAddr(); at != "" { // the session's, which outlives this window's own
+		c.Env, editor = sessionhost.InEditor(c.Env, at)
+		s.handOver(editor)
 	}
 	if r := s.untabbed(p.Codename); len(r) > 0 { // attached only now, it runs there already: never a second one
 		return r[0].Show()
+	}
+	if err := p.WriteEditorCredential(c.Env); err != nil {
+		return nil, err
 	}
 	about, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
-	return s.open(c, sessionhost.Plan{Label: p.Codename, Crew: p.Session.ID, About: string(about), Server: server})
+	return s.open(c, sessionhost.Plan{Label: p.Codename, Crew: p.Session.ID, About: string(about), Server: server, Editor: editor})
+}
+
+// handOver has token known at the session's address alone, also once its agent has ended and after the
+// session's process has: this window's own socket takes it no more (Host.agentOf).
+func (s *workSession) handOver(token string) {
+	if token == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.handed == nil {
+		s.handed = map[string]bool{}
+	}
+	s.handed[token] = true
+}
+
+// handedOver is whether token is one that the session's process was given.
+func (s *workSession) handedOver(token string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.handed[token]
 }
 
 // open starts c in the session, as plan says it is.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/yongjohnlee80/golib/server/rpc/msgpackrpc"
 
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
@@ -60,6 +62,9 @@ func TestAgentsReachThePageThroughTheEditorSocket(t *testing.T) {
 	cenv := onLoop(r, func() []string {
 		return r.h.agents.AgentEnv(feature.Workspace{Name: "kb"}, codexDir, agents.AgentProfile{Codename: "cx", Command: "codex"})
 	})
+	if err := (agents.HostedAgent{Dir: codexDir}).WriteEditorCredential(cenv); err != nil { // as its start goes ahead
+		t.Fatal(err)
+	}
 	file := ""
 	for _, kv := range cenv {
 		if v, ok := strings.CutPrefix(kv, agents.EnvEditorCredentialFile+"="); ok {
@@ -150,14 +155,14 @@ func TestAgentsReachThePageThroughTheEditorSocket(t *testing.T) {
 	onLoop(r, func() bool { r.h.prefs.luaGrants["agent:zen"]["editor.write"] = true; return true })
 
 	// a request that stopped waiting before the loop reached it does nothing when the loop does
-	r.h.editorSock.wait.Store(int64(200 * time.Millisecond))
+	r.h.editorWait.Store(int64(200 * time.Millisecond))
 	release := make(chan struct{})
 	r.h.p.Post(func() { <-release })
 	if _, err := cli.Call(ctx, "editor.insert", token, 1, 1, "LATE"); err == nil {
 		t.Fatal("an edit the loop did not reach in time answered")
 	}
 	close(release)
-	r.h.editorSock.wait.Store(int64(editorRequestWait))
+	r.h.editorWait.Store(0)
 	if text := r.editorText(); strings.Contains(text, "LATE") {
 		t.Fatalf("the expired edit ran: %q", text)
 	}
@@ -396,5 +401,17 @@ func TestAStartSweepsTheEditorSocketsNoProcessServes(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
 			t.Errorf("%s: %v; want it left", name, err)
 		}
+	}
+}
+
+// TestASessionPassesOnEveryVerbOfThePage: one that its process doesn't know is refused there.
+func TestASessionPassesOnEveryVerbOfThePage(t *testing.T) {
+	var own []string
+	for verb := range (&Host{}).editorVerbs() {
+		own = append(own, verb)
+	}
+	slices.Sort(own)
+	if passed := slices.Sorted(slices.Values(sessionhost.EditorVerbs)); !slices.Equal(own, passed) {
+		t.Errorf("the page has %v, and a session passes on %v", own, passed)
 	}
 }

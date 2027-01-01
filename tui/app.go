@@ -415,6 +415,7 @@ type Host struct {
 	pluginPackages map[string]string
 	// editorSock is the socket the agents reach the page through (editorsocket.go); nil without
 	editorSock     *editorSocket
+	editorWait     atomic.Int64 // how long an agent's call waits for the loop, in nanoseconds; 0 is editorRequestWait, a test shortens it
 	luaMode        string
 	recoveryQueue  []recovered
 	pendingRestore *recovered
@@ -652,6 +653,7 @@ func newHost(session *Session, opt Options) *Host {
 	if h.work = opt.work; h.work != nil { // the agents live in a session's own process (worksession.go)
 		h.seams.agentHosted, h.terminals.work = h.work.run, h.work
 		h.work.ended = func(err error) { core{h}.Post(func() { h.endedSession(err) }) }
+		h.work.edit = h.sessionEdit
 		h.agents.GoOn = sessionCore{core{h}, h.work}.SessionGoesOn
 		h.work.joined = func() { core{h}.Post(h.joinedSession) }
 		h.agents.Untabbed = func(codename string) (agents.RunningAgent, bool) {
