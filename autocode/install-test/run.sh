@@ -129,6 +129,22 @@ EOF
 out=$(inst); st=$?
 [ "$(says)" = "autocode v0.10.0" ] && ok "a release's fields in any order" || bad "a release's fields in any order" "status $st; $out"
 
+# lines that end anywhere; and a list that isn't whole, or isn't one, is no list
+fresh lines
+printf '[\n{"tag_name"\n:\n"autocode/v0.10.0","draft":\r\n\tfalse,"prerelease"\n: false\n}\n,{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}]' >"$R/releases.json"
+out=$(inst); st=$?
+[ "$(says)" = "autocode v0.10.0" ] && ok "a list whose lines end anywhere" || bad "a list whose lines end anywhere" "status $st; $out"
+n=0
+for cut in '[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}, {"tag_name": "autocode/v0.10' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false},' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}' \
+	'{"message": "Not Found"}' '<html>[]</html>' ''; do
+	printf '%s' "$cut" >"$R/releases.json"
+	out=$(inst); st=$?
+	case "$st $out" in "4 "*"couldn't read the list"*) n=$((n + 1)) ;; *) echo "$cut: status $st; $out" ;; esac
+done
+[ $n -eq 6 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "a list cut short, or none: exit 4, not an older version" || bad "a list cut short, or none: exit 4, not an older version" "$n of 6 refused, it says $(says)"
+
 fresh pages
 hundred=$(i=0; while [ $i -lt 99 ]; do printf 'v0.0.%s ' $i; i=$((i + 1)); done)
 # shellcheck disable=SC2086 # a word each

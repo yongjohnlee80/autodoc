@@ -63,13 +63,14 @@ fetch() { curl -fsSL --retry 2 -o "$2" "$1"; }
 
 # versions FILE prints the X.Y.Z of each autocode/v* release in FILE, a list as GitHub's API gives it, but
 # for a draft, one marked a prerelease, and one whose version has a suffix (v1.0.0-rc.1): those are for who
-# names them. Its last line is "of N", the number of releases in the list.
+# names them. Its last line is "of N", the number of releases in the list. It fails on what is no list, or
+# not the whole of one.
 #
-# It reads the JSON by its quotes: with the escaped ones gone, every second piece of a line is a string, and
-# what is between them has the braces. A release is an object in the outer array (depth 2), and is judged
+# It reads the JSON as one line, where a line ends says nothing, and by its quotes: with the escaped ones
+# gone, every second piece is a string, and what is between them has the braces. A release is an object in the outer array (depth 2), and is judged
 # when it ends, in whatever order its fields are.
 versions() {
-	awk '
+	tr '\t\r\n' '   ' <"$1" | awk '
 		{
 			gsub(/\\\\/, ""); gsub(/\\"/, "")
 			n = split($0, piece, "\"")
@@ -79,8 +80,9 @@ versions() {
 					continue
 				}
 				s = piece[i]
-				if (depth == 2 && s ~ /^[ \t]*:/) {
-					sub(/^[ \t]*:[ \t]*/, "", s)
+				if (i == 1) list = (s ~ /^ *\[/)
+				if (depth == 2 && s ~ /^ *:/) {
+					sub(/^ *: */, "", s)
 					if (match(s, /^[a-z]+/)) field[key] = substr(s, 1, RLENGTH)
 					value = (s == "")
 				}
@@ -99,7 +101,7 @@ versions() {
 				}
 			}
 		}
-		END { print "of " (count + 0) }' "$1"
+		END { if (!list || depth != 0) exit 1; print "of " (count + 0) }'
 }
 
 # newest prints AutoCode's newest version, the highest in the whole list of releases, "" for none. The list
