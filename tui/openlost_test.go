@@ -174,7 +174,7 @@ func TestANewFileLostToAWorkspaceSwitchSaysSo(t *testing.T) {
 	t.Cleanup(c.free)
 	r.ready(t)
 	c.armed.Store(true)
-	r.h.p.Post(func() { r.h.createEmpty("n.md") })
+	r.h.p.Post(func() { r.h.createEmpty(r.h.ws, "n.md") })
 	c.waitHeld(t)
 	onLoop(r, func() bool { r.h.enter("kb2"); return true })
 	c.free()

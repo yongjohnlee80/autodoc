@@ -191,15 +191,11 @@ func TestAProjectOnScreen(t *testing.T) {
 	s.firstRun()
 	s.shows("myproj/", "sub/", "bee.txt")
 	s.end()
-	s = onScreen(t, "")                                            // the project last opened
-	s.shows("AutoCode dev", string(filepath.Separator)+"autocode") // About, as AutoDoc opens it at a start
-	if strings.Contains(s.String(), "(log:") {
-		t.Errorf("About names a log there is none of:\n%s", s.String())
-	}
-	s.keys(tuicore.KeyEvent{Code: 'q', Text: "q"})
+	s = onScreen(t, "") // the project last opened
 	s.shows("myproj/", "sub/", "bee.txt")
 	s.lacks("inner.txt")
-	s.lacks("AutoCode dev")
+	s.lacks("AutoCode dev") // About, which would cover the project
+	s.lacks("Manage workspaces")
 	s.keys(tuicore.KeyEvent{Code: 'h', Mods: tuicore.ModCtrl}, tuicore.KeyEvent{Code: tuicore.KeyDown}, tuicore.KeyEvent{Code: tuicore.KeyEnter})
 	s.shows("inner.txt")
 	if strings.Contains(s.String(), ".git") {
@@ -270,9 +266,6 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	}
 	next := tui.RelaunchIn{Session: ids[0], Folder: root}
 	s = onScreenIn(t, other, next)
-	s.shows("AutoCode dev") // About, over the window
-	s.types("q")
-	s.lacks("AutoCode dev")
 	s.shows("greeter/", "bee.txt", "terminal runs on in this session")
 	s.types(" `")
 	s.shows("up-42")
@@ -309,25 +302,16 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	// with no folder named and the last project gone, the question comes before the start page
-	if out, err := exec.Command(os.Getenv(EnvAutodoc), "--call", "preference.set", `["tui.about.atstart","false"]`).CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
 	s = onScreen(t, "")
 	s.shows("Open a session", "the greeter")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
 	s.lacks("Open a session")
 	s.shows("open a project")
 	s.end()
-	if out, err := exec.Command(os.Getenv(EnvAutodoc), "--call", "preference.set", `["tui.about.atstart","true"]`).CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
 	s = onScreenIn(t, other, next)
 	s.shows("OPENED BEFORE", "The folder ", "greeter, where the session was, is gone.")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
 	s.lacks("OPENED BEFORE")
-	s.shows("AutoCode dev") // About was under the page
-	s.types("q")
-	s.lacks("AutoCode dev")
 	s.types(" `")
 	s.shows("up-42")
 	s.end()
