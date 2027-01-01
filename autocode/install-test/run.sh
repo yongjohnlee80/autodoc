@@ -292,6 +292,8 @@ case $before in *"contents: write"* | *"gh release"* | *GH_TOKEN*) held=0 ;; *"c
 printf '%s\n' "$publish" | sed -n 2p | grep -qxF "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/autocode/v')" || held=0
 [ "$(printf '%s\n' "$publish" | grep -c '^  [a-z]')" -eq 1 ] || held=0 # and no job after it
 printf '%s\n' "$before" | grep -qF '"push refs/tags/autocode/v"*) VERSION="${GITHUB_REF_NAME#autocode/}" ;;' || held=0 # nor has one the tag's version
+printf '%s\n' "$publish" | grep -A2 '^    concurrency:' | tr -d '\n' | grep -qF 'group: publish-${{ github.ref }}      cancel-in-progress: false' &&
+	ok "one publish at a time for a tag" || bad "one publish at a time for a tag" "$publish"
 [ $held -eq 1 ] && ok "no tag, no publish" || bad "no tag, no publish" "release-autocode.yml could publish without one"
 
 # publish.sh, on a gh that keeps a release in a folder (its state in draft, latest and pre), and fails at the
@@ -310,7 +312,8 @@ case $what in "release "*) tag=$3; shift 3 ;; esac
 r="$STORE/release"
 case $what in
 "release view")
-	[ -d "$r" ] || exit 1
+	[ -z "${VIEW_FAILS:-}" ] || { echo "error connecting to api.github.com" >&2; exit 1; }
+	[ -d "$r" ] || { echo "release not found" >&2; exit 1; }
 	case $* in *isDraft*) cat "$r/draft" ;; *) ls "$r/files" ;; esac
 	;;
 "release create")
@@ -327,7 +330,6 @@ case $what in
 		[ "$f" != "${UPLOAD_FAILS:-}" ] || exit 1
 		[ "${UPLOAD_DROPS:-}" != "$f" ] || continue
 		[ $over -eq 1 ] || [ ! -e "$r/files/$f" ] || exit 1
-		[ "$(cat "$r/draft")" = true ] || [ ! -e "$r/files/$f" ] || echo "$f" >>"$STORE/taken"
 		cp "$f" "$r/files/$f"
 	done
 	;;
@@ -363,8 +365,16 @@ store public
 mkdir -p "$STORE/release/files" && echo false >"$STORE/release/draft"
 echo "in use" >"$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz"
 out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
-[ $st -eq 0 ] && [ ! -e "$STORE/taken" ] && [ "$(cat "$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz")" = "in use" ] && [ "$(ls "$STORE/release/files")" = "$all" ] &&
-	ok "a public release keeps its files, and gets what is missing" || bad "a public release keeps its files, and gets what is missing" "status $st; taken: $(cat "$STORE/taken" 2>/dev/null); $out"
+[ $st -ne 0 ] && [ "$(ls "$STORE/release/files")" = autocode-v0.3.0-linux-amd64.tar.gz ] && ! grep -q '^release \(create\|upload\|edit\)' "$STORE/log" &&
+	ok "a public release that lacks a file: an error, and nothing is added" || bad "a public release that lacks a file: an error, and nothing is added" "status $st; $out"
+for f in $all; do echo "in use" >"$STORE/release/files/$f"; done
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -eq 0 ] && [ "$(sort -u "$STORE"/release/files/*)" = "in use" ] && ! grep -q '^release \(create\|upload\|edit\)' "$STORE/log" &&
+	ok "a public release that is whole: nothing is changed" || bad "a public release that is whole: nothing is changed" "status $st; $out"
+
+store unseen
+out=$(VIEW_FAILS=1 publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && [ ! -d "$STORE/release" ] && ! grep -q '^release create' "$STORE/log" && ok "GitHub out of reach: no second draft is made" || bad "GitHub out of reach: no second draft is made" "status $st; $out"
 
 store candidate
 out=$(publish_sh autocode/v0.3.0-rc.1 "$P/dist"); st=$?

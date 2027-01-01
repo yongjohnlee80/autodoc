@@ -115,8 +115,8 @@ again, an installer updates.
 - **The release can be rehearsed.** Run by hand, its workflow builds every archive under a version that says
   what it is, and keeps them with the run. Only a pushed `autocode/v*` tag publishes.
 - **A release is public only when it is whole.** It is a draft while its files are uploaded, which the
-  installers skip. Published once, it keeps every file it has: a second run adds what is missing, and takes
-  nothing away.
+  installers skip. Published once, no run changes it: a file of a later build wouldn't match the checksum
+  of an earlier one. One that lacks a file is an error, for a person to look at.
 
 In the code: `autocode/install-autocode.sh`, `autocode/install-autocode.ps1`, `autocode/install-test`,
 `autocode/notices.sh`, `autocode/publish.sh`, `autocode/icon`, `.github/workflows/release-autocode.yml`
