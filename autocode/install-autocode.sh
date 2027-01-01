@@ -149,6 +149,14 @@ verified() {
 	fi
 }
 
+# unpacked downloads the version's archive, checked, and unpacks it into $tmp/unpack.
+unpacked() {
+	name="autocode-$version-$os-$arch"
+	verified "$name.tar.gz" || die 4 "$name.tar.gz didn't download, or didn't match its checksum: nothing was installed"
+	mkdir -p "$tmp/unpack"
+	tar -xzf "$tmp/$name.tar.gz" -C "$tmp/unpack" || die 4 "couldn't unpack $name.tar.gz: nothing was installed"
+}
+
 # version_of BIN prints the vX.Y.Z that BIN's --version names, "" when it names none.
 version_of() {
 	"$1" --version 2>/dev/null | sed -n 's/.*\(v[0-9][0-9]*\.[0-9][0-9.]*[^[:space:]]*\).*/\1/p' | head -n 1 || true
@@ -160,7 +168,7 @@ older() {
 }
 
 # desktop_entry adds ~/.local/share/applications/autocode.desktop. One that runs this binary is kept as it
-# is; one that runs another is replaced only when the user says so. Its TryExec, where it has one, has the
+# is; one that runs another is replaced only when the user says so, or when that program is gone. Its TryExec, where it has one, has the
 # desktop leave it out of the menu once the program is gone.
 desktop_entry() {
 	apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
@@ -168,13 +176,19 @@ desktop_entry() {
 	if [ -f "$entry" ]; then
 		exec_line=$(sed -n 's/^Exec=//p' "$entry" | head -n 1)
 		[ "$exec_line" != "\"$bin\"" ] || return 0
-		say "A launcher exists already, $entry, running: $exec_line"
-		ask "Replace it with one that runs $bin?" || {
-			say "Kept it as it is."
-			return 0
-		}
+		case $exec_line in \"*) old=${exec_line#\"} old=${old%%\"*} ;; *) old=${exec_line%% *} ;; esac
+		case $old in /*) [ -e "$old" ] || old=gone ;; esac
+		if [ "$old" != gone ]; then
+			say "A launcher exists already, $entry, running: $exec_line"
+			ask "Replace it with one that runs $bin?" || {
+				say "Kept it as it is."
+				return 0
+			}
+		fi
 	fi
 	icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
+	# the version may have been there already, with nothing downloaded; a launcher can do without its icon
+	[ -f "$icons/autocode.png" ] || [ -d "$tmp/unpack" ] || (unpacked) 2>/dev/null || true
 	if [ -f "$tmp/unpack/autocode.png" ]; then
 		mkdir -p "$icons"
 		cp "$tmp/unpack/autocode.png" "$icons/autocode.png"
@@ -321,10 +335,7 @@ installed=""
 if [ "$installed" = "$version" ]; then
 	say "AutoCode $version is installed already ($bin)."
 else
-	name="autocode-$version-$os-$arch"
-	verified "$name.tar.gz" || die 4 "$name.tar.gz didn't download, or didn't match its checksum: nothing was installed"
-	mkdir -p "$tmp/unpack"
-	tar -xzf "$tmp/$name.tar.gz" -C "$tmp/unpack" || die 4 "couldn't unpack $name.tar.gz: nothing was installed"
+	unpacked
 	new="$tmp/unpack/$name"
 	[ -f "$new" ] || die 4 "$name.tar.gz holds no $name: nothing was installed"
 	chmod 0755 "$new"

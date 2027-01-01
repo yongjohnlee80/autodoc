@@ -239,10 +239,20 @@ psleast=$(sed -n 's/^\$AutodocLeast = "\(v[0-9.]*\)".*/\1/p' "$here/../install-a
 if [ "$os" = linux ]; then
 	fresh other-launcher
 	mkdir -p "$(dirname "$ENTRY")"
-	printf '[Desktop Entry]\nExec=/opt/other/autocode\n' >"$ENTRY"
+	fake "$H/other one/autocode" autocode v0.1.0
+	printf '[Desktop Entry]\nExec="%s" --tui\n' "$H/other one/autocode" >"$ENTRY"
 	b=$(cksum "$ENTRY")
 	out=$(inst); st=$?
 	[ $st -eq 0 ] && [ "$(cksum "$ENTRY")" = "$b" ] && ok "a launcher that runs another autocode is kept" || bad "a launcher that runs another autocode is kept" "status $st; $out"
+	# that one goes; the version is there already, so nothing but the launcher's icon is downloaded
+	rm -r "$H/other one"
+	ICON="$H/.local/share/icons/hicolor/512x512/apps/autocode.png"
+	out=$(inst); st=$?
+	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && grep -qx "Icon=autocode" "$ENTRY" && [ -f "$ICON" ] && ok "a launcher whose program is gone is replaced, with its icon" || bad "a launcher whose program is gone is replaced, with its icon" "status $st; $out; $(cat "$ENTRY")"
+	rm "$ENTRY" "$ICON" && mv "$R/download" "$R/away"
+	out=$(inst --version "$(says | cut -d' ' -f2)"); st=$?
+	mv "$R/away" "$R/download"
+	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ok "an icon out of reach: a launcher without it" || bad "an icon out of reach: a launcher without it" "status $st; $out"
 fi
 fresh no-launcher
 if [ "$os" = linux ]; then # a menu takes a space in TryExec for the program's end, so a path like this home's has none

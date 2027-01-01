@@ -222,6 +222,9 @@ try {
 	$s = $wsh.CreateShortcut($lnk); $s.TargetPath = $other; $s.Save()
 	$code = Inst
 	Cell "a shortcut that runs another program is kept" ($code -eq 0 -and $wsh.CreateShortcut($lnk).TargetPath -eq $other) "exit ${code}: $out"
+	$s = $wsh.CreateShortcut($lnk); $s.TargetPath = (Join-Path $H "gone.exe"); $s.Save()
+	$code = Inst
+	Cell "a shortcut whose program is gone is replaced" ($code -eq 0 -and $wsh.CreateShortcut($lnk).TargetPath -eq $bin) "exit ${code}: $out"
 	Home "prefix"
 	$own = Join-Path $H ("Auto Code-" + [char]0x00E9)
 	$code = Inst @("-NoLauncher", "-Prefix", $own)
