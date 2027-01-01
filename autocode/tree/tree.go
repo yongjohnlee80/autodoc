@@ -71,7 +71,7 @@ func (t *Tree) Catalog() []feature.Entry {
 }
 
 func (*Tree) Panels() []feature.PanelSpec {
-	return []feature.PanelSpec{{ID: panelID, View: viewID, Keyboard: true}}
+	return []feature.PanelSpec{{ID: panelID, View: viewID, Icon: "▤", Keyboard: true}}
 }
 
 func (t *Tree) toggle() { t.c.TogglePanel(panelID) }
