@@ -574,7 +574,7 @@ func TestAProductWithoutAnAutodocSaysSo(t *testing.T) {
 	g := newProductRig(t, "v9")
 	g.p.Needs = "v9"
 	bin := g.p.Autodoc
-	g.p.Autodoc = filepath.Join(t.TempDir(), "autodoc")
+	g.p.Autodoc = filepath.Join(t.TempDir(), filepath.Base(bin)) // with the .exe that Windows runs it by
 	r := g.run(t)
 	said, offered := r.refused(t)
 	if offered || !strings.Contains(said, "none was found on this computer. Install AutoDoc v9 or newer") {
