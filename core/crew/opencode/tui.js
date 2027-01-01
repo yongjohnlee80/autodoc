@@ -10,7 +10,11 @@
 // A fresh opencode, one not started to resume a session, has no session until its first message, so
 // the plugin makes one, on the model and agent the TUI was started with, shows it and registers it:
 // the agent is reachable before anyone types. One started on a session (--continue, --session) has
-// that one registered at load. After that, the session the agent last chatted in is the one woken.
+// that one registered at load.
+// A wake goes to the session on the screen when it is the agent's own, so the screen stays where the
+// user has it; else to the one the agent last chatted in, the one registered. Which are its own is
+// said by a mark the plugin puts in a session's metadata when it registers one (MARK): agents in one
+// folder see each other's sessions in OpenCode's list, and a wake must not start a turn in another's.
 import { Plugin } from "@opencode/plugin/tui";
 import { cliAgent, cliModel, resumed, startCrew } from "./crew.js";
 
@@ -22,6 +26,38 @@ const ROUTE_AT = [0, 100, 250, 500, 1000, 2000];
 // its plugins load. Past them, the model its command line names is used, else the server's default.
 const MODEL_AT = [0, 100, 250, 500, 1000, 1500];
 
+// MARK is the key of AutoDoc's mark in a session's metadata: { agent, session }, the crew agent that
+// first registered it and the session's own id. A fork takes its source's metadata along, so a mark
+// that names another session is none.
+const MARK = "autodoc.crew";
+const marked = (info) => {
+  const m = info?.metadata?.[MARK];
+  return m?.agent && m.session === info.id ? m.agent : null;
+};
+
+// whoami is the crew agent this process runs as, the same over its restarts, as `autodoc crew whoami`
+// says it; null when it says none within ms.
+const whoami = async (ms) => {
+  let p;
+  try {
+    p = Bun.spawn(["autodoc", "crew", "whoami"], { env: process.env, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+  } catch {
+    return null;
+  }
+  const timer = setTimeout(() => p.kill(), ms);
+  try {
+    const { store, profile } = JSON.parse(await new Response(p.stdout).text());
+    return store && profile ? `${store}/${profile}` : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+// WHOAMI_MS bounds one run of it.
+const WHOAMI_MS = 5000;
+
 // tui starts the waker in OpenCode 2's TUI, whose plugin context is context, and answers what stops
 // it; undefined where it does nothing (crew.js: outside a crew session, or under the session's own
 // opencode).
@@ -30,14 +66,18 @@ export const tui = (context, options = {}) => {
   const routeAt = options.routeAt ?? ROUTE_AT;
   const modelAt = options.modelAt ?? MODEL_AT;
   const client = context.client;
-  // shown is the session the TUI shows, or null on any other screen.
-  const shown = () => {
+  // route is the screen the TUI is on, under any dialog; null when it doesn't say.
+  const route = () => {
     try {
-      const r = context.ui.router.current();
-      return r?.type === "session" && r.sessionID ? r.sessionID : null;
+      return context.ui.router.current() ?? null;
     } catch {
       return null;
     }
+  };
+  // shown is the session the TUI shows, or null on any other screen.
+  const shown = () => {
+    const r = route();
+    return r?.type === "session" && r.sessionID ? r.sessionID : null;
   };
   // show has the TUI show session id; it changes nothing when that is the one showing.
   const show = (id) => {
@@ -49,19 +89,55 @@ export const tui = (context, options = {}) => {
       return false;
     }
   };
+  const get = async (id) => (await client.session.get({ sessionID: id })) ?? null;
+  // agent is who this agent is (whoami), asked until it is known.
+  let known = null;
+  const agent = async () => (known ??= await whoami(WHOAMI_MS));
+  const registered = new Set(); // the sessions this plugin registered, for one that bears no mark
+  // mark says in session id's metadata that it is this agent's, unless it is marked already: the agent
+  // that had it first keeps it. An update replaces the metadata whole, so what is there goes along. An
+  // OpenCode that can't is left as it is: registered knows the session for as long as this TUI runs.
+  const mark = async (id) => {
+    registered.add(id);
+    const me = await agent();
+    const info = me && (await get(id));
+    if (!info || marked(info)) return;
+    await client.session.update({ sessionID: id, metadata: { ...info.metadata, [MARK]: { agent: me, session: id } } });
+  };
+  // target is the session a wake for session id goes to:
+  //   - the one on the screen when it is the agent's own (a subagent's counts as its agent's);
+  //   - on the home screen, which the user's /new leads to, a new one: it is what they asked for, and
+  //     has no session before its first message. What they typed there stays there, unsent;
+  //   - else id: another agent's on the screen, one nobody marked, or a screen that is no session.
+  const target = async (id) => {
+    const r = route();
+    if (r?.type === "home") {
+      const made = await make();
+      if (made) mark(made).catch(() => {}); // not registered yet, and the next wake may come before it is
+      return made ?? id;
+    }
+    if (r?.type !== "session" || r.sessionID === id) return id;
+    let info = await get(r.sessionID);
+    while (info?.parentID) info = await get(info.parentID);
+    if (!info) return id;
+    const owner = marked(info);
+    return (owner ? owner === (await agent()) : registered.has(info.id)) ? info.id : id;
+  };
   const crew = startCrew(
     {
       // the TUI has no log of its own for a plugin: what the user must know is shown, briefly
       log: (level, message) => {
         context.ui.toast.show({ variant: level === "error" ? "error" : "warning", title: "AutoDoc crew", message });
       },
-      info: async (id) => (await client.session.get({ sessionID: id })) ?? null,
+      info: get,
       // prompt: its default delivery steers, so a busy session takes the turn in at its next step
       prompt: async (id, text) => {
         await client.session.prompt({ sessionID: id, text });
         return true;
       },
       show,
+      target,
+      registered: mark,
     },
     options,
   );
@@ -86,14 +162,15 @@ export const tui = (context, options = {}) => {
   on("session.execution.failed", (d) => crew.turnFailed(d.sessionID, d.error?.message ?? d.error?.type));
   on("session.execution.interrupted", (d) => crew.turnFailed(d.sessionID, null, true)); // the user stopped it
   on("session.execution.succeeded", (d) => crew.turnCompleted(d.sessionID));
-  // started is the model and agent a session the plugin makes starts on: the TUI's model once it
-  // knows it, else the one its command line names; the agent its command line names. Without them
-  // the session would run on the server's defaults, which may not be what the agent was started on.
-  const started = async () => {
+  // make makes a session and answers its id, null for none. It starts on the TUI's model once it
+  // knows it, looked for at each of waits, else on the one its command line names; and on the agent
+  // its command line names. Without them it would run on the server's defaults, which may not be what
+  // the agent was started on. It makes none once stop says so.
+  const make = async (waits = [0], stop = () => false) => {
     let model = null;
-    for (const ms of modelAt) {
+    for (const ms of waits) {
       await Bun.sleep(ms);
-      if (crew.disposed() || crew.wanted()) return null;
+      if (stop()) return null;
       try {
         const m = context.ui.model.current();
         if (m?.providerID && m?.modelID) {
@@ -104,8 +181,13 @@ export const tui = (context, options = {}) => {
     }
     const named = model ? null : cliModel(argv);
     if (named) model = { providerID: named.providerID, id: named.modelID };
-    const agent = cliAgent(argv);
-    return { ...(model ? { model } : {}), ...(agent ? { agent } : {}) };
+    const runs = cliAgent(argv);
+    const made = await client.session.create({
+      location: context.location ?? context.data.location.default(),
+      ...(model ? { model } : {}),
+      ...(runs ? { agent: runs } : {}),
+    });
+    return made?.id ?? null;
   };
   // prepare makes the agent reachable before anyone types. An opencode started on a session shows
   // it: that one is registered. A fresh one shows none, so the plugin makes one, wants it registered
@@ -121,15 +203,13 @@ export const tui = (context, options = {}) => {
         if (id) return crew.want(id);
       }
       if (onASession) return; // it shows none yet: its own is registered at its first message
-      const start = await started();
-      if (!start || crew.disposed() || crew.wanted()) return;
-      const made = await client.session.create({ location: context.location ?? context.data.location.default(), ...start });
-      const id = made?.id;
+      const chatted = () => crew.disposed() || Boolean(crew.wanted());
+      const id = await make(modelAt, chatted);
+      if (chatted()) return;
       if (!id) {
         crew.log("warn", "making a session at load failed: AutoDoc can wake this agent once it has a message");
         return;
       }
-      if (crew.disposed() || crew.wanted()) return;
       crew.want(id);
       if (!shown()) show(id);
     } catch (e) {
