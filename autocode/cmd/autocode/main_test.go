@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -17,7 +18,11 @@ import (
 // home gives the run folders of the test's own, and an autodoc that is this test binary.
 func home(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "ac") // short: a session's socket is in it
+	tmp := "" // short: a session's socket is in it, and macOS has a long one of its own
+	if runtime.GOOS == "darwin" {
+		tmp = "/tmp"
+	}
+	dir, err := os.MkdirTemp(tmp, "ac")
 	if err != nil {
 		t.Fatal(err)
 	}
