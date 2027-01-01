@@ -1,7 +1,7 @@
 # A pushed autocode/v* tag builds AutoCode for each platform and attaches the archives, with
 # checksums, to that tag's GitHub release. AutoDoc's own releases are release.yml's.
 #
-# Run by hand on a branch (gh workflow run release-autocode.yml --ref <branch>) it is a rehearsal: the same
+# Run by hand (gh workflow run release-autocode.yml --ref <branch>) it is a rehearsal: the same
 # archives, as the run's artifacts, of a version that says what it is, and nothing is published.
 # autocode/install-test/run.sh holds it to that.
 name: release autocode
@@ -50,8 +50,8 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: |
-          case "${GITHUB_REF}" in
-            refs/tags/autocode/v*) VERSION="${GITHUB_REF_NAME#autocode/}" ;;
+          case "${GITHUB_EVENT_NAME} ${GITHUB_REF}" in # by hand it is a rehearsal, on a tag too
+            "push refs/tags/autocode/v"*) VERSION="${GITHUB_REF_NAME#autocode/}" ;;
             *) VERSION="v0.0.0-rehearsal.${GITHUB_RUN_NUMBER}" ;;
           esac
           OUT="autocode-${VERSION}-${GOOS}-${GOARCH}${{ matrix.suffix }}"
@@ -78,6 +78,9 @@ jobs:
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/autocode/v')
     needs: build
+    concurrency: # one at a time for a tag: publish.sh looks once at what is there
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -92,50 +95,8 @@ jobs:
           cp autocode/install-autocode.sh autocode/install-autocode.ps1 dist/
           cd dist
           for f in install-autocode.sh install-autocode.ps1; do shasum -a 256 "$f" > "$f.sha256"; done
-      # Create when absent, upload either way: `gh release create` fails when
-      # the release already exists (notes written by hand, a re-run, a retry),
-      # and the binaries are the part a consumer cannot rebuild themselves.
-      # --clobber makes a re-run idempotent.
-      - name: publish the release and attach the artifacts
+      - name: publish the release, once all of it is there (autocode/publish.sh)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            echo "release ${GITHUB_REF_NAME} already exists; keeping its notes"
-          else
-            gh release create "${GITHUB_REF_NAME}" \
-              --title "AutoCode ${GITHUB_REF_NAME#autocode/}" \
-              --latest=false \
-              --generate-notes
-          fi
-          gh release upload "${GITHUB_REF_NAME}" \
-            dist/*.tar.gz dist/*.zip dist/*.sh dist/*.ps1 dist/*.sha256 \
-            --clobber
-
-      # An upload of a glob that matched nothing, or a partial upload, exits 0,
-      # so the count is asserted: an archive per platform built, the installers, and a checksum of each.
-      - name: verify every artifact reached the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          want=$(ls -1 dist/*.tar.gz dist/*.zip dist/*.sh dist/*.ps1 dist/*.sha256 | wc -l)
-          got=$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets | length')
-          echo "artifacts built: ${want}; assets on the release: ${got}"
-          if [ "${got}" -lt "${want}" ]; then
-            echo "::error::${got} assets on ${GITHUB_REF_NAME} but ${want} were built; the release is incomplete"
-            exit 1
-          fi
-
-      # AutoDoc's installers and its own look for an update ask GitHub for the latest release.
-      - name: the latest release is still AutoDoc's
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
-          echo "the latest release is ${latest}"
-          case "${latest}" in
-            autocode/*) echo "::error::${latest} is marked the latest release, which must be AutoDoc's"; exit 1 ;;
-          esac
+          GH_REPO: ${{ github.repository }}
+        run: sh autocode/publish.sh "${GITHUB_REF_NAME}" dist
