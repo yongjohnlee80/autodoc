@@ -88,7 +88,10 @@ fresh() {
 in_cell() { env -i HOME="$H" TMPDIR="$work/scratch" PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$@"; }
 inst() { in_cell sh "$scripts/install-autodoc.sh" --base-url "file://$R" "$@"; }
 # no_terminal COMMAND runs it where /dev/tty can't be opened, as under CI or docker exec.
-no_terminal() { if command -v setsid >/dev/null 2>&1; then setsid -w "$@"; else "$@"; fi; }
+# BusyBox's setsid takes no -w, and needs none here: in $(...) it becomes the command.
+no_terminal() {
+	if setsid -w true 2>/dev/null; then setsid -w "$@"; elif command -v setsid >/dev/null 2>&1; then setsid "$@"; else "$@"; fi
+}
 upd() { in_cell sh "$STATE/update.sh" --base-url "file://$R" "$@"; }
 rec() { sed -n "s/^$1[[:space:]]*=[[:space:]]*\"\(.*\)\"/\1/p" "$STATE/install.toml" 2>/dev/null; }
 launcher() { if [ "$os" = darwin ]; then echo "$APP"; else echo "$ENTRY"; fi; }

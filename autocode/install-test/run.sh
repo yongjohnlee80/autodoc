@@ -96,7 +96,10 @@ fresh() {
 in_cell() { env -i HOME="$H" TMPDIR="$work/scratch" PATH="$work/tools" "$@"; }
 inst() { in_cell sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
 # no_terminal COMMAND runs it where /dev/tty can't be opened, as under CI or docker exec.
-no_terminal() { if command -v setsid >/dev/null 2>&1; then setsid -w "$@"; else "$@"; fi; }
+# BusyBox's setsid takes no -w, and needs none here: in $(...) it becomes the command.
+no_terminal() {
+	if setsid -w true 2>/dev/null; then setsid -w "$@"; elif command -v setsid >/dev/null 2>&1; then setsid "$@"; else "$@"; fi
+}
 says() { "$BIN" --version 2>/dev/null; }
 
 # A fresh install, with nothing of AutoDoc's touched and no rc file.
