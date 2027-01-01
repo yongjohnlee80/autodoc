@@ -61,34 +61,35 @@ have() { command -v "$1" >/dev/null 2>&1; }
 # fetch URL FILE downloads URL into FILE (a file:// URL works too, as the tests use).
 fetch() { curl -fsSL --retry 2 -o "$2" "$1"; }
 
-# newest_of FILE prints the highest vX.Y.Z among the autocode/v* tags in FILE, a list of releases as
-# GitHub's API gives it. A version with a suffix (v1.0.0-rc.1) is for who names it.
-newest_of() {
-	tr ',{}' '\n\n\n' <"$1" |
-		sed -n 's/^[[:space:]]*"tag_name"[[:space:]]*:[[:space:]]*"autocode\/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"[[:space:]]*$/\1/p' |
-		sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1 | sed 's/^/v/'
+# versions FILE prints the X.Y.Z of each autocode/v* release in FILE, a list as GitHub's API gives it, but
+# for a draft, one marked a prerelease, and one whose version has a suffix (v1.0.0-rc.1): those are for who
+# names them. A quote inside a release's text is escaped there, so none of it is taken for a field.
+versions() {
+	tr ',{}' '\n\n\n' <"$1" | awk '
+		{ gsub(/^[ \t\r]+|[ \t\r]+$/, "") }
+		/^"tag_name" *:/ { tag = $0; sub(/^"tag_name" *: *"/, "", tag); sub(/"$/, "", tag); draft = 0 }
+		/^"draft" *: *true$/ { draft = 1 }
+		/^"prerelease" *: *false$/ { if (!draft && tag ~ /^autocode\/v[0-9]+\.[0-9]+\.[0-9]+$/) print substr(tag, 11) }
+		/^"prerelease" *:/ { tag = "" }'
 }
 
-# newest prints AutoCode's newest version: from GitHub's list of releases, page by page, or from the same
-# list as releases.json at a base URL that isn't GitHub's (a mirror, or the tests' fake release).
+# newest prints AutoCode's newest version, the highest in the whole list of releases, "" for none. The list
+# comes a hundred at a time: from GitHub, or from a base URL that isn't GitHub's (a mirror, or the tests'
+# fake release) as releases.json, releases-2.json and so on.
 newest() {
-	case $base in
-	https://github.com/*)
-		page=1
-		while [ "$page" -le 10 ]; do
-			fetch "https://api.github.com/repos/${base#https://github.com/}?per_page=100&page=$page" "$tmp/releases" || return 1
-			found=$(newest_of "$tmp/releases")
-			[ -z "$found" ] || break
-			grep -q '"tag_name"' "$tmp/releases" || break
-			page=$((page + 1))
-		done
-		;;
-	*)
-		fetch "$base/releases.json" "$tmp/releases" || return 1
-		found=$(newest_of "$tmp/releases")
-		;;
-	esac
-	printf '%s\n' "$found"
+	page=1
+	: >"$tmp/versions"
+	while :; do
+		case $base in
+		https://github.com/*) url="https://api.github.com/repos/${base#https://github.com/}?per_page=100&page=$page" ;;
+		*) if [ "$page" -eq 1 ]; then url="$base/releases.json"; else url="$base/releases-$page.json"; fi ;;
+		esac
+		fetch "$url" "$tmp/releases" || return 1
+		versions "$tmp/releases" >>"$tmp/versions"
+		[ "$(tr ',{}' '\n\n\n' <"$tmp/releases" | grep -c '^[[:space:]]*"tag_name"')" -ge 100 ] || break
+		page=$((page + 1))
+	done
+	sort -t . -k 1,1n -k 2,2n -k 3,3n "$tmp/versions" | tail -n 1 | sed 's/^/v/'
 }
 
 # verified ASSET downloads the release's ASSET and ASSET.sha256 into $tmp and checks one against the
@@ -159,7 +160,16 @@ EOF
 # PATH, in AutoDoc's install record, and where its installer puts it.
 check_autodoc() {
 	get="curl -fsSL $RELEASES/latest/download/install-autodoc.sh | sh"
-	autodoc=$(command -v "${AUTOCODE_AUTODOC:-autodoc}" 2>/dev/null || true)
+	if [ -n "${AUTOCODE_AUTODOC:-}" ]; then
+		autodoc=$(command -v "$AUTOCODE_AUTODOC" 2>/dev/null || true)
+		if [ -z "$autodoc" ] || [ ! -x "$autodoc" ]; then # autocode looks nowhere else then
+			say ""
+			say "\$AUTOCODE_AUTODOC names an AutoDoc that can't be run, $AUTOCODE_AUTODOC: correct it, or unset it. AutoCode won't start before."
+			return 0
+		fi
+	else
+		autodoc=$(command -v autodoc 2>/dev/null || true)
+	fi
 	recorded=$(sed -n 's/^bin[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "${XDG_STATE_HOME:-$HOME/.local/state}/autodoc/install.toml" 2>/dev/null | head -n 1)
 	for f in "$recorded" "$HOME/.local/bin/autodoc"; do
 		if [ -z "$autodoc" ] && [ -n "$f" ] && [ -x "$f" ]; then autodoc=$f; fi
@@ -237,6 +247,7 @@ esac
 
 have curl || die 4 "curl is needed to download AutoCode"
 have tar || die 4 "tar is needed to unpack AutoCode"
+have awk || die 4 "awk is needed to read the list of releases"
 if have sha256sum; then
 	sha256() { sha256sum "$1" | cut -d' ' -f1; }
 elif have shasum; then
@@ -246,8 +257,9 @@ else
 fi
 
 tmp=$(mktemp -d 2>/dev/null || mktemp -d -t autocode-install)
-trap 'rm -rf "$tmp"' EXIT
-trap 'rm -rf "$tmp"; exit 4' HUP INT TERM
+staged="$bindir/.autocode.new.$$"
+trap 'rm -rf "$tmp" "$staged"' EXIT
+trap 'exit 4' HUP INT TERM
 
 if [ -z "$version" ]; then
 	version=$(newest) || die 4 "couldn't read the list of releases at $base: try again later, or name one with --version"
@@ -273,9 +285,7 @@ else
 	[ "$got" = "$version" ] || die 4 "the downloaded AutoCode says \"${got:-no version}\", not $version: nothing was installed"
 	# One rename swaps the binary: an AutoCode that runs keeps the file it started from, and an
 	# interrupted install leaves the old one whole.
-	staged="$bindir/.autocode.new.$$"
 	if ! { mkdir -p "$bindir" && cp "$new" "$staged" && chmod 0755 "$staged" && mv -f "$staged" "$bin"; }; then
-		rm -f "$staged"
 		die 4 "couldn't install $bin"
 	fi
 	say "Installed AutoCode $version as $bin."

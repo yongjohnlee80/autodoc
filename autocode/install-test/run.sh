@@ -43,16 +43,24 @@ publish() {
 	printf '%s  %s\n' "$(sum "$d/$n.tar.gz")" "$n.tar.gz" >"$d/$n.tar.gz.sha256"
 }
 
-# releases TAG... writes the list of releases as GitHub's API does, in that order.
-releases() {
-	printf '[' >"$R/releases.json"
-	sep=""
-	for t in "$@"; do
-		printf '%s\n  {\n    "url": "https://api.github.com/x",\n    "tag_name": "%s",\n    "draft": false,\n    "body": "the \\"tag_name\\": \\"autocode/v9.9.9\\" of a note"\n  }' "$sep" "$t" >>"$R/releases.json"
-		sep=,
-	done
-	printf '\n]\n' >>"$R/releases.json"
+# page FILE TAG... writes a page of the list of releases as GitHub's API does, in that order. TAG+pre is
+# marked a prerelease, and TAG+draft a draft.
+page() {
+	to="$R/$1"
+	shift
+	{
+		printf '['
+		sep=""
+		for t in "$@"; do
+			pre=false draft=false
+			case $t in *+pre) pre=true ;; *+draft) draft=true ;; esac
+			printf '%s\n  {\n    "url": "https://api.github.com/x",\n    "author": {\n      "login": "x"\n    },\n    "tag_name": "%s",\n    "name": "x",\n    "draft": %s,\n    "prerelease": %s,\n    "body": "a note,\\n\\"tag_name\\": \\"autocode/v9.9.9\\", \\"prerelease\\": false, of text"\n  }' "$sep" "${t%%+*}" "$draft" "$pre"
+			sep=,
+		done
+		printf '\n]\n'
+	} >"$to"
 }
+releases() { page releases.json "$@"; }
 
 publish v0.1.0
 publish v0.2.0
@@ -63,7 +71,7 @@ releases v0.3.20 autocode/v0.1.0 v0.3.19
 
 # The commands that the installer may use, and no other: an autodoc of this machine's is not found.
 mkdir -p "$work/tools"
-for c in sh curl tar gzip sed grep sort head tail tr cut mktemp cp mv rm mkdir chmod cat uname sha256sum shasum update-desktop-database; do
+for c in sh curl tar gzip awk sed grep sort head tail tr cut mktemp cp mv rm mkdir chmod cat uname sha256sum shasum update-desktop-database; do
 	f=$(command -v "$c") && ln -s "$f" "$work/tools/$c"
 done
 
@@ -102,13 +110,24 @@ b=$(cksum "$BIN" "$ENTRY" 2>/dev/null)
 out=$(inst); st=$?
 case $out in *"installed already"*) again=1 ;; *) again=0 ;; esac
 [ $st -eq 0 ] && [ $again -eq 1 ] && [ "$(cksum "$BIN" "$ENTRY" 2>/dev/null)" = "$b" ] && ok "a rerun changes nothing" || bad "a rerun changes nothing" "status $st; $out"
-releases autocode/v0.11.0-rc.1 v0.3.20 autocode/v0.2.0 autocode/v0.10.0 autocode/v0.1.0
+releases autocode/v0.11.0-rc.1 autocode/v0.12.0+pre autocode/v0.15.0+draft v0.3.20 autocode/v0.2.0 autocode/v0.10.0 autocode/v0.1.0
 out=$(inst); st=$?
 [ $st -eq 0 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "an update, to the highest version" || bad "an update, to the highest version" "status $st; $(says); $out"
 tr -d '\n' <"$R/releases.json" >"$work/one-line" && cp "$work/one-line" "$R/releases.json"
 fresh one-line
 out=$(inst); st=$?
 [ "$(says)" = "autocode v0.10.0" ] && ok "a list in one line is read too" || bad "a list in one line is read too" "status $st; $out"
+fresh pages
+hundred=$(i=0; while [ $i -lt 99 ]; do printf 'v0.0.%s ' $i; i=$((i + 1)); done)
+# shellcheck disable=SC2086 # a word each
+page releases.json autocode/v0.2.0 $hundred
+page releases-2.json v0.0.100 autocode/v0.10.0
+out=$(inst); st=$?
+[ "$(says)" = "autocode v0.10.0" ] && ok "a higher version on a later page is found" || bad "a higher version on a later page is found" "status $st; $out"
+rm "$R/releases-2.json"
+out=$(inst); st=$?
+[ $st -eq 4 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "a page out of reach: exit 4, not an older version" || bad "a page out of reach: exit 4, not an older version" "status $st; $out"
+releases autocode/v0.1.0
 out=$(inst --version autocode/v0.11.0-rc.1); st=$?
 [ $st -eq 0 ] && [ "$(says)" = "autocode v0.11.0-rc.1" ] && ok "a version that is named, by its tag too" || bad "a version that is named, by its tag too" "status $st; $out"
 
@@ -158,6 +177,10 @@ done
 fake "$H/else/autodoc" autodoc v0.1.0
 out=$(env -u XDG_STATE_HOME AUTOCODE_AUTODOC="$H/else/autodoc" HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1)
 case $out in *"$H/else/autodoc is v0.1.0"*) ok "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" ;; *) bad "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" "$out" ;; esac
+fake "$AD" autodoc v9.0.0
+out=$(env -u XDG_STATE_HOME AUTOCODE_AUTODOC="$H/nowhere/autodoc" HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
+case $out in *"names an AutoDoc that can't be run, $H/nowhere/autodoc"*) said=1 ;; *) said=0 ;; esac
+[ $st -eq 0 ] && [ $said -eq 1 ] && ok "one that it names and isn't there is said, though another is installed" || bad "one that it names and isn't there is said, though another is installed" "status $st; $out"
 mkdir -p "$H/.local/state/autodoc"
 rm "$AD"
 printf 'method = "script"\nbin          = "%s"\n' "$H/else/autodoc" >"$H/.local/state/autodoc/install.toml"
@@ -199,6 +222,31 @@ for a in "--nope" "--version"; do
 	out=$(env HOME="$H" sh "$script" "$a" 2>&1); st=$?
 	[ $st -eq 1 ] && [ ! -e "$BIN" ] && ok "$a: exit 1" || bad "$a: exit 1" "status $st; $out"
 done
+
+# notices.sh, on a go that lists one module: its licences, those of an embedded file's folder too; and a
+# list that go could not finish is no list.
+M="$work/module"
+mkdir -p "$M/pkg/font" "$M/else" "$work/go" "$work/goroot"
+echo "the module's" >"$M/LICENSE"
+echo "the font's" >"$M/pkg/font/OFL.txt"
+echo "of no part" >"$M/else/LICENSE"
+echo "go's" >"$work/goroot/LICENSE"
+cat >"$work/go/go" <<EOF
+#!/bin/sh
+case "\$*" in
+"list -deps "*) printf '%s\t%s\t%s\t%s\n' "$M/pkg/." example.com/m v1.2.3 "$M" "$M/pkg/font/a.ttf" example.com/m v1.2.3 "$M"; exit "\${LIST_EXIT:-0}" ;;
+"list "*) echo example.com/autocode ;;
+"env GOROOT") echo "$work/goroot" ;;
+"env GOVERSION") echo go0 ;;
+esac
+EOF
+chmod 0755 "$work/go/go"
+out=$(PATH="$work/go:$PATH" sh "$here/../notices.sh" -tags gui 2>&1); st=$?
+case $out in *"go's"*"example.com/m v1.2.3 (LICENSE)"*"the module's"*"(pkg/font/OFL.txt)"*"the font's"*) all=1 ;; *) all=0 ;; esac
+case $out in *"of no part"*) all=0 ;; esac
+[ $st -eq 0 ] && [ $all -eq 1 ] && ok "notices.sh: a module's licence, and an embedded font's" || bad "notices.sh: a module's licence, and an embedded font's" "status $st; $out"
+LIST_EXIT=1 PATH="$work/go:$PATH" sh "$here/../notices.sh" >/dev/null 2>&1; st=$?
+[ $st -ne 0 ] && ok "notices.sh: a list cut short stops it" || bad "notices.sh: a list cut short stops it" "status $st"
 
 echo "AutoCode installer cells: PASS=$pass FAIL=$fail"
 exit "$fail"

@@ -52,27 +52,25 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 		Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $File
 	}
 
-	# Newest-Of is the highest vX.Y.Z among the autocode/v* tags of a list of releases, as GitHub's API
-	# gives it. A version with a suffix (v1.0.0-rc.1) is for who names it.
-	function Newest-Of($List) {
-		$found = @($List | ForEach-Object { if ($_.tag_name -match "^autocode/v(\d+\.\d+\.\d+)$") { [Version]$Matches[1] } } | Sort-Object)
-		if ($found.Count -eq 0) { return "" }
-		return "v" + $found[-1]
-	}
-
-	# Newest is AutoCode's newest version: from GitHub's list of releases, page by page, or from the same
-	# list as releases.json at a base URL that isn't GitHub's (a mirror, or the tests' fake release).
+	# Newest is AutoCode's newest version, the highest in the whole list of releases, "" for none. A draft,
+	# one marked a prerelease, and one whose version has a suffix (v1.0.0-rc.1) are for who names them. The
+	# list comes a hundred at a time: from GitHub, or from a base URL that isn't GitHub's (a mirror, or the
+	# tests' fake release) as releases.json, releases-2.json and so on.
 	function Newest {
 		$file = Join-Path $tmp "releases.json"
-		$github = $base.StartsWith("https://github.com/")
-		for ($page = 1; $page -le 10; $page++) {
-			$url = if ($github) { "https://api.github.com/repos/" + $base.Substring("https://github.com/".Length) + "?per_page=100&page=$page" } else { "$base/releases.json" }
+		$found = @()
+		for ($page = 1; ; $page++) {
+			$url = if ($base.StartsWith("https://github.com/")) { "https://api.github.com/repos/" + $base.Substring("https://github.com/".Length) + "?per_page=100&page=$page" }
+			elseif ($page -eq 1) { "$base/releases.json" } else { "$base/releases-$page.json" }
 			Fetch $url $file
 			$list = @(Get-Content -Raw -LiteralPath $file -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ })
-			$v = Newest-Of $list
-			if ($v -ne "" -or -not $github -or $list.Count -eq 0) { return $v }
+			foreach ($r in $list) {
+				if (-not $r.draft -and $r.prerelease -eq $false -and $r.tag_name -match "^autocode/v(\d+\.\d+\.\d+)$") { $found += [Version]$Matches[1] }
+			}
+			if ($list.Count -lt 100) { break }
 		}
-		return ""
+		if ($found.Count -eq 0) { return "" }
+		return "v" + ($found | Sort-Object | Select-Object -Last 1)
 	}
 
 	# Version-Of is the vX.Y.Z that the program's --version names, "" when it names none.
@@ -114,6 +112,11 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 		$get = "  irm $releases/latest/download/install-autodoc.ps1 | iex"
 		$name = if ($env:AUTOCODE_AUTODOC) { $env:AUTOCODE_AUTODOC } else { "autodoc" }
 		$found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+		if ($env:AUTOCODE_AUTODOC -and -not $found) { # autocode looks nowhere else then
+			Say ""
+			Say "`$env:AUTOCODE_AUTODOC names an AutoDoc that can't be run, ${name}: correct it, or remove it. AutoCode won't start before."
+			return
+		}
 		$places = @(if ($found) { $found.Source })
 		$record = Join-Path $env:LOCALAPPDATA "autodoc\install.toml"
 		if (Test-Path -LiteralPath $record) {
@@ -139,6 +142,12 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 	try {
 		$arch = $env:PROCESSOR_ARCHITECTURE
 		if ($arch -ne "AMD64") { Stop-Install 2 "AutoCode has no Windows build for $arch yet: amd64 is the first." }
+		# An install that was cut off between its two renames left no autocode.exe, and the old one whole
+		# beside its place: that one gets its name back, before anything else can fail.
+		if (-not (Test-Path -LiteralPath $bin) -and (Test-Path -LiteralPath $dir)) {
+			$whole = Get-ChildItem -LiteralPath $dir -Filter ".autocode.old.*.exe" -Force | Sort-Object LastWriteTime | Select-Object -Last 1
+			if ($whole) { Move-Item -LiteralPath $whole.FullName -Destination $bin; Say "Brought back $bin, which an interrupted install had moved aside." }
+		}
 		New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 		$want = $Version -replace "^autocode/", ""
 		if ($want -eq "") {
@@ -166,7 +175,8 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 			if ($got -ne $want) { Stop-Install 4 "the downloaded AutoCode says `"$got`", not ${want}: nothing was installed" }
 
 			# A program that runs can't be replaced, but it can be renamed: the old one moves aside, and the
-			# new one takes its name. When that fails, the old one gets its name back.
+			# new one takes its name. When that fails, the old one gets its name back; when the install is cut
+			# off between the two, the next one does that first.
 			$staged = Join-Path $dir ".autocode.new.$PID.exe"
 			$aside = Join-Path $dir ".autocode.old.$PID.exe"
 			try {
@@ -181,7 +191,7 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 				Stop-Install 4 "couldn't install ${bin}: $why"
 			}
 			# one that still runs can't be deleted: the next install does it
-			Get-ChildItem -LiteralPath $dir -Filter ".autocode.old.*.exe" -Force | Remove-Item -Force -ErrorAction SilentlyContinue
+			Get-ChildItem -LiteralPath $dir -Force | Where-Object { $_.Name -match "^\.autocode\.(old|new)\..*\.exe$" } | Remove-Item -Force -ErrorAction SilentlyContinue
 			Say "Installed AutoCode $want as $bin."
 			if ($installed -ne "") { Say "An AutoCode that runs is still ${installed}: start it again to use $want." }
 		}

@@ -71,15 +71,18 @@ again, an installer updates.
 
 - **The newest release is looked up in the list of releases.** AutoCode's are in AutoDoc's repository, under
   `autocode/v*` tags, and never marked the latest: AutoDoc's installers and its look for an update ask GitHub
-  for that one. So the installer takes the highest version among those tags. One with a suffix, a release
-  candidate, is installed only when it is named.
+  for that one. So the installer takes the highest version in the whole list. A draft, one marked a
+  prerelease, and one with a suffix, a release candidate, are installed only when they are named.
 - **AutoDoc is the user's.** When it is missing, or older than AutoCode needs, AutoCode is installed all the
   same, and the installer says what to run. It changes nothing of AutoDoc's. The version it asks for is the
   one that `autocode` itself needs, and a test holds the two together.
 - **Nothing changes before all is checked:** the checksum, and the version that the new program says. A
-  failure leaves the old program as it was.
+  failure leaves the old program as it was. Windows can't replace a program that runs, so there the old one
+  is renamed first; an install that is cut off just then is put right by the next, before it needs the
+  network.
 - **Each archive has the licences** of AutoCode and of everything that build is made from, which
-  `autocode/notices.sh` gathers from the modules themselves. A part without a licence stops the release.
+  `autocode/notices.sh` gathers from the modules themselves: from the folders of the packages that go into
+  it, and of the files they embed. A part without a licence stops the release.
 
 - **The icon is one drawing,** `autocode/icon/autocode.svg`. `make-icon.sh` beside it makes the picture for
   Linux and the resource that puts it into `autocode.exe`; both are committed.

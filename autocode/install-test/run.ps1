@@ -59,10 +59,15 @@ function Publish([string]$V, [string]$Says = $V) {
 	Set-Content -LiteralPath (Join-Path $d "$n.zip.sha256") -Value ("{0}  {1}" -f (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $d "$n.zip")).Hash.ToLower(), "$n.zip")
 }
 
-# Releases writes the list of releases as GitHub's API does, in that order.
-function Releases([string[]]$Tags) {
-	$all = @($Tags | ForEach-Object { '{"tag_name": "' + $_ + '", "draft": false, "body": "the \"tag_name\": \"autocode/v9.9.9\" of a note"}' })
-	[IO.File]::WriteAllText((Join-Path $R "releases.json"), "[" + ($all -join ",`n") + "]")
+# Releases writes a page of the list of releases as GitHub's API does, in that order. TAG+pre is marked a
+# prerelease, and TAG+draft a draft.
+function Releases([string[]]$Tags, [string]$File = "releases.json") {
+	$all = @($Tags | ForEach-Object {
+			$pre = ([string]$_.EndsWith("+pre")).ToLower()
+			$draft = ([string]$_.EndsWith("+draft")).ToLower()
+			'{"tag_name": "' + ($_ -split "\+")[0] + '", "draft": ' + $draft + ', "prerelease": ' + $pre + ', "body": "the \"tag_name\": \"autocode/v9.9.9\" of a note"}'
+		})
+	[IO.File]::WriteAllText((Join-Path $R $File), "[" + ($all -join ",`n") + "]")
 }
 
 $base = ([Uri](Resolve-Path $work).Path).AbsoluteUri + "/release"
@@ -111,7 +116,7 @@ try {
 	Cell "a rerun says that it is installed" ($code -eq 0 -and $out -match "installed already") "exit ${code}: $out"
 
 	# a running one is replaced, by the highest version whatever the list's order
-	Releases "autocode/v0.11.0-rc.1", "v0.3.20", "autocode/v0.2.0", "autocode/v0.10.0", "autocode/v0.1.0"
+	Releases "autocode/v0.11.0-rc.1", "autocode/v0.12.0+pre", "autocode/v0.15.0+draft", "v0.3.20", "autocode/v0.2.0", "autocode/v0.10.0", "autocode/v0.1.0"
 	$running = Start-Process -FilePath $bin -ArgumentList "--wait" -PassThru -WindowStyle Hidden
 	$code = Inst
 	Cell "an update under a running one, to the highest version" ($code -eq 0 -and (Says) -eq "autocode v0.10.0" -and -not $running.HasExited) "exit ${code}, it says $(Says), the running one has ended: $($running.HasExited): $out"
@@ -119,6 +124,29 @@ try {
 	$code = Inst @("-Version", "autocode/v0.2.0")
 	$left = @(Get-ChildItem -LiteralPath (Split-Path -Parent $bin) -Force | Where-Object { $_.Name -ne "autocode.exe" })
 	Cell "a version that is named; what was moved aside is gone" ($code -eq 0 -and (Says) -eq "autocode v0.2.0" -and $left.Count -eq 0) "exit ${code}, it says $(Says), left: $($left.Name -join ', '): $out"
+
+	Releases (@("autocode/v0.1.0") + @(0..98 | ForEach-Object { "v0.0.$_" }))
+	Releases @("v0.0.100", "autocode/v0.2.0") "releases-2.json"
+	$code = Inst
+	Cell "the highest version is looked for on every page" ($code -eq 0 -and (Says) -eq "autocode v0.2.0" -and $out -match "installed already") "exit ${code}, it says $(Says): $out"
+	Remove-Item -LiteralPath (Join-Path $R "releases-2.json")
+
+	# an install cut off between its two renames: the next one brings the old program back before it needs
+	# the network; and a second rename that fails gives it its name back at once
+	$dir = Split-Path -Parent $bin
+	Move-Item -LiteralPath $bin -Destination (Join-Path $dir ".autocode.old.4711.exe")
+	Rename-Item -LiteralPath (Join-Path $R "releases.json") "away.json"
+	$code = Inst
+	Rename-Item -LiteralPath (Join-Path $R "away.json") "releases.json"
+	Cell "after an interrupted install, the old one is brought back with no network" ($code -eq 4 -and (Says) -eq "autocode v0.2.0") "exit ${code}, it says $(Says): $out"
+	# a file made in the folder from now on can't be renamed, and the old program can
+	& icacls $bin /inheritance:d /Q | Out-Null
+	& icacls $dir /deny "*S-1-1-0:(OI)(IO)(DE)" /Q | Out-Null
+	& icacls $dir /deny "*S-1-1-0:(DC)" /Q | Out-Null
+	$code = Inst @("-Version", "v0.10.0")
+	& icacls $dir /remove:d "*S-1-1-0" /Q | Out-Null
+	Cell "a second rename that fails: exit 4, and the old one has its name back" ($code -eq 4 -and (Says) -eq "autocode v0.2.0" -and $out -match "couldn't install") "exit ${code}, it says $(Says): $out"
+	& icacls $dir /reset /T /Q | Out-Null
 
 	# what is refused leaves the old install as it was
 	$sum = Join-Path $R "download\autocode\v0.1.0\autocode-v0.1.0-windows-amd64.zip.sha256"
@@ -143,9 +171,14 @@ try {
 
 	# AutoDoc missing, too old, and as needed
 	Home "autodoc"
-	$env:AUTOCODE_AUTODOC = "no-such-autodoc"
+	Remove-Item Env:AUTOCODE_AUTODOC # and none is on the PATH of who runs this
 	$code = Inst
 	Cell "AutoDoc missing: AutoCode installed, and the line that installs AutoDoc" ($code -eq 0 -and (Says) -eq "autocode v0.1.0" -and $out -match "AutoDoc isn't installed" -and $out -match "install-autodoc\.ps1 \| iex") "exit ${code}: $out"
+	$installed = Join-Path $env:LOCALAPPDATA "Programs\AutoDoc\autodoc.exe"
+	Fake $installed "autodoc v9.0.0"
+	$env:AUTOCODE_AUTODOC = "no-such-autodoc"
+	$code = Inst
+	Cell "one that is named and isn't there is said, though another is installed" ($code -eq 0 -and $out -match "names an AutoDoc that can't be run, no-such-autodoc") "exit ${code}: $out"
 	$least = [regex]::Match((Get-Content -Raw -LiteralPath $script), 'AutodocLeast = "(v[\d.]+)"').Groups[1].Value
 	foreach ($c in @(@("v0.3.9", $true), @($least, $false), @("v0.10.0", $false))) {
 		$env:AUTOCODE_AUTODOC = Join-Path $H "autodoc-$($c[0])\autodoc.exe"
@@ -156,7 +189,7 @@ try {
 
 	# one that only its install record names, off the PATH
 	Home "record"
-	$env:AUTOCODE_AUTODOC = "no-such-autodoc"
+	Remove-Item Env:AUTOCODE_AUTODOC
 	$own = Join-Path $H "else\autodoc.exe"
 	Fake $own "autodoc v0.1.0"
 	New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA "autodoc") | Out-Null
