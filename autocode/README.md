@@ -57,10 +57,13 @@ AutoDoc isn't changed.
 ## First steps
 
 ```sh
-autocode ~/work/greeter      # open a folder in a window
-autocode --tui ~/work/greeter   # the same, in this terminal
-autocode                     # the project you had open last
+autocode ~/work/greeter        # open a folder in a window
+autocode --tui ~/work/greeter  # the same, in this terminal
+autocode                       # the project you had open last
 ```
+
+If the command isn't found right after installing, open a new terminal: on some systems `~/.local/bin` is
+only on the `PATH` from then on. AutoCode is in your applications menu as well, on Linux and Windows.
 
 The first start asks whether you use Vim's keys. Either answer is fine, and **Options › Editor mode**
 changes it later.
