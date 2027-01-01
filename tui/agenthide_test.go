@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/yongjohnlee80/autodoc/tui/agents"
@@ -61,4 +62,19 @@ func TestAClickOnMaximizeInTheAgentsMenu(t *testing.T) {
 	r.waitAgentRunning(t)
 	r.s.WaitFor(t, "the agents' panel open", func(string) bool { return onLoop(r, func() bool { return r.h.panelOpen["agent"] }) })
 	clickMaximizeAndRestore(t, r, "agent")
+}
+
+// TestAScriptGoesToAnAgentByItsCodename: the tab says the agent's name, and :go still takes the
+// codename, and never the name.
+func TestAScriptGoesToAnAgentByItsCodename(t *testing.T) {
+	agent, _ := fakeAgent(t)
+	_, r, _ := runSetupTUI(t, agentsFolder(t), []agents.AgentProfile{{Name: "Grey Heron", Command: agentCall(agent), Codename: "grey-heron"}}, "grey-heron",
+		map[string]string{agents.PrefAgentDefaultCodename: "grey-heron"}, Options{})
+	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
+	r.waitAgentRunning(t)
+	r.s.WaitForText(t, "Grey Heron")
+	names := r.widgetNames()
+	if !slices.Contains(names, "agent/grey-heron") || slices.Contains(names, "agent/Grey Heron") {
+		t.Errorf("a script's names: %q", names)
+	}
 }

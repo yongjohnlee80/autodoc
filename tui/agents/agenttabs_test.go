@@ -288,6 +288,16 @@ func TestAnAgentsNameIsItsOwn(t *testing.T) {
 			t.Errorf("a second %q was kept", name)
 		}
 	}
+	if why, _ := c.state["App.agentFormError"].(string); !strings.Contains(why, "is the name of another agent (one)") {
+		t.Errorf("the form says %q", why)
+	}
+	// With no codename typed, it is the name that is refused, and not the codename made from it.
+	if !refused("One", "") {
+		t.Error("a second One with no codename was kept")
+	}
+	if why, _ := c.state["App.agentFormError"].(string); !strings.Contains(why, "is the name of another agent") {
+		t.Errorf("with no codename typed the form says %q", why)
+	}
 	if refused("Three", "three") {
 		t.Error("a name of its own was refused")
 	}
@@ -297,6 +307,23 @@ func TestAnAgentsNameIsItsOwn(t *testing.T) {
 		t.Error("two was renamed to one's name")
 	}
 	a.editingAgent, a.editingAgentProfile = "", nil
+
+	// An agent that runs keeps its name though its profile was renamed: its tab says it still.
+	two, _ := a.Profile("two")
+	if _, err := a.StartInstance(two); err != nil {
+		t.Fatal(err)
+	}
+	a.editingAgent = "two"
+	if refused("Second", "two") {
+		t.Fatal("two was not renamed")
+	}
+	a.editingAgent, a.editingAgentProfile = "", nil
+	if !refused("Two", "four") {
+		t.Error("a name that a running agent's tab says was given to another")
+	}
+	if err := a.RemoveInstance("two"); err != nil {
+		t.Fatal(err)
+	}
 
 	shared := []AgentProfile{{Name: "One", Command: "sh", Codename: "one"}, {Name: "one", Command: "sh", Codename: "other"}}
 	a.keepAgents(shared, "one")
@@ -314,8 +341,8 @@ func TestAnAgentsNameIsItsOwn(t *testing.T) {
 			t.Errorf("a script's name for %s's tab: %q", code, got)
 		}
 	}
-	tabs := c.panel.Tabs()
-	if len(tabs) != 2 || tabs[0].Label != "One (one)" || tabs[1].Label != "one (other)" {
+	tabs := c.panel.Tabs() // two's is there until its process has gone
+	if len(tabs) < 2 || tabs[len(tabs)-2].Label != "One (one)" || tabs[len(tabs)-1].Label != "one (other)" {
 		t.Errorf("two of one name: %+v", tabs)
 	}
 }
