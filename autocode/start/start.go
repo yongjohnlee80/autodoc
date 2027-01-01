@@ -39,7 +39,7 @@ func New(c feature.Core, records *project.Records, cur *project.Current, gone st
 func (*Page) Name() string { return "start" }
 
 func (p *Page) State() map[string]any {
-	return map[string]any{"App.projectRows": p.pick.List.Model(), "App.projectField": "", "App.projectLabel": "",
+	return map[string]any{"App.projectRows": p.pick.List.Model(), "App.projectField": "", "App.projectTitle": "",
 		"App.projectPreviewTitle": "", "App.projectPreviewText": "", "App.projectPreviewAt": 0}
 }
 
@@ -67,11 +67,11 @@ func (p *Page) Open() { p.list(func(open func()) { open() }) }
 
 func (p *Page) list(how func(open func())) {
 	p.c.Ticket(&p.typed, feature.TicketLocal)
-	label := p.c.Tr("autocode.start.label")
+	title := p.c.Tr("autocode.start.title")
 	if p.gone != "" && p.cur.Root() == "" {
-		label = p.c.Trf("autocode.start.gone", p.gone) + " " + label
+		title = p.c.Trf("autocode.start.gone", p.gone)
 	}
-	p.c.Set("App.projectLabel", label)
+	p.c.Set("App.projectTitle", title)
 	p.c.Go(func(context.Context) any {
 		ps, err := p.records.Recent()
 		return feature.Answered(ps, err)

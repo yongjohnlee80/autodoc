@@ -2,8 +2,8 @@
     Picker {
         id: projectPick
         name: "project"
-        title: qsTrId("autocode.start.title")
-        label: App.projectLabel
+        title: App.projectTitle
+        label: qsTrId("autocode.start.label")
         fieldText: App.projectField
         model: App.projectRows
         listTitle: qsTrId("autocode.start.recent")

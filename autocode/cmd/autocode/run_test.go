@@ -319,9 +319,9 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	s = onScreenIn(t, other, next)
-	s.shows("open a project", "The folder "+root[:20])
+	s.shows("OPENED BEFORE", "The folder "+root[:20], "is gone.")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
-	s.lacks("open a project")
+	s.lacks("OPENED BEFORE")
 	s.shows("AutoCode dev") // About was under the page
 	s.types("q")
 	s.lacks("AutoCode dev")
