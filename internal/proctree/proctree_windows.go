@@ -72,8 +72,51 @@ func releaseConsoleIfAlone() bool {
 	if n != 1 {
 		return false
 	}
-	ok, _, _ := freeConsole.Call()
-	return ok != 0
+	std := []standardFile{{file: &os.Stdin, id: windows.STD_INPUT_HANDLE}, {file: &os.Stdout, id: windows.STD_OUTPUT_HANDLE}, {file: &os.Stderr, id: windows.STD_ERROR_HANDLE}}
+	for i := range std {
+		std[i].look()
+	}
+	if ok, _, _ := freeConsole.Call(); ok == 0 {
+		return false
+	}
+	for _, s := range std {
+		s.leaveConsole()
+	}
+	return true
+}
+
+// standardFile is one of the process's standard files: Go's, and the system's handle of the same use, and
+// whether each is the console's.
+type standardFile struct {
+	file                   **os.File
+	id                     uint32
+	consoleFile, consoleOS bool
+}
+
+func (s *standardFile) look() {
+	var mode uint32
+	s.consoleFile = *s.file != nil && windows.GetConsoleMode(windows.Handle((*s.file).Fd()), &mode) == nil
+	h, err := windows.GetStdHandle(s.id)
+	s.consoleOS = err == nil && windows.GetConsoleMode(h, &mode) == nil
+}
+
+// consoleFiles are the standard files that were the console's. They are kept for good: one that is
+// collected closes its handle, by a number that is another object's by then.
+var consoleFiles []*os.File
+
+// leaveConsole puts NUL where the console was. The console's handles are closed with it, and Windows gives
+// their numbers to whatever is opened next. What is written to them then goes there, and a program started
+// with them is handed those objects, or doesn't start at all when one can't be duplicated.
+func (s standardFile) leaveConsole() {
+	if s.consoleFile {
+		consoleFiles = append(consoleFiles, *s.file)
+		if null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0); err == nil { // it is always there
+			*s.file = null
+		}
+	}
+	if s.consoleOS && *s.file != nil {
+		_ = windows.SetStdHandle(s.id, windows.Handle((*s.file).Fd()))
+	}
 }
 
 // setStderrHandle makes f the process's standard error handle, the one the runtime writes a crash to.
