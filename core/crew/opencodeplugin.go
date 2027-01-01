@@ -197,6 +197,36 @@ func encodeOpenCodeConfig(cfg map[string]any) (string, error) {
 	return string(bytes.TrimSuffix(b.Bytes(), []byte("\n"))), nil
 }
 
+// envOpenCodeCLI holds settings for one start of OpenCode 2's TUI, which it merges over the user's own
+// cli.json key by key. An OpenCode 1 reads neither.
+const envOpenCodeCLI = "OPENCODE_CLI_CONFIG_CONTENT"
+
+// openCodeWithoutTabs is $OPENCODE_CLI_CONFIG_CONTENT, existing kept whole but for its tabs' mode,
+// which is off. OpenCode 2 keeps the tabs' list by folder and not by agent: two agents in one folder
+// would share it, and one could go on with the other's conversation.
+//
+// Decision: docs/decisions/crew.md#an-opencode-agent-has-no-tabs
+func openCodeWithoutTabs(existing string) (string, error) {
+	cfg := map[string]any{}
+	if existing != "" {
+		d := json.NewDecoder(strings.NewReader(existing))
+		d.UseNumber()
+		if err := d.Decode(&cfg); err != nil || cfg == nil {
+			return "", fmt.Errorf("$%s is set and is not a JSON object: %v", envOpenCodeCLI, err)
+		}
+	}
+	tabs, ok := cfg["tabs"].(map[string]any)
+	if cfg["tabs"] != nil && !ok {
+		return "", fmt.Errorf("$%s's tabs is not an object", envOpenCodeCLI)
+	}
+	if tabs == nil {
+		tabs = map[string]any{}
+	}
+	tabs["mode"] = "off"
+	cfg["tabs"] = tabs
+	return encodeOpenCodeConfig(cfg)
+}
+
 // OpenCodeWithMCP is OPENCODE_CONFIG_CONTENT v with servers in its mcp key, each a local server
 // (its command and args as one list, its env, enabled): the user's own MCP servers are kept, and one
 // of the same name is AutoDoc's.
