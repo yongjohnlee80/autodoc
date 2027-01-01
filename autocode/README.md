@@ -67,10 +67,15 @@ AutoDoc isn't changed.
   mise use -g autocode
   ```
 
-  mise leaves out releases that are less than a day old. To have a new one at once, put
-  `MISE_MINIMUM_RELEASE_AGE=0s` in front of the second line.
+  mise leaves out releases that are less than a day old, and the list it reads can be some hours behind.
+  So for a new release it says `no versions found`. To have it at once, set both aside for the second line:
 
-These two update it in their own way: `brew upgrade autocode`, `mise upgrade autocode`.
+  ```sh
+  MISE_USE_VERSIONS_HOST=0 MISE_MINIMUM_RELEASE_AGE=0s mise use -g autocode
+  ```
+
+These two update it in their own way: `brew upgrade autocode`, `mise upgrade autocode`. With mise, a new
+release needs the same two settings in front of `mise upgrade autocode`, or a day's patience.
 
 If mise no longer finds `autodoc` afterwards, AutoCode's options went to AutoDoc's entry instead. This puts it
 back: `mise unuse -g github:yongjohnlee80/autodoc`, then `mise use -g github:yongjohnlee80/autodoc`.
