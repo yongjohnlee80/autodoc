@@ -13,23 +13,28 @@ set -eu
 
 tag=$1
 cd "$2"
-case $tag in autocode/v[0-9]*) ;; *) echo "publish.sh: $tag is no AutoCode version" >&2; exit 1 ;; esac
+case $tag in *[!a-zA-Z0-9./+-]*) v= ;; autocode/v[0-9]*) v=${tag#autocode/} ;; *) v= ;; esac
+[ -n "$v" ] || { echo "publish.sh: $tag is no AutoCode version" >&2; exit 1; }
 [ -n "$(ls)" ] || { echo "publish.sh: $2 has no files" >&2; exit 1; }
 for f in *; do
 	case $f in *.sha256) continue ;; esac
 	[ -f "$f.sha256" ] || { echo "publish.sh: $f has no checksum beside it" >&2; exit 1; }
 done
 
-# only "not found" means that there is none: GitHub would make a second draft of the same tag
-if ! is_draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>&1); then
-	case $is_draft in *"release not found"*) is_draft=none ;; *) echo "publish.sh: $is_draft" >&2; exit 1 ;; esac
-fi
-if [ "$is_draft" = none ]; then
+# That there is no release is read from the whole list, drafts too (the token may write, so it sees them),
+# and a list that can't be read stops the run: GitHub would make a second draft of the same tag. gh release
+# view doesn't do: it says "release not found" for some failures as well (github.com/cli/cli/issues/15383).
+is_draft=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .draft")
+case $is_draft in
+true | false) ;;
+"")
 	# a version with a suffix is marked for what it is; the installers leave those to who names them
 	case $tag in *-*) pre=--prerelease ;; *) pre= ;; esac
-	gh release create "$tag" --verify-tag --draft --latest=false $pre --title "AutoCode ${tag#autocode/}" --generate-notes
+	gh release create "$tag" --verify-tag --draft --latest=false $pre --title "AutoCode $v" --generate-notes
 	is_draft=true
-fi
+	;;
+*) echo "publish.sh: $tag has more than one release, or none that can be read:" $is_draft >&2; exit 1 ;;
+esac
 
 there() { gh release view "$tag" --json assets --jq '.assets[] | select(.state == "uploaded") | .name'; }
 missing() {

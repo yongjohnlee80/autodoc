@@ -312,8 +312,8 @@ case $what in "release "*) tag=$3; shift 3 ;; esac
 r="$STORE/release"
 case $what in
 "release view")
-	[ -z "${VIEW_FAILS:-}" ] || { echo "error connecting to api.github.com" >&2; exit 1; }
-	[ -d "$r" ] || { echo "release not found" >&2; exit 1; }
+	# as gh does, which says so when it couldn't look, too
+	{ [ -d "$r" ] && [ -z "${LIST_FAILS:-}" ]; } || { echo "release not found" >&2; exit 1; }
 	case $* in *isDraft*) cat "$r/draft" ;; *) ls "$r/files" ;; esac
 	;;
 "release create")
@@ -334,7 +334,12 @@ case $what in
 	done
 	;;
 "release edit") case " $* " in *" --draft=false "*"--latest=false "*) echo false >"$r/draft" ;; *) exit 1 ;; esac ;;
-"api "*) cat "$STORE/latest" ;;
+"api repos/x/y/releases/latest") cat "$STORE/latest" ;;
+"api --paginate") # the list of releases
+	[ "$3 $4" = "repos/x/y/releases?per_page=100 --jq" ] || exit 1
+	[ -z "${LIST_FAILS:-}" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+	[ ! -d "$r" ] || cat "$r/draft"
+	;;
 *) exit 1 ;;
 esac
 EOF
@@ -373,8 +378,12 @@ out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
 	ok "a public release that is whole: nothing is changed" || bad "a public release that is whole: nothing is changed" "status $st; $out"
 
 store unseen
-out=$(VIEW_FAILS=1 publish_sh autocode/v0.3.0 "$P/dist"); st=$?
-[ $st -ne 0 ] && [ ! -d "$STORE/release" ] && ! grep -q '^release create' "$STORE/log" && ok "GitHub out of reach: no second draft is made" || bad "GitHub out of reach: no second draft is made" "status $st; $out"
+out=$(LIST_FAILS=1 publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && ! grep -q '^release \(create\|upload\|edit\)' "$STORE/log" && ok "releases that can't be listed: nothing is begun" || bad "releases that can't be listed: nothing is begun" "status $st; $out"
+store twice
+mkdir -p "$STORE/release/files" && printf 'true\ntrue\n' >"$STORE/release/draft"
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && ! grep -q '^release \(create\|upload\|edit\)' "$STORE/log" && ok "two drafts of a tag: an error, and neither is changed" || bad "two drafts of a tag: an error, and neither is changed" "status $st; $out"
 
 store candidate
 out=$(publish_sh autocode/v0.3.0-rc.1 "$P/dist"); st=$?
@@ -386,10 +395,10 @@ out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
 store refused
 mkdir -p "$P/none" "$P/unsummed" && echo x >"$P/unsummed/a.zip"
 n=0
-for c in "v0.3.0 dist" "autocode/main dist" "autocode/v0.3.0 none" "autocode/v0.3.0 unsummed"; do
+for c in "v0.3.0 dist" "autocode/main dist" 'autocode/v0.3.0" dist' "autocode/v0.3.0 none" "autocode/v0.3.0 unsummed"; do
 	publish_sh "${c% *}" "$P/${c#* }" >/dev/null || n=$((n + 1))
 done
-[ $n -eq 4 ] && [ ! -e "$STORE/log" ] && ok "another tag, no files, or one without a checksum: nothing is begun" || bad "another tag, no files, or one without a checksum: nothing is begun" "$n of 4 refused; $(cat "$STORE/log" 2>/dev/null)"
+[ $n -eq 5 ] && [ ! -e "$STORE/log" ] && ok "another tag, no files, or one without a checksum: nothing is begun" || bad "another tag, no files, or one without a checksum: nothing is begun" "$n of 5 refused; $(cat "$STORE/log" 2>/dev/null)"
 
 echo "AutoCode installer cells: PASS=$pass FAIL=$fail"
 exit "$fail"
