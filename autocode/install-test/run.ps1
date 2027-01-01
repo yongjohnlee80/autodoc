@@ -154,6 +154,16 @@ try {
 		Cell "AutoDoc $($c[0]), with $least needed" ($code -eq 0 -and ($out -match "needs AutoDoc") -eq $c[1]) "exit ${code}: $out"
 	}
 
+	# one that only its install record names, off the PATH
+	Home "record"
+	$env:AUTOCODE_AUTODOC = "no-such-autodoc"
+	$own = Join-Path $H "else\autodoc.exe"
+	Fake $own "autodoc v0.1.0"
+	New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA "autodoc") | Out-Null
+	[IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA "autodoc\install.toml"), "method = `"script`"`nbin          = `"$($own.Replace('\', '\\'))`"`n")
+	$code = Inst
+	Cell "the AutoDoc of its install record is found" ($code -eq 0 -and $out.Contains("$own is v0.1.0")) "exit ${code}: $out"
+
 	# the shortcut of another is kept; a folder with a space and letters beyond ASCII; and no shortcut
 	Home "launcher"
 	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $lnk) | Out-Null

@@ -24,7 +24,7 @@ param(
 	[string]$BaseUrl = ""
 )
 
-$AutodocLeast = "v0.3.18" # as install-autocode.sh's; install-test/run.sh holds them together
+$AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds them together
 
 & {
 	$ErrorActionPreference = "Stop"
@@ -108,13 +108,20 @@ $AutodocLeast = "v0.3.18" # as install-autocode.sh's; install-test/run.sh holds 
 	}
 
 	# Check-Autodoc says what to do when the AutoDoc that AutoCode would run on is missing or too old. It
-	# changes nothing: AutoDoc is the user's, and has its own installer.
+	# changes nothing: AutoDoc is the user's, and has its own installer. It looks where autocode does: on
+	# the PATH, in AutoDoc's install record, and where its installer puts it.
 	function Check-Autodoc {
 		$get = "  irm $releases/latest/download/install-autodoc.ps1 | iex"
 		$name = if ($env:AUTOCODE_AUTODOC) { $env:AUTOCODE_AUTODOC } else { "autodoc" }
 		$found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-		$autodoc = if ($found) { $found.Source } else { Join-Path $env:LOCALAPPDATA "Programs\AutoDoc\autodoc.exe" }
-		if (-not (Test-Path -LiteralPath $autodoc)) {
+		$places = @(if ($found) { $found.Source })
+		$record = Join-Path $env:LOCALAPPDATA "autodoc\install.toml"
+		if (Test-Path -LiteralPath $record) {
+			Get-Content -LiteralPath $record -Encoding UTF8 | ForEach-Object { if ($_ -match '^bin\s*=\s*"(.*)"\s*$') { $places += $Matches[1].Replace("\\", "\") } }
+		}
+		$places += Join-Path $env:LOCALAPPDATA "Programs\AutoDoc\autodoc.exe"
+		$autodoc = $places | Where-Object { $_ -ne "" -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+		if (-not $autodoc) {
 			Say ""
 			Say "AutoCode runs on AutoDoc, and AutoDoc isn't installed. Install it ($AutodocLeast or newer) with:"
 			Say $get

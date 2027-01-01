@@ -38,7 +38,7 @@ missing=$(cut -f1 "$tmp/packages" | LC_ALL=C sort -u | while read -r mod; do
 done)
 [ -z "$missing" ] || { echo "notices.sh: no licence found in: $missing" >&2; exit 1; }
 
-line=================================================================================
+line='================================================================================'
 echo "AutoCode is built with the software named here. Each part keeps its own licence, which follows its name."
 printf '\n%s\nThe Go standard library and runtime, %s\n%s\n\n' "$line" "$(go env GOVERSION)" "$line"
 cat "$(go env GOROOT)/LICENSE"

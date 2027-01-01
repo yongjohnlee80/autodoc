@@ -75,7 +75,7 @@ again, an installer updates.
   candidate, is installed only when it is named.
 - **AutoDoc is the user's.** When it is missing, or older than AutoCode needs, AutoCode is installed all the
   same, and the installer says what to run. It changes nothing of AutoDoc's. The version it asks for is the
-  one that `autocode/go.mod` requires.
+  one that `autocode` itself needs, and a test holds the two together.
 - **Nothing changes before all is checked:** the checksum, and the version that the new program says. A
   failure leaves the old program as it was.
 - **Each archive has the licences** of AutoCode and of everything that build is made from, which

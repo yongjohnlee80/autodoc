@@ -16,7 +16,7 @@
 # install failed (what was installed before is untouched).
 set -eu
 
-AUTODOC_LEAST=v0.3.18 # the AutoDoc that autocode/go.mod requires; install-test/run.sh holds the two together
+AUTODOC_LEAST=v0.3.20 # cmd/autocode's needsAutodoc; install-test/run.sh holds the two together
 REPO=yongjohnlee80/autodoc
 RELEASES=https://github.com/$REPO/releases
 base=${AUTOCODE_RELEASES:-$RELEASES}
@@ -147,11 +147,15 @@ EOF
 }
 
 # check_autodoc says what to do when the AutoDoc that AutoCode would run on is missing or too old. It
-# changes nothing: AutoDoc is the user's, and has its own installer.
+# changes nothing: AutoDoc is the user's, and has its own installer. It looks where autocode does: on the
+# PATH, in AutoDoc's install record, and where its installer puts it.
 check_autodoc() {
 	get="curl -fsSL $RELEASES/latest/download/install-autodoc.sh | sh"
 	autodoc=$(command -v "${AUTOCODE_AUTODOC:-autodoc}" 2>/dev/null || true)
-	if [ -z "$autodoc" ] && [ -x "$HOME/.local/bin/autodoc" ]; then autodoc="$HOME/.local/bin/autodoc"; fi
+	recorded=$(sed -n 's/^bin[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "${XDG_STATE_HOME:-$HOME/.local/state}/autodoc/install.toml" 2>/dev/null | head -n 1)
+	for f in "$recorded" "$HOME/.local/bin/autodoc"; do
+		if [ -z "$autodoc" ] && [ -n "$f" ] && [ -x "$f" ]; then autodoc=$f; fi
+	done
 	if [ -z "$autodoc" ]; then
 		say ""
 		say "AutoCode runs on AutoDoc, and AutoDoc isn't installed. Install it ($AUTODOC_LEAST or newer) with:"

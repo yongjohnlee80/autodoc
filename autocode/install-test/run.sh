@@ -60,6 +60,12 @@ publish v0.11.0-rc.1
 publish v0.12.0 v0.1.0
 releases v0.3.20 autocode/v0.1.0 v0.3.19
 
+# The commands that the installer may use, and no other: an autodoc of this machine's is not found.
+mkdir -p "$work/tools"
+for c in sh curl tar gzip sed grep sort head tail tr cut mktemp cp mv rm mkdir chmod cat uname sha256sum shasum update-desktop-database; do
+	f=$(command -v "$c") && ln -s "$f" "$work/tools/$c"
+done
+
 # fresh NAME starts a cell: a new HOME with a current AutoDoc in it and a dotfile per shell.
 fresh() {
 	H="$work/home $1" # a space, as a home may have
@@ -70,18 +76,18 @@ fresh() {
 	AD="$H/.local/bin/autodoc"
 	fake "$AD" autodoc v9.0.0
 }
-inst() { env -u XDG_DATA_HOME -u AUTOCODE_AUTODOC HOME="$H" PATH="/usr/bin:/bin:/usr/sbin:/sbin" sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
+inst() { env -u XDG_DATA_HOME -u XDG_STATE_HOME -u AUTOCODE_AUTODOC HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
 says() { "$BIN" --version 2>/dev/null; }
 
 # A fresh install, with nothing of AutoDoc's touched and no rc file.
 fresh install
 mkdir -p "$H/.local/state/autodoc" && echo kept >"$H/.local/state/autodoc/install.toml"
-before=$(find "$H" -type f ! -name 'autocode*' -exec cksum {} + | sort)
+before=$(cksum "$AD" "$H"/.*rc "$H/.profile" "$H"/.local/state/autodoc/*)
 out=$(inst); st=$?
 [ $st -eq 0 ] && [ "$(says)" = "autocode v0.1.0" ] && ok "a fresh install" || bad "a fresh install" "status $st; $out"
 case $out in *"export PATH=\"$H/.local/bin:\$PATH\""*) ok "the PATH line printed" ;; *) bad "the PATH line printed" "$out" ;; esac
 case $out in *"AutoCode needs"* | *"isn't installed"*) bad "a current AutoDoc needs no word" "$out" ;; *) ok "a current AutoDoc needs no word" ;; esac
-[ "$(find "$H" -type f ! -name 'autocode*' -exec cksum {} + | sort)" = "$before" ] && ok "AutoDoc and the rc files untouched" || bad "AutoDoc and the rc files untouched" "a file changed"
+[ "$(cksum "$AD" "$H"/.*rc "$H/.profile" "$H"/.local/state/autodoc/*)" = "$before" ] && ok "AutoDoc and the rc files untouched" || bad "AutoDoc and the rc files untouched" "a file changed"
 if [ "$os" = linux ]; then
 	grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ok "the desktop entry runs it" || bad "the desktop entry runs it" "$(cat "$ENTRY" 2>&1)"
 else
@@ -148,10 +154,15 @@ for v in v0.3.9 v0.2.99 "$least" "$least-rc.1" v0.10.0 v1.0.0; do
 	[ $said -eq $want ] && [ "$("$AD" --version)" = "autodoc $v" ] && ok "AutoDoc $v, with $least needed" || bad "AutoDoc $v, with $least needed" "$out"
 done
 fake "$H/else/autodoc" autodoc v0.1.0
-out=$(env AUTOCODE_AUTODOC="$H/else/autodoc" HOME="$H" PATH=/usr/bin:/bin sh "$script" --yes --base-url "file://$R" 2>&1)
+out=$(env -u XDG_STATE_HOME AUTOCODE_AUTODOC="$H/else/autodoc" HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1)
 case $out in *"$H/else/autodoc is v0.1.0"*) ok "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" ;; *) bad "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" "$out" ;; esac
-required=$(sed -n 's/^require github.com\/yongjohnlee80\/autodoc \(v[0-9.]*\)$/\1/p' "$here/../go.mod")
-[ -n "$required" ] && [ "$least" = "$required" ] && ok "the least AutoDoc is the one go.mod requires" || bad "the least AutoDoc is the one go.mod requires" "the script says $least, go.mod ${required:-nothing}"
+mkdir -p "$H/.local/state/autodoc"
+rm "$AD"
+printf 'method = "script"\nbin          = "%s"\n' "$H/else/autodoc" >"$H/.local/state/autodoc/install.toml"
+out=$(inst)
+case $out in *"$H/else/autodoc is v0.1.0"*) ok "the AutoDoc of its install record is found, off the PATH" ;; *) bad "the AutoDoc of its install record is found, off the PATH" "$out" ;; esac
+needs=$(sed -n 's/.*needsAutodoc *= *"\(v[0-9.]*\)".*/\1/p' "$here/../cmd/autocode/main.go")
+[ "$least" = "$needs" ] && ok "the least AutoDoc is the one that autocode needs" || bad "the least AutoDoc is the one that autocode needs" "the script says $least, cmd/autocode ${needs:-nothing}"
 psleast=$(sed -n 's/^\$AutodocLeast = "\(v[0-9.]*\)".*/\1/p' "$here/../install-autocode.ps1" | tr -d '\r')
 [ "$psleast" = "$least" ] && ok "install-autocode.ps1 needs the same" || bad "install-autocode.ps1 needs the same" "it says ${psleast:-nothing}"
 
@@ -174,7 +185,7 @@ system() { # NAME MACHINE WORDS
 	printf '#!/bin/sh\ncase "$1" in -s) echo %s ;; -m) echo %s ;; esac\n' "$1" "$2" >"$work/uname/uname"
 	chmod 0755 "$work/uname/uname"
 	fresh "on $1 $2"
-	out=$(env HOME="$H" PATH="$work/uname:/usr/bin:/bin" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
+	out=$(env HOME="$H" PATH="$work/uname:$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
 	case $out in *"$3"*) said=1 ;; *) said=0 ;; esac
 	[ $st -eq 2 ] && [ $said -eq 1 ] && [ ! -e "$BIN" ] && ok "$1 $2: exit 2, nothing installed" || bad "$1 $2" "status $st; $out"
 }
