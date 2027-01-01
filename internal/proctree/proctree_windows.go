@@ -94,9 +94,9 @@ func releaseConsoleIfAlone() bool {
 		return back()
 	}
 	for _, s := range std {
-		if s.was != nil {
-			consoleFiles = append(consoleFiles, s.was)
-			*s.file = s.now
+		if s.null != nil {
+			consoleFiles = append(consoleFiles, *s.file)
+			*s.file = s.null
 		}
 	}
 	if logs != nil {
@@ -122,28 +122,27 @@ func isConsole(f *os.File) bool {
 type standardFile struct {
 	file **os.File
 	id   uint32
-	was  *os.File       // Go's, when it is the console's; nil when it isn't, and stays
-	now  *os.File       // what is to take its place: NUL, or the same file
+	null *os.File       // what prepare opened, for a file that is the console's, or that is not there; else nil
 	sys  windows.Handle // the system's, when it is the console's, and was replaced
 }
 
 // prepare opens what takes the console's place, and makes it the system's handle already. Go's file is left
 // until the console has gone.
 func (s *standardFile) prepare() error {
-	s.now = *s.file
-	if isConsole(s.now) || s.now == nil {
-		null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
-		if err != nil {
+	now := *s.file
+	if now == nil || isConsole(now) {
+		var err error
+		if s.null, err = os.OpenFile(os.DevNull, os.O_RDWR, 0); err != nil {
 			return err
 		}
-		s.was, s.now = s.now, null
+		now = s.null
 	}
 	var mode uint32
 	h, err := windows.GetStdHandle(s.id)
 	if err != nil || windows.GetConsoleMode(h, &mode) != nil {
 		return nil // no console's: it stays
 	}
-	if err := windows.SetStdHandle(s.id, windows.Handle(s.now.Fd())); err != nil {
+	if err := windows.SetStdHandle(s.id, windows.Handle(now.Fd())); err != nil {
 		return err
 	}
 	s.sys = h
@@ -155,8 +154,8 @@ func (s *standardFile) back() {
 	if s.sys != 0 {
 		_ = windows.SetStdHandle(s.id, s.sys)
 	}
-	if s.was != nil {
-		_ = s.now.Close()
+	if s.null != nil {
+		_ = s.null.Close()
 	}
 }
 

@@ -195,8 +195,8 @@ func TestAProgramWithoutItsConsoleStartsAnother(t *testing.T) {
 			said(err.Error())
 			os.Exit(0)
 		}
-		was := os.Stderr
-		os.Stderr = kept // no console's, while the system's handle is
+		was := []*os.File{os.Stdin, os.Stderr}
+		os.Stdin, os.Stderr = nil, kept // none, and no console's, while the system's handles are
 		defer runtime.KeepAlive(was)
 		if !ReleaseConsoleIfAlone() {
 			said("it was not alone on its console")
