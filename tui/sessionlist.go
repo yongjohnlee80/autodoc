@@ -100,6 +100,8 @@ type sessionList struct {
 	cursor int
 	naming string // the id of the session that is being renamed
 	start  bool   // it is asked as AutoDoc starts: the live ones, and a new one
+
+	unasked bool // that is to be asked, and no daemon has answered yet which are live
 }
 
 func newSessionList(h *Host) *sessionList {
@@ -164,10 +166,14 @@ func (l *sessionList) open() {
 // atStart asks which session to open, when one is live besides the new one this window has: that one
 // goes on, or, when another is chosen, ends as nothing runs in it. With none live nothing is asked.
 func (l *sessionList) atStart() {
+	l.unasked = true
 	do(l.h, func(ctx context.Context) feature.AnswerOf[[]store.WorkSession] {
 		return feature.Answered(l.h.sessionsKnown(ctx))
 	}, func(a feature.AnswerOf[[]store.WorkSession]) {
-		if a.Err() != nil || len(l.offered(a.Value)) < 2 { // an error is the list's to say, once asked for
+		if a.Err() != nil || !l.unasked { // an error is the list's to say, once asked for
+			return
+		}
+		if l.unasked = false; len(l.offered(a.Value)) < 2 {
 			return
 		}
 		l.start = true
@@ -182,6 +188,14 @@ func (l *sessionList) offered(all []store.WorkSession) []store.WorkSession {
 		return w.State != store.WorkLive || l.h.ownSession(w.ID)
 	})
 	return append(out, store.WorkSession{})
+}
+
+// connected asks what could not be asked before there was a daemon: a window without a crew has its session
+// before it has one. Once the session is used the user has gone on without.
+func (l *sessionList) connected() {
+	if l.unasked && l.h.sessionUsed != l.h.work.ID() {
+		l.atStart()
+	}
 }
 
 func (l *sessionList) opened() {
