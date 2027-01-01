@@ -1428,8 +1428,8 @@
         <translation>터미널 %1개</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>Sessions (&amp;l)…</source>
-        <translation>세션(&amp;l)…</translation>
+        <source>&amp;Sessions…</source>
+        <translation>세션(&amp;s)…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -3672,6 +3672,10 @@ WHAT A KEY NEEDS
         <source>send the selection or the clipboard</source>
         <translation>선택 영역 또는 클립보드 보내기</translation>
     </message>
+    <message id="autodoc.key.sessions">
+        <source>sessions</source>
+        <translation>세션</translation>
+    </message>
     <message id="autodoc.key.set_file_a_adds_d_clears">
         <source>set (file), a adds, d clears</source>
         <translation>설정 (파일), a 추가, d 삭제</translation>
@@ -4169,8 +4173,8 @@ WHAT A KEY NEEDS
         <translation>저장(&amp;s)</translation>
     </message>
     <message id="autodoc.main.search">
-        <source>&amp;Search…</source>
-        <translation>검색(&amp;s)…</translation>
+        <source>Sear&amp;ch…</source>
+        <translation>검색(&amp;c)…</translation>
     </message>
     <message id="autodoc.main.search_2">
         <source>Sea&amp;rch</source>

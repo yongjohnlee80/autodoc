@@ -1428,8 +1428,8 @@
         <translation>%1 terminais</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>Sessions (&amp;l)…</source>
-        <translation>Sessões (&amp;l)…</translation>
+        <source>&amp;Sessions…</source>
+        <translation>&amp;Sessões…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -3680,6 +3680,10 @@ O QUE UMA TECLA PRECISA
         <source>send the selection or the clipboard</source>
         <translation>enviar seleção ou o que foi copiado</translation>
     </message>
+    <message id="autodoc.key.sessions">
+        <source>sessions</source>
+        <translation>sessões</translation>
+    </message>
     <message id="autodoc.key.set_file_a_adds_d_clears">
         <source>set (file), a adds, d clears</source>
         <translation>definir; a adiciona, d limpa</translation>
@@ -4177,8 +4181,8 @@ O QUE UMA TECLA PRECISA
         <translation>&amp;Salvar</translation>
     </message>
     <message id="autodoc.main.search">
-        <source>&amp;Search…</source>
-        <translation>Bu&amp;scar…</translation>
+        <source>Sear&amp;ch…</source>
+        <translation>Bus&amp;car…</translation>
     </message>
     <message id="autodoc.main.search_2">
         <source>Sea&amp;rch</source>

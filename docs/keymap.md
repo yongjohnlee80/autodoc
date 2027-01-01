@@ -149,6 +149,7 @@ opens the card (SPC, then the card's key).
 | `autodoc.leader.quit` | `autodoc.leader` | Shift+Q |
 | `autodoc.leader.pickWorkspace` | `autodoc.leader` | W |
 | `autodoc.leader.manageWorkspaces` | `autodoc.leader` | Shift+W |
+| `autodoc.leader.openSessions` | `autodoc.leader` | Shift+S |
 | `autodoc.leader.openAIModels` | `autodoc.leader` | S |
 | `autodoc.leader.openPrefs` | `autodoc.leader` | , |
 | `autodoc.leader.toggleKeymap` | `autodoc.leader` | K |

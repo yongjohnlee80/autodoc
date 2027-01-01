@@ -36,6 +36,7 @@ Dialog {
     Shortcut { sequence: keyId("autodoc.leader.quit"); onActivated: { leader.close(); App.quit() } }
     Shortcut { sequence: keyId("autodoc.leader.pickWorkspace"); onActivated: { leader.close(); App.pickWorkspace() } }
     Shortcut { sequence: keyId("autodoc.leader.manageWorkspaces"); onActivated: { leader.close(); App.manageWorkspaces() } }
+    Shortcut { sequence: keyId("autodoc.leader.openSessions"); onActivated: { leader.close(); App.openSessions() } }
     Shortcut { sequence: keyId("autodoc.leader.openAIModels"); onActivated: { leader.close(); App.openAIModels() } }
     Shortcut { sequence: keyId("autodoc.leader.openPrefs"); onActivated: { leader.close(); App.openPrefs() } }
     Shortcut { sequence: keyId("autodoc.leader.toggleKeymap"); onActivated: { leader.close(); App.toggleKeymap() } }

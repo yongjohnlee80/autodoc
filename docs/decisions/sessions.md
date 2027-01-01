@@ -165,7 +165,7 @@ In the code: `quitSession` in `tui/worksession.go`
 
 ## The list of sessions
 
-Decided 2026-12-31. *Go › Sessions…* (`:sessions`) lists the live sessions first, then those that are
+Decided 2026-12-31. *Go › Sessions…* (`:sessions`, `SPC S`) lists the live sessions first, then those that are
 over, with the last of what happened in the one under the cursor.
 
 - **Open** starts AutoDoc again in the chosen session, in this one's place. The session that is left goes
