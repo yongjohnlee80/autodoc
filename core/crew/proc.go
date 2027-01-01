@@ -91,14 +91,19 @@ func UnderSharedOpenCode() (bool, error) {
 // name, or its argv[0]'s, without Windows's .exe), nil when none is. It fails where an ancestor, or
 // that one's command line, can't be read.
 func nearestCommand(name string) ([]string, error) {
-	pid, _, err := procParent(os.Getpid())
+	return nearestCommandOf(os.Getpid(), name, procParent, procArgv)
+}
+
+// nearestCommandOf is nearestCommand for process self, its parents and command lines read by parentOf
+// and argvOf (procParent and procArgv; a cell gives its own).
+func nearestCommandOf(self int, name string, parentOf func(int) (int, string, error), argvOf func(int) ([]string, error)) ([]string, error) {
+	pid, _, err := parentOf(self)
 	for seen := 0; err == nil && pid > 1 && seen < 64; seen++ {
-		argv, argvErr := procArgv(pid)
+		argv, argvErr := argvOf(pid)
 		var parent int
 		var comm string
-		if parent, comm, err = procParent(pid); err != nil {
-			break
-		}
+		parent, comm, err = parentOf(pid)
+		// the name before the error: what can't be read above this one says nothing of it
 		if programName(comm) == name || argvErr == nil && len(argv) > 0 && programName(argv[0]) == name {
 			return argv, argvErr
 		}
