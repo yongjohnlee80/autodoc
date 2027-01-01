@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,7 +9,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/yongjohnlee80/autodoc/internal/client"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/crew"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -43,6 +48,9 @@ type Product struct {
 	// either answers is shown.
 	KBChosen  func(name string) error
 	KBRenamed func(from, to string) error
+	// Sessions is whether the window's terminals live in a session, a process of this program's own binary
+	// that goes on without the window. Its main then calls app.ProductSession before anything else.
+	Sessions bool
 	// Features follow the host's own, made once the host can lend a Core.
 	Features func(feature.Core) []feature.Feature
 	// SignColumn shows the column of signs left of the page's text, for a program whose features set them
@@ -136,10 +144,92 @@ func productOptions(o Options, p *Product) Options {
 	return o
 }
 
+// The arguments a session's process of another program is started with: what app.ProductSession reads.
+const (
+	SessionHostFlag    = "--session-host"
+	SessionStateFlag   = "--session-state"
+	SessionAutodocFlag = "--session-autodoc"
+	SessionConfigFlag  = "--session-config"
+)
+
+// workSession is p's session id, whose process p's own binary runs; nil when p has no sessions.
+func (p *Product) workSession(id string) (*workSession, error) {
+	if !p.Sessions {
+		return nil, nil
+	}
+	choose := id == "" || id == AskSession
+	if choose {
+		id = sessionhost.NewID()
+	}
+	if err := sessionhost.CheckID(id); err != nil {
+		return nil, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return &workSession{id: id, fresh: choose, stateDir: p.StateDir, product: p.Name, choose: choose, start: func(ctx context.Context, id string) error {
+		args := []string{SessionHostFlag, id, SessionStateFlag, p.StateDir, SessionAutodocFlag, p.Autodoc}
+		if p.AutodocConfig != "" {
+			config, err := filepath.Abs(p.AutodocConfig) // the process works in a folder of its own
+			if err != nil {
+				return err
+			}
+			args = append(args, SessionConfigFlag, config)
+		}
+		return sessionhost.Start(ctx, sessionhost.Launch{Exe: exe, Args: args, StateDir: p.StateDir, Session: id, Product: p.Name})
+	}}, nil
+}
+
+// The daemon is asked for again after findAgain, and twice as long after each time that none answered, up
+// to findSeldom: each time is a run of the installed autodoc.
+const (
+	findAgain  = 2 * time.Second
+	findSeldom = time.Minute
+)
+
+// FindDaemon finds the daemon of the installed autodoc bin, and starts none: what a session's process,
+// which may wait for one for days, has as its finder. Asked too soon it answers as it did.
+func FindDaemon(bin, config string) func(context.Context) (client.Found, error) {
+	return seldom(func(ctx context.Context) (client.Found, error) {
+		ctx, cancel := context.WithTimeout(ctx, installedAsk)
+		defer cancel()
+		out, err := installedAutodoc{bin: bin, config: config}.run(ctx, "--print-daemon")
+		if err != nil {
+			return client.Found{}, err
+		}
+		return foundOf(out)
+	}, time.Now)
+}
+
+func seldom(find func(context.Context) (client.Found, error), now func() time.Time) func(context.Context) (client.Found, error) {
+	var mu sync.Mutex
+	var next time.Time
+	var none error
+	wait := findAgain
+	return func(ctx context.Context) (client.Found, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if none != nil && now().Before(next) {
+			return client.Found{}, none
+		}
+		f, err := find(ctx)
+		if none = err; err != nil {
+			next, wait = now().Add(wait), min(2*wait, findSeldom)
+			return f, err
+		}
+		wait = findAgain
+		return f, nil
+	}
+}
+
 // installed is the autodoc p runs on.
 func (p *Product) installed() installedAutodoc {
 	return installedAutodoc{bin: p.Autodoc, config: p.AutodocConfig, env: p.env}
 }
+
+// ProductClient is a connection to the daemon p runs on, for a command of p's that opens no window.
+func ProductClient(p *Product) *client.Session { return productSession(p) }
 
 // productSession is p's session: its own name, held to this build's protocol, its daemon named by
 // the installed autodoc.
@@ -223,11 +313,11 @@ func (l leftOut) Panels() []feature.PanelSpec {
 	return nil
 }
 
-// notAProducts is whether f is a feature another program's window leaves out: the agents, their crew
-// and their sessions, whose scopes and mail are AutoDoc's windows'.
+// notAProducts is whether f is a feature another program's window leaves out: the agents and their crew,
+// whose scopes and mail are AutoDoc's windows', and the sessions when it has none.
 func (h *Host) notAProducts(f feature.Feature) bool {
 	return f == feature.Feature(h.agents) || f == feature.Feature(h.crew) || f == feature.Feature(h.crewInbox) || f == feature.Feature(h.inboxView) ||
-		f == feature.Feature(h.sessionList)
+		f == feature.Feature(h.sessionList) && !h.product.Sessions
 }
 
 // releaseVersion is the version the update check compares with AutoDoc's latest release; "" for

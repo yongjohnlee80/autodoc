@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -22,6 +25,41 @@ func (p *Product) project() string {
 	}
 	return p.Project()
 }
+
+// hasProjects is whether p's windows are on a folder each.
+func (p *Product) hasProjects() bool { return p != nil && p.Project != nil }
+
+// byProject is the program's QML with the list of sessions headed by project: a table's column has its
+// title from the text alone, and no binding.
+type byProject struct{ fs.FS }
+
+const sessionsQML = "dialogs/Sessions.qml"
+
+func (f byProject) Open(name string) (fs.File, error) {
+	file, err := f.FS.Open(name)
+	if err != nil || name != sessionsQML {
+		return file, err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(file)
+	if err != nil {
+		return nil, err
+	}
+	return &readFile{Reader: bytes.NewReader(bytes.Replace(b, []byte(`"WORKSPACE"`), []byte(`"PROJECT"`), 1)), info: info}, nil
+}
+
+// readFile is a file whose bytes were read already.
+type readFile struct {
+	*bytes.Reader
+	info fs.FileInfo
+}
+
+func (f *readFile) Stat() (fs.FileInfo, error) { return f.info, nil }
+func (*readFile) Close() error                 { return nil }
 
 // inProject is whether abs, a path on this machine, is in the project's folder.
 func (h *Host) inProject(abs string) bool {
@@ -140,6 +178,7 @@ func (c core) ProjectMoved() {
 	h.showTitle()
 	h.setDirty(h.file.dirty) // the status line's middle: a file is of this project, or of none, by the folder
 	h.p.Post(h.sayKB)
+	h.tellSession()
 }
 
 // errWorkspaceNotReady is a workspace that cannot be entered: not listed, or not served.

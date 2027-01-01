@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/internal/client"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/rpc"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -530,5 +532,36 @@ func TestAProductSaysWhoItIs(t *testing.T) {
 		if err := Launch(context.Background(), LaunchOptions{Product: p}); err == nil {
 			t.Errorf("%s: launched", name)
 		}
+	}
+}
+
+// TestTheDaemonIsLookedForSeldom: while none answers, twice as long is waited each time, up to a minute;
+// asked sooner, the answer is the one before. A daemon that was found is asked for at once.
+func TestTheDaemonIsLookedForSeldom(t *testing.T) {
+	now, asked, none := time.Unix(0, 0), 0, errors.New("none answers")
+	is := none
+	find := seldom(func(context.Context) (client.Found, error) { asked++; return client.Found{}, is }, func() time.Time { return now })
+	var at []int
+	for s := 0; s <= 200; s++ {
+		was := asked
+		if _, err := find(t.Context()); !errors.Is(err, none) {
+			t.Fatalf("after %d s: %v", s, err)
+		}
+		if asked > was {
+			at = append(at, s)
+		}
+		now = now.Add(time.Second)
+	}
+	if want := []int{0, 2, 6, 14, 30, 62, 122, 182}; !slices.Equal(at, want) {
+		t.Errorf("asked after %v s, want %v", at, want)
+	}
+	now, is, asked = now.Add(time.Minute), nil, 0
+	for range 2 {
+		if _, err := find(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if asked != 2 {
+		t.Errorf("a daemon that answers was asked for %d times, want 2", asked)
 	}
 }

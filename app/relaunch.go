@@ -20,7 +20,10 @@ import (
 var execProgram = proctree.Replace
 
 // afterRun is what a UI's run ends with: its error, unless it asked to relaunch.
-func afterRun(err error) error {
+func afterRun(err error) error { return afterRunOf(tui.EnvSessionNext, err) }
+
+// afterRunOf is afterRun for the program whose next session is told in the variable next.
+func afterRunOf(next string, err error) error {
 	if !errors.Is(err, tui.ErrRelaunch) {
 		return err
 	}
@@ -31,7 +34,7 @@ func afterRun(err error) error {
 	env := os.Environ()
 	var in tui.RelaunchIn
 	if errors.As(err, &in) { // the arguments may name another session, or a new one
-		env = append(env, tui.EnvSessionNext+"="+in.Next())
+		env = append(env, next+"="+in.Next())
 	}
 	if xerr := execProgram(exe, os.Args, env); xerr != nil {
 		return fmt.Errorf("starting the updated AutoDoc (%s): %w", exe, xerr)
