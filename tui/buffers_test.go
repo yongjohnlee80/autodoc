@@ -345,6 +345,22 @@ func TestAnAgentActsOnABufferNotShown(t *testing.T) {
 		t.Fatalf("a replace at the revision before the run: %v", re)
 	}
 
+	// two texts at one revision: the one read, and the page once another tab is shown. Without the buffer's
+	// number the edit would go to the page
+	b := bufferOn(r, "b.md")
+	onLoop(r, func() bool { r.h.showBuffer(c); return true })
+	same := must("editor.read")["revision"]
+	onLoop(r, func() bool { r.h.showBuffer(b); return true })
+	if rev := onLoop(r, func() uint64 { return b.buf.Revision() }); fmt.Sprint(rev) != fmt.Sprint(same) {
+		t.Fatalf("b.md is at revision %d and c.md at %v: the cell needs them the same", rev, same)
+	}
+	for verb, params := range map[string][]any{"editor.insert": {1, 1, "x", same}, "editor.replace": {1, 1, 1, 2, "x", same}, "editor.delete": {1, 1, 1, 2, same}} {
+		if _, re := call(verb, params...); re == nil || re.Code != codeEditorStale || !strings.Contains(re.Message, fmt.Sprintf("read of buffer %d", cn)) {
+			t.Fatalf("%s with c.md's revision and no buffer, b.md shown: %v", verb, re)
+		}
+	}
+	shownUntouched("edits with another buffer's revision")
+
 	cText := func() string { return onLoop(r, func() string { return c.buf.Value() }) }
 	must("editor.insert", 1, 1, "Z", nil, cn) // a clean buffer: the edit alone makes it modified
 	if cText() != "Zccc\n" || !dirty(c) {

@@ -102,7 +102,8 @@ session is given the session's address instead, which outlives the TUI
   tools can see.
 - The verbs read, find, insert, replace and delete text, list buffers and commands, open a file, and
   run a command line. Each runs on the UI loop, each edit is one undo step, and an edit given the
-  revision it read is refused when the text has changed since.
+  revision it read is refused when the text has changed since. Revisions are a buffer's own, so an edit that
+  gives one and no buffer is refused too when the page is no longer the buffer the agent read last.
 - Each agent is held to grants as a Lua package is (`editor.read`, `editor.write`, `commands`). An
   ungranted call is refused at once, never held open, with a code of its own (-32098, not golib's
   -32001, whose remedy is another socket), and the user is asked; an Allow works for the

@@ -201,6 +201,8 @@ type Host struct {
 	crewInbox  *crew.Inbox      // the human's crew inbox in this window (crewinbox.go)
 	inboxView  *crew.InboxView  // the inbox dialog: the user's mail, SPC a i (crewinboxview.go)
 	grantsView *crew.GrantsView // Agent permissions: the grants given, and Revoke (grants.go)
+	// revisionOf is the buffer whose revision each agent was given last, by its codename (editorsocket.go)
+	revisionOf map[string]int
 	// The recent-files Feature owns its rows and persisted list.
 	recent *explorer.Recent
 	tiles  *tiles // the base's Layout: each window's tiling preferences (tilelayout.go)
@@ -602,6 +604,7 @@ func newHost(session *Session, opt Options) *Host {
 		gui:             opt.GUI,
 		backend:         opt.Backend,
 		panelOpen:       map[string]bool{},
+		revisionOf:      map[string]int{},
 		workspaces:      feature.NewRows(tuidecl.NewListModel("key", "label"), workspaceRowOf),
 		managed:         feature.NewRows(tuidecl.NewListModel("key", "name", "state", "root"), managedRowOf),
 	}
