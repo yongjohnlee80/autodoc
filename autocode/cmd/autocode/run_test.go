@@ -266,9 +266,7 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 	}
 	next := tui.RelaunchIn{Session: ids[0], Folder: root}
 	s = onScreenIn(t, other, next)
-	s.shows("greeter/", "bee.txt", "terminal runs on in this session")
-	s.types(" `")
-	s.shows("up-42")
+	s.shows("greeter/", "bee.txt", "┌ terminal", "up-42") // its panel was open, and is again
 	s.end()
 
 	cli := func(args ...string) string {

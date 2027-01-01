@@ -286,7 +286,7 @@ func TestAWindowComesBackToItsTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	d := startDaemonWith(t, "", map[string][]string{}, daemonOpts{modules: []module.Module{worksession.New(db, func(string) bool { return false })}})
+	d := startDaemonWith(t, "", map[string][]string{}, daemonOpts{prefs: map[string]string{prefMenuHide: "false"}, modules: []module.Module{worksession.New(db, func(string) bool { return false })}})
 	p := (&projectRecord{root: t.TempDir(), chosen: map[string]string{}}).of(t)
 	p.Sessions = true
 	dir, err := os.MkdirTemp("", "ws") // short: a socket's path is
@@ -328,6 +328,9 @@ func TestAWindowComesBackToItsTerminal(t *testing.T) {
 
 	r := window()
 	onLoop(r, func() bool { r.h.terminals.toggleTerminal(); return true })
+	r.waitWithin(t, "the shell in the session", daemonWait, func() bool { // the tab is there while it starts, slowly on Windows
+		return shells(r) == 1 && onLoop(r, func() bool { return len(r.h.terminals.starting) == 0 })
+	})
 	kept(r, "the panel kept", func(w store.WorkSession) bool { return strings.Contains(w.Layout, `"terminal":true`) })
 	if err := db.RenameWorkSession(context.Background(), "mine", "the greeter"); err != nil {
 		t.Fatal(err)
@@ -366,6 +369,40 @@ func TestAWindowComesBackToItsTerminal(t *testing.T) {
 		t.Error("the panel is open, and was closed")
 	}
 	leave(r)
+
+	// the page or the tree has the keyboard as the panel comes, and keeps it: what is typed there is not for a
+	// shell. Over a dialog the panel doesn't come, nor when the page is alone, since nothing overtakes the
+	// panel's own wish for the keyboard then
+	type place struct {
+		what  string
+		take  func(h *Host)
+		has   func(h *Host) bool
+		comes bool
+	}
+	page := func(h *Host) bool { return h.within("editor") }
+	for _, c := range []place{
+		{"the page", (*Host).focusEditor, page, true},
+		{"the tree", func(h *Host) { h.showPanel("explorer"); h.focusWindow("explorer") }, func(h *Host) bool { return h.within("explorerTree") }, true},
+		{"a dialog", func(h *Host) { h.sessionList.open() }, func(h *Host) bool { return slices.IndexFunc(h.shownWindows(), h.hasKeyboard) < 0 }, false},
+		{"the page alone", func(h *Host) { h.toggleMenuBar(); h.focusEditor() }, func(h *Host) bool { return page(h) && h.prefs.menuHidden }, false},
+	} {
+		r = window()
+		r.waitWithin(t, "the shell waiting", daemonWait, func() bool {
+			return onLoop(r, func() bool { _, n := r.h.work.waitingShells(); return n == 1 })
+		})
+		has := func() bool { return onLoop(r, func() bool { return c.has(r.h) }) }
+		onLoop(r, func() bool { c.take(r.h); return true })
+		r.waitWithin(t, "the keyboard in "+c.what, daemonWait, has)
+		onLoop(r, func() bool { r.h.showTerminals(); return true })
+		time.Sleep(50 * time.Millisecond) // for a panel that takes it once it is laid out
+		if !has() || r.termShown() != c.comes {
+			t.Errorf("%s had the keyboard: has it %v; the panel open %v, want %v", c.what, has(), r.termShown(), c.comes)
+		}
+		onLoop(r, func() bool { r.h.closeDrawer("terminal"); return true })
+		time.Sleep(100 * time.Millisecond) // a few of layoutEvery
+		kept(r, "the panel closed again", func(w store.WorkSession) bool { return !strings.Contains(w.Layout, "terminal") })
+		leave(r)
+	}
 	_ = sessionhost.End(context.Background(), dir, "mine")
 	select {
 	case <-over:

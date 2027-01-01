@@ -121,15 +121,41 @@ func (h *Host) layOut() {
 }
 
 // showTerminals opens the terminal panel with the session's shells in it, as it was. The keyboard stays where
-// it is: nobody asked for the panel just now, and may be typing already.
+// it is: nobody asked for the panel just now, and what is being typed would go to a shell. Where no window has
+// it, but a dialog, a menu or a field, the panel stays closed, and the shells are told of.
+//
+// A panel asks for the keyboard as it opens, and gets it once it is laid out, unless the keyboard moves
+// meanwhile. Giving it to who has it is no move, so it goes by another view and back, before anything is drawn;
+// with no other view to go by, the panel stays closed too.
 func (h *Host) showTerminals() {
-	page := h.within("editor")
-	h.showPanel("terminal")
-	h.terminals.rejoin()
-	if page {
-		h.focusEditor()
-		h.raisePanel("terminal") // the page came to the front with the keyboard
+	all := h.shownWindows()
+	i := slices.IndexFunc(all, h.hasKeyboard)
+	if i < 0 {
+		return
 	}
+	h.showPanel("terminal")
+	if !h.moveKeyboardFrom(all, i) {
+		h.closeDrawer("terminal")
+		h.focusWindow(all[i].panel)
+		return
+	}
+	h.focusWindow(all[i].panel)
+	h.terminals.rejoin(false)
+	h.raisePanel("terminal") // the window came to the front with the keyboard
+}
+
+// moveKeyboardFrom gives the keyboard to another view than window i of all, another window's or the menu bar,
+// and reports whether one took it.
+func (h *Host) moveKeyboardFrom(all []placedWindow, i int) bool {
+	for k, w := range all {
+		if k != i {
+			if h.focusWindow(w.panel); !h.hasKeyboard(all[i]) {
+				return true
+			}
+		}
+	}
+	h.keep(h.p.Call("menuBar", "forceActiveFocus"))
+	return !h.hasKeyboard(all[i])
 }
 
 // openLayout opens l's files beside what is open already, and starts its agents.

@@ -841,7 +841,7 @@ func (h *Host) rejoinAgents() {
 		h.work.rejoin(h.agents.Rejoin)
 		if w, n := h.work.waitingShells(); n > 0 {
 			if h.panelOpen["terminal"] {
-				h.terminals.rejoin()
+				h.terminals.rejoin(false)
 			} else if h.layoutKnown && h.work.shellsSaid != w {
 				h.work.shellsSaid = w
 				if n == 1 {
