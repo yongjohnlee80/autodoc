@@ -226,5 +226,7 @@ sessions of its own (`tui.Product.Sessions`). Without it, its terminals are its 
 - **A window that starts again in another session is told the folder too**, so the program opens the right
   project, whatever its arguments say, and with the daemon away. When the folder is gone, the user is told,
   and the session's terminals are there all the same.
+- **A program may give each folder a session of its own** (`Core.ProjectSession`): its window then leaves for
+  the one that is live there, or a new one, when the user opens another folder.
 
 In the code: `app/productsession.go`, `workSession` in `tui/product.go`, `attachSession` in `tui/worksession.go`

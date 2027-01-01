@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
@@ -164,6 +166,44 @@ func (h *Host) kbRenamed(from, to string) {
 	}
 	if err := h.product.KBRenamed(from, to); err != nil {
 		h.failed(h.trf("autodoc.notice.product.the_choice_of_kb_was_not_saved", to), err)
+	}
+}
+
+// ProjectSession leaves this window's session for folder's (docs/decisions/sessions.md#another-programs-sessions).
+func (c core) ProjectSession(folder string, still func() bool, here func()) {
+	h := c.h
+	if h.work == nil {
+		here()
+		return
+	}
+	c.Go(func(ctx context.Context) any { return sessionhost.LiveIn(ctx, h.work.stateDir, folder) }, func(v any) {
+		if !still() {
+			return
+		}
+		id, _ := v.(string)
+		if h.ownSession(id) || id == "" && h.sessionFolder() == "" {
+			here()
+			return
+		}
+		if id == "" {
+			id = FreshSession
+		}
+		h.sessionList.leave(id, sessionFrom{}, folder, still)
+	})
+}
+
+// BeneathSession puts the question away while open runs: closed from under another dialog, it would take that
+// one with it.
+func (c core) BeneathSession(open func()) {
+	l := c.h.sessionList
+	asked := l.start
+	if asked {
+		l.layered++
+		c.h.closeDialog("sessions")
+	}
+	open()
+	if asked {
+		c.h.open("sessions")
 	}
 }
 

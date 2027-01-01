@@ -387,3 +387,21 @@ func readJournal(path string) (*journal, error) {
 	}
 	return j, nil
 }
+
+// LiveIn is the session in folder whose process answers, the last used of several, "" for none. It is read
+// from the sessions' own files, so no daemon is asked. One that is empty, which nobody can miss, is not found.
+func LiveIn(ctx context.Context, stateDir, folder string) string {
+	files, _ := filepath.Glob(journalPath(stateDir, "*"))
+	id, last := "", int64(0)
+	for _, path := range files {
+		j, err := readJournal(path)
+		if err != nil || !j.told || j.rec.Folder != folder || len(j.waits) == 0 {
+			continue
+		}
+		// each event is in the file for as long as the session lives
+		if at := j.waits[len(j.waits)-1].At; at > last && Runs(ctx, stateDir, j.rec.ID) {
+			id, last = j.rec.ID, at
+		}
+	}
+	return id
+}

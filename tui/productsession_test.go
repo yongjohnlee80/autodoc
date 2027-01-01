@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/module"
 	"github.com/yongjohnlee80/autodoc/core/store"
@@ -18,6 +19,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/golib/tui/decl/decltest"
+	"github.com/yongjohnlee80/golib/tui/pty"
 )
 
 // TestAnotherProgramsSessions: a window in a project tells its session the folder, and names it after that,
@@ -120,6 +122,9 @@ func TestAnotherProgramsSessions(t *testing.T) {
 			return !slices.ContainsFunc(texts, func(x string) bool { return !strings.Contains(s, x) })
 		})
 	}
+	if e := onLoop(r, r.h.sessionList.Catalog); strings.Contains(e[0].Help, "agent") {
+		t.Errorf("its command says %q", e[0].Help)
+	}
 	onLoop(r, func() bool { r.h.sessionList.open(); return true })
 	sees("the list", "PROJECT", "greeter", "the parser", "parser", "long ago", "lexer")
 	if s := r.s.String(); strings.Contains(s, "kitchen") || strings.Contains(s, "WORKSPACE") {
@@ -133,7 +138,99 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	if strings.Contains(r.s.String(), "agent") {
 		t.Errorf("agents are spoken of:\n%s", r.s.String())
 	}
-	onLoop(r, func() bool { r.h.sessionList.leaveFor("bbbb", sessionFrom{}, "/src/parser"); return true })
+	onLoop(r, func() bool { r.h.closeDialog("sessions"); return true })
+	if err := start(context.Background(), "bbbb"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sessionhost.End(context.Background(), dir, "bbbb") }()
+	live := `{"session":{"id":"bbbb","product":"` + p.Name + `","created":1,"name":"the parser","folder":"/src/parser"}}
+{"event":{"no":1,"at":1,"what":"made"}}
+`
+	if err := os.WriteFile(filepath.Join(sessionhost.Folder(dir), "bbbb.events"), []byte(live), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	always := func() bool { return true }
+	asked := make(chan bool, 1)
+	onLoop(r, func() bool {
+		core{r.h}.ProjectSession("/src/parser", func() bool { asked <- true; return false }, func() { t.Error("the window goes on") })
+		return true
+	})
+	<-asked // and the user chose otherwise meanwhile: the window stays, which the next steps need
+
+	// the question at the start: with one live it is asked; once answered it isn't put back over the program's
+	// own dialog; and it isn't asked of a window that has gone on meanwhile
+	onLoop(r, func() bool { r.h.sessionUsed = ""; r.h.sessionList.atStart(); return true })
+	sees("the question", "Open a session", "the parser")
+	onLoop(r, func() bool { core{r.h}.BeneathSession(func() {}); return true })
+	sees("the question over what was opened beneath it", "Open a session")
+	onLoop(r, func() bool { r.h.closeDialog("sessions"); return true })
+	r.waitWithin(t, "it is answered", daemonWait, func() bool { return onLoop(r, func() bool { return !r.h.sessionList.start }) })
+	onLoop(r, func() bool { core{r.h}.BeneathSession(func() {}); return true })
+	onLoop(r, func() bool { r.h.sessionList.atStart(); r.h.useSession(); return true }) // used while it is asked who is live
+	r.waitWithin(t, "the answer", daemonWait, func() bool { return onLoop(r, func() bool { return !r.h.sessionList.unasked }) })
+	if onLoop(r, func() bool { return r.h.sessionList.start }) || strings.Contains(r.s.String(), "Open a session") {
+		t.Errorf("it is asked again:\n%s", r.s.String())
+	}
+
+	// a second window is asked whether to take the session over; left there, it has one of its own
+	second := &workSession{id: "mine", stateDir: dir, product: p.Name, start: start}
+	works = append(works, second)
+	r3 := runTUI(t, NewSession(d.sock, nil).As(p.Name).NoOlder(), productOptions(Options{work: second, sessionDir: dir, seams: seamsFor(t)}, p))
+	r3.waitWithin(t, "the question whether to take it over", daemonWait, func() bool { return strings.Contains(r3.s.String(), "Leave it there") })
+	r3.keys(t, key('l'))
+	r3.waitWithin(t, "a session of its own", daemonWait, func() bool {
+		return onLoop(r3, func() bool { w, _ := r3.h.work.now(); return w != nil && r3.h.work.ID() != "mine" })
+	})
+	if !onLoop(r, func() bool { return r.h.ownSession("mine") }) {
+		t.Error("the first window has lost its session")
+	}
+	own := second.ID()
+	onLoop(r3, func() bool { r3.h.work.leave(); return true })
+	_ = sessionhost.End(context.Background(), dir, own)
+
+	// left there while a try for it is still under way, which then succeeds because the other window has gone:
+	// the window has the new one all the same, and the first is free
+	hold, wants := &workSession{id: "held", fresh: true, stateDir: dir, product: p.Name, start: start}, &workSession{id: "held", stateDir: dir, product: p.Name, start: start}
+	works = append(works, hold, wants)
+	if _, err := hold.attached(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan error, 1)
+	go func() { _, err := wants.attached(context.Background()); got <- err }()
+	time.Sleep(200 * time.Millisecond) // it is told that the session is busy, and waits whether the other leaves
+	if !wants.another() {
+		t.Error("it has the session already")
+	}
+	hold.leave()
+	if err := <-got; err != nil || wants.ID() == "held" {
+		t.Errorf("it has %q, %v", wants.ID(), err)
+	}
+	free := &workSession{id: "held", stateDir: dir, product: p.Name, start: start}
+	works = append(works, free)
+	if _, err := free.attached(context.Background()); err != nil {
+		t.Errorf("the one it gave up isn't free: %v", err)
+	}
+	if wants.hasRun() {
+		t.Error("nothing was started in it")
+	}
+	run, err := wants.runShell(pty.Cmd{Path: os.Args[0], Args: []string{"-test.run=^$"}}, "shell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _ = run.Wait(); !wants.hasRun() {
+		t.Error("a program that has ended was none")
+	}
+	for _, w := range []*workSession{wants, free} {
+		id := w.ID()
+		w.leave()
+		_ = sessionhost.End(context.Background(), dir, id)
+	}
+
+	// the user goes to another project: its live session, whatever this window's own is
+	onLoop(r, func() bool {
+		core{r.h}.ProjectSession("/src/parser", always, func() { t.Error("the window goes on") })
+		return true
+	})
 	<-r.s.Quit()
 	var in RelaunchIn
 	if err := r.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Session: "bbbb", Folder: "/src/parser"}) {
@@ -149,7 +246,7 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	// the folder is gone: the next window has no project, and says so; the session stays that folder's
 	rec.set(func() { rec.root = "" })
 	works = append(works, &workSession{id: "mine", stateDir: dir, product: p.Name, start: start})
-	opt := productOptions(Options{sessionDir: dir, seams: seamsFor(t), work: works[1]}, p)
+	opt := productOptions(Options{sessionDir: dir, seams: seamsFor(t), work: works[len(works)-1]}, p)
 	h := newHost(NewSession(d.sock, nil).As(p.Name).NoOlder(), opt)
 	h.folderGone = root
 	r2 := &running{h: h, s: decltest.RunWith(t, 100, 30, h.attach, h.options(opt)...)}
@@ -158,5 +255,22 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	if w, _, err := db.WorkSession(context.Background(), "mine"); err != nil || w.Folder != root || !strings.HasPrefix(w.Name, "greeter, ") {
 		t.Errorf("it is kept as %+v, %v", w, err)
 	}
-	onLoop(r2, func() bool { r2.h.work.leave(); return true })
+	// a session that has no project yet takes the one that is opened; one that is live there goes before
+	here := make(chan bool, 1)
+	onLoop(r2, func() bool {
+		r2.h.folderGone = ""
+		core{r2.h}.ProjectSession("/src/empty", always, func() { here <- true })
+		return true
+	})
+	r2.waitWithin(t, "the window goes on", daemonWait, func() bool { return len(here) == 1 })
+	onLoop(r2, func() bool {
+		r2.h.folderGone = root
+		core{r2.h}.ProjectSession("/src/empty", always, func() { t.Error("one whose folder is gone goes on") })
+		return true
+	})
+	<-r2.s.Quit()
+	if err := r2.h.relaunched(); !errors.As(err, &in) || in != (RelaunchIn{Session: FreshSession, Folder: "/src/empty"}) || ReadNext(in.Next()) != in {
+		t.Errorf("it starts again as %+v", in)
+	}
+	r2.h.work.leave()
 }

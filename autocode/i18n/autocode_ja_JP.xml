@@ -31,6 +31,10 @@
         <source>Filter, or a folder's path</source>
         <translation>フィルター、またはフォルダーのパス</translation>
     </message>
+    <message id="autocode.start.gone">
+        <source>The folder %1, where the session was, is gone.</source>
+        <translation>セッションがあったフォルダー %1 はもうありません。</translation>
+    </message>
     <message id="autocode.start.recent">
         <source>OPENED BEFORE</source>
         <translation>以前に開いたもの</translation>

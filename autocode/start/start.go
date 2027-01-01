@@ -19,12 +19,14 @@ type Page struct {
 	records *project.Records
 	cur     *project.Current
 	pick    *feature.Pick[project.Project]
+	gone    string // the folder that the window's session was in, and that is gone
 	typed   uint64 // the typed folders looked at: only the latest is opened
 }
 
-// New is the start page over records, which moves cur.
-func New(c feature.Core, records *project.Records, cur *project.Current) *Page {
-	p := &Page{c: c, records: records, cur: cur}
+// New is the start page over records, which moves cur. gone is the folder that the window's session was in,
+// when it is there no more: the page says so.
+func New(c feature.Core, records *project.Records, cur *project.Current, gone string) *Page {
+	p := &Page{c: c, records: records, cur: cur, gone: gone}
 	rows := feature.NewRows(tuidecl.NewListModel("key", "name", "folder"), func(_ int, x project.Project) feature.RowOf {
 		return feature.RowOf{"key": x.Root, "name": filepath.Base(x.Root), "folder": x.Root}
 	})
@@ -37,7 +39,7 @@ func New(c feature.Core, records *project.Records, cur *project.Current) *Page {
 func (*Page) Name() string { return "start" }
 
 func (p *Page) State() map[string]any {
-	return map[string]any{"App.projectRows": p.pick.List.Model(), "App.projectField": "",
+	return map[string]any{"App.projectRows": p.pick.List.Model(), "App.projectField": "", "App.projectTitle": "",
 		"App.projectPreviewTitle": "", "App.projectPreviewText": "", "App.projectPreviewAt": 0}
 }
 
@@ -56,13 +58,20 @@ func (p *Page) Picks() map[string]feature.Picker {
 // Started opens the page in a window with no project.
 func (p *Page) Started() {
 	if p.cur.Root() == "" {
-		p.Open()
+		p.list(p.c.BeneathSession) // a session may be live, in a project
 	}
 }
 
 // Open lists the projects opened before, and opens the page.
-func (p *Page) Open() {
+func (p *Page) Open() { p.list(func(open func()) { open() }) }
+
+func (p *Page) list(how func(open func())) {
 	p.c.Ticket(&p.typed, feature.TicketLocal)
+	title := p.c.Tr("autocode.start.title")
+	if p.gone != "" && p.cur.Root() == "" {
+		title = p.c.Trf("autocode.start.gone", lastOf(p.gone, 50))
+	}
+	p.c.Set("App.projectTitle", title)
 	p.c.Go(func(context.Context) any {
 		ps, err := p.records.Recent()
 		return feature.Answered(ps, err)
@@ -72,8 +81,16 @@ func (p *Page) Open() {
 			p.c.Failed(p.c.Tr("autocode.start.title"), a.Err()) // a folder can still be typed
 		}
 		p.pick.SetAll(a.Value)
-		p.pick.Open()
+		how(p.pick.Open)
 	})
+}
+
+// lastOf is path, or its end when it is longer than most characters: a title that is cut loses what it says.
+func lastOf(path string, most int) string {
+	if r := []rune(path); len(r) > most {
+		return "…" + string(r[len(r)-most+1:])
+	}
+	return path
 }
 
 // open moves the window to the project at dir.

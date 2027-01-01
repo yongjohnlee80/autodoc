@@ -9,6 +9,8 @@ import (
 type Host interface {
 	// ProjectMoved is told once the project is another: what was asked for the one before is stale.
 	ProjectMoved()
+	// ProjectSession goes to folder's session, the window starting again, or runs here to move this one.
+	ProjectSession(folder string, still func() bool, here func())
 	// UseWorkspace enters a workspace that is ready, and else changes nothing and answers an error.
 	UseWorkspace(name string) error
 	// Go runs work off the loop, and then on it with what work answers.
@@ -61,6 +63,9 @@ func (c *Current) KB() string { return c.at.KB }
 // KB its record names is entered. One that is not ready leaves the KB in use as it is, which the host
 // says; so does a record that names none. The followers are told last, the project and the KB settled.
 //
+// A window whose session has a project leaves it, for dir's own: it starts again there, and done is not
+// called. Unsaved files are asked about first, and the user may stay.
+//
 // The project already shown is no move. A Switch asked for since takes this one's place, and done is
 // not called: what the user chose last is where the window goes.
 func (c *Current) Switch(dir string, done func(error)) {
@@ -86,18 +91,20 @@ func (c *Current) Switch(dir string, done func(error)) {
 				done(err)
 				return
 			}
-			c.host.Go(func(context.Context) any { return found{err: c.records.opened(f.to)} }, func(v any) {
-				if asked != c.asked {
-					return
-				}
-				err := v.(found).err
-				if err == nil {
-					err = c.leaving(f.to) // again: what a follower holds may be another since it was asked
-				}
-				if err == nil {
-					c.move(f.to)
-				}
-				done(err)
+			c.host.ProjectSession(f.to.Root, func() bool { return asked == c.asked }, func() {
+				c.host.Go(func(context.Context) any { return found{err: c.records.opened(f.to)} }, func(v any) {
+					if asked != c.asked {
+						return
+					}
+					err := v.(found).err
+					if err == nil {
+						err = c.leaving(f.to) // again: what a follower holds may be another since it was asked
+					}
+					if err == nil {
+						c.move(f.to)
+					}
+					done(err)
+				})
 			})
 		}
 	})
