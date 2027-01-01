@@ -1408,8 +1408,8 @@
         <translation>&amp;Start its agents</translation>
     </message>
     <message id="autodoc.crew.session_again_text">
-        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
-        <translation>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</translation>
+        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew. Whether an earlier conversation goes on depends on the agent.</source>
+        <translation>%1 is over. A new session opens its workspace and files. Its agents can be started anew. Whether an earlier conversation goes on depends on the agent.</translation>
     </message>
     <message id="autodoc.crew.session_again_text_plain">
         <source>%1 is over. A new session opens its files.</source>
