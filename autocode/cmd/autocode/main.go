@@ -41,6 +41,10 @@ var (
 // name is the program's: its folders', its sessions' and its commands'.
 const name = "autocode"
 
+// needsAutodoc is the first AutoDoc whose daemon speaks the protocol this is built with (rpc.Protocol, held
+// by a test): it is raised with that.
+const needsAutodoc = "v0.3.20"
+
 // EnvAutodoc names the autodoc to run on, in place of the one on PATH.
 const EnvAutodoc = "AUTOCODE_AUTODOC"
 
@@ -158,7 +162,7 @@ func program() (*tui.Product, error) {
 	}
 	return &tui.Product{
 		Name: name, Title: "AutoCode",
-		Autodoc: bin, AutodocConfig: os.Getenv(app.EnvConfig),
+		Autodoc: bin, AutodocConfig: os.Getenv(app.EnvConfig), Needs: needsAutodoc,
 		ConfigDir: config, StateDir: state,
 		Project:      func() string { return "" },
 		Translations: i18n.Files,
@@ -174,7 +178,7 @@ func autodocBin() (string, error) {
 	}
 	bin, err := exec.LookPath(bin)
 	if err != nil {
-		return "", fmt.Errorf("AutoCode runs on AutoDoc, and none was found (%w).\nInstall it from https://github.com/yongjohnlee80/autodoc/releases, or name it in $%s", err, EnvAutodoc)
+		return "", fmt.Errorf("AutoCode runs on AutoDoc %s or newer, and none was found (%w).\nInstall it from https://github.com/yongjohnlee80/autodoc/releases, or name it in $%s", needsAutodoc, err, EnvAutodoc)
 	}
 	return filepath.Abs(bin)
 }

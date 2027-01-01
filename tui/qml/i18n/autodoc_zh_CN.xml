@@ -6707,6 +6707,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>使用此后端的所有程序都会断开连接，并自动重新连接。从旧版程序启动的 AutoDoc 窗口需要关闭后重新启动。请先保存您的工作。</translation>
     </message>
+    <message id="autodoc.text.product.needs_a_newer_autodoc">
+        <source>%1 needs AutoDoc %2 or newer, and %3 is installed here. Update AutoDoc: in its own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 需要 AutoDoc %2 或更高版本，而这里安装的是 %3。请更新 AutoDoc：在它自己的窗口中打开“帮助 › 关于”，或重新运行其安装命令。然后选择“重试”。</translation>
+    </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
         <translation>%1 使用 AutoDoc 协议 %2，低于正在运行的后端 autodoc %3(协议 %4)所支持的版本。请更新此程序，然后重试。</translation>

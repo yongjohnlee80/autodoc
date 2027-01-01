@@ -33,6 +33,9 @@ type Product struct {
 	// Autodoc is the installed autodoc, by absolute path, and AutodocConfig its config file (""
 	// is its default). This program never reads that config.
 	Autodoc, AutodocConfig string
+	// Needs is the first release of AutoDoc that serves this program, "v0.3.20" say: who has an older one
+	// is told it in place of a protocol's number. "" is a program that doesn't say.
+	Needs string
 	// ConfigDir, absolute, holds the program's plugins/, lua/, themes/, keymap.xml and graph.toml:
 	// the folder a gated script may not write. StateDir holds what the UI keeps between runs.
 	ConfigDir, StateDir string

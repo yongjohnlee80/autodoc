@@ -72,6 +72,8 @@ func (h *Host) productMismatch(m *MismatchError, old *client.OlderServer) (strin
 		return h.trf("autodoc.text.product.needs_an_update", name, m.Client, m.Version, m.Server), false
 	case old == nil || old.Instance == "":
 		return h.trf("autodoc.text.product.the_backend_names_no_run", name, m.Client, m.Version, m.Server), false
+	case !installed.serves && h.product.Needs != "" && installed.version != "":
+		return h.trf("autodoc.text.product.needs_a_newer_autodoc", name, h.product.Needs, installed.version), false
 	case !installed.serves:
 		return h.trf("autodoc.text.product.needs_another_autodoc", name, m.Client, m.Version, m.Server, installed.version), false
 	case h.restartAccepted: // it answered after a restart this program asked for: offered again, it would loop

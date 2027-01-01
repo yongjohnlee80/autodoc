@@ -11,6 +11,7 @@ import (
 
 	autodocconfig "github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
+	"github.com/yongjohnlee80/autodoc/rpc"
 	"github.com/yongjohnlee80/autodoc/tui"
 )
 
@@ -191,5 +192,12 @@ func TestAStartAgainGoesToItsSession(t *testing.T) {
 		if s, ok := os.LookupEnv(env); ok {
 			t.Errorf("%s is still %q", env, s)
 		}
+	}
+}
+
+// TestTheAutodocThatIsNeeded: a protocol that is raised raises the release the user is told to install.
+func TestTheAutodocThatIsNeeded(t *testing.T) {
+	if was := int64(60); rpc.Protocol != was {
+		t.Errorf("AutoDoc speaks protocol %d now: needsAutodoc, %s, is to be its first release, and this test its number", rpc.Protocol, needsAutodoc)
 	}
 }
