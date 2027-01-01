@@ -73,6 +73,9 @@ func standInAutodoc(dir string) int {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
+	if os.Remove(filepath.Join(dir, "cutoff")) == nil { // ended from outside, this once
+		return 58
+	}
 	read := func(name string) []byte {
 		b, err := os.ReadFile(filepath.Join(dir, name+mode))
 		if err != nil {
@@ -170,6 +173,34 @@ func TestTheInstalledAutodocNamesTheDaemon(t *testing.T) {
 	}
 	if runs, want := ranWith(t, dir), [][]string{{"--print-daemon", "--ensure"}}; !reflect.DeepEqual(runs, want) {
 		t.Errorf("with no config the installed autodoc was run with %q, want %q", runs, want)
+	}
+}
+
+// TestARunThatWasCutOffIsMadeOnceMore: a run that ended in failure without a word was ended by something
+// else, and is made again, once: one that fails with its reason is not, nor is one that is cut off twice.
+func TestARunThatWasCutOffIsMadeOnceMore(t *testing.T) {
+	a, dir := scriptedAutodoc(t, "", map[string]string{"stdout": printedLine, "cutoff": ""})
+	if got, err := a.daemon(runCtx(t)); err != nil || got != printedFound {
+		t.Errorf("daemon() after a run that was cut off = %+v, %v; want %+v", got, err, printedFound)
+	}
+	if runs := ranWith(t, dir); len(runs) != 2 {
+		t.Errorf("the installed autodoc ran %d times, want twice", len(runs))
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		runs  int
+	}{
+		"with its reason": {map[string]string{"stderr": "autodoc: no\n", "exit": "1"}, 1},
+		"without a word":  {map[string]string{"exit": "1"}, 2},
+	} {
+		a, dir := scriptedAutodoc(t, "", c.files)
+		var failed *runError
+		if _, err := a.daemon(runCtx(t)); !errors.As(err, &failed) || failed.code != 1 {
+			t.Errorf("daemon() of an autodoc that fails %s = %v, want its failure", name, err)
+		}
+		if runs := ranWith(t, dir); len(runs) != c.runs {
+			t.Errorf("an autodoc that fails %s ran %d times, want %d", name, len(runs), c.runs)
+		}
 	}
 }
 

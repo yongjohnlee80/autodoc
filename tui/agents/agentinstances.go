@@ -15,6 +15,7 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 	"github.com/yongjohnlee80/golib/errs"
 	"github.com/yongjohnlee80/golib/tui/pty"
@@ -689,7 +690,7 @@ func runAgentAutodoc(bin, config, ctxFile, dir string, environ []string, args ..
 	if config != "" {
 		full = append(full, "--config", config)
 	}
-	cmd := exec.CommandContext(ctx, bin, append(full, args...)...)
+	cmd := proctree.NoWindow(exec.CommandContext(ctx, bin, append(full, args...)...))
 	cmd.Dir = dir
 	cmd.Env = append(slices.Clone(environ), "AUTODOC_CREW_CONTEXT="+ctxFile)
 	out, err := cmd.CombinedOutput()

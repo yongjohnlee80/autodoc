@@ -106,6 +106,19 @@ func releaseConsoleIfAlone() bool {
 	return true
 }
 
+// noWindow makes cmd's console one without a window (CREATE_NO_WINDOW), unless this process has a console to
+// share: GetConsoleProcessList counts nobody where there is none.
+func noWindow(cmd *exec.Cmd) {
+	var pid uint32
+	if n, _, _ := getConsoleProcessList.Call(uintptr(unsafe.Pointer(&pid)), 1); n != 0 {
+		return
+	}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
+}
+
 // consoleFiles are the files that were the console's. They are kept for good: one that is collected closes
 // its handle, by a number that is another object's by then.
 var consoleFiles []*os.File
@@ -187,6 +200,7 @@ func startTree(cmd *exec.Cmd) (*Tree, error) {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
+	noWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		if job != 0 {
 			_ = windows.CloseHandle(job)

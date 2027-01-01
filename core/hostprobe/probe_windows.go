@@ -2,6 +2,8 @@ package hostprobe
 
 import (
 	"context"
+	"os/exec"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -28,6 +30,11 @@ type memoryStatusEx struct {
 func readGPU(ctx context.Context) GPU {
 	g, _ := nvidiaGPU(ctx)
 	return g
+}
+
+// noWindow has cmd make no console window: the daemon that asks has no console to share with it.
+func noWindow(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 }
 
 // readRAM is GlobalMemoryStatusEx's total physical memory, in bytes; 0 when it can't be read.
