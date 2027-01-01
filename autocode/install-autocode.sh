@@ -141,13 +141,13 @@ desktop_entry() {
 Type=Application
 Name=AutoCode
 GenericName=Code editor
-Comment=Work on a project with its notes and agents
+Comment=Work on a project's files, with its notes beside them
 Exec="$bin"
 Icon=$icon
 Terminal=false
 StartupWMClass=autocode
 Categories=Development;TextEditor;
-Keywords=code;project;agents;editor;
+Keywords=code;project;notes;editor;
 EOF
 	mv -f "$apps/.autocode.desktop.new.$$" "$entry"
 	if have update-desktop-database; then update-desktop-database "$apps" >/dev/null 2>&1 || true; fi
