@@ -286,5 +286,92 @@ printf '%s\n' "$publish" | sed -n 2p | grep -qxF "    if: github.event_name == '
 [ "$(printf '%s\n' "$publish" | grep -c '^  [a-z]')" -eq 1 ] || held=0 # and no job after it
 [ $held -eq 1 ] && ok "no tag, no publish" || bad "no tag, no publish" "release-autocode.yml could publish without one"
 
+# publish.sh, on a gh that keeps a release in a folder (its state in draft, latest and pre), and fails at the
+# upload of the file that UPLOAD_FAILS names. What it was asked is in log.
+P="$work/publish"
+mkdir -p "$P/gh" "$P/dist"
+for f in autocode-v0.3.0-linux-amd64.tar.gz autocode-v0.3.0-windows-amd64.zip install-autocode.sh; do
+	echo "new $f" >"$P/dist/$f"
+	echo sum >"$P/dist/$f.sha256"
+done
+cat >"$P/gh/gh" <<'EOF'
+#!/bin/sh
+echo "$*" >>"$STORE/log"
+what="$1 $2"
+case $what in "release "*) tag=$3; shift 3 ;; esac
+r="$STORE/release"
+case $what in
+"release view")
+	[ -d "$r" ] || exit 1
+	case $* in *isDraft*) cat "$r/draft" ;; *) ls "$r/files" ;; esac
+	;;
+"release create")
+	[ ! -d "$r" ] || exit 1
+	mkdir -p "$r/files"
+	case " $* " in *" --draft "*) echo true ;; *) echo false ;; esac >"$r/draft"
+	case " $* " in *" --latest=false "*) ;; *) echo "$tag" >"$STORE/latest" ;; esac
+	case " $* " in *" --prerelease "*) touch "$r/pre" ;; esac
+	;;
+"release upload")
+	over=0
+	for f in "$@"; do
+		case $f in --clobber) over=1; continue ;; --) continue ;; esac
+		[ "$f" != "${UPLOAD_FAILS:-}" ] || exit 1
+		[ "${UPLOAD_DROPS:-}" != "$f" ] || continue
+		[ $over -eq 1 ] || [ ! -e "$r/files/$f" ] || exit 1
+		[ "$(cat "$r/draft")" = true ] || [ ! -e "$r/files/$f" ] || echo "$f" >>"$STORE/taken"
+		cp "$f" "$r/files/$f"
+	done
+	;;
+"release edit") case " $* " in *" --draft=false "*"--latest=false "*) echo false >"$r/draft" ;; *) exit 1 ;; esac ;;
+"api "*) cat "$STORE/latest" ;;
+*) exit 1 ;;
+esac
+EOF
+chmod 0755 "$P/gh/gh"
+store() { STORE="$P/$1"; export STORE; mkdir -p "$STORE"; echo v0.3.21 >"$STORE/latest"; }
+publish_sh() { PATH="$P/gh:$PATH" GH_REPO=x/y sh "$here/../publish.sh" "$@" 2>&1; }
+all=$(ls "$P/dist")
+
+store whole
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+order=$(sed -n 's/^release \(create\|upload\|edit\) .*/\1/p' "$STORE/log" | tr '\n' ' ')
+[ $st -eq 0 ] && [ "$order" = "create upload edit " ] && grep -q '^release create .*--draft ' "$STORE/log" && [ "$(ls "$STORE/release/files")" = "$all" ] && [ "$(cat "$STORE/release/draft")" = false ] && [ ! -e "$STORE/release/pre" ] &&
+	ok "a release is a draft until it is whole" || bad "a release is a draft until it is whole" "status $st; $order; $out"
+
+store broken
+out=$(UPLOAD_FAILS=autocode-v0.3.0-windows-amd64.zip publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && [ "$(cat "$STORE/release/draft")" = true ] && ok "an upload that fails leaves a draft" || bad "an upload that fails leaves a draft" "status $st; $out"
+echo "of an earlier build" >"$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz"
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -eq 0 ] && [ "$(cat "$STORE/release/draft")" = false ] && [ "$(ls "$STORE/release/files")" = "$all" ] && [ "$(cat "$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz")" = "new autocode-v0.3.0-linux-amd64.tar.gz" ] &&
+	ok "run again, it goes on with the draft, all files of one build" || bad "run again, it goes on with the draft, all files of one build" "status $st; $out"
+
+store dropped
+out=$(UPLOAD_DROPS=install-autocode.sh publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && [ "$(cat "$STORE/release/draft")" = true ] && ok "a file that isn't there though its upload said so: a draft" || bad "a file that isn't there though its upload said so: a draft" "status $st; $out"
+
+store public
+mkdir -p "$STORE/release/files" && echo false >"$STORE/release/draft"
+echo "in use" >"$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz"
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -eq 0 ] && [ ! -e "$STORE/taken" ] && [ "$(cat "$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz")" = "in use" ] && [ "$(ls "$STORE/release/files")" = "$all" ] &&
+	ok "a public release keeps its files, and gets what is missing" || bad "a public release keeps its files, and gets what is missing" "status $st; taken: $(cat "$STORE/taken" 2>/dev/null); $out"
+
+store candidate
+out=$(publish_sh autocode/v0.3.0-rc.1 "$P/dist"); st=$?
+[ $st -eq 0 ] && [ -e "$STORE/release/pre" ] && ok "a release candidate is marked a prerelease" || bad "a release candidate is marked a prerelease" "status $st; $out"
+store latest
+echo autocode/v0.2.0 >"$STORE/latest"
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && ok "AutoCode marked the latest release is an error" || bad "AutoCode marked the latest release is an error" "status $st; $out"
+store refused
+mkdir -p "$P/none" "$P/unsummed" && echo x >"$P/unsummed/a.zip"
+n=0
+for c in "v0.3.0 dist" "autocode/main dist" "autocode/v0.3.0 none" "autocode/v0.3.0 unsummed"; do
+	publish_sh "${c% *}" "$P/${c#* }" >/dev/null || n=$((n + 1))
+done
+[ $n -eq 4 ] && [ ! -e "$STORE/log" ] && ok "another tag, no files, or one without a checksum: nothing is begun" || bad "another tag, no files, or one without a checksum: nothing is begun" "$n of 4 refused; $(cat "$STORE/log" 2>/dev/null)"
+
 echo "AutoCode installer cells: PASS=$pass FAIL=$fail"
 exit "$fail"
