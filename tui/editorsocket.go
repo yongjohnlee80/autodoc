@@ -235,9 +235,10 @@ func (h *Host) sessionEdit(ctx context.Context, agent, verb string, params []any
 // agentOf is the agent a request at the window's own socket comes from: its first param is the secret
 // the agent was started with ($AUTODOC_EDITOR_TOKEN), never a name it chooses, so one agent cannot use
 // another's grants. Agents whose session this window has no more are another window's.
+// Those of a session whose process serves the page are known there alone.
 // It reads the token registry, which agent launches write on the UI loop: call it on the loop only.
 func (h *Host) agentOf(token string) (string, error) {
-	if agent := h.agents.AgentOfToken(token); agent != "" && (h.work == nil || !h.work.goesOn()) {
+	if agent := h.agents.AgentOfToken(token); agent != "" && (h.work == nil || !h.work.goesOn() && !h.work.handedOver(token)) {
 		return agent, nil
 	}
 	return "", &golibrpc.Error{Code: codeEditorNotAgent,

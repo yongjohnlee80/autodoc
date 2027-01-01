@@ -98,6 +98,9 @@ lives, and asks the window that is attached.
   is known no more, and each start has a token of its own, known from just before its program starts. A
   Codex agent's token file is written only as its program is about to start: one that turns out to run
   already reads the file as it is.
+- **It is known there alone.** The window's own socket, `<state>/editor/<pid>.sock`, refuses a token that
+  the session's process was given, also once the agent has ended, or that process has. It is for the agents
+  of a window without a session, and of a session whose process is older and serves no address.
 - **What may wait is bounded,** 32 calls of one agent and 4 MiB a call, since this process holds all the
   agents. Params that are bytes, or no UTF-8, are refused, as they would reach the page changed.
 - **The window decides,** as at its own socket: the same verbs, the same grants, the same cards.

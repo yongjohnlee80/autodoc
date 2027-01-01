@@ -18,6 +18,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/crew/crewtest"
 	"github.com/yongjohnlee80/autodoc/internal/agentserver"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/internal/usershell"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -223,4 +224,70 @@ func TestAStartOfACodexAgentThatRunsLeavesItsToken(t *testing.T) {
 		t.Errorf("the agent that was started: %v %v", got, err)
 	}
 	w.End()
+}
+
+// TestAnAgentIsKnownAtOneAddress: an agent of a session whose process serves the page is known there and
+// not at the window's own socket, and nowhere once it has ended. With an older process, which serves none,
+// the window's socket is the agent's.
+func TestAnAgentIsKnownAtOneAddress(t *testing.T) {
+	for name, page := range map[string]bool{"the session serves the page": true, "an older session": false} {
+		t.Run(name, func(t *testing.T) {
+			d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+			sock := make(chan string, 1)
+			sock <- "/nowhere" // no daemon: the session is held all the same
+			session, _ := heldSessionOf(t, sock, page)
+			r := runTUI(t, NewSession(d.sock, nil), Options{work: session(), EditorDir: shortDir(t)})
+			r.connected(t)
+			told := filepath.Join(t.TempDir(), "environment")
+			env := onLoop(r, func() []string {
+				return r.h.agents.AgentEnv(feature.Workspace{Name: "kb"}, "", agents.AgentProfile{Codename: "scribe", Command: "scribe"})
+			})
+			if err := os.WriteFile(told, []byte(strings.Join(env, "\n")), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			atWindow := func() error { _, err := toldEditor(t.Context(), t, told, "editor.workspace"); return err }
+			refused := func(err error) bool {
+				var re *golibrpc.Error
+				return errors.As(err, &re) && re.Code == codeEditorNotAgent
+			}
+			proc, err := r.h.work.run(pty.Cmd{Path: "/bin/sh", Args: []string{"-c", "exec cat"}, Env: env, Dir: "/", Rows: 5, Cols: 20},
+				agents.HostedAgent{Codename: "scribe"}, agentserver.Plan{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w, err := r.h.work.now()
+			if err != nil || w == nil {
+				t.Fatalf("no session: %v", err)
+			}
+			defer w.End()
+			if !page {
+				if err := atWindow(); err != nil {
+					t.Errorf("at the window's socket, with an older session: %v", err)
+				}
+				return
+			}
+			there := filepath.Join(t.TempDir(), "environment")
+			moved, _ := sessionhost.InEditor(env, w.EditorAddr())
+			if err := os.WriteFile(there, []byte(strings.Join(moved, "\n")), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			atSession := func() error { _, err := toldEditor(t.Context(), t, there, "editor.workspace"); return err }
+			if err := atSession(); err != nil {
+				t.Errorf("at the session's address: %v", err)
+			}
+			if err := atWindow(); !refused(err) {
+				t.Errorf("at the window's socket, while it runs: %v", err)
+			}
+			_ = proc.Close()
+			r.waitWithin(t, "the session to know it no more", agentStartWait, func() bool { return refused(atSession()) })
+			if err := atWindow(); !refused(err) {
+				t.Errorf("at the window's socket, once it has ended: %v", err)
+			}
+			w.End()
+			r.waitWithin(t, "the session's end", agentStartWait, func() bool { now, _ := r.h.work.now(); return now != w })
+			if err := atWindow(); !refused(err) {
+				t.Errorf("at the window's socket, once the session has ended: %v", err)
+			}
+		})
+	}
 }

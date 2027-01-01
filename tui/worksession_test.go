@@ -28,6 +28,12 @@ import (
 // one, its connections and its programs too. over is closed once it has ended.
 func heldSession(t *testing.T, sock <-chan string) (ws func() *workSession, over chan struct{}) {
 	t.Helper()
+	return heldSessionOf(t, sock, true)
+}
+
+// heldSessionOf is heldSession of a process that serves the page, or of an older one, which doesn't.
+func heldSessionOf(t *testing.T, sock <-chan string, page bool) (ws func() *workSession, over chan struct{}) {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "ws") // short: a socket's path is
 	if err != nil {
 		t.Fatal(err)
@@ -50,12 +56,14 @@ func heldSession(t *testing.T, sock <-chan string) (ws func() *workSession, over
 		d := client.NewSession(<-sock, nil).As("autodoc-session")
 		proc, _ := crew.ProcRef(os.Getpid())
 		h := sessionhost.New(sessionhost.Options{Session: id, Product: agents.HostProduct, Daemon: d, Scope: "autodoc:session-" + id, Proc: proc})
-		at := ipc.AddrIn(sessionhost.Folder(dir), id+".ed")
-		pages, err := ipc.Listen(at, nil)
-		if err != nil {
-			return err
+		if page {
+			at := ipc.AddrIn(sessionhost.Folder(dir), id+".ed")
+			pages, err := ipc.Listen(at, nil)
+			if err != nil {
+				return err
+			}
+			h.ServeEditor(pages, at)
 		}
-		h.ServeEditor(pages, at)
 		go func() { _ = h.Serve(ln); d.Close(); close(over) }()
 		return nil
 	}
