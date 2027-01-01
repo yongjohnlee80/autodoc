@@ -72,11 +72,12 @@ func running(t *testing.T) (ids []string) {
 	return ids
 }
 
-// launched has run record what it would launch, in place of a window.
+// launched has run record what it would launch, in place of a window, as a build that has one.
 func launched(t *testing.T) (got *tui.LaunchOptions, window *bool) {
 	t.Helper()
-	was := runProduct
-	t.Cleanup(func() { runProduct = was })
+	was, had := runProduct, hasWindow
+	t.Cleanup(func() { runProduct, hasWindow = was, had })
+	hasWindow = true
 	got, window = &tui.LaunchOptions{}, new(bool)
 	runProduct = func(_ context.Context, o tui.LaunchOptions, w bool, _ io.Writer) int {
 		*got, *window = o, w
@@ -119,6 +120,28 @@ func TestARunIsAWindowOverAProject(t *testing.T) {
 	}
 	if p := got.Product; p.Project() != proj || p.KB() != "notes" {
 		t.Errorf("the project last opened is %q on %q, want %q on notes", p.Project(), p.KB(), proj)
+	}
+}
+
+// TestABuildWithoutAWindow: the terminal version runs in the terminal, asked with --tui or not, and says
+// there that AutoDoc is missing.
+func TestABuildWithoutAWindow(t *testing.T) {
+	home(t)
+	got, window := launched(t)
+	hasWindow = false
+	proj := t.TempDir()
+	for _, args := range [][]string{{proj}, {"--tui", proj}} {
+		*window = true
+		var out, errs bytes.Buffer
+		if code := run(args, &out, &errs); code != 7 || *window || got.Product.Project() == "" {
+			t.Errorf("%q: exit %d, a window %v, on %q: %s", args, code, *window, got.Product.Project(), errs.String())
+		}
+	}
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv(EnvAutodoc, "")
+	var out, errs bytes.Buffer
+	if code := run([]string{proj}, &out, &errs); code != 1 || !strings.HasPrefix(errs.String(), "autocode: AutoCode runs on AutoDoc ") {
+		t.Errorf("without AutoDoc: exit %d, %q", code, errs.String())
 	}
 }
 
