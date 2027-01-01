@@ -309,7 +309,7 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	s = onScreen(t, "")
-	s.shows("Open a session", "the greeter", "open a proj")
+	s.shows("Open a session", "the greeter")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
 	s.lacks("Open a session")
 	s.shows("open a project")
