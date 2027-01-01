@@ -5,6 +5,7 @@ package proctree
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"strconv"
@@ -65,15 +66,97 @@ var (
 
 // releaseConsoleIfAlone frees the console when GetConsoleProcessList counts this process alone on
 // it. It answers 0 with no console, and the whole count however short the list given it, so a list
-// of two is enough to tell one from more.
+// of two is enough to tell one from more. What takes the place of the console's handles is there before
+// they go: when it can't be had, the process keeps its console.
 func releaseConsoleIfAlone() bool {
 	var pids [2]uint32
 	n, _, _ := getConsoleProcessList.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids)))
 	if n != 1 {
 		return false
 	}
-	ok, _, _ := freeConsole.Call()
-	return ok != 0
+	std := []*standardFile{{file: &os.Stdin, id: windows.STD_INPUT_HANDLE}, {file: &os.Stdout, id: windows.STD_OUTPUT_HANDLE}, {file: &os.Stderr, id: windows.STD_ERROR_HANDLE}}
+	back := func() bool {
+		for _, s := range std {
+			s.back()
+		}
+		return false
+	}
+	for _, s := range std {
+		if s.prepare() != nil {
+			return back()
+		}
+	}
+	logs, _ := log.Writer().(*os.File) // the log package has its own copy of the first os.Stderr
+	if !isConsole(logs) {
+		logs = nil
+	}
+	if ok, _, _ := freeConsole.Call(); ok == 0 {
+		return back()
+	}
+	for _, s := range std {
+		if s.null != nil {
+			consoleFiles = append(consoleFiles, *s.file)
+			*s.file = s.null
+		}
+	}
+	if logs != nil {
+		consoleFiles = append(consoleFiles, logs)
+		log.SetOutput(os.Stderr)
+	}
+	return true
+}
+
+// consoleFiles are the files that were the console's. They are kept for good: one that is collected closes
+// its handle, by a number that is another object's by then.
+var consoleFiles []*os.File
+
+func isConsole(f *os.File) bool {
+	var mode uint32
+	return f != nil && windows.GetConsoleMode(windows.Handle(f.Fd()), &mode) == nil
+}
+
+// standardFile is one of the process's standard files: Go's, and the system's handle of the same use. The
+// console's handles are closed with it, and Windows gives their numbers to whatever is opened next. What is
+// written to them then goes there, and a program started with them is handed those objects, or doesn't start
+// at all when one can't be duplicated.
+type standardFile struct {
+	file **os.File
+	id   uint32
+	null *os.File       // what prepare opened, for a file that is the console's, or that is not there; else nil
+	sys  windows.Handle // the system's, when it is the console's, and was replaced
+}
+
+// prepare opens what takes the console's place, and makes it the system's handle already. Go's file is left
+// until the console has gone.
+func (s *standardFile) prepare() error {
+	now := *s.file
+	if now == nil || isConsole(now) {
+		var err error
+		if s.null, err = os.OpenFile(os.DevNull, os.O_RDWR, 0); err != nil {
+			return err
+		}
+		now = s.null
+	}
+	var mode uint32
+	h, err := windows.GetStdHandle(s.id)
+	if err != nil || windows.GetConsoleMode(h, &mode) != nil {
+		return nil // no console's: it stays
+	}
+	if err := windows.SetStdHandle(s.id, windows.Handle(now.Fd())); err != nil {
+		return err
+	}
+	s.sys = h
+	return nil
+}
+
+// back undoes prepare: the process keeps its console.
+func (s *standardFile) back() {
+	if s.sys != 0 {
+		_ = windows.SetStdHandle(s.id, s.sys)
+	}
+	if s.null != nil {
+		_ = s.null.Close()
+	}
 }
 
 // setStderrHandle makes f the process's standard error handle, the one the runtime writes a crash to.
