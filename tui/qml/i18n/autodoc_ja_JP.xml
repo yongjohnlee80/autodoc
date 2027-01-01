@@ -5044,6 +5044,10 @@ WHAT A KEY NEEDS
         <source>%1: nothing was pasted: %2</source>
         <translation>%1: 何も貼り付けられませんでした: %2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_too_long">
+        <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
+        <translation>%1: 何も貼り付けられませんでした: テキストが 1 MiB を超えています</translation>
+    </message>
     <message id="autodoc.notice.pluginpanels.card_hidden">
         <source>%1 card hidden: %2</source>
         <translation>%1 カードを非表示にしました: %2</translation>

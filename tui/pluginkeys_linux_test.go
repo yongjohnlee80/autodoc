@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/plugin"
 	tuicore "github.com/yongjohnlee80/golib/tui"
 )
 
@@ -24,16 +25,19 @@ const allKeysCard = rightCard + "[surface]\ncontext_menu = \"plugin\"\nkeys = \"
 func keyedCard(t *testing.T, raw *fakeRawKeys) (r *running, run *pluginRun, logs string, at tuicore.Point) {
 	t.Helper()
 	withFakeSurfaces(t)
-	if raw != nil {
-		tune(t).rawKeyboard = raw
-	}
 	dir := t.TempDir()
 	installPluginAt(t, dir, "card", "dialog", "allkeys", allKeysCard, 13)
 	_, r, logs = cardTUI(t, dir, nil)
 	run = r.openPlugin("card")
 	r.waitShown(t, "open ") // the card's first line
 	at.X, at.Y = r.textAt("open ")
-	onLoop(r, func() bool { run.surface.Resize(rigGeometry); return true })
+	onLoop(r, func() bool {
+		if raw != nil {
+			run.pl.keyboard = raw
+		}
+		run.surface.Resize(rigGeometry)
+		return true
+	})
 	waitSaid(t, logs, "card", "surface gen 1")
 	onLoop(r, func() bool { run.view.RequestFocus(); return true })
 	waitSaid(t, logs, "card", "focus true")
@@ -204,6 +208,19 @@ func TestAPasteTheClipboardFailsIsDropped(t *testing.T) {
 	wantKeys(t, logs, "a press", "a repeat", "a release", `paste "now" with v press ctrl=true`)
 }
 
+// Text longer than one message to a plugin is not pasted, and the user is told: sent, it would end the plugin.
+func TestAPasteLongerThanAMessageIsNotSent(t *testing.T) {
+	t.Parallel()
+	r, _, logs, _ := keyedCard(t, &fakeRawKeys{})
+	long := strings.Repeat("x", plugin.MaxMessageBytes)
+	r.keys(t, down('v', tuicore.ModCtrl))
+	waitReads(t, r, 1)
+	r.s.Backend.AnswerClipboard(long, nil)
+	r.waitShown(t, "longer than 1 MiB")
+	r.keys(t, down('a', 0), up('v', 0), down('a', 0), up('a', 0), tuicore.PasteEvent{Text: long}, down('b', 0), up('b', 0))
+	wantKeys(t, logs, "a press", "a repeat", "a release", "b press", "b release")
+}
+
 // A paste that waits as the keys leave is given up, with what was typed behind it: its answer does nothing,
 // nor to the card that has the keys again.
 func TestAPasteLeftBehindDoesNothing(t *testing.T) {
@@ -256,8 +273,10 @@ func TestACardShowsItsCellsAndItsPixelsInTurn(t *testing.T) {
 		t.Fatalf("with its cells shown: raw keys %v, pixels %v; want neither", got[0], got[1])
 	}
 	r.keys(t, tuicore.MouseEvent{Kind: tuicore.MousePress, Button: tuicore.MouseLeft, X: at.X + 1, Y: at.Y, Count: 1},
-		tuicore.MouseEvent{Kind: tuicore.MouseRelease, Button: tuicore.MouseLeft, X: at.X + 1, Y: at.Y}, key('g'), key('p')) // p the pixels
+		tuicore.MouseEvent{Kind: tuicore.MouseRelease, Button: tuicore.MouseLeft, X: at.X + 1, Y: at.Y}, tuicore.PasteEvent{Text: "into a field"},
+		key('g'), key('p')) // p the pixels
 	waitSaid(t, logs, "card", "pointer press left 1,0 x1")
+	waitSaid(t, logs, "card", "paste into a field")
 	wantKeys(t, logs, "S-Shift press", "f press", "f release", "S-Shift release", "g", "p")
 	for deadline := time.Now().Add(20 * time.Second); !onLoop(r, func() bool { return raw.on }); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {

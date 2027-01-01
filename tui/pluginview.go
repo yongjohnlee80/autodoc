@@ -359,8 +359,9 @@ func (v *pluginView) HandleEvent(ev tuicore.Event) bool {
 		}
 		return m.Kind == tuicore.MouseWheel // a wheel over the surface is its own, sent or not
 	}
-	if p, ok := ev.(tuicore.PasteEvent); ok && v.surfaceMode() && (r.e.m.Modal() || r.focused) {
-		r.send(plugin.MethodPaste, plugin.PasteParams(p.Text))
+	// a surface that shows its cells for now has a form in them, and a form has fields
+	if p, ok := ev.(tuicore.PasteEvent); ok && (v.surfaceMode() || r != nil && r.surface != nil && r.cells) && (r.e.m.Modal() || r.focused) {
+		v.sendPaste(plugin.PasteParams(p.Text))
 		return true
 	}
 	if m, ok := ev.(tuicore.MouseEvent); ok {

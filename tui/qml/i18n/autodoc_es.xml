@@ -5049,6 +5049,10 @@ LO QUE NECESITA UNA TECLA
         <source>%1: nothing was pasted: %2</source>
         <translation>%1: no se pegó nada: %2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_too_long">
+        <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
+        <translation>%1: no se pegó nada: el texto supera 1 MiB</translation>
+    </message>
     <message id="autodoc.notice.pluginpanels.card_hidden">
         <source>%1 card hidden: %2</source>
         <translation>tarjeta de %1 oculta: %2</translation>

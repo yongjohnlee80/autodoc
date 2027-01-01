@@ -819,11 +819,11 @@ It holds while the card shows its pixels and has the keys. Its cells get a card'
 - **In a terminal** most keys come without a release. Each press brings its own at once there, a
   key can't be held, and a modifier pressed alone isn't told. `plugin.surface` has `releases: true`
   where they are real, as in the window.
-- **A paste.** Ctrl+V and Ctrl+Shift+V (Cmd+V on a Mac) come as `plugin.paste {text, key}`: the
-  clipboard's text, with the chord that asked for it, which is that key's press; its release
-  follows. What is typed after it comes after it. A clipboard that fails to answer within a second
-  drops the chord, and the user is told. Where a terminal's clipboard can't be read, the chord is a
-  key like any other. A terminal's own paste and dropped text have no `key`.
+- **A paste.** Ctrl+V and Ctrl+Shift+V come as `plugin.paste {text, key}`: the clipboard's text, with
+  the chord that asked for it, which is that key's press; its release follows. What is typed after
+  it comes after it. A clipboard that fails to answer within a second drops the chord, and the user
+  is told; so does text longer than one message holds (1 MiB). Where a terminal's clipboard can't be
+  read, the chord is a key like any other. A terminal's own paste and dropped text have no `key`.
 - **The clipboard is written only while the user is there.** `host.clipboard.write` is carried out while
   the card has the keys, shows its pixels, and is in the window with the keyboard. At any other time
   it is dropped, and the plugin isn't told.
@@ -835,6 +835,7 @@ shown it is a card of cells in everything, Esc included.
 
 - It starts with its pixels, so `plugin.surface` has told the size before the plugin can answer.
   Each new size is told while the cells show too.
+- A paste comes as `plugin.paste {text}` while the cells show too: a form has fields.
 - The surface and its buffers stay. A frame presented meanwhile is answered `not_shown`, and the
   latest one is what the pixels show first when they are back.
 - It is every surface's from 13, whatever its `keys`. In Go it is `Peer.SurfaceShown`, and pastes with

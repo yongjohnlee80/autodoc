@@ -5033,6 +5033,10 @@ WHAT A KEY NEEDS
         <source>%1: nothing was pasted: %2</source>
         <translation>%1：未粘贴任何内容：%2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_too_long">
+        <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
+        <translation>%1：未粘贴任何内容：文本超过 1 MiB</translation>
+    </message>
     <message id="autodoc.notice.pluginpanels.card_hidden">
         <source>%1 card hidden: %2</source>
         <translation>%1 卡片已隐藏：%2</translation>

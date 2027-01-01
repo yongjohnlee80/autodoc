@@ -4,7 +4,6 @@ import (
 	"errors"
 	"maps"
 	"math"
-	"runtime"
 	"slices"
 	"time"
 
@@ -93,8 +92,8 @@ func (pl *plugins) rawKeyboard() (rawKeyboard, bool) {
 	if pl == nil {
 		return nil, false
 	}
-	if k := pl.seams.rawKeyboard; k != nil {
-		return k, true
+	if pl.keyboard != nil {
+		return pl.keyboard, true
 	}
 	k, ok := pl.c.SurfaceBackend().(rawKeyboard)
 	return k, ok
@@ -238,17 +237,17 @@ func (v *pluginView) clipboardRead(p *cardPaste, text string, err error) {
 	v.keys.paste = nil
 	k, _ := cardKey(p.key)
 	if err != nil {
-		if v.keys.dropped == nil {
-			v.keys.dropped = map[rune]bool{}
-		}
-		v.keys.dropped[p.key.Code] = true
+		v.drop(p.key.Code)
 		v.pl.c.Notify(v.pl.c.Trf("autodoc.notice.pluginkeys.paste_failed", v.pl.pluginTitle(v.run.e.m.Name), err.Error()))
 	} else {
-		v.pressed(p.key.Code, k)
 		k.Kind = "press"
-		v.run.send(plugin.MethodPaste, plugin.PasteKeyParams(text, k))
-		if !v.pl.rawKeysHere() {
-			v.releaseKey(p.key.Code)
+		if v.sendPaste(plugin.PasteKeyParams(text, k)) {
+			v.pressed(p.key.Code, k)
+			if !v.pl.rawKeysHere() {
+				v.releaseKey(p.key.Code)
+			}
+		} else {
+			v.drop(p.key.Code)
 		}
 	}
 	for _, e := range p.held { // another paste among them has the rest wait behind it
@@ -256,18 +255,31 @@ func (v *pluginView) clipboardRead(p *cardPaste, text string, err error) {
 	}
 }
 
-// isPasteKey is whether e is a chord that pastes: Ctrl+V and Ctrl+Shift+V, and Cmd+V on a Mac.
+// drop notes that the press of code was not sent: its release isn't either.
+func (v *pluginView) drop(code rune) {
+	if v.keys.dropped == nil {
+		v.keys.dropped = map[rune]bool{}
+	}
+	v.keys.dropped[code] = true
+}
+
+// sendPaste sends a plugin.paste, unless it is longer than one message can be: that would end the link, and the
+// plugin with it. The user is told.
+func (v *pluginView) sendPaste(params []any) bool {
+	if n, err := plugin.EncodedSize(plugin.MethodPaste, params); err != nil || n > plugin.MaxMessageBytes {
+		v.pl.c.Notify(v.pl.c.Trf("autodoc.notice.pluginkeys.paste_too_long", v.pl.pluginTitle(v.run.e.m.Name)))
+		return false
+	}
+	v.run.send(plugin.MethodPaste, params)
+	return true
+}
+
+// isPasteKey is whether e is a chord that pastes: Ctrl+V or Ctrl+Shift+V.
 func isPasteKey(e tuicore.KeyEvent) bool {
 	if e.Code != 'v' && e.Code != 'V' {
 		return false
 	}
-	switch mods := e.Mods & (tuicore.ModCtrl | tuicore.ModShift | tuicore.ModAlt | tuicore.ModSuper); mods {
-	case tuicore.ModCtrl, tuicore.ModCtrl | tuicore.ModShift:
-		return true
-	case tuicore.ModSuper:
-		return runtime.GOOS == "darwin"
-	}
-	return false
+	return e.Mods&(tuicore.ModCtrl|tuicore.ModAlt|tuicore.ModSuper) == tuicore.ModCtrl
 }
 
 // modifierKeys are the modifiers pressed alone, which have no side.
