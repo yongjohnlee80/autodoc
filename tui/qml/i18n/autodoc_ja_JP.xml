@@ -1428,8 +1428,8 @@
         <translation>ターミナル %1 個</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>Sessions (&amp;l)…</source>
-        <translation>セッション(&amp;l)…</translation>
+        <source>&amp;Sessions…</source>
+        <translation>セッション(&amp;s)…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -3676,6 +3676,10 @@ WHAT A KEY NEEDS
         <source>send the selection or the clipboard</source>
         <translation>選択範囲またはクリップボードを送る</translation>
     </message>
+    <message id="autodoc.key.sessions">
+        <source>sessions</source>
+        <translation>セッション</translation>
+    </message>
     <message id="autodoc.key.set_file_a_adds_d_clears">
         <source>set (file), a adds, d clears</source>
         <translation>設定(ファイル)、a追加、d消去</translation>
@@ -4173,8 +4177,8 @@ WHAT A KEY NEEDS
         <translation>保存(&amp;s)</translation>
     </message>
     <message id="autodoc.main.search">
-        <source>&amp;Search…</source>
-        <translation>検索(&amp;s)…</translation>
+        <source>Sear&amp;ch…</source>
+        <translation>検索(&amp;c)…</translation>
     </message>
     <message id="autodoc.main.search_2">
         <source>Sea&amp;rch</source>

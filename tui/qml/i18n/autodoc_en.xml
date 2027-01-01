@@ -3871,6 +3871,10 @@ WHAT A KEY NEEDS
         <source>send the selection or the clipboard</source>
         <translation>send the selection or the clipboard</translation>
     </message>
+    <message id="autodoc.key.sessions">
+        <source>sessions</source>
+        <translation>sessions</translation>
+    </message>
     <message id="autodoc.key.set_file_a_adds_d_clears">
         <source>set (file), a adds, d clears</source>
         <translation>set (file), a adds, d clears</translation>
@@ -4380,8 +4384,8 @@ WHAT A KEY NEEDS
         <translation>&amp;Save</translation>
     </message>
     <message id="autodoc.main.search">
-        <source>&amp;Search…</source>
-        <translation>&amp;Search…</translation>
+        <source>Sear&amp;ch…</source>
+        <translation>Sear&amp;ch…</translation>
     </message>
     <message id="autodoc.main.search_2">
         <source>Sea&amp;rch</source>
@@ -4396,8 +4400,8 @@ WHAT A KEY NEEDS
         <translation>&amp;Search models…</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>Sessions (&amp;l)…</source>
-        <translation>Sessions (&amp;l)…</translation>
+        <source>&amp;Sessions…</source>
+        <translation>&amp;Sessions…</translation>
     </message>
     <message id="autodoc.main.set">
         <source>S&amp;et</source>

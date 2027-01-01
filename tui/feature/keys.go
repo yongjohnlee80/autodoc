@@ -295,6 +295,7 @@ var LeaderKeys = OnCard(Leader, slices.Concat(
 	InGroup(groupManage, []Key{
 		{Seq: "w", Show: "w", Does: "switch workspace", Run: "App.pickWorkspace()"},
 		{Seq: "Shift+W", Show: "W", Does: "manage workspaces", Run: "App.manageWorkspaces()"},
+		{Seq: "Shift+S", Show: "S", Does: "sessions", Run: "App.openSessions()"},
 		{Seq: "s", Show: "s", Does: "search models", Run: "App.openAIModels()"},
 		{Seq: ",", Show: ",", Does: "editor preferences", Run: "App.openPrefs()"},
 		{Seq: "k", Show: "k", Does: "the editor mode (Vim, Text)", Run: "App.toggleKeymap()"},
