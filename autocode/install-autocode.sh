@@ -49,7 +49,7 @@ EOF
 # ask prints a question and answers yes only for y or yes; with --yes, or no terminal, the answer is no.
 ask() {
 	[ "$assume_yes" -eq 0 ] || return 1
-	{ : </dev/tty; } 2>/dev/null || return 1
+	(: </dev/tty) 2>/dev/null || return 1 # in a subshell: dash ends the shell that fails to open it
 	printf '%s [y/N] ' "$1" >/dev/tty
 	read -r answer </dev/tty || return 1
 	case $answer in y | Y | yes | YES | Yes) return 0 ;; esac

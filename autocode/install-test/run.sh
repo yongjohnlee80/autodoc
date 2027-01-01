@@ -95,6 +95,8 @@ fresh() {
 # in_cell [NAME=VALUE]... COMMAND runs it with the cell's home and tools, and nothing else of the environment.
 in_cell() { env -i HOME="$H" TMPDIR="$work/scratch" PATH="$work/tools" "$@"; }
 inst() { in_cell sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
+# no_terminal COMMAND runs it where /dev/tty can't be opened, as under CI or docker exec.
+no_terminal() { if command -v setsid >/dev/null 2>&1; then setsid -w "$@"; else "$@"; fi; }
 says() { "$BIN" --version 2>/dev/null; }
 
 # A fresh install, with nothing of AutoDoc's touched and no rc file.
@@ -244,6 +246,12 @@ if [ "$os" = linux ]; then
 	b=$(cksum "$ENTRY")
 	out=$(inst); st=$?
 	[ $st -eq 0 ] && [ "$(cksum "$ENTRY")" = "$b" ] && ok "a launcher that runs another autocode is kept" || bad "a launcher that runs another autocode is kept" "status $st; $out"
+
+	# without --yes, and no terminal to ask on: the answer is no, and the installer goes on to its end
+	rm "$BIN"
+	out=$(no_terminal env -i HOME="$H" TMPDIR="$work/scratch" PATH="$work/tools" sh "$script" --base-url "file://$R" 2>&1); st=$?
+	case $out in *"Kept it as it is"*"Done."*) end=1 ;; *) end=0 ;; esac
+	[ $st -eq 0 ] && [ $end -eq 1 ] && [ -x "$BIN" ] && [ "$(cksum "$ENTRY")" = "$b" ] && ok "no terminal to ask on: kept, and on to the end" || bad "no terminal to ask on: kept, and on to the end" "status $st; $out"
 
 	# deleted, it is made anew with the version there already: the archive is downloaded for its icon alone
 	ICON="$H/.local/share/icons/hicolor/512x512/apps/autocode.png"

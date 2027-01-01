@@ -87,6 +87,8 @@ fresh() {
 # environment.
 in_cell() { env -i HOME="$H" TMPDIR="$work/scratch" PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$@"; }
 inst() { in_cell sh "$scripts/install-autodoc.sh" --base-url "file://$R" "$@"; }
+# no_terminal COMMAND runs it where /dev/tty can't be opened, as under CI or docker exec.
+no_terminal() { if command -v setsid >/dev/null 2>&1; then setsid -w "$@"; else "$@"; fi; }
 upd() { in_cell sh "$STATE/update.sh" --base-url "file://$R" "$@"; }
 rec() { sed -n "s/^$1[[:space:]]*=[[:space:]]*\"\(.*\)\"/\1/p" "$STATE/install.toml" 2>/dev/null; }
 launcher() { if [ "$os" = darwin ]; then echo "$APP"; else echo "$ENTRY"; fi; }
@@ -142,6 +144,11 @@ fi
 out=$(inst --yes 2>&1); st=$?
 if [ "$os" = linux ]; then after=$(sum "$ENTRY"); else after=$(ls -laR "$APP" | cksum); fi
 [ $st -eq 0 ] && [ "$after" = "$before" ] && ok "a launcher running another binary, declined, is kept byte-identical" || bad "a launcher running another binary, declined, is kept byte-identical" "status $st; $out"
+# Without --yes, and no terminal to ask on: the same, and the installer goes on to its end.
+out=$(no_terminal env -i HOME="$H" TMPDIR="$work/scratch" PATH="/usr/bin:/bin:/usr/sbin:/sbin" sh "$scripts/install-autodoc.sh" --base-url "file://$R" 2>&1); st=$?
+if [ "$os" = linux ]; then after=$(sum "$ENTRY"); else after=$(ls -laR "$APP" | cksum); fi
+case $out in *"Done."*) end=1 ;; *) end=0 ;; esac
+[ $st -eq 0 ] && [ $end -eq 1 ] && [ "$after" = "$before" ] && ok "no terminal to ask on: kept, and on to the end" || bad "no terminal to ask on: kept, and on to the end" "status $st; $out"
 
 # --no-launcher: no launcher made.
 fresh no-launcher
