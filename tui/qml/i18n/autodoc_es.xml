@@ -6756,8 +6756,8 @@ En una pestaña nueva del terminal, en %2. Escriba ahí la contraseña: el agent
         <translation>%1 necesita AutoDoc %2 o posterior. AutoDoc %4 está instalado, pero uno más antiguo, %3, sigue en ejecución en segundo plano. Reiniciar ahora lo detiene e inicia el instalado.</translation>
     </message>
     <message id="autodoc.text.product.no_autodoc_is_installed">
-        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry.</source>
-        <translation>%1 funciona junto con AutoDoc, y no se encontró ninguno en este equipo. Instala AutoDoc %2 o posterior: en github.com/yongjohnlee80/autodoc está la línea para tu sistema. Después elige Reintentar.</translation>
+        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</source>
+        <translation>%1 funciona junto con AutoDoc, y no se encontró ninguno en este equipo. Instala AutoDoc %2 o posterior: en github.com/yongjohnlee80/autodoc está la línea para tu sistema. Después elige Reintentar, o inicia %1 de nuevo si lo instalaste de otra manera.</translation>
     </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>

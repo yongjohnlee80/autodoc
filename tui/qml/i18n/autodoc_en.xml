@@ -7866,8 +7866,8 @@ Revoked, its next use of %2 is refused, and asks you again by a card.</translati
         <translation>%1 needs AutoDoc %2 or newer. AutoDoc %4 is installed, but an older one, %3, still runs in the background. Restart Now stops it and starts the installed one.</translation>
     </message>
     <message id="autodoc.text.product.no_autodoc_is_installed">
-        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry.</source>
-        <translation>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry.</translation>
+        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</source>
+        <translation>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</translation>
     </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>

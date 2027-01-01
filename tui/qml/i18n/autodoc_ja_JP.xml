@@ -6751,8 +6751,8 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <translation>%1 には AutoDoc %2 以降が必要です。AutoDoc %4 がインストールされていますが、古い %3 がまだバックグラウンドで動いています。「今すぐ再起動」でこれを停止し、インストール済みのものを起動します。</translation>
     </message>
     <message id="autodoc.text.product.no_autodoc_is_installed">
-        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry.</source>
-        <translation>%1 は AutoDoc と一緒に動作しますが、このコンピューターには見つかりませんでした。AutoDoc %2 以降をインストールしてください。お使いのシステム用のコマンドは github.com/yongjohnlee80/autodoc にあります。その後「再試行」を選んでください。</translation>
+        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</source>
+        <translation>%1 は AutoDoc と一緒に動作しますが、このコンピューターには見つかりませんでした。AutoDoc %2 以降をインストールしてください。お使いのシステム用のコマンドは github.com/yongjohnlee80/autodoc にあります。その後「再試行」を選んでください。別の方法でインストールした場合は、%1 を起動し直してください。</translation>
     </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>

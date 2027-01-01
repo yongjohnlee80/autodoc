@@ -6740,8 +6740,8 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <translation>%1 需要 AutoDoc %2 或更高版本。AutoDoc %4 已安装，但较旧的 %3 仍在后台运行。“立即重启”会停止它并启动已安装的版本。</translation>
     </message>
     <message id="autodoc.text.product.no_autodoc_is_installed">
-        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry.</source>
-        <translation>%1 需要与 AutoDoc 配合使用，但在这台电脑上没有找到。请安装 AutoDoc %2 或更高版本：适用于你的系统的安装命令见 github.com/yongjohnlee80/autodoc。然后选择“重试”。</translation>
+        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry, or start %1 again if you installed it another way.</source>
+        <translation>%1 需要与 AutoDoc 配合使用，但在这台电脑上没有找到。请安装 AutoDoc %2 或更高版本：适用于你的系统的安装命令见 github.com/yongjohnlee80/autodoc。然后选择“重试”；如果是用其他方式安装的，请重新启动 %1。</translation>
     </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
