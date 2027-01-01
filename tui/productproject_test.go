@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -463,5 +465,47 @@ func TestANewFileIsTheProjects(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(root), "out.go")); err == nil {
 		t.Error("it was written outside the project")
+	}
+}
+
+// TestAnotherProgramsTextsNameItself: in every language AutoDoc's name is the program's, but in the texts that
+// mean AutoDoc whoever shows them.
+func TestAnotherProgramsTextsNameItself(t *testing.T) {
+	files, err := fs.Glob(qmlFiles, "i18n/*.xml")
+	if err != nil || len(files) != 6 {
+		t.Fatalf("the catalogs: %q, %v", files, err)
+	}
+	for _, name := range files {
+		own, _ := fs.ReadFile(qmlFiles, name)
+		b, err := fs.ReadFile(productFiles{FS: qmlFiles, title: "Stand-in"}, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		was, is := catalogMessage.FindAllSubmatch(own, -1), catalogMessage.FindAllSubmatch(b, -1)
+		if len(was) != len(is) {
+			t.Fatalf("%s: %d messages, and %d", name, len(was), len(is))
+		}
+		named := 0
+		for i, m := range is {
+			id, about := string(m[1]), false
+			for _, p := range aboutAutodoc {
+				about = about || strings.HasPrefix(id, p)
+			}
+			switch {
+			case id != string(was[i][1]), about && !bytes.Equal(m[0], was[i][0]):
+				t.Errorf("%s: %s has changed", name, id)
+			case !about && bytes.Contains(m[0], []byte("AutoDoc")):
+				t.Errorf("%s: %s names AutoDoc:\n%s", name, id, m[0])
+			case bytes.Contains(m[0], []byte("Stand-in")):
+				named++
+			}
+		}
+		if named < 20 {
+			t.Errorf("%s: the program is named %d times", name, named)
+		}
+	}
+	got := renamed([]byte(`<message id="x"><translation>AutoDoc이 AutoDoc의 창을 AutoDoc을</translation></message>`), "AutoCode")
+	if want := "AutoCode이(가) AutoCode의 창을 AutoCode을(를)"; !strings.Contains(string(got), want) {
+		t.Errorf("%s, want %s in it", got, want)
 	}
 }

@@ -9,7 +9,7 @@ Dialog {
     dim: true
     Flex {
         direction: Tui.Vertical
-        Text { wrapMode: Tui.WordWrap; text: App.isProduct ? qsTrId("autodoc.dialog.vimQuestion.the_editors_and_terminals_can_work_the_vim") : qsTrId("autodoc.dialog.vimQuestion.autodoc_s_editors_and_terminals_can_work_the_vim") }
+        Text { wrapMode: Tui.WordWrap; text: qsTrId("autodoc.dialog.vimQuestion.autodoc_s_editors_and_terminals_can_work_the_vim") }
         Text { wrapMode: Tui.WordWrap; text: qsTrId("autodoc.dialog.vimQuestion.editor_preferences_editor_mode_changes_it_at_any") }
     }
     DialogButtonBox {

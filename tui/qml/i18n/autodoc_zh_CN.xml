@@ -2539,10 +2539,6 @@
         <source>&amp;Purge…</source>
         <translation>清除(&amp;P)…</translation>
     </message>
-    <message id="autodoc.dialog.vimQuestion.the_editors_and_terminals_can_work_the_vim">
-        <source>The editors and terminals can work the Vim way, with modes: Esc for Normal mode, i to type again. Or the way an ordinary text editor does: you just type.</source>
-        <translation>编辑器和终端可以像 Vim 那样使用模式：Esc 进入 Normal 模式，i 恢复输入。也可以像普通文本编辑器那样，直接输入。</translation>
-    </message>
     <message id="autodoc.dialog.vimQuestion.autodoc_s_editors_and_terminals_can_work_the_vim">
         <source>AutoDoc's editors and terminals can work the Vim way, with modes: Esc for Normal mode, i to type again. Or the way an ordinary text editor does: you just type.</source>
         <translation>AutoDoc 的编辑器和终端可以像 Vim 那样使用模式：Esc 进入 Normal 模式，i 恢复输入。也可以像普通文本编辑器那样，直接输入。</translation>
@@ -7390,10 +7386,6 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.recent.recent_files_the_newest_first">
         <source>%1 recent files, the newest first</source>
         <translation>%1 个最近文件，最新的在前</translation>
-    </message>
-    <message id="autodoc.text.recovery.had_unsaved_changes_when_it_last_closed">
-        <source>%1 had unsaved changes when the window last closed (%2). We kept a copy for you, just in case. Restore it?</source>
-        <translation>窗口上次关闭时(%2)%1 有未保存的更改。我们为你保留了一份副本，以防万一。要恢复吗？</translation>
     </message>
     <message id="autodoc.text.recovery.had_unsaved_changes_when_autodoc_last_closed_we">
         <source>%1 had unsaved changes when AutoDoc last closed (%2). We kept a copy for you, just in case. Restore it?</source>

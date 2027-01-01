@@ -2539,10 +2539,6 @@
         <source>&amp;Purge…</source>
         <translation>消去(&amp;p)…</translation>
     </message>
-    <message id="autodoc.dialog.vimQuestion.the_editors_and_terminals_can_work_the_vim">
-        <source>The editors and terminals can work the Vim way, with modes: Esc for Normal mode, i to type again. Or the way an ordinary text editor does: you just type.</source>
-        <translation>エディターとターミナルは、Vim のようにモードで使えます (Esc で Normal モード、i で入力に戻る)。または普通のテキストエディターのように、そのまま入力できます。</translation>
-    </message>
     <message id="autodoc.dialog.vimQuestion.autodoc_s_editors_and_terminals_can_work_the_vim">
         <source>AutoDoc's editors and terminals can work the Vim way, with modes: Esc for Normal mode, i to type again. Or the way an ordinary text editor does: you just type.</source>
         <translation>AutoDoc のエディターとターミナルは、Vim のようにモードで使えます (Esc で Normal モード、i で入力に戻る)。または普通のテキストエディターのように、そのまま入力できます。</translation>
@@ -7401,10 +7397,6 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.recent.recent_files_the_newest_first">
         <source>%1 recent files, the newest first</source>
         <translation>最近使ったファイル %1 件 (新しい順)</translation>
-    </message>
-    <message id="autodoc.text.recovery.had_unsaved_changes_when_it_last_closed">
-        <source>%1 had unsaved changes when the window last closed (%2). We kept a copy for you, just in case. Restore it?</source>
-        <translation>ウィンドウを前回閉じたとき、%1 に未保存の変更がありました (%2)。念のためコピーを保存してあります。復元しますか?</translation>
     </message>
     <message id="autodoc.text.recovery.had_unsaved_changes_when_autodoc_last_closed_we">
         <source>%1 had unsaved changes when AutoDoc last closed (%2). We kept a copy for you, just in case. Restore it?</source>

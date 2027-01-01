@@ -200,11 +200,7 @@ func (h *Host) askRecovery() {
 	if name == "" {
 		name = untitled
 	}
-	lastClosed := "autodoc.text.recovery.had_unsaved_changes_when_autodoc_last_closed_we"
-	if h.product != nil {
-		lastClosed = "autodoc.text.recovery.had_unsaved_changes_when_it_last_closed"
-	}
-	h.set("App.recoveryQuestion", h.trf(lastClosed, name, r.Saved.Local().Format("2006-01-02 15:04")))
+	h.set("App.recoveryQuestion", h.trf("autodoc.text.recovery.had_unsaved_changes_when_autodoc_last_closed_we", name, r.Saved.Local().Format("2006-01-02 15:04")))
 	h.open("recoveryDialog")
 }
 

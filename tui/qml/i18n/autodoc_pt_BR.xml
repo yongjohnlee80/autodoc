@@ -2539,10 +2539,6 @@
         <source>&amp;Purge…</source>
         <translation>Ex&amp;purgar…</translation>
     </message>
-    <message id="autodoc.dialog.vimQuestion.the_editors_and_terminals_can_work_the_vim">
-        <source>The editors and terminals can work the Vim way, with modes: Esc for Normal mode, i to type again. Or the way an ordinary text editor does: you just type.</source>
-        <translation>Os editores e terminais podem funcionar do jeito do Vim, com modos: Esc para o modo Normal, i para voltar a digitar. Ou como um editor de texto comum: você simplesmente digita.</translation>
-    </message>
     <message id="autodoc.dialog.vimQuestion.autodoc_s_editors_and_terminals_can_work_the_vim">
         <source>AutoDoc's editors and terminals can work the Vim way, with modes: Esc for Normal mode, i to type again. Or the way an ordinary text editor does: you just type.</source>
         <translation>Os editores e terminais do AutoDoc podem funcionar do jeito do Vim, com modos: Esc para o modo Normal, i para voltar a digitar. Ou como um editor de texto comum: você simplesmente digita.</translation>
@@ -7405,10 +7401,6 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
     <message id="autodoc.text.recent.recent_files_the_newest_first">
         <source>%1 recent files, the newest first</source>
         <translation>%1 arquivos recentes, os mais novos primeiro</translation>
-    </message>
-    <message id="autodoc.text.recovery.had_unsaved_changes_when_it_last_closed">
-        <source>%1 had unsaved changes when the window last closed (%2). We kept a copy for you, just in case. Restore it?</source>
-        <translation>%1 tinha alterações não salvas quando a janela fechou pela última vez (%2). Guardamos uma cópia para você, por precaução. Restaurar?</translation>
     </message>
     <message id="autodoc.text.recovery.had_unsaved_changes_when_autodoc_last_closed_we">
         <source>%1 had unsaved changes when AutoDoc last closed (%2). We kept a copy for you, just in case. Restore it?</source>

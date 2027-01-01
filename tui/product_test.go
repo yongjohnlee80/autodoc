@@ -583,7 +583,10 @@ func TestAProductWithoutAnAutodocSaysSo(t *testing.T) {
 	sock := restartSock(t)
 	startDaemonWith(t, sock, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{version: "v9"})
 	g.finds(t, sock)
-	onLoop(r, func() bool { g.p.Autodoc = bin; r.h.retryMismatch(); return true })
+	if err := os.Symlink(bin, g.p.Autodoc); err != nil { // installed meanwhile
+		t.Skip(err)
+	}
+	onLoop(r, func() bool { r.h.retryMismatch(); return true })
 	r.waitWithin(t, "the daemon", daemonWait, func() bool {
 		return onLoop(r, func() bool { return r.h.connected && !r.h.mismatchOpen })
 	})
