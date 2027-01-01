@@ -62,6 +62,7 @@ var (
 	kernel32              = windows.NewLazySystemDLL("kernel32.dll")
 	getConsoleProcessList = kernel32.NewProc("GetConsoleProcessList")
 	freeConsole           = kernel32.NewProc("FreeConsole")
+	setConsoleCtrlHandler = kernel32.NewProc("SetConsoleCtrlHandler")
 )
 
 // releaseConsoleIfAlone frees the console when GetConsoleProcessList counts this process alone on
@@ -104,6 +105,15 @@ func releaseConsoleIfAlone() bool {
 		log.SetOutput(os.Stderr)
 	}
 	return true
+}
+
+// takeCtrlC is SetConsoleCtrlHandler with no handler and FALSE: the process's mark to ignore Ctrl+C, which
+// CREATE_NEW_PROCESS_GROUP sets and a child inherits, is taken away.
+func takeCtrlC() error {
+	if ok, _, err := setConsoleCtrlHandler.Call(0, 0); ok == 0 {
+		return err
+	}
+	return nil
 }
 
 // noWindow makes cmd's console one without a window (CREATE_NO_WINDOW), unless this process has a console to
