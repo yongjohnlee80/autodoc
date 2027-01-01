@@ -181,6 +181,7 @@ func (h *Host) startupSeams() system.StartupSeams {
 	return system.StartupSeams{
 		LatestURL:          h.seams.latestURL,
 		VimQuestionPending: func(p feature.PrefsView) bool { return vimQuestionPending(&h.seams, p) },
+		AnotherProgram:     h.product != nil,
 		AgentSetupPending:  func(p feature.PrefsView) bool { return agents.AgentSetupPending(&h.seams, p) },
 	}
 }

@@ -106,9 +106,9 @@ func (h *Host) loadWorkspaces() {
 					h.rechecked = gen
 					h.recheckFile()
 				}
-			} else {
-				h.setWhere(h.tr("autodoc.text.workspace.autodoc_no_workspace"))
+				return // the status line says that there is no KB, and the project needs none
 			}
+			h.setWhere(h.tr("autodoc.text.workspace.autodoc_no_workspace"))
 			h.notify(h.tr("autodoc.notice.workspace.no_workspace_go_manage_workspaces_adds_one"))
 			return
 		}

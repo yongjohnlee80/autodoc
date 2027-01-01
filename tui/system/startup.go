@@ -45,6 +45,7 @@ type Startup struct {
 // whether a first run's Vim question and agent setup are still to come (vimquestion.go,
 // agentsetup.go), read as the program starts.
 type StartupSeams struct {
+	AnotherProgram bool // the window is another program's than AutoDoc (tui.Product)
 	LatestURL                             string
 	VimQuestionPending, AgentSetupPending func(feature.PrefsView) bool
 }
@@ -73,6 +74,7 @@ func (s *Startup) Started() {
 	switch {
 	case s.seams.VimQuestionPending(p): // a true first run's first card, the agent setup's after it (vimquestion.go)
 		s.Core.Open("vimQuestion")
+	case s.seams.AnotherProgram: // it opens on the user's project, which About would cover
 	case p.Value(PrefAboutAt) == "true" && !s.seams.AgentSetupPending(p): // the setup card is that run's first card (agentsetup.go)
 		s.Core.Open("about")
 	}
