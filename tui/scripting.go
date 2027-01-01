@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -606,7 +605,7 @@ func menuRowsShown(m *feature.MenuRows, s *scripting, where string, ctx feature.
 	// the rows as the open began: a when or a title may add, remove or replace rows as it runs, and
 	// a row one took out (or put another in place of) doesn't show this time, nor run its own
 	for _, r := range slices.Clone(m.Rows) {
-		if !slices.Contains(m.Rows, r) || r.Where != where || !feature.Matches(r.Files, path.Base(ctx.Path)) {
+		if !slices.Contains(m.Rows, r) || r.Where != where || !feature.Matches(r.Files, feature.FileBase(ctx.Path)) {
 			continue
 		}
 		if (r.When != nil || (r.TitleFn != nil && r.Pushed == nil)) && !time.Now().Before(end) {

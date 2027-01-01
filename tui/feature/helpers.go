@@ -2,6 +2,8 @@ package feature
 
 import (
 	"fmt"
+	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 
@@ -72,6 +74,10 @@ const Untitled = "untitled"
 // OutsideBadge marks a file outside every workspace (autodoc.text.files.no_workspace in the UI's
 // language): the host's file title and the relations feature's links title both show it.
 const OutsideBadge = "no workspace"
+
+// FileBase is a file's name, the last of its path p. A workspace's paths have slashes on every OS; a file
+// outside every workspace has the OS's own path, on Windows with backslashes.
+func FileBase(p string) string { return path.Base(filepath.ToSlash(p)) }
 
 // BytesText is a size as the list shows it.
 func BytesText(n int64) string {

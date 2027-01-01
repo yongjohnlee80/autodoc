@@ -31,7 +31,7 @@ var shownElsewhere = map[string]struct {
 	"core/hostprobe/nvidia.go":            {1, "has a noWindow of its own: core imports nothing of internal"},
 	"internal/client/spawn.go":            {1, "proctree.StartDetached: no console at all"},
 	"internal/sessionhost/start.go":       {1, "proctree.StartDetached: no console at all"},
-	"tui/html.go":                         {1, "opens the user's program for the file, whose window is meant to show"},
+	"tui/html.go":                         {1, "xdg-open and open, neither of which Windows has: an opener for Windows needs NoWindow when it is a console program, as cmd is"},
 	"tui/pluginrun.go":                    {1, "proctree.StartTree, which does as NoWindow"},
 }
 
@@ -89,35 +89,34 @@ func plainCommands(rel string, src []byte) (int, error) {
 func TestNoProgramOpensAWindow(t *testing.T) {
 	root := moduleRoot(t)
 	found := map[string]int{}
-	for _, dir := range []string{"app", "core", "internal", "rpc", "tui"} {
-		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() && d.Name() == "testdata" {
-				return filepath.SkipDir
-			}
-			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return nil
-			}
-			rel, err := filepath.Rel(root, path)
-			if err != nil {
-				return err
-			}
-			rel = filepath.ToSlash(rel)
-			src, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			n, err := plainCommands(rel, src)
-			if n > 0 {
-				found[rel] = n
-			}
-			return err
-		})
+	// the whole tree, autocode's module with it
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
+		if name := d.Name(); d.IsDir() && path != root && (strings.HasPrefix(name, ".") || name == "testdata" || name == "vendor" || name == "node_modules") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		n, err := plainCommands(rel, src)
+		if n > 0 {
+			found[rel] = n
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	var wrong []string
 	for rel, n := range found {
