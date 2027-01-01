@@ -1560,8 +1560,8 @@
         <translation>重新打开此会话吗？</translation>
     </message>
     <message id="autodoc.crew.session_again_text">
-        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
-        <translation>%1 已结束。新会话会打开它的工作区和文件。可以重新启动其代理：之前的对话已不存在。</translation>
+        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew. Whether an earlier conversation goes on depends on the agent.</source>
+        <translation>%1 已结束。新会话会打开它的工作区和文件。可以重新启动其代理。之前的对话能否继续，取决于代理本身。</translation>
     </message>
     <message id="autodoc.crew.session_again_text_plain">
         <source>%1 is over. A new session opens its files.</source>
