@@ -276,5 +276,15 @@ case $out in *"of no part"*) all=0 ;; esac
 LIST_EXIT=1 PATH="$work/go:$PATH" sh "$here/../notices.sh" >/dev/null 2>&1; st=$?
 [ $st -ne 0 ] && ok "notices.sh: a list cut short stops it" || bad "notices.sh: a list cut short stops it" "status $st"
 
+# release-autocode.yml: run by hand it is a rehearsal. Only the publish job may write, it runs for a pushed
+# tag alone, and nothing before it names a release.
+flow="$here/../../.github/workflows/release-autocode.yml"
+before=$(sed '/^  publish:$/,$d' "$flow")
+publish=$(sed -n '/^  publish:$/,$p' "$flow")
+case $before in *"contents: write"* | *"gh release"* | *GH_TOKEN*) held=0 ;; *"contents: read"*) held=1 ;; *) held=0 ;; esac
+printf '%s\n' "$publish" | sed -n 2p | grep -qxF "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/autocode/v')" || held=0
+[ "$(printf '%s\n' "$publish" | grep -c '^  [a-z]')" -eq 1 ] || held=0 # and no job after it
+[ $held -eq 1 ] && ok "no tag, no publish" || bad "no tag, no publish" "release-autocode.yml could publish without one"
+
 echo "AutoCode installer cells: PASS=$pass FAIL=$fail"
 exit "$fail"

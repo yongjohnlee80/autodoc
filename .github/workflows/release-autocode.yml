@@ -1,13 +1,18 @@
 # A pushed autocode/v* tag builds AutoCode for each platform and attaches the archives, with
 # checksums, to that tag's GitHub release. AutoDoc's own releases are release.yml's.
+#
+# Run by hand on a branch (gh workflow run release-autocode.yml --ref <branch>) it is a rehearsal: the same
+# archives, as the run's artifacts, of a version that says what it is, and nothing is published.
+# autocode/install-test/run.sh holds it to that.
 name: release autocode
 
 on:
   push:
     tags: ["autocode/v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # release.yml's builds without its server rows: on Linux the unsuffixed archive is the window's and
@@ -45,7 +50,10 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: |
-          VERSION="${GITHUB_REF_NAME#autocode/}"
+          case "${GITHUB_REF}" in
+            refs/tags/autocode/v*) VERSION="${GITHUB_REF_NAME#autocode/}" ;;
+            *) VERSION="v0.0.0-rehearsal.${GITHUB_RUN_NUMBER}" ;;
+          esac
           OUT="autocode-${VERSION}-${GOOS}-${GOARCH}${{ matrix.suffix }}"
           EXE=""; if [ "${GOOS}" = windows ]; then EXE=".exe"; fi
           # -s -w: no symbol table or DWARF; stack traces keep their function
@@ -68,7 +76,10 @@ jobs:
             autocode/*.zip.sha256
 
   publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/autocode/v')
     needs: build
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
