@@ -127,3 +127,31 @@ func ancestorNamed(name string) (int, bool) {
 	}
 	return 0, false
 }
+
+// procArgv is pid's command line, its words as it was given them.
+func procArgv(pid int) ([]string, error) {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00"), nil
+}
+
+// procParent is pid's parent, 0 for none, and its command's name (fields 4 and 2 of its stat).
+func procParent(pid int) (int, string, error) {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return 0, "", err
+	}
+	s := string(b)
+	open, close := strings.IndexByte(s, '('), strings.LastIndexByte(s, ')')
+	if open < 0 || close < open {
+		return 0, "", fmt.Errorf("crew: /proc/%d/stat has no command", pid)
+	}
+	fields := strings.Fields(s[close+1:]) // field 3 (state) onwards
+	if len(fields) < 2 {
+		return 0, "", fmt.Errorf("crew: /proc/%d/stat is short", pid)
+	}
+	parent, err := strconv.Atoi(fields[1])
+	return parent, s[open+1 : close], err
+}
