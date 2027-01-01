@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"path/filepath"
 	"strings"
 
 	tuidecl "github.com/yongjohnlee80/golib/tui/decl"
@@ -106,7 +105,7 @@ func (o *Outliner) read(p feature.Page) {
 	o.Page = p
 	title := feature.Untitled
 	if p.Ref.Path != "" {
-		name := path.Base(filepath.ToSlash(p.Ref.Path)) // outside every workspace it is the OS's own path
+		name := feature.FileBase(p.Ref.Path)
 		title = strings.TrimSuffix(name, path.Ext(name))
 	}
 	o.Doc = outline.Read(p.Text, p.Kind, title)
