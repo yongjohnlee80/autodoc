@@ -6738,6 +6738,10 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
         <source>%1 is not indexed yet</source>
         <translation>%1 ainda não foi indexado</translation>
     </message>
+    <message id="autodoc.text.product.autodoc_ended_without_a_word">
+        <source>AutoDoc ended without a word and was run again (times: %1, the last at %2)</source>
+        <translation>O AutoDoc terminou sem dizer nada e foi executado de novo (vezes: %1, a última às %2)</translation>
+    </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>Todos os programas neste backend são desconectados e se reconectam sozinhos. Uma janela do AutoDoc iniciada de um binário mais antigo precisa ser fechada e iniciada de novo. Salve seu trabalho antes.</translation>

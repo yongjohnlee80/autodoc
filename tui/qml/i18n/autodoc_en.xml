@@ -7853,6 +7853,10 @@ Revoked, its next use of %2 is refused, and asks you again by a card.</translati
         <source>%1 needs AutoDoc %2 or newer. AutoDoc %4 is installed, but an older one, %3, still runs in the background. Restart Now stops it and starts the installed one.</source>
         <translation>%1 needs AutoDoc %2 or newer. AutoDoc %4 is installed, but an older one, %3, still runs in the background. Restart Now stops it and starts the installed one.</translation>
     </message>
+    <message id="autodoc.text.product.autodoc_ended_without_a_word">
+        <source>AutoDoc ended without a word and was run again (times: %1, the last at %2)</source>
+        <translation>AutoDoc ended without a word and was run again (times: %1, the last at %2)</translation>
+    </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</translation>

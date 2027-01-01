@@ -6723,6 +6723,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <source>%1 is not indexed yet</source>
         <translation>%1 尚未索引</translation>
     </message>
+    <message id="autodoc.text.product.autodoc_ended_without_a_word">
+        <source>AutoDoc ended without a word and was run again (times: %1, the last at %2)</source>
+        <translation>AutoDoc 未给出任何信息就结束了，已重新运行(次数：%1，最近一次：%2)</translation>
+    </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>使用此后端的所有程序都会断开连接，并自动重新连接。从旧版程序启动的 AutoDoc 窗口需要关闭后重新启动。请先保存您的工作。</translation>

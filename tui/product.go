@@ -66,6 +66,28 @@ type Product struct {
 
 	// env is what the installed autodoc runs in, for the cells; nil is this process's
 	env []string
+	// cutOffs are the runs of it that were made once more (installedAutodoc.daemon)
+	cutOffs cutOffs
+}
+
+// cutOffs counts the runs of the installed autodoc that ended without a word and were made once more: each
+// went well in the end, so Help › About is the only place that tells of them.
+type cutOffs struct {
+	mu   sync.Mutex
+	n    int
+	last time.Time
+}
+
+func (c *cutOffs) add() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.n, c.last = c.n+1, time.Now()
+}
+
+func (c *cutOffs) so() (n int, last time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.n, c.last
 }
 
 // valid is why p cannot run the UI; nil when it can. Its folders are absolute, since the window's
@@ -234,7 +256,7 @@ func seldom(find func(context.Context) (client.Found, error), now func() time.Ti
 
 // installed is the autodoc p runs on.
 func (p *Product) installed() installedAutodoc {
-	return installedAutodoc{bin: p.Autodoc, config: p.AutodocConfig, env: p.env}
+	return installedAutodoc{bin: p.Autodoc, config: p.AutodocConfig, env: p.env, cutOff: p.cutOffs.add}
 }
 
 // ProductClient is a connection to the daemon p runs on, for a command of p's that opens no window.

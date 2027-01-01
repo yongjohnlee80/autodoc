@@ -42,6 +42,7 @@ var seamPackages = []string{
 	"internal/userperm",  // a file private to this user: its mode, or its owner and DACL
 	"internal/userdirs",  // the user's folders
 	"internal/usershell", // the default shell
+	"internal/opener",    // the desktop's default app for a file or an address
 	"internal/procenv",   // the environment and the programs on its PATH
 	"core/procstat",      // what this process uses: CPU, resident memory
 	"core/hostprobe",     // what this machine offers: RAM, GPU

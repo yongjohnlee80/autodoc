@@ -172,11 +172,31 @@ func (h *Host) followCursorInPane() {
 // editor, a workspace's file as that workspace's.
 func (h *Host) htmlLink(href string) { h.htmlLinkAs(h.authorityNow(), href) }
 
+// driveFile is the file a link names by its drive (C:/notes/b.md, on Windows), which reads as an address
+// whose scheme is the drive's letter: the desktop's opener would run it where it is a program.
+func driveFile(href string) (string, bool) {
+	href = strings.TrimSpace(href)
+	if i := strings.IndexAny(href, "?#"); i >= 0 {
+		href = href[:i]
+	}
+	if file, err := url.PathUnescape(href); err == nil {
+		href = file
+	}
+	if filepath.VolumeName(href) == "" {
+		return "", false
+	}
+	return filepath.Clean(href), true
+}
+
 // htmlLinkAs is htmlLink as a acts. A gated script's link goes to the browser only as a web or mail
 // address: any other scheme the desktop's opener would launch (an app, a script) is the user's to
 // follow, as file.open_default_app is; a file opens within its bounds
 // (docs/decisions/contract.md#path-commands-run-within-the-workspace).
 func (h *Host) htmlLinkAs(a authority, href string) {
+	if file, ok := driveFile(href); ok {
+		h.openAbsoluteAs(a, file)
+		return
+	}
 	u, err := url.Parse(strings.TrimSpace(href))
 	if err != nil || href == "" {
 		return

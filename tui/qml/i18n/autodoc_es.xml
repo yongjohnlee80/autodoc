@@ -6739,6 +6739,10 @@ En una pestaña nueva del terminal, en %2. Escriba ahí la contraseña: el agent
         <source>%1 is not indexed yet</source>
         <translation>%1 aún no está indexado</translation>
     </message>
+    <message id="autodoc.text.product.autodoc_ended_without_a_word">
+        <source>AutoDoc ended without a word and was run again (times: %1, the last at %2)</source>
+        <translation>AutoDoc terminó sin decir nada y se ejecutó de nuevo (veces: %1, la última a las %2)</translation>
+    </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>Todos los programas de este backend se desconectan y se vuelven a conectar solos. Una ventana de AutoDoc iniciada desde un binario anterior debe cerrarse e iniciarse de nuevo. Guarda antes tu trabajo.</translation>

@@ -299,7 +299,7 @@ func (r *running) clickInPane(t *testing.T, text string) {
 }
 
 // TestThePanesLinks: a page's link opens the note it names (a wikilink's page), a file: URL opens
-// that file (localhost's too, and with a fragment, the file it is in), a file: URL that names no
+// that file (localhost's too, and with a fragment, the file it is in), as its full path does, a file: URL that names no
 // file here is said so, and a web address goes to the browser.
 func TestThePanesLinks(t *testing.T) {
 	t.Parallel()
@@ -328,6 +328,8 @@ func TestThePanesLinks(t *testing.T) {
 	r.waitOpen(t, "kb", "b.md")
 	r.h.p.Post(func() { r.h.htmlLink(strings.Replace(a, "file://", "file://localhost", 1)) })
 	r.waitOpen(t, "kb", "a.md")
+	r.h.p.Post(func() { r.h.htmlLink(filepath.ToSlash(filepath.Join(kb, "b.md")) + "#b") }) // on Windows C:/…, no address
+	r.waitOpen(t, "kb", "b.md")
 	r.h.p.Post(func() { r.h.htmlLink("file:a.md") })
 	r.s.WaitFor(t, "the notice", func(string) bool { return r.noticed("file:a.md names no file on this computer") })
 }

@@ -31,6 +31,8 @@ type installedAutodoc struct {
 	bin, config string
 	// env is the environment the binary runs in; nil is this process's
 	env []string
+	// cutOff is told of each run for the daemon that is made once more; nil tells no one
+	cutOff func()
 }
 
 // errNotInstalled is no autodoc at the path it was to be run from.
@@ -121,6 +123,9 @@ func (a installedAutodoc) daemon(ctx context.Context) (client.Found, error) {
 	out, err := a.run(ctx, "--print-daemon", "--ensure")
 	var ended *runError
 	if errors.As(err, &ended) && ended.text == "" { // it gives its reason when it fails: something else ended it
+		if a.cutOff != nil {
+			a.cutOff()
+		}
 		out, err = a.run(ctx, "--print-daemon", "--ensure")
 	}
 	if err != nil {
