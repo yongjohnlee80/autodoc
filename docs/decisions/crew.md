@@ -671,7 +671,7 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
     starts, so an opencode run there does nothing, as OpenCode 1's plugin sees to from its own
     process. It acts only in a server that is its TUI's own (`--standalone`).
   - It also gives those shells `OPENCODE_CONFIG_CONTENT` as it was before the setup, which says it in
-    `AUTODOC_OPENCODE_CONFIG_BEFORE` (empty for unset). A plain `opencode` there, `opencode models`
+    `AUTODOC_OPENCODE_CONFIG_BEFORE` (`unset`, or `set:` and the value, never empty). A plain `opencode` there, `opencode models`
     or `opencode session list` too, starts the user's shared server and leaves it running with the
     shell's environment. With the agent's own value, each plain opencode of the user's then had
     AutoDoc's tools there and acted as the agent, its mail included (seen on 2.5.1). The price: an
@@ -1034,8 +1034,11 @@ rules in its first 24,000 bytes too.
   - The nearest OpenCode above the server decides, a shell or another program between passed over,
     so an agent's private server works under a shared one too. Another kind's context is not refused:
     a Claude agent may run somewhere under a shared OpenCode, and is itself all the same.
-  - Where the processes above can't be read (Windows), it goes on as before: refusing would take the
-    mail from every OpenCode agent there.
+  - Where the processes above can't be read, it is not known, which is neither: the tools work, and
+    the server says so once on its stderr. Refusing would take a right agent's mail for a passing
+    read error.
+  - Not covered: AutoDoc's MCP server in the user's own OpenCode, on a shared server started from the
+    shell of another kind's agent. Its context is that agent's, which is not refused.
 
 In the code: `app/crewmcp.go`, `app/crewcli.go`, `app/crewsetup.go`, `core/crew/proc.go`, `core/crew/scheduler.go`,
 `core/crew/guide.go`, `core/crew/setup.go`

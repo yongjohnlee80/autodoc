@@ -1,6 +1,7 @@
 package crew
 
 import (
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,14 +81,39 @@ func AncestorNamed(name string) (int, bool) { return ancestorNamed(name) }
 // UnderSharedOpenCode reports whether the nearest OpenCode this process runs under is the user's
 // shared background server (sharedOpenCode), a shell or another program between them passed over.
 // That server has the environment of whoever started it, so the crew context a process finds there
-// may be another's. False where no OpenCode is above, or the platform can't tell (Windows).
-func UnderSharedOpenCode() bool {
-	pid, ok := ancestorNamed("opencode")
-	if !ok {
-		return false
+// may be another's. An error is "can't tell", which is neither: what runs above couldn't be read.
+func UnderSharedOpenCode() (bool, error) {
+	argv, err := nearestCommand("opencode")
+	return err == nil && sharedOpenCode(argv), err
+}
+
+// nearestCommand is the command line of this process's nearest ancestor named name (its command's
+// name, or its argv[0]'s, without Windows's .exe), nil when none is. It fails where an ancestor, or
+// that one's command line, can't be read.
+func nearestCommand(name string) ([]string, error) {
+	pid, _, err := procParent(os.Getpid())
+	for seen := 0; err == nil && pid > 1 && seen < 64; seen++ {
+		argv, argvErr := procArgv(pid)
+		var parent int
+		var comm string
+		if parent, comm, err = procParent(pid); err != nil {
+			break
+		}
+		if programName(comm) == name || argvErr == nil && len(argv) > 0 && programName(argv[0]) == name {
+			return argv, argvErr
+		}
+		pid = parent // one of another user's may keep its command line to itself: its name is enough
 	}
-	argv, err := procArgv(pid)
-	return err == nil && sharedOpenCode(argv)
+	return nil, err
+}
+
+// programName is the name of the program at path: its last element, without Windows's .exe.
+func programName(path string) string {
+	base := path[strings.LastIndexAny(path, `/\`)+1:]
+	if n := len(base) - len(".exe"); n > 0 && strings.EqualFold(base[n:], ".exe") {
+		return strings.ToLower(base[:n])
+	}
+	return base
 }
 
 // sharedOpenCode is whether argv is OpenCode 2's shared background server: `opencode serve

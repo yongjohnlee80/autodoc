@@ -40,8 +40,3 @@ func (o otherProcs) dead(p procRef) bool {
 
 // ancestorNamed can't tell without /proc.
 func ancestorNamed(string) (int, bool) { return 0, false }
-
-// procArgv can't tell without /proc.
-func procArgv(int) ([]string, error) {
-	return nil, errors.New("crew: command lines need /proc")
-}

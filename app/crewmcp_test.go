@@ -2,7 +2,9 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -244,7 +246,7 @@ func TestTheCrewMCPServerRefusesUnderOpenCodesSharedServer(t *testing.T) {
 	was := underSharedOpenCode
 	t.Cleanup(func() { underSharedOpenCode = was })
 
-	underSharedOpenCode = func() bool { return true }
+	underSharedOpenCode = func() (bool, error) { return true, nil }
 	g := d.mcp(gold)
 	if text, failed := g.tool("mail_send", map[string]any{"to": []string{"ope"}, "body": "pineapple"}); failed {
 		t.Fatalf("a Claude agent's mail_send somewhere under a shared OpenCode: %s", text)
@@ -262,7 +264,18 @@ func TestTheCrewMCPServerRefusesUnderOpenCodesSharedServer(t *testing.T) {
 		t.Errorf("the refusal %q doesn't name %s", errSharedOpenCode, crew.OpenCodeStandalone)
 	}
 
-	underSharedOpenCode = func() bool { return false }
+	// what runs above can't be read: its tools work, and it says so once
+	underSharedOpenCode = func() (bool, error) { return false, errors.New("no such file") }
+	var said bytes.Buffer
+	t.Setenv("AUTODOC_CREW_CONTEXT", ope)
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"crew_whoami","arguments":{}}}` + "\n"
+	var out bytes.Buffer
+	if code := crewMainIn(d.ctx, "", []string{"crew", "mcp"}, strings.NewReader(call+call), &out, &said); code != 0 ||
+		strings.Count(out.String(), `\"codename\":\"ope\"`) != 2 || strings.Count(said.String(), "can't tell") != 1 || !strings.Contains(said.String(), "no such file") {
+		t.Errorf("where it can't tell: exit %d, answers %s, stderr %q; want two answers as ope, and it said once", code, out.String(), said.String())
+	}
+
+	underSharedOpenCode = func() (bool, error) { return false, nil }
 	own := d.mcp(ope)
 	if items := own.received(); len(items) != 1 || items[0]["message"].(map[string]any)["body"] != "pineapple" || items[0]["attempts"] != float64(0) {
 		t.Fatalf("the agent's own mail_receive after the refusals: %v, want the message, never leased before", items)

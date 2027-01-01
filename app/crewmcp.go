@@ -257,13 +257,22 @@ func crewMCPMain(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer)
 	if wd, err := os.Getwd(); err == nil {
 		cwd = wd
 	}
-	shared := underSharedOpenCode() // asked once, at the start: a parent that ends leaves another in its place
+	shared, sharedErr := underSharedOpenCode() // asked once, at the start: a parent that ends leaves another in its place
+	sayUnknown := sync.OnceFunc(func() {
+		fmt.Fprintf(stderr, "autodoc: can't tell whether this runs under OpenCode's shared background server, so its tools work as if it didn't: %v\n", sharedErr)
+	})
 	session := func() (sessionContext, error) {
 		c, err := findSessionContext(envPath, cwd)
-		if err == nil && shared && c.Kind == crew.KindOpenCode { // another kind's agent has its own process between
+		if err != nil || c.Kind != crew.KindOpenCode { // another kind's agent has its own process between
+			return c, err
+		}
+		if shared {
 			return sessionContext{}, errSharedOpenCode // before the daemon is asked anything: no mail is leased
 		}
-		return c, err
+		if sharedErr != nil { // NOTE: unknown is not refused: a passing read error would take a right agent's mail
+			sayUnknown()
+		}
+		return c, nil
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	var watching sync.WaitGroup

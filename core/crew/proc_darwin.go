@@ -126,10 +126,10 @@ func procArgv(pid int) ([]string, error) {
 	var argv []string
 	for b = bytes.TrimLeft(b[i:], "\x00"); len(argv) < argc; {
 		word, rest, more := bytes.Cut(b, []byte{0})
-		argv = append(argv, string(word))
-		if !more {
-			break
+		if !more { // its words aren't all there, and a part of them may say another thing
+			return nil, fmt.Errorf("crew: process %d's arguments end early", pid)
 		}
+		argv = append(argv, string(word))
 		b = rest
 	}
 	return argv, nil
@@ -150,4 +150,13 @@ func ancestorNamed(name string) (int, bool) {
 		pid = int(kp.Eproc.Ppid)
 	}
 	return 0, false
+}
+
+// procParent is pid's parent and its command's name.
+func procParent(pid int) (int, string, error) {
+	kp, _, err := kinfo(pid)
+	if err != nil {
+		return 0, "", err
+	}
+	return int(kp.Eproc.Ppid), string(bytes.TrimRight(kp.Proc.P_comm[:], "\x00")), nil
 }
