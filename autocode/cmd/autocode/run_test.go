@@ -322,7 +322,7 @@ func TestATerminalGoesOnWithoutTheWindow(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	s = onScreenIn(t, other, next)
-	s.shows("OPENED BEFORE", "The folder "+root[:20], "is gone.")
+	s.shows("OPENED BEFORE", "The folder ", "greeter, where the session was, is gone.")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
 	s.lacks("OPENED BEFORE")
 	s.shows("AutoCode dev") // About was under the page

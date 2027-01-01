@@ -69,7 +69,7 @@ func (p *Page) list(how func(open func())) {
 	p.c.Ticket(&p.typed, feature.TicketLocal)
 	title := p.c.Tr("autocode.start.title")
 	if p.gone != "" && p.cur.Root() == "" {
-		title = p.c.Trf("autocode.start.gone", p.gone)
+		title = p.c.Trf("autocode.start.gone", lastOf(p.gone, 50))
 	}
 	p.c.Set("App.projectTitle", title)
 	p.c.Go(func(context.Context) any {
@@ -83,6 +83,14 @@ func (p *Page) list(how func(open func())) {
 		p.pick.SetAll(a.Value)
 		how(p.pick.Open)
 	})
+}
+
+// lastOf is path, or its end when it is longer than most characters: a title that is cut loses what it says.
+func lastOf(path string, most int) string {
+	if r := []rune(path); len(r) > most {
+		return "…" + string(r[len(r)-most+1:])
+	}
+	return path
 }
 
 // open moves the window to the project at dir.
