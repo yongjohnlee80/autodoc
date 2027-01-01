@@ -42,10 +42,8 @@ func daemonSaying(t *testing.T, sock, storeID string) {
 // protocol that says store_id, leaves it out, rather than take it for the store's; the same daemon
 // saying the store's id is connected to.
 func TestADaemonThatSaysNoStoreIsRefused(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	storePath := filepath.Join(t.TempDir(), "autodoc.db")
-	db, err := store.Open(ctx, storePath)
+	db, err := store.Open(t.Context(), storePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +52,9 @@ func TestADaemonThatSaysNoStoreIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// the connections' time alone: making a store runs every script, which a slow disk takes long over
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 
 	sock := ipc.ScratchAddr(shortDir(t), "s.sock")
 	daemonSaying(t, sock, "")
