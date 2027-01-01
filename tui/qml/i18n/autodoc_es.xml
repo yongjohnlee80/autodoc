@@ -1560,8 +1560,8 @@
         <translation>¿Abrir esta sesión de nuevo?</translation>
     </message>
     <message id="autodoc.crew.session_again_text">
-        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew: what they said before is gone.</source>
-        <translation>%1 ha terminado. Una sesión nueva abre su espacio de trabajo y sus archivos. Sus agentes pueden iniciarse de nuevo: lo que dijeron antes se ha perdido.</translation>
+        <source>%1 is over. A new session opens its workspace and files. Its agents can be started anew. Whether an earlier conversation goes on depends on the agent.</source>
+        <translation>%1 ha terminado. Una sesión nueva abre su espacio de trabajo y sus archivos. Sus agentes pueden iniciarse de nuevo. Que continúe una conversación anterior depende del agente.</translation>
     </message>
     <message id="autodoc.crew.session_again_text_plain">
         <source>%1 is over. A new session opens its files.</source>

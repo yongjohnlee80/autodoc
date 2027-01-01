@@ -187,8 +187,9 @@ ever.
 
 - **A window that comes to a live session** finds its files open.
 - **A session that is over** is opened again as a new one, asked first: with its files, and its agents
-  started anew or not. An agent begins afresh, since what it said went with the old session. One whose
-  profile is gone is named, and not started.
+  started anew or not. An agent's program ended with the old session and starts anew, in the folder it had when
+  that is free; whether it goes on with an earlier conversation is its own matter (Claude Code's `--continue`
+  does). One whose profile is gone is named, and not started.
 
 In the code: `tui/sessionlayout.go`
 
