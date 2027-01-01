@@ -191,7 +191,7 @@ func TestAProjectOnScreen(t *testing.T) {
 	s.firstRun()
 	s.shows("myproj/", "sub/", "bee.txt")
 	s.end()
-	s = onScreen(t, "")                                            // the project last opened
+	s = onScreen(t, "") // the project last opened
 	s.shows("myproj/", "sub/", "bee.txt")
 	s.lacks("inner.txt")
 	s.lacks("AutoCode dev") // About, which would cover the project

@@ -45,7 +45,7 @@ type Startup struct {
 // whether a first run's Vim question and agent setup are still to come (vimquestion.go,
 // agentsetup.go), read as the program starts.
 type StartupSeams struct {
-	AnotherProgram bool // the window is another program's than AutoDoc (tui.Product)
+	AnotherProgram                        bool // the window is another program's than AutoDoc (tui.Product)
 	LatestURL                             string
 	VimQuestionPending, AgentSetupPending func(feature.PrefsView) bool
 }
