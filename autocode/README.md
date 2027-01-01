@@ -66,8 +66,9 @@ AutoDoc isn't changed.
   mise use -g autocode
   ```
 
-  mise leaves out releases that are less than a day old. To have a new one at once, put
-  `MISE_MINIMUM_RELEASE_AGE=0s` in front of the second line.
+  mise leaves out releases that are less than a day old. To have a new one at once, write
+  `MISE_MINIMUM_RELEASE_AGE=0s mise use -g autocode`, or, when you have an older one,
+  `MISE_MINIMUM_RELEASE_AGE=0s mise upgrade autocode`.
 
 These two update it in their own way: `brew upgrade autocode`, `mise upgrade autocode`.
 
