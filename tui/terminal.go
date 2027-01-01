@@ -372,20 +372,21 @@ func (t *terminals) openTerminalPanel() {
 		t.c.Keep(panel.Select(id))
 		return
 	}
-	if !t.rejoin() {
+	if !t.rejoin(true) {
 		t.newShell()
 	}
 }
 
 // rejoin gives each shell that runs on in the session its tab again, once, and reports whether there
-// was one. The panel must be open: a tab shows nothing before its panel is there.
-func (t *terminals) rejoin() bool {
+// was one. The panel must be open: a tab shows nothing before its panel is there. asked is that the user
+// opened it: the last shell has the keyboard then, and it stays where it is otherwise.
+func (t *terminals) rejoin(asked bool) bool {
 	if t.work == nil {
 		return false
 	}
 	shells := t.work.runningShells()
 	for _, s := range shells {
-		t.addShell(func(feature.TerminalPanel) string { return s.label }, feature.TerminalConfig{Start: func(pty.Cmd) (terminal.TerminalProcess, error) { return s.show(), nil }})
+		t.addShell(func(feature.TerminalPanel) string { return s.label }, feature.TerminalConfig{Start: func(pty.Cmd) (terminal.TerminalProcess, error) { return s.show(), nil }}, asked)
 	}
 	return len(shells) > 0
 }
@@ -424,7 +425,7 @@ func (t *terminals) newLuaShell() {
 		},
 		func(err error) string {
 			return t.c.Trf("autodoc.notice.terminal.the_lua_shell_could_not_start", err.Error())
-		}, false)
+		}, false, true)
 }
 
 // liveShell is a tab of panel neither closing nor failed to start: prefer if it is one, else the
@@ -465,27 +466,28 @@ func (t *terminals) newShell() {
 		label = func(panel feature.TerminalPanel) string { name = shellLabel(panel); return name } // before its start, which reads it
 		config.Start = func(c pty.Cmd) (terminal.TerminalProcess, error) { return t.work.runShell(c, name) }
 	}
-	t.addShell(label, config)
+	t.addShell(label, config, true)
 }
 
 // addShell adds a shell's tab, and starts it.
-func (t *terminals) addShell(label func(feature.TerminalPanel) string, config feature.TerminalConfig) {
+func (t *terminals) addShell(label func(feature.TerminalPanel) string, config feature.TerminalConfig, keyboard bool) {
 	t.startTab(label, config,
 		func(err error) string {
 			return t.c.Trf("autodoc.notice.terminal.the_terminal_could_not_add_a_shell", err.Error())
 		},
 		func(err error) string {
 			return t.c.Trf("autodoc.notice.terminal.the_terminal_could_not_start_spc_or_enter_in_it", err.Error())
-		}, true)
+		}, true, keyboard)
 }
 
-// startTab adds a tab named by label running config, starts it and gives it the keyboard (golib's
-// Select gives the tab's terminal the keyboard): a shell's and a Lua shell's. A tab that cannot be
+// startTab adds a tab named by label running config, starts it and, for keyboard, gives it the keyboard
+// (golib's Select gives the tab's terminal the keyboard; without it the tab shown stays the one it was, or is
+// the first): a shell's and a Lua shell's. A tab that cannot be
 // added is the notice addFail makes of the error; one that fails to start says so, in its tab and in
 // the notice startFail makes. offLoop starts it off the UI loop (StartAsync), for a program the OS
 // spawns, slowly on Windows; its config.Start then must read no loop state. Otherwise it starts
 // on the loop, as a Lua shell does.
-func (t *terminals) startTab(label func(feature.TerminalPanel) string, config feature.TerminalConfig, addFail, startFail func(error) string, offLoop bool) {
+func (t *terminals) startTab(label func(feature.TerminalPanel) string, config feature.TerminalConfig, addFail, startFail func(error) string, offLoop, keyboard bool) {
 	panel, err := t.panel()
 	if err != nil {
 		t.c.Keep(err)
@@ -518,7 +520,9 @@ func (t *terminals) startTab(label func(feature.TerminalPanel) string, config fe
 			t.c.Notify(startFail(err))
 		}
 	})
-	t.c.Keep(panel.Select(id))
+	if keyboard {
+		t.c.Keep(panel.Select(id))
+	}
 }
 
 // sessionShells is how many shells run, or are being started, that a session keeps.
