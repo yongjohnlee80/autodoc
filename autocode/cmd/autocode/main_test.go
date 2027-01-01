@@ -3,13 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	autodocconfig "github.com/yongjohnlee80/autodoc/core/config"
+	"github.com/yongjohnlee80/autodoc/internal/install"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/rpc"
 	"github.com/yongjohnlee80/autodoc/tui"
@@ -133,8 +136,8 @@ func TestWhatStopsARun(t *testing.T) {
 		{[]string{"session", "no-such"}, "", 2, "", "usage: autocode session <command>"},
 		{[]string{"session", "help"}, "", 0, "", ""},
 		{[]string{tui.SessionHostFlag, "x"}, "no-such-autodoc", 2, "", tui.SessionHostFlag + " is how autocode starts"},
-		{[]string{"session", "list"}, "no-such-autodoc", 1, "", "github.com/yongjohnlee80/autodoc/releases"},
-		{nil, "no-such-autodoc", 1, "", "github.com/yongjohnlee80/autodoc/releases"},
+		{[]string{"session", "list"}, "no-such-autodoc", 1, "", "$AUTOCODE_AUTODOC names an AutoDoc that can't be run"},
+		{nil, "no-such-autodoc", 1, "", "$AUTOCODE_AUTODOC names"},
 		{[]string{"--version"}, "no-such-autodoc", 0, "autocode " + version + "\n", ""},
 	} {
 		if c.autodoc != "" {
@@ -200,4 +203,54 @@ func TestTheAutodocThatIsNeeded(t *testing.T) {
 	if was := int64(60); rpc.Protocol != was {
 		t.Errorf("AutoDoc speaks protocol %d now: needsAutodoc, %s, is to be its first release, and this test its number", rpc.Protocol, needsAutodoc)
 	}
+}
+
+// TestAutodocIsFoundWhereItsInstallerPutIt: the one on the PATH goes before; a start from the desktop's menu
+// often has a PATH without it, and then the record's is taken, or the installer's usual place. With none
+// anywhere the user is told which is needed, and where to get it.
+func TestAutodocIsFoundWhereItsInstallerPutIt(t *testing.T) {
+	dir := home(t)
+	t.Setenv(EnvAutodoc, "")
+	t.Setenv("USERPROFILE", dir)
+	t.Setenv("PATH", t.TempDir())
+	if _, err := autodocBin(); err == nil || !strings.Contains(err.Error(), "AutoDoc "+needsAutodoc+" or newer") || !strings.Contains(err.Error(), "autodoc/releases") {
+		t.Errorf("with none anywhere: %v", err)
+	}
+	exe, usual := "autodoc", filepath.Join(dir, ".local", "bin")
+	if runtime.GOOS == "windows" {
+		exe, usual = "autodoc.exe", filepath.Join(dir, "Programs", "AutoDoc")
+	}
+	put := func(folder string) string {
+		t.Helper()
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		at := filepath.Join(folder, exe)
+		if err := os.WriteFile(at, []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	want := func(what, at string) {
+		t.Helper()
+		if got, err := autodocBin(); err != nil || got != at {
+			t.Errorf("%s: %q, %v; want %q", what, got, err, at)
+		}
+	}
+	want("in the usual place", put(usual))
+	recorded := put(filepath.Join(dir, "elsewhere"))
+	record, err := install.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(record), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(record, fmt.Appendf(nil, "method = \"script\"\nbin = %q\n", recorded), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want("where the record says", recorded)
+	onPath := put(filepath.Join(dir, "path"))
+	t.Setenv("PATH", filepath.Dir(onPath))
+	want("on the PATH", onPath)
 }
