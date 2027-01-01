@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 	"github.com/yongjohnlee80/golib/tui/pty"
 )
 
@@ -27,6 +29,7 @@ func TestMain(m *testing.M) {
 			os.Exit(6)
 		}
 	}
+	crew.ProcMade = proctree.Made // how AutoDoc names a process here
 	flag.Parse()
 	if a := flag.Args(); len(a) == 2 {
 		o := Options{Session: a[1], Product: "autodoc", start: func(c pty.Cmd) (program, error) { return pty.Start(c) }}
