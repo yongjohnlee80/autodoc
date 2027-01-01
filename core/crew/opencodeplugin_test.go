@@ -225,7 +225,7 @@ func TestTheOpenCodeConfigExtendsWhatIsSet(t *testing.T) {
 			t.Errorf("%q: %s %v, want %s", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"null", "[]", "{", `{"plugin":"file:///u.js"}`} {
+	for _, bad := range []string{"null", "[]", "{", `{"plugin":"file:///u.js"}`, `{} {}`} {
 		if got, err := OpenCodeConfigContent(bad, p); err == nil {
 			t.Errorf("%q: %s, want refused", bad, got)
 		}

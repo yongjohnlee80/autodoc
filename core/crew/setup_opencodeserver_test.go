@@ -88,7 +88,7 @@ func TestSetupForOpenCodeGivesItNoTabs(t *testing.T) {
 			t.Errorf("%s: %s, %v; want %s", v, s.Env["OPENCODE_CLI_CONFIG_CONTENT"], err, want)
 		}
 	}
-	for _, v := range []string{"private", `["private"]`, "null", `{"tabs":"private"}`} {
+	for _, v := range []string{"private", `["private"]`, "null", `{"tabs":"private"}`, `{} "private"`, `{}}`} {
 		if _, err := set(v); err == nil || !strings.Contains(err.Error(), "OPENCODE_CLI_CONFIG_CONTENT") || strings.Contains(err.Error(), "private") {
 			t.Errorf("%s: %v; want a refusal that names the variable and not its value", v, err)
 		}

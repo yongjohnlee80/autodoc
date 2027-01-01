@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -197,6 +198,24 @@ func encodeOpenCodeConfig(cfg map[string]any) (string, error) {
 	return string(bytes.TrimSuffix(b.Bytes(), []byte("\n"))), nil
 }
 
+// setOpenCodeConfig reads value, set in the environment variable name: one JSON object and nothing after
+// it, or nothing at all. The refusal doesn't show it.
+func setOpenCodeConfig(name, value string) (map[string]any, error) {
+	cfg := map[string]any{}
+	if value == "" {
+		return cfg, nil
+	}
+	d := json.NewDecoder(strings.NewReader(value))
+	d.UseNumber()
+	if err := d.Decode(&cfg); err != nil || cfg == nil {
+		return nil, fmt.Errorf("$%s is set and is not a JSON object: %v", name, err)
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return nil, fmt.Errorf("$%s is set and has more after its JSON object", name)
+	}
+	return cfg, nil
+}
+
 // envOpenCodeCLI holds settings for one start of OpenCode 2's TUI, which it merges over the user's own
 // cli.json key by key. An OpenCode 1 reads neither.
 const envOpenCodeCLI = "OPENCODE_CLI_CONFIG_CONTENT"
@@ -207,13 +226,9 @@ const envOpenCodeCLI = "OPENCODE_CLI_CONFIG_CONTENT"
 //
 // Decision: docs/decisions/crew.md#an-opencode-agent-has-no-tabs
 func openCodeWithoutTabs(existing string) (string, error) {
-	cfg := map[string]any{}
-	if existing != "" {
-		d := json.NewDecoder(strings.NewReader(existing))
-		d.UseNumber()
-		if err := d.Decode(&cfg); err != nil || cfg == nil {
-			return "", fmt.Errorf("$%s is set and is not a JSON object: %v", envOpenCodeCLI, err)
-		}
+	cfg, err := setOpenCodeConfig(envOpenCodeCLI, existing)
+	if err != nil {
+		return "", err
 	}
 	tabs, ok := cfg["tabs"].(map[string]any)
 	if cfg["tabs"] != nil && !ok {
@@ -276,13 +291,9 @@ func OpenCodeConfigContent(existing, path string) (string, error) {
 	if strings.ContainsRune(path, '?') {
 		return "", fmt.Errorf("the plugin's folder %s holds a '?', and opencode loads no plugin from such a path: give --dir another folder", filepath.Dir(path))
 	}
-	cfg := map[string]any{}
-	if existing != "" {
-		d := json.NewDecoder(bytes.NewReader([]byte(existing)))
-		d.UseNumber()
-		if err := d.Decode(&cfg); err != nil || cfg == nil {
-			return "", fmt.Errorf("$OPENCODE_CONFIG_CONTENT is set and is not a JSON object: %v", err)
-		}
+	cfg, err := setOpenCodeConfig("OPENCODE_CONFIG_CONTENT", existing)
+	if err != nil {
+		return "", err
 	}
 	u, err := pluginURL(path)
 	if err != nil {
