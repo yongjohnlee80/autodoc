@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -99,7 +101,7 @@ func TestWhatFollowsGivingUpTheConsoleReachesTheLog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no log: %v", err)
 	}
-	for _, want := range []string{"said on stderr", "a crash's report", "goroutine"} {
+	for _, want := range []string{"said on stderr", "logged", "a crash's report", "goroutine"} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("the log lacks %q:\n%s", want, got)
 		}
@@ -138,6 +140,7 @@ func TestAProgramGivesUpItsConsoleOnlyWhenAlone(t *testing.T) {
 			}
 			SetStderr(f)
 			fmt.Fprintln(os.Stderr, "said on stderr")
+			log.Print("logged")
 			panic("a crash's report")
 		}
 		os.Exit(4)
@@ -172,6 +175,91 @@ func TestAProgramGivesUpItsConsoleOnlyWhenAlone(t *testing.T) {
 				t.Errorf("%s: %s, want %s", c.name, got, c.want)
 			}
 		})
+	}
+}
+
+// TestAProgramWithoutItsConsoleStartsAnother: one that gave up its console starts a program on its own
+// standard files, as Replace does, however many objects have taken the numbers of the console's handles,
+// and collecting the console's files closes none of those. What the log package writes is in its standard
+// error, whose first copy that package has. A standard file that was no console's is kept.
+func TestAProgramWithoutItsConsoleStartsAnother(t *testing.T) {
+	const run = "-test.run=^TestAProgramWithoutItsConsoleStartsAnother$"
+	switch os.Getenv("PROCTREE_LEFT") {
+	case "second":
+		fmt.Fprintln(os.Stderr, "the second's word")
+		os.Exit(0)
+	case "first":
+		said := func(what string) { _ = os.WriteFile(os.Getenv("PROCTREE_REPORT"), []byte(what), 0o600) }
+		kept, err := os.Create(os.Getenv("PROCTREE_REPORT") + ".stderr")
+		if err != nil {
+			said(err.Error())
+			os.Exit(0)
+		}
+		was := []*os.File{os.Stdin, os.Stderr}
+		os.Stdin, os.Stderr = nil, kept // none, and no console's, while the system's handles are
+		defer runtime.KeepAlive(was)
+		if !ReleaseConsoleIfAlone() {
+			said("it was not alone on its console")
+			os.Exit(0)
+		}
+		var events []windows.Handle // they take the numbers that are free
+		for range 64 {
+			h, err := windows.CreateEvent(nil, 1, 0, nil)
+			if err != nil {
+				said("an event: " + err.Error())
+				os.Exit(0)
+			}
+			events = append(events, h)
+		}
+		for range 3 {
+			runtime.GC()
+			time.Sleep(20 * time.Millisecond) // the collected files' handles are closed beside it
+		}
+		for _, h := range events {
+			if err := windows.SetEvent(h); err != nil {
+				said("an event was closed: " + err.Error())
+				os.Exit(0)
+			}
+		}
+		for id, f := range map[uint32]*os.File{windows.STD_INPUT_HANDLE: os.Stdin, windows.STD_OUTPUT_HANDLE: os.Stdout, windows.STD_ERROR_HANDLE: os.Stderr} {
+			_, err := windows.GetFileType(windows.Handle(f.Fd()))
+			if h, _ := windows.GetStdHandle(id); err != nil || h != windows.Handle(f.Fd()) {
+				said(fmt.Sprintf("standard file %d: %v; its handle is %#x, the system's %#x", int32(id), err, f.Fd(), h))
+				os.Exit(0)
+			}
+		}
+		log.Print("a line of the log")
+		cmd := exec.Command(os.Args[0], run)
+		cmd.Env = procenv.Env(os.Environ()).With("PROCTREE_LEFT=second")
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		said(fmt.Sprintf("started: %v", cmd.Run()))
+		os.Exit(0)
+	}
+	report := filepath.Join(t.TempDir(), "report")
+	t.Setenv("PROCTREE_REPORT", report)
+	t.Setenv("PROCTREE_LEFT", "first")
+	// as Explorer starts it: on a console made for it, whose handles are its standard ones. os/exec would
+	// give it others
+	line, err := windows.UTF16PtrFromString(windows.ComposeCommandLine([]string{os.Args[0], run}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	si := &windows.StartupInfo{Flags: windows.STARTF_USESHOWWINDOW, ShowWindow: windows.SW_HIDE}
+	si.Cb = uint32(unsafe.Sizeof(*si))
+	var pi windows.ProcessInformation
+	if err := windows.CreateProcess(nil, line, nil, nil, false, windows.CREATE_NEW_CONSOLE, nil, nil, si, &pi); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = windows.CloseHandle(pi.Thread), windows.CloseHandle(pi.Process) }()
+	if ev, err := windows.WaitForSingleObject(pi.Process, 30_000); err != nil || ev != windows.WAIT_OBJECT_0 {
+		_ = windows.TerminateProcess(pi.Process, 1)
+		t.Fatalf("the program did not end: %#x, %v", ev, err)
+	}
+	if got, err := os.ReadFile(report); err != nil || string(got) != "started: <nil>" {
+		t.Errorf("%q, %v", got, err)
+	}
+	if got, err := os.ReadFile(report + ".stderr"); err != nil || !strings.Contains(string(got), "the second's word") || !strings.Contains(string(got), "a line of the log") {
+		t.Errorf("its standard error, a file, has %q, %v", got, err)
 	}
 }
 

@@ -10,6 +10,7 @@
 package proctree
 
 import (
+	"log"
 	"os"
 	"os/exec"
 	"time"
@@ -67,6 +68,9 @@ func ReleaseConsoleIfAlone() bool { return releaseConsoleIfAlone() }
 // SetStderr sends this process's standard error to f: os.Stderr, and on Windows the OS's own handle
 // too, so a runtime crash's report lands there rather than on a console that has gone.
 func SetStderr(f *os.File) {
+	if w, ok := log.Writer().(*os.File); ok && w == os.Stderr {
+		log.SetOutput(f) // the log package has a copy of its own
+	}
 	os.Stderr = f
 	setStderrHandle(f)
 }
