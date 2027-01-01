@@ -74,6 +74,7 @@ func Run(ctx context.Context, stateDir string, o Options, ready io.WriteCloser) 
 	defer ln.Remove()
 	o.Journal = journalPath(stateDir, o.Session)
 	h := New(o)
+	defer h.openEditor(stateDir)()
 	stop := context.AfterFunc(ctx, func() { h.end("the system stopped it") })
 	defer stop()
 	_, err = fmt.Fprintln(ready, readyLine)
@@ -271,7 +272,7 @@ func End(ctx context.Context, stateDir, id string) error {
 }
 
 // Connect attaches to the host of a session in stateDir, as Attach does.
-func Connect(ctx context.Context, stateDir, id, product string, takeover bool, letGo func()) (*Window, error) {
+func Connect(ctx context.Context, stateDir, id, product string, takeover bool, letGo func(), more ...WindowOption) (*Window, error) {
 	if err := CheckID(id); err != nil {
 		return nil, err
 	}
@@ -279,5 +280,5 @@ func Connect(ctx context.Context, stateDir, id, product string, takeover bool, l
 	if err != nil {
 		return nil, err
 	}
-	return Attach(c, product, takeover, letGo)
+	return Attach(c, product, takeover, letGo, more...)
 }

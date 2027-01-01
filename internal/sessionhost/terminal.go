@@ -37,7 +37,8 @@ type held struct {
 	id     uint32
 	label  string
 	about  string
-	crewed bool // its program is a crew agent, whose codename is the label
+	crewed bool   // its program is a crew agent, whose codename is the label
+	editor string // the token it is known by at the editor address, "" for none (editor.go)
 	prog   program
 
 	mu  sync.Mutex // the screen, and what is sent of it: a cut between them is a cut between two bytes
@@ -72,7 +73,7 @@ func startTerminal(id uint32, p Plan, start func(pty.Cmd) (program, error)) (*he
 	if server != nil {
 		prog = agentserver.Bind(prog, server)
 	}
-	t := &held{id: id, label: p.Label, about: p.About, crewed: p.Crew != "", prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
+	t := &held{id: id, label: p.Label, about: p.About, crewed: p.Crew != "", editor: p.Editor, prog: prog, in: newInputQueue(prog), jobs: newErrands(), done: make(chan struct{})}
 	t.scr = vt.New(p.Rows, p.Cols, vt.WithReply(func(b []byte) { t.in.add(b) }))
 	go t.run()
 	go t.jobs.run(t)

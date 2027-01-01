@@ -86,7 +86,9 @@ socket the TUI serves at `<state>/editor/<pid>.sock`, mode 0600, removed when it
 was killed never removes its own, so each TUI at its start removes the `<pid>.sock` files in that
 folder that refuse a connection. A socket that answers is another TUI's, and stays. On Windows it is
 a named pipe instead (`ipc.AddrIn`, named for that folder and pid), whose access list lets in the
-user alone, as the daemon's does; a pipe goes with the TUI, so there is nothing to sweep.
+user alone, as the daemon's does; a pipe goes with the TUI, so there is nothing to sweep. An agent in a
+session is given the session's address instead, which outlives the TUI
+([An agent's way to the page](sessions.md#an-agents-way-to-the-page)).
 
 - An agent calls it as `autodoc --editor <verb> [params]`. Its environment names the socket
   (`AUTODOC_EDITOR`) and its token (`AUTODOC_EDITOR_TOKEN`). Codex's tool shells drop every variable
@@ -132,7 +134,7 @@ In the code: `tui/editorsocket.go`, `tui/editorterminal.go`, `app/editor.go`, `t
 
 ## Editor tokens and their limit
 
-The socket knows an agent by a random token made for it when AutoDoc starts it, never by a name it
+The socket knows an agent by a random token made for it each time AutoDoc starts it, never by a name it
 gives, so an agent can't use another agent's grants by naming it. The limit is stated: a process of
 the same user can read another process's environment and connect to the socket. The grants keep the
 user's agents to what each was allowed; they are no defense against the user's own hostile programs,
