@@ -31,6 +31,7 @@ type plugins struct {
 	seams *seams // its host's (seams.go)
 	// keyboard is a test's stand-in for the window's (pluginkeys.go); nil is the backend's
 	keyboard  rawKeyboard
+	away      bool // the whole window, or terminal, is without the keyboard (pluginView.Init)
 	pluginOpt Plugins
 	// the folder's plugins, as found, and the Plugins menu's rows
 	pluginList []pluginEntry

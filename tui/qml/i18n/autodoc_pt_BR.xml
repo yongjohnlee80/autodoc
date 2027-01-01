@@ -5048,6 +5048,10 @@ O QUE UMA TECLA PRECISA
         <source>%1: nothing was pasted: %2</source>
         <translation>%1: nada foi colado: %2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_overtaken">
+        <source>%1: nothing was pasted: too many keys were pressed before the clipboard answered</source>
+        <translation>%1: nada foi colado: muitas teclas foram pressionadas antes de a área de transferência responder</translation>
+    </message>
     <message id="autodoc.notice.pluginkeys.paste_too_long">
         <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
         <translation>%1: nada foi colado: o texto passa de 1 MiB</translation>

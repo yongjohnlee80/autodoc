@@ -5323,6 +5323,10 @@ WHAT A KEY NEEDS
         <source>%1: nothing was pasted: %2</source>
         <translation>%1: nothing was pasted: %2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_overtaken">
+        <source>%1: nothing was pasted: too many keys were pressed before the clipboard answered</source>
+        <translation>%1: nothing was pasted: too many keys were pressed before the clipboard answered</translation>
+    </message>
     <message id="autodoc.notice.pluginkeys.paste_too_long">
         <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
         <translation>%1: nothing was pasted: the text is longer than 1 MiB</translation>

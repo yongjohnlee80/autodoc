@@ -150,7 +150,7 @@ func TestClosingACardWithEveryKeyReleasesWhatIsDown(t *testing.T) {
 }
 
 // A plugin that no longer reads as the user closes its card is closed once, and not told of as a failure.
-func TestClosingACardWhoseQueueIsFullEndsItOnce(t *testing.T) {
+func TestClosingACardThatTakesNoMoreEndsItOnce(t *testing.T) {
 	t.Parallel()
 	r, run, logs, at := keyedCard(t, &fakeRawKeys{})
 	r.keys(t, tuicore.MouseEvent{Kind: tuicore.MousePress, Button: tuicore.MouseLeft, X: at.X, Y: at.Y, Count: 1},
@@ -177,7 +177,7 @@ func TestAWindowThatLosesTheKeyboardReleasesACardsKeys(t *testing.T) {
 // the keys, nor while another window has the keyboard.
 func TestACardWithEveryKeyWritesTheClipboardOnlyWhileTheUserIsThere(t *testing.T) {
 	t.Parallel()
-	r, _, logs, _ := keyedCard(t, &fakeRawKeys{})
+	r, run, logs, _ := keyedCard(t, &fakeRawKeys{})
 	wrote, was := 0, string(r.s.Backend.Clipboard())
 	if was != "" { // it wrote with its first surface, before it had the keys
 		t.Fatalf("a card without the keys wrote the clipboard: %q", was)
@@ -200,6 +200,12 @@ func TestACardWithEveryKeyWritesTheClipboardOnlyWhileTheUserIsThere(t *testing.T
 	write("another window in front", false)
 	r.keys(t, tuicore.FocusEvent{Terminal: true, Gained: true})
 	write("back again", true)
+	r.keys(t, tuicore.FocusEvent{Terminal: true})
+	onLoop(r, func() bool { return r.h.p.Call("editor", "forceActiveFocus") == nil }) // as a dialog over the card does, or an agent's command
+	waitSaid(t, logs, "card", "focus false")
+	onLoop(r, func() bool { run.view.RequestFocus(); return true })
+	waitSaidN(t, logs, "card", "focus true", 2)
+	write("the keys left the card and came back, with another window in front", false)
 }
 
 // What a run asked is not carried out once it was stopped, nor in the name of the run that has its card by then.
