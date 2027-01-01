@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -87,6 +88,18 @@ autodoc.menu{ where = "editor", when = function(ctx) return ctx.path:find("^note
 // lua2num is the Lua global name as a number.
 func lua2num(r *running, name string) float64 {
 	return float64(lua.LVAsNumber(r.h.scripts.L.GetGlobal(name)))
+}
+
+// TestAMenuRowShowsForAnOutsideFilesName: a row's files are held against a file's name, also where its path
+// is the OS's own, as that of a file outside every workspace is.
+func TestAMenuRowShowsForAnOutsideFilesName(t *testing.T) {
+	m := &feature.MenuRows{Rows: []*feature.AddedRow{{Where: "editor", Title: "tidy", Files: []string{"go.mod"}}}}
+	for name, want := range map[string]int{"go.mod": 1, "main.go": 0} {
+		shown, said := menuRowsShown(m, nil, "editor", feature.MenuCtx{Path: filepath.Join(t.TempDir(), name)})
+		if len(shown) != want || said != "" {
+			t.Errorf("%d rows for go.mod show on %s (%q), want %d", len(shown), name, said, want)
+		}
+	}
 }
 
 // Rows with one menu share one submenu, wherever its first row is, across scripts: a package's row
