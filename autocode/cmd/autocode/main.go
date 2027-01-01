@@ -1,7 +1,8 @@
 // Command autocode is AutoCode: AutoDoc's UI over a project folder, on the daemon of the AutoDoc that
 // is installed (docs/decisions/contract.md#another-program-runs-the-ui). It serves nothing itself.
 //
-//	autocode [--tui] [--no-session] [dir]   the project at dir, else the one last opened
+//	autocode [--tui] [--no-session] [dir]   the project at dir, else the one last opened, in a window; in
+//	                                        this terminal with --tui, or where the build has no window
 //	autocode session …                      its sessions, without a window
 //	autocode --version
 package main
@@ -80,7 +81,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	terminal := flags.Bool("tui", false, "run in this terminal, not in a window")
+	terminal := flags.Bool("tui", false, "run in this terminal, not in a window (a build without a window always does)")
 	none := flags.Bool("no-session", !autodocconfig.Sessions{}.On(), "open no session: the terminals end with the window (=false opens one, where that is not the default)")
 	says := flags.Bool("version", false, "print the version, and exit")
 	flags.Usage = func() {
@@ -100,13 +101,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "autocode "+version)
 		return 0
 	}
-	o, err := options(flags.Arg(0), !*terminal, next)
+	window := hasWindow && !*terminal
+	o, err := options(flags.Arg(0), window, next)
 	if err != nil {
 		fmt.Fprintln(stderr, "autocode:", err)
 		return 1
 	}
 	o.NoSession = *none && next.Session == "" && next.From == "" // one chosen in the window goes over the flag
-	return runProduct(ctx, o, !*terminal, stderr)
+	return runProduct(ctx, o, window, stderr)
 }
 
 // options are the run's, on the project at dir ("" for the one last opened), in a window or a terminal.

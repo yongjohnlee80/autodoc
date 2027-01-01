@@ -64,11 +64,14 @@ fetch() { curl -fsSL --retry 2 -o "$2" "$1"; }
 # versions FILE prints the X.Y.Z of each autocode/v* release in FILE, a list as GitHub's API gives it, but
 # for a draft, one marked a prerelease, and one whose version has a suffix (v1.0.0-rc.1): those are for who
 # names them. Its last line is "of N", the number of releases in the list. It fails on what is no list, or
-# not the whole of one.
+# not the whole of one, or is no JSON: a page like that says nothing of which version is the newest.
 #
 # It reads the JSON as one line, where a line ends says nothing, and by its quotes: with the escaped ones
 # gone, every second piece is a string, and what is between them has the braces. A release is an object in the outer array (depth 2), and is judged
 # when it ends, in whatever order its fields are.
+#
+# The same pieces show whether it is JSON: with each string a lone quote and each other value a 0, every
+# innermost object or array that is well formed becomes a 0 in its turn, and a single 0 is left.
 versions() {
 	tr '\t\r\n' '   ' <"$1" | awk '
 		{
@@ -76,10 +79,12 @@ versions() {
 			n = split($0, piece, "\"")
 			for (i = 1; i <= n; i++) {
 				if (i % 2 == 0) {
+					shape = shape "\""
 					if (depth == 2 && value) { field[key] = piece[i]; value = 0 } else if (depth == 2) key = piece[i]
 					continue
 				}
 				s = piece[i]
+				shape = shape s
 				if (i == 1) list = (s ~ /^ *\[/)
 				if (depth == 2 && s ~ /^ *:/) {
 					sub(/^ *: */, "", s)
@@ -100,8 +105,15 @@ versions() {
 					}
 				}
 			}
+			if (n % 2 == 0) list = 0 # a string without its end
 		}
-		END { if (!list || depth != 0) exit 1; print "of " (count + 0) }'
+		END {
+			gsub(/-?(0|[1-9][0-9]*)([.][0-9]+)?([eE][-+]?[0-9]+)?|true|false|null/, "0", shape)
+			gsub(/ /, "", shape)
+			while (gsub(/[{](":["0](,":["0])*)?[}]|[[](["0](,["0])*)?[]]/, "0", shape)) { }
+			if (!list || shape != "0") exit 1
+			print "of " (count + 0)
+		}'
 }
 
 # newest prints AutoCode's newest version, the highest in the whole list of releases, "" for none. The list
@@ -137,6 +149,14 @@ verified() {
 	fi
 }
 
+# unpacked downloads the version's archive, checked, and unpacks it into $tmp/unpack.
+unpacked() {
+	name="autocode-$version-$os-$arch"
+	verified "$name.tar.gz" || die 4 "$name.tar.gz didn't download, or didn't match its checksum: nothing was installed"
+	mkdir -p "$tmp/unpack"
+	tar -xzf "$tmp/$name.tar.gz" -C "$tmp/unpack" || die 4 "couldn't unpack $name.tar.gz: nothing was installed"
+}
+
 # version_of BIN prints the vX.Y.Z that BIN's --version names, "" when it names none.
 version_of() {
 	"$1" --version 2>/dev/null | sed -n 's/.*\(v[0-9][0-9]*\.[0-9][0-9.]*[^[:space:]]*\).*/\1/p' | head -n 1 || true
@@ -157,11 +177,13 @@ desktop_entry() {
 		[ "$exec_line" != "\"$bin\"" ] || return 0
 		say "A launcher exists already, $entry, running: $exec_line"
 		ask "Replace it with one that runs $bin?" || {
-			say "Kept it as it is."
+			say "Kept it as it is. For a new one, delete that file and run this installer again."
 			return 0
 		}
 	fi
 	icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
+	# with the version there already nothing was downloaded; a launcher can do without its icon
+	[ -f "$icons/autocode.png" ] || [ -d "$tmp/unpack" ] || (unpacked) 2>/dev/null || true
 	if [ -f "$tmp/unpack/autocode.png" ]; then
 		mkdir -p "$icons"
 		cp "$tmp/unpack/autocode.png" "$icons/autocode.png"
@@ -182,6 +204,9 @@ StartupWMClass=autocode
 Categories=Development;TextEditor;
 Keywords=code;project;notes;editor;
 EOF
+	# TryExec has the desktop leave it out of the menu once the program is gone. Some menus (Xfce's) read a
+	# space in it as the program's end, and would never show the entry.
+	case $bin in *[!a-zA-Z0-9/._+-]*) ;; *) printf 'TryExec=%s\n' "$bin" >>"$apps/.autocode.desktop.new.$$" ;; esac
 	mv -f "$apps/.autocode.desktop.new.$$" "$entry"
 	if have update-desktop-database; then update-desktop-database "$apps" >/dev/null 2>&1 || true; fi
 	say "Added the launcher $entry."
@@ -306,10 +331,7 @@ installed=""
 if [ "$installed" = "$version" ]; then
 	say "AutoCode $version is installed already ($bin)."
 else
-	name="autocode-$version-$os-$arch"
-	verified "$name.tar.gz" || die 4 "$name.tar.gz didn't download, or didn't match its checksum: nothing was installed"
-	mkdir -p "$tmp/unpack"
-	tar -xzf "$tmp/$name.tar.gz" -C "$tmp/unpack" || die 4 "couldn't unpack $name.tar.gz: nothing was installed"
+	unpacked
 	new="$tmp/unpack/$name"
 	[ -f "$new" ] || die 4 "$name.tar.gz holds no $name: nothing was installed"
 	chmod 0755 "$new"

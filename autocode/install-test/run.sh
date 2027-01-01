@@ -13,6 +13,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 script="$here/../install-autocode.sh"
 work=$(mktemp -d 2>/dev/null || mktemp -d -t autocode-installer-test)
 trap 'rm -rf "$work"' EXIT
+
+# Nothing of the tester's own is reached, whatever a cell forgets: this script's home and its XDG folders are
+# a folder that no cell may write into, and the last cell looks there.
+watched="$work/watched"
+mkdir -p "$watched" "$work/scratch"
+HOME=$watched XDG_DATA_HOME=$watched/data XDG_STATE_HOME=$watched/state XDG_CONFIG_HOME=$watched/config XDG_CACHE_HOME=$watched/cache
+export HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
 pass=0
 fail=0
 
@@ -85,7 +92,9 @@ fresh() {
 	AD="$H/.local/bin/autodoc"
 	fake "$AD" autodoc v9.0.0
 }
-inst() { env -u XDG_DATA_HOME -u XDG_STATE_HOME -u AUTOCODE_AUTODOC HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
+# in_cell [NAME=VALUE]... COMMAND runs it with the cell's home and tools, and nothing else of the environment.
+in_cell() { env -i HOME="$H" TMPDIR="$work/scratch" PATH="$work/tools" "$@"; }
+inst() { in_cell sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
 says() { "$BIN" --version 2>/dev/null; }
 
 # A fresh install, with nothing of AutoDoc's touched and no rc file.
@@ -123,7 +132,7 @@ cat >"$R/releases.json" <<'EOF'
 [{"prerelease": false, "draft": true, "tag_name": "autocode/v0.15.0"},
  {"body": "} ] { \"draft\": false \\", "prerelease": true, "tag_name": "autocode/v0.12.0", "draft": false},
  {"assets": [{"tag_name": "autocode/v0.14.0", "draft": false, "prerelease": false}], "prerelease": false,
-  "author": {"draft": true}, "draft": false, "tag_name": "autocode/v0.10.0", "x": null, "y": [1, "]"]},
+  "author": {"draft": true}, "draft": false, "tag_name": "autocode/v0.10.0", "x": null, "y": [1, "]", -2.5e+3, [], {}, true]},
  {"tag_name": "autocode/v0.2.0", "draft": false, "prerelease": false}]
 EOF
 out=$(inst); st=$?
@@ -138,12 +147,19 @@ n=0
 for cut in '[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}, {"tag_name": "autocode/v0.10' \
 	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false},' \
 	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false},]' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false,}]' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false "prerelease": false}]' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false} {}]' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}}' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false}] []' \
+	'[{"tag_name": "autocode/v0.1.0", "draft": false, "prerelease": false, "id": x}]' \
 	'{"message": "Not Found"}' '<html>[]</html>' ''; do
 	printf '%s' "$cut" >"$R/releases.json"
 	out=$(inst); st=$?
 	case "$st $out" in "4 "*"couldn't read the list"*) n=$((n + 1)) ;; *) echo "$cut: status $st; $out" ;; esac
 done
-[ $n -eq 6 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "a list cut short, or none: exit 4, not an older version" || bad "a list cut short, or none: exit 4, not an older version" "$n of 6 refused, it says $(says)"
+[ $n -eq 13 ] && [ "$(says)" = "autocode v0.10.0" ] && ok "a list cut short, no JSON, or none: exit 4, not an older version" || bad "a list cut short, no JSON, or none: exit 4, not an older version" "$n of 13 refused, it says $(says)"
 
 fresh pages
 hundred=$(i=0; while [ $i -lt 99 ]; do printf 'v0.0.%s ' $i; i=$((i + 1)); done)
@@ -203,10 +219,10 @@ for v in v0.3.9 v0.2.99 "$least" "$least-rc.1" v0.10.0 v1.0.0; do
 	[ $said -eq $want ] && [ "$("$AD" --version)" = "autodoc $v" ] && ok "AutoDoc $v, with $least needed" || bad "AutoDoc $v, with $least needed" "$out"
 done
 fake "$H/else/autodoc" autodoc v0.1.0
-out=$(env -u XDG_STATE_HOME AUTOCODE_AUTODOC="$H/else/autodoc" HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1)
+out=$(in_cell AUTOCODE_AUTODOC="$H/else/autodoc" sh "$script" --yes --base-url "file://$R" 2>&1)
 case $out in *"$H/else/autodoc is v0.1.0"*) ok "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" ;; *) bad "the AutoDoc that AUTOCODE_AUTODOC names is the one asked" "$out" ;; esac
 fake "$AD" autodoc v9.0.0
-out=$(env -u XDG_STATE_HOME AUTOCODE_AUTODOC="$H/nowhere/autodoc" HOME="$H" PATH="$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
+out=$(in_cell AUTOCODE_AUTODOC="$H/nowhere/autodoc" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
 case $out in *"names an AutoDoc that can't be run, $H/nowhere/autodoc"*) said=1 ;; *) said=0 ;; esac
 [ $st -eq 0 ] && [ $said -eq 1 ] && ok "one that it names and isn't there is said, though another is installed" || bad "one that it names and isn't there is said, though another is installed" "status $st; $out"
 mkdir -p "$H/.local/state/autodoc"
@@ -219,7 +235,8 @@ needs=$(sed -n 's/.*needsAutodoc *= *"\(v[0-9.]*\)".*/\1/p' "$here/../cmd/autoco
 psleast=$(sed -n 's/^\$AutodocLeast = "\(v[0-9.]*\)".*/\1/p' "$here/../install-autocode.ps1" | tr -d '\r')
 [ "$psleast" = "$least" ] && ok "install-autocode.ps1 needs the same" || bad "install-autocode.ps1 needs the same" "it says ${psleast:-nothing}"
 
-# The launcher: one that runs another autocode is kept, and --no-launcher adds none.
+# The launcher: one that runs another autocode is kept, whether that one is there or not, and --no-launcher
+# adds none.
 if [ "$os" = linux ]; then
 	fresh other-launcher
 	mkdir -p "$(dirname "$ENTRY")"
@@ -227,8 +244,26 @@ if [ "$os" = linux ]; then
 	b=$(cksum "$ENTRY")
 	out=$(inst); st=$?
 	[ $st -eq 0 ] && [ "$(cksum "$ENTRY")" = "$b" ] && ok "a launcher that runs another autocode is kept" || bad "a launcher that runs another autocode is kept" "status $st; $out"
+
+	# deleted, it is made anew with the version there already: the archive is downloaded for its icon alone
+	ICON="$H/.local/share/icons/hicolor/512x512/apps/autocode.png"
+	rm "$ENTRY"
+	out=$(inst); st=$?
+	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && grep -qx "Icon=autocode" "$ENTRY" && [ -f "$ICON" ] && ok "a launcher made on a rerun has its icon" || bad "a launcher made on a rerun has its icon" "status $st; $out; $(cat "$ENTRY")"
+	rm "$ENTRY" "$ICON" && mv "$R/download" "$R/away"
+	out=$(inst --version "$(says | cut -d' ' -f2)"); st=$?
+	mv "$R/away" "$R/download"
+	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ok "an icon out of reach: a launcher without it" || bad "an icon out of reach: a launcher without it" "status $st; $out"
 fi
 fresh no-launcher
+if [ "$os" = linux ]; then # a menu takes a space in TryExec for the program's end, so a path like this home's has none
+	inst --prefix "$work/plain" >/dev/null
+	grep -qxF "TryExec=$work/plain/bin/autocode" "$ENTRY" && plain=1 || plain=0
+	rm "$ENTRY"
+	inst >/dev/null
+	[ $plain -eq 1 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ! grep -q "^TryExec" "$ENTRY" && ok "the desktop entry hides with its program, on a plain path" || bad "the desktop entry hides with its program, on a plain path" "$plain; $(cat "$ENTRY" 2>&1)"
+	rm "$ENTRY" "$BIN"
+fi
 out=$(inst --no-launcher --prefix="$H/own"); st=$?
 [ $st -eq 0 ] && [ -x "$H/own/bin/autocode" ] && [ ! -e "$ENTRY" ] && [ ! -e "$BIN" ] && ok "--no-launcher adds none, and --prefix is where it goes" || bad "--no-launcher, --prefix" "status $st; $out"
 
@@ -238,7 +273,7 @@ system() { # NAME MACHINE WORDS
 	printf '#!/bin/sh\ncase "$1" in -s) echo %s ;; -m) echo %s ;; esac\n' "$1" "$2" >"$work/uname/uname"
 	chmod 0755 "$work/uname/uname"
 	fresh "on $1 $2"
-	out=$(env HOME="$H" PATH="$work/uname:$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
+	out=$(in_cell PATH="$work/uname:$work/tools" sh "$script" --yes --base-url "file://$R" 2>&1); st=$?
 	case $out in *"$3"*) said=1 ;; *) said=0 ;; esac
 	[ $st -eq 2 ] && [ $said -eq 1 ] && [ ! -e "$BIN" ] && ok "$1 $2: exit 2, nothing installed" || bad "$1 $2" "status $st; $out"
 }
@@ -247,7 +282,7 @@ system FreeBSD amd64 FreeBSD
 system Linux riscv64 riscv64
 fresh usage
 for a in "--nope" "--version"; do
-	out=$(env HOME="$H" sh "$script" "$a" 2>&1); st=$?
+	out=$(in_cell sh "$script" "$a" 2>&1); st=$?
 	[ $st -eq 1 ] && [ ! -e "$BIN" ] && ok "$a: exit 1" || bad "$a: exit 1" "status $st; $out"
 done
 
@@ -284,7 +319,118 @@ publish=$(sed -n '/^  publish:$/,$p' "$flow")
 case $before in *"contents: write"* | *"gh release"* | *GH_TOKEN*) held=0 ;; *"contents: read"*) held=1 ;; *) held=0 ;; esac
 printf '%s\n' "$publish" | sed -n 2p | grep -qxF "    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/autocode/v')" || held=0
 [ "$(printf '%s\n' "$publish" | grep -c '^  [a-z]')" -eq 1 ] || held=0 # and no job after it
+printf '%s\n' "$before" | grep -qF '"push refs/tags/autocode/v"*) VERSION="${GITHUB_REF_NAME#autocode/}" ;;' || held=0 # nor has one the tag's version
+printf '%s\n' "$publish" | grep -A2 '^    concurrency:' | tr -d '\n' | grep -qF 'group: publish-${{ github.ref }}      cancel-in-progress: false' &&
+	ok "one publish at a time for a tag" || bad "one publish at a time for a tag" "$publish"
 [ $held -eq 1 ] && ok "no tag, no publish" || bad "no tag, no publish" "release-autocode.yml could publish without one"
+
+# publish.sh, on a gh that keeps a release in a folder (its state in draft, latest and pre), and fails at the
+# upload of the file that UPLOAD_FAILS names. What it was asked is in log.
+P="$work/publish"
+mkdir -p "$P/gh" "$P/dist"
+for f in autocode-v0.3.0-linux-amd64.tar.gz autocode-v0.3.0-windows-amd64.zip install-autocode.sh; do
+	echo "new $f" >"$P/dist/$f"
+	echo sum >"$P/dist/$f.sha256"
+done
+cat >"$P/gh/gh" <<'EOF'
+#!/bin/sh
+echo "$*" >>"$STORE/log"
+what="$1 $2"
+case $what in "release "*) tag=$3; shift 3 ;; esac
+r="$STORE/release"
+case $what in
+"release view")
+	# as gh does, which says so when it couldn't look, too
+	{ [ -d "$r" ] && [ -z "${LIST_FAILS:-}" ]; } || { echo "release not found" >&2; exit 1; }
+	case $* in *isDraft*) cat "$r/draft" ;; *) ls "$r/files" ;; esac
+	;;
+"release create")
+	[ ! -d "$r" ] || exit 1
+	mkdir -p "$r/files"
+	case " $* " in *" --draft "*) echo true ;; *) echo false ;; esac >"$r/draft"
+	case " $* " in *" --latest=false "*) ;; *) echo "$tag" >"$STORE/latest" ;; esac
+	case " $* " in *" --prerelease "*) touch "$r/pre" ;; esac
+	;;
+"release upload")
+	over=0
+	for f in "$@"; do
+		case $f in --clobber) over=1; continue ;; --) continue ;; esac
+		[ "$f" != "${UPLOAD_FAILS:-}" ] || exit 1
+		[ "${UPLOAD_DROPS:-}" != "$f" ] || continue
+		[ $over -eq 1 ] || [ ! -e "$r/files/$f" ] || exit 1
+		cp "$f" "$r/files/$f"
+	done
+	;;
+"release edit") case " $* " in *" --draft=false "*"--latest=false "*) echo false >"$r/draft" ;; *) exit 1 ;; esac ;;
+"api repos/x/y/releases/latest") cat "$STORE/latest" ;;
+"api --paginate") # the list of releases
+	[ "$3 $4" = "repos/x/y/releases?per_page=100 --jq" ] || exit 1
+	[ -z "${LIST_FAILS:-}" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+	[ ! -d "$r" ] || cat "$r/draft"
+	;;
+*) exit 1 ;;
+esac
+EOF
+chmod 0755 "$P/gh/gh"
+store() { STORE="$P/$1"; export STORE; mkdir -p "$STORE"; echo v0.3.21 >"$STORE/latest"; }
+publish_sh() { PATH="$P/gh:$PATH" GH_REPO=x/y sh "$here/../publish.sh" "$@" 2>&1; }
+all=$(ls "$P/dist")
+
+store whole
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+order=$(sed -nE 's/^release (create|upload|edit) .*/\1/p' "$STORE/log" | tr '\n' ' ')
+[ $st -eq 0 ] && [ "$order" = "create upload edit " ] && grep -q '^release create .*--draft ' "$STORE/log" && [ "$(ls "$STORE/release/files")" = "$all" ] && [ "$(cat "$STORE/release/draft")" = false ] && [ ! -e "$STORE/release/pre" ] &&
+	ok "a release is a draft until it is whole" || bad "a release is a draft until it is whole" "status $st; $order; $out"
+
+store broken
+out=$(UPLOAD_FAILS=autocode-v0.3.0-windows-amd64.zip publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && [ "$(cat "$STORE/release/draft")" = true ] && ok "an upload that fails leaves a draft" || bad "an upload that fails leaves a draft" "status $st; $out"
+echo "of an earlier build" >"$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz"
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -eq 0 ] && [ "$(cat "$STORE/release/draft")" = false ] && [ "$(ls "$STORE/release/files")" = "$all" ] && [ "$(cat "$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz")" = "new autocode-v0.3.0-linux-amd64.tar.gz" ] &&
+	ok "run again, it goes on with the draft, all files of one build" || bad "run again, it goes on with the draft, all files of one build" "status $st; $out"
+
+store dropped
+out=$(UPLOAD_DROPS=install-autocode.sh publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && [ "$(cat "$STORE/release/draft")" = true ] && ok "a file that isn't there though its upload said so: a draft" || bad "a file that isn't there though its upload said so: a draft" "status $st; $out"
+
+store public
+mkdir -p "$STORE/release/files" && echo false >"$STORE/release/draft"
+echo "in use" >"$STORE/release/files/autocode-v0.3.0-linux-amd64.tar.gz"
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && [ "$(ls "$STORE/release/files")" = autocode-v0.3.0-linux-amd64.tar.gz ] && ! grep -qE '^release (create|upload|edit)' "$STORE/log" &&
+	ok "a public release that lacks a file: an error, and nothing is added" || bad "a public release that lacks a file: an error, and nothing is added" "status $st; $out"
+for f in $all; do echo "in use" >"$STORE/release/files/$f"; done
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -eq 0 ] && [ "$(sort -u "$STORE"/release/files/*)" = "in use" ] && ! grep -qE '^release (create|upload|edit)' "$STORE/log" &&
+	ok "a public release that is whole: nothing is changed" || bad "a public release that is whole: nothing is changed" "status $st; $out"
+
+store unseen
+out=$(LIST_FAILS=1 publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && ! grep -qE '^release (create|upload|edit)' "$STORE/log" && ok "releases that can't be listed: nothing is begun" || bad "releases that can't be listed: nothing is begun" "status $st; $out"
+store twice
+mkdir -p "$STORE/release/files" && printf 'true\ntrue\n' >"$STORE/release/draft"
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && ! grep -qE '^release (create|upload|edit)' "$STORE/log" && ok "two drafts of a tag: an error, and neither is changed" || bad "two drafts of a tag: an error, and neither is changed" "status $st; $out"
+
+store candidate
+out=$(publish_sh autocode/v0.3.0-rc.1 "$P/dist"); st=$?
+[ $st -eq 0 ] && [ -e "$STORE/release/pre" ] && ok "a release candidate is marked a prerelease" || bad "a release candidate is marked a prerelease" "status $st; $out"
+store latest
+echo autocode/v0.2.0 >"$STORE/latest"
+out=$(publish_sh autocode/v0.3.0 "$P/dist"); st=$?
+[ $st -ne 0 ] && ok "AutoCode marked the latest release is an error" || bad "AutoCode marked the latest release is an error" "status $st; $out"
+store refused
+mkdir -p "$P/none" "$P/unsummed" && echo x >"$P/unsummed/a.zip"
+n=0
+for c in "v0.3.0 dist" "autocode/main dist" 'autocode/v0.3.0" dist' "autocode/v0.3.0 none" "autocode/v0.3.0 unsummed"; do
+	publish_sh "${c% *}" "$P/${c#* }" >/dev/null || n=$((n + 1))
+done
+[ $n -eq 5 ] && [ ! -e "$STORE/log" ] && ok "another tag, no files, or one without a checksum: nothing is begun" || bad "another tag, no files, or one without a checksum: nothing is begun" "$n of 5 refused; $(cat "$STORE/log" 2>/dev/null)"
+
+# The last cell: see watched. The installers' temporary folders are to be gone too.
+left=$(find "$watched" "$work/scratch" -mindepth 1)
+[ -z "$left" ] && ok "nothing is left in the tester's home and XDG folders, nor in the temporary one" || bad "nothing is left in the tester's home and XDG folders, nor in the temporary one" "$left"
 
 echo "AutoCode installer cells: PASS=$pass FAIL=$fail"
 exit "$fail"
