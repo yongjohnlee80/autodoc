@@ -48,6 +48,10 @@ type Window struct {
 	crewChanged func(Crew)
 	crewNews    chan struct{} // closed at each change of crew
 	why         error         // why it is attached no more
+	edit        EditFunc      // answers the agents' calls of the page; nil takes none (editor.go)
+	editing     context.Context
+	stopEdits   context.CancelFunc            // from the moment another window takes the session, and at the end
+	edits       map[uint32]context.CancelFunc // the calls that go on
 	done        chan struct{}
 }
 
@@ -55,12 +59,17 @@ type Window struct {
 // take it from the window that has it. letGo is run once, on a goroutine of its own, when another
 // window takes the session: it returns once nothing of the session's goes on in this one. On an error
 // c is closed.
-func Attach(c net.Conn, product string, takeover bool, letGo func()) (*Window, error) {
+func Attach(c net.Conn, product string, takeover bool, letGo func(), more ...WindowOption) (*Window, error) {
 	if letGo == nil {
 		letGo = func() {}
 	}
-	w := &Window{conn: c, letGo: letGo, mirrors: map[uint32]*Mirror{}, opens: map[uint32]chan opened{}, asks: map[uint32]chan crewAnswer{}, crewNews: make(chan struct{}), ids: map[uint32]uint32{}, done: make(chan struct{})}
+	w := &Window{conn: c, letGo: letGo, mirrors: map[uint32]*Mirror{}, opens: map[uint32]chan opened{}, asks: map[uint32]chan crewAnswer{}, crewNews: make(chan struct{}), ids: map[uint32]uint32{}, done: make(chan struct{}), edits: map[uint32]context.CancelFunc{}}
+	w.editing, w.stopEdits = context.WithCancel(context.Background())
+	for _, do := range more {
+		do(w)
+	}
 	if err := w.greet(product, takeover); err != nil {
+		w.stopEdits()
 		_ = c.Close()
 		return nil, err
 	}
@@ -73,7 +82,7 @@ func (w *Window) greet(product string, takeover bool) error {
 	// A takeover waits for the other window; a host that says nothing at all is not waited for.
 	_ = w.conn.SetDeadline(time.Now().Add(15 * time.Second))
 	defer func() { _ = w.conn.SetDeadline(time.Time{}) }()
-	if _, err := w.conn.Write(told(kindHello, 0, hello{Protocol: Protocol, Product: product, Takeover: takeover}).append(nil)); err != nil {
+	if _, err := w.conn.Write(told(kindHello, 0, hello{Protocol: Protocol, Product: product, Takeover: takeover, Edits: w.edit != nil}).append(nil)); err != nil {
 		return fmt.Errorf("%w: %w", ErrGone, err)
 	}
 	f, err := readFrame(w.conn)
@@ -154,6 +163,7 @@ func (w *Window) over(why error) {
 		all = append(all, m)
 	}
 	w.mu.Unlock()
+	w.stopEdits()
 	close(w.done)
 	w.out.close()
 	_ = w.conn.Close()
@@ -177,7 +187,18 @@ func (w *Window) listen() {
 			return
 		}
 		switch f.kind {
+		case kindEdit:
+			var ask editAsk
+			if f.read(&ask) == nil && w.edit != nil {
+				w.answerEdit(ask)
+			}
+		case kindEditOver:
+			var over editAnswer
+			if f.read(&over) == nil {
+				w.editOver(over.No)
+			}
 		case kindTakeover:
+			w.stopEdits() // a card that is open here can say yes no more
 			w.mu.Lock()
 			letGo := w.letGo
 			w.letGo = nil

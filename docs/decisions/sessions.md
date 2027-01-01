@@ -85,6 +85,28 @@ session's process is the host, not the window, and it [keeps the scope](crew.md#
 
 In the code: `internal/sessionhost/keeper.go`, `hostcrew.go`, `app/sessionhost.go`
 
+## An agent's way to the page
+
+Decided 2027-01-01. An agent is told once, as it starts, where the page is and by which token it is
+known there. Both were the window's, so an agent that outlived its window had lost the page and the
+terminal: nobody listened at the address, and the next window didn't know the token. Now the session's
+process serves the address, `<state>/session/<id>.ed` (on Windows a named pipe), for as long as it
+lives, and asks the window that is attached.
+
+- **The process knows an agent by its token,** which comes with the plan to start it, and is kept in
+  memory alone. A window is told the agent's name and the call, never the token. An agent that has ended
+  is known no more, and each start has a token of its own.
+- **The window decides,** as at its own socket: the same verbs, the same grants, the same cards.
+- **With no window, an agent hears that at once,** with a code of its own (-32099). It hears the same of
+  a call that waited while the window changed, and that what had begun may have been done.
+- **From the moment another window takes the session, nothing more is done for an agent in the old one:**
+  a card that is open there can't say yes any more, nor does the old window's own socket answer.
+- **Older and newer versions go together.** A window says at its hello that it answers agents, and the
+  process says where its address is; who says nothing is treated as before. So an agent that an older
+  version started has to be started once more, and the refusal says so.
+
+In the code: `internal/sessionhost/editor.go`, `tui/worksession.go` (`run`), `tui/editorsocket.go` (`sessionEdit`)
+
 ## Terminals live on as agents do
 
 Decided 2026-12-31. A shell tab's program runs in the session's process as well, so a build or a server

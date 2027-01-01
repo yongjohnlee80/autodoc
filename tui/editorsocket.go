@@ -1,13 +1,13 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
@@ -64,12 +64,10 @@ const (
 	codeEditorRefused    int64 = -32097                    // the user said no, or the command line failed
 )
 
-// editorSocket is the socket being served: its path, how to stop it, and how long a request waits
-// for the loop (nanoseconds; a test shortens it).
+// editorSocket is the socket being served: its path, and how to stop it.
 type editorSocket struct {
 	path string
 	stop context.CancelFunc
-	wait atomic.Int64
 }
 
 // editorRequestWait is how long a request waits for the UI loop to reach it.
@@ -92,13 +90,12 @@ func (h *Host) startEditorSocket(dir string) {
 		return
 	}
 	srv := golibrpc.New(msgpackrpc.New(nil), golibrpc.WithListener(ln))
-	for verb, handler := range h.editorVerbs() {
-		srv.Handle(verb, handler)
+	for verb, call := range h.editorVerbs() {
+		srv.Handle(verb, h.bySocket(call))
 	}
 	ctx, cancel := context.WithCancel(h.ctx)
 	go func() { _ = srv.Run(ctx) }()
 	h.editorSock = &editorSocket{path: path, stop: func() { cancel(); unlistenEditor(path) }}
-	h.editorSock.wait.Store(int64(editorRequestWait))
 }
 
 // editorSocketPath is where the agents reach the page; "" without the socket.
@@ -112,7 +109,7 @@ func (h *Host) editorSocketPath() string {
 // onLoopFor runs fn on the UI loop and waits for its answer, or for ctx (the connection's, which
 // ends when the agent hangs up) or the request's deadline, whichever ends first.
 func onLoopFor[T any](ctx context.Context, h *Host, fn func() (T, error)) (T, error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(h.editorSock.wait.Load()))
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(time.Duration(h.editorWait.Load()), editorRequestWait))
 	defer cancel()
 	type answer struct {
 		v   T
@@ -138,7 +135,12 @@ func onLoopFor[T any](ctx context.Context, h *Host, fn func() (T, error)) (T, er
 	}
 }
 
-// editorArgs are a request's params after the agent's codename.
+// editorCall answers one verb for the agent that caller says, which is asked on the loop.
+type editorCall func(ctx context.Context, caller editorCaller, a editorArgs) (any, error)
+
+type editorCaller func() (agent string, err error)
+
+// editorArgs are a request's params after the agent's token.
 type editorArgs []any
 
 func invalid(format string, args ...any) error {
@@ -187,9 +189,9 @@ func (a editorArgs) pos(i int) (editor.TextPos, error) {
 	return editor.TextPos{Line: l - 1, Col: c - 1}, err
 }
 
-// editorVerbs are the socket's handlers.
-func (h *Host) editorVerbs() map[string]golibrpc.Handler {
-	return map[string]golibrpc.Handler{
+// editorVerbs are the page's verbs, as the window's own socket and its session both answer them.
+func (h *Host) editorVerbs() map[string]editorCall {
+	return map[string]editorCall{
 		"editor.buffers":  h.editorVerb("editor.read", h.editorBuffers),
 		"editor.document": h.editorVerb("editor.read", h.editorDocument),
 		// no grant: names, roots and a path
@@ -208,27 +210,46 @@ func (h *Host) editorVerbs() map[string]golibrpc.Handler {
 	}
 }
 
-// agentOf is the agent a request comes from: its first param is the secret the agent was started
-// with ($AUTODOC_EDITOR_TOKEN), never a name it chooses, so one agent cannot use another's grants.
-// It reads the token registry, which agent launches write on the UI loop: call it on the loop only.
-func (h *Host) agentOf(req *golibrpc.Request) (string, editorArgs, error) {
-	tok := ""
-	if len(req.Params) > 0 {
-		tok, _ = req.Params[0].(string)
+// bySocket is call at the window's own socket.
+func (h *Host) bySocket(call editorCall) golibrpc.Handler {
+	return func(ctx context.Context, req *golibrpc.Request) (any, error) {
+		token, a := "", editorArgs(nil)
+		if len(req.Params) > 0 {
+			token, _ = req.Params[0].(string)
+			a = req.Params[1:]
+		}
+		return call(ctx, func() (string, error) { return h.agentOf(token) }, a)
 	}
-	agent := h.agents.AgentOfToken(tok)
-	if agent == "" {
-		return "", nil, &golibrpc.Error{Code: codeEditorNotAgent,
-			Message: "param 1 is not an agent's token: only the agents AutoDoc started reach the page ($AUTODOC_EDITOR_TOKEN)"}
-	}
-	return agent, editorArgs(req.Params[1:]), nil
 }
 
-// editorVerb is fn as a handler: run on the loop, for an agent granted capability; "" needs none.
-func (h *Host) editorVerb(capability string, fn func(agent string, a editorArgs) (any, error)) golibrpc.Handler {
-	return func(ctx context.Context, req *golibrpc.Request) (any, error) {
+// sessionEdit answers a call that reached the session's own process (sessionhost.EditFunc), which knows
+// the agent by its token and says who it is.
+func (h *Host) sessionEdit(ctx context.Context, agent, verb string, params []any) (any, error) {
+	call := h.editorVerbs()[verb]
+	if call == nil {
+		return nil, &golibrpc.Error{Code: golibrpc.CodeMethodNotFound, Message: "this window has no " + verb}
+	}
+	return call(ctx, func() (string, error) { return agent, nil }, params)
+}
+
+// agentOf is the agent a request at the window's own socket comes from: its first param is the secret
+// the agent was started with ($AUTODOC_EDITOR_TOKEN), never a name it chooses, so one agent cannot use
+// another's grants. Agents whose session this window has no more are another window's.
+// It reads the token registry, which agent launches write on the UI loop: call it on the loop only.
+func (h *Host) agentOf(token string) (string, error) {
+	if agent := h.agents.AgentOfToken(token); agent != "" && (h.work == nil || !h.work.goesOn()) {
+		return agent, nil
+	}
+	return "", &golibrpc.Error{Code: codeEditorNotAgent,
+		Message: "param 1 is not an agent's token: only the agents this AutoDoc window started reach the page here ($AUTODOC_EDITOR_TOKEN). " +
+			"An agent that was started before the window was must be started again: ask the user"}
+}
+
+// editorVerb is fn as a verb's answer: run on the loop, for an agent granted capability; "" needs none.
+func (h *Host) editorVerb(capability string, fn func(agent string, a editorArgs) (any, error)) editorCall {
+	return func(ctx context.Context, caller editorCaller, a editorArgs) (any, error) {
 		return onLoopFor(ctx, h, func() (any, error) {
-			agent, a, err := h.agentOf(req) // on the loop, where agent launches write the tokens
+			agent, err := caller() // on the loop, where agent launches write the tokens
 			if err != nil {
 				return nil, err
 			}
@@ -489,11 +510,7 @@ func (h *Host) editorRun(_ string, a editorArgs) (any, error) {
 // editorAddCommand is editor.add_command name source: the source must compile; the user is asked,
 // showing it; Yes writes lua/<name>.lua (never over a file there) and reloads the scripts. The call
 // waits for the answer, never the loop.
-func (h *Host) editorAddCommand(ctx context.Context, req *golibrpc.Request) (any, error) {
-	if len(req.Params) == 0 {
-		return nil, invalid("param 1 is the agent's token ($AUTODOC_EDITOR_TOKEN)")
-	}
-	a := editorArgs(req.Params[1:]) // the agent behind the token is looked up on the loop, below
+func (h *Host) editorAddCommand(ctx context.Context, caller editorCaller, a editorArgs) (any, error) {
 	name, err := a.str(0, "the command file's name")
 	if err != nil {
 		return nil, err
@@ -518,7 +535,7 @@ func (h *Host) editorAddCommand(ctx context.Context, req *golibrpc.Request) (any
 	}
 	answered := make(chan error, 1)
 	if _, err := onLoopFor(ctx, h, func() (bool, error) {
-		agent, _, err := h.agentOf(req)
+		agent, err := caller()
 		if err != nil {
 			return false, err
 		}

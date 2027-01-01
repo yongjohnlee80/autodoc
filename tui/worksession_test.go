@@ -50,6 +50,12 @@ func heldSession(t *testing.T, sock <-chan string) (ws func() *workSession, over
 		d := client.NewSession(<-sock, nil).As("autodoc-session")
 		proc, _ := crew.ProcRef(os.Getpid())
 		h := sessionhost.New(sessionhost.Options{Session: id, Product: agents.HostProduct, Daemon: d, Scope: "autodoc:session-" + id, Proc: proc})
+		at := ipc.AddrIn(sessionhost.Folder(dir), id+".ed")
+		pages, err := ipc.Listen(at, nil)
+		if err != nil {
+			return err
+		}
+		h.ServeEditor(pages, at)
 		go func() { _ = h.Serve(ln); d.Close(); close(over) }()
 		return nil
 	}

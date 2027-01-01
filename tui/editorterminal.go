@@ -122,11 +122,8 @@ func terminalExitBody(line string, code int) (subject, body string) {
 // (editorVerb), then the user's card is waited for, behind any card already open. A card another
 // question displaces comes back after it; one closed unanswered is a Don't run; a caller that stops
 // waiting before the answer runs nothing.
-func (h *Host) editorTerminalRun(ctx context.Context, req *golibrpc.Request) (any, error) {
-	if len(req.Params) == 0 {
-		return nil, invalid("param 1 is the agent's token ($AUTODOC_EDITOR_TOKEN)")
-	}
-	line, err := editorArgs(req.Params[1:]).str(0, "the command line")
+func (h *Host) editorTerminalRun(ctx context.Context, caller editorCaller, a editorArgs) (any, error) {
+	line, err := a.str(0, "the command line")
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +138,7 @@ func (h *Host) editorTerminalRun(ctx context.Context, req *golibrpc.Request) (an
 	var run started
 	early := false // the card's Run came before it was armed
 	if _, err := onLoopFor(ctx, h, func() (bool, error) {
-		agent, _, err := h.agentOf(req)
+		agent, err := caller()
 		if err != nil {
 			return false, err
 		}

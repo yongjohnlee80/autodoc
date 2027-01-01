@@ -128,6 +128,7 @@ the code ever disagree, the code is right and the page is fixed.
 - [One window at a time has a session](sessions.md#one-window-at-a-time-has-a-session)
 - [What a window shows is the host's screen](sessions.md#what-a-window-shows-is-the-hosts-screen)
 - [The host keeps the session's crew scope](sessions.md#the-host-keeps-the-sessions-crew-scope)
+- [An agent's way to the page](sessions.md#an-agents-way-to-the-page)
 - [Terminals live on as agents do](sessions.md#terminals-live-on-as-agents-do)
 - [While no window is there](sessions.md#while-no-window-is-there)
 - [What is kept of a session](sessions.md#what-is-kept-of-a-session)

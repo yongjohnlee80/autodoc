@@ -1,0 +1,158 @@
+//go:build unix
+
+package tui
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
+	"github.com/yongjohnlee80/golib/server/rpc/msgpackrpc"
+
+	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/core/crew/crewtest"
+	"github.com/yongjohnlee80/autodoc/internal/ipc"
+	"github.com/yongjohnlee80/autodoc/internal/usershell"
+	"github.com/yongjohnlee80/autodoc/tui/agents"
+	"github.com/yongjohnlee80/golib/tui/decl/decltest"
+)
+
+// toldEditor is a call of the page as an agent makes it: with what its own environment, written to file
+// as it started, says of where the page is and who it is there.
+func toldEditor(ctx context.Context, t *testing.T, file, verb string, params ...any) (map[string]any, error) {
+	t.Helper()
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, token := "", ""
+	for _, kv := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(kv, "AUTODOC_EDITOR="); ok {
+			at = v
+		}
+		if v, ok := strings.CutPrefix(kv, "AUTODOC_EDITOR_TOKEN="); ok {
+			token = v
+		}
+	}
+	if at == "" || token == "" {
+		t.Fatal("the agent was not told where the page is, or has no token")
+	}
+	cli, err := golibrpc.Dial(ctx, at, msgpackrpc.New(nil), golibrpc.ClientNetwork(ipc.Network), golibrpc.WithConnDialer(ipc.RPCDialer))
+	if err != nil {
+		return nil, err
+	}
+	defer cli.Close()
+	v, err := cli.Call(ctx, verb, append([]any{token}, params...)...)
+	m, _ := v.(map[string]any)
+	return m, err
+}
+
+// TestAnAgentReachesThePageOfTheNextWindow: an agent is told once where the page is, and by what it is
+// known there. Both hold for the session's life: in the window that started it, with no window, which it
+// is told, in the next, and in one that takes the session from that. A command that the user is asked about
+// in a window that loses the session meanwhile never runs there.
+func TestAnAgentReachesThePageOfTheNextWindow(t *testing.T) {
+	heardDir, agentDir := t.TempDir(), agentsFolder(t)
+	told, script := filepath.Join(heardDir, "environment"), filepath.Join(shellTempDir(t, "autodoc-told-agent-"), "told-agent")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nenv > '"+told+"'\nexec "+agentCall(hearingAgent(t, heardDir))+" \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(script, "scribe")}}
+	m := crew.New(crewtest.NewMem(time.Now))
+	sock := make(chan string, 1)
+	session, _ := heldSession(t, sock)
+	options := func() Options {
+		s := seamsWithEnv(t, nil, "PATH="+programsPath())
+		s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+		s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
+		s.terminalCardArm = 0
+		return Options{seams: s, work: session(), EditorDir: shortDir(t)} // each window's own: these windows are one process
+	}
+	works := func(where string) {
+		t.Helper()
+		got, err := toldEditor(t.Context(), t, told, "editor.workspace")
+		if spawn, _ := got["spawn_workspace"].(map[string]any); err != nil || spawn["name"] != "kb" {
+			t.Fatalf("%s: %v %v", where, got, err)
+		}
+	}
+	d, one, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, options(), map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
+	sock <- d.sock
+	one.waitWithin(t, "the scope", daemonWait, func() bool { _, _, ok := heldScope(one); return ok })
+	onLoop(one, func() bool { _, err := one.h.agents.StartInstance(one.h.agents.Profiles()[0]); return err == nil })
+	one.waitAgentStarted(t, "scribe")
+	one.waitWithin(t, "its crew session", agentStartWait, func() bool { return len(liveAgents(t, m)) == 1 })
+	works("in the window that started it")
+
+	onLoop(one, func() bool { one.h.p.Quit(); return true })
+	<-one.s.Quit()
+	one.h.reg.Stopped()
+	one.waitWithin(t, "word that no window is there", daemonWait, func() bool {
+		_, err := toldEditor(t.Context(), t, told, "editor.workspace")
+		var re *golibrpc.Error
+		return errors.As(err, &re) && re.Code == -32099 && strings.Contains(re.Message, "no AutoDoc window")
+	})
+
+	next := func() *running {
+		opt := options()
+		opt.AgentDir, opt.ConfigPath = agentDir, agentConfig
+		r := runTUI(t, NewSession(d.sock, nil), opt)
+		r.connected(t)
+		return r
+	}
+	runs := func(r *running) func() bool {
+		return func() bool {
+			return onLoop(r, func() bool { return len(r.h.agents.RunningCodenames()) == 1 })
+		}
+	}
+	two := next()
+	two.waitWithin(t, "its tab in the next window", agentStartWait, runs(two))
+	works("in the next window")
+
+	// the user is asked there about a command, and the session goes to another window before they answer
+	ran := filepath.Join(shortDir(t), "ran")
+	asked := make(chan error, 1)
+	ask := func(r *running) {
+		onLoop(r, func() bool {
+			r.h.prefs.luaGrants = map[string]map[string]bool{"agent:scribe": {"terminal": true}}
+			return true
+		})
+		go func() {
+			_, err := toldEditor(t.Context(), t, told, "editor.terminal_run", "touch "+ran)
+			asked <- err
+		}()
+		r.waitWithin(t, "the card", daemonWait, func() bool { return strings.Contains(r.s.String(), "touch "+ran) })
+	}
+	ask(two)
+	three := next()
+	three.waitWithin(t, "the question", daemonWait, func() bool { return strings.Contains(three.s.String(), "Take this session over?") })
+	three.keys(t, decltest.Type("t")...)
+	three.waitWithin(t, "its tab in the window that took it", agentStartWait, runs(three))
+	select {
+	case err := <-asked:
+		if re := (*golibrpc.Error)(nil); !errors.As(err, &re) || re.Code != -32099 {
+			t.Errorf("the call that waited: %v", err)
+		}
+	case <-time.After(daemonWait):
+		t.Fatal("the call waits still, for a window that has the session no more")
+	}
+	onLoop(two, func() bool { two.h.asker.Accepted(); return true })
+	two.waitWithin(t, "word that it did not run", daemonWait, func() bool { return two.noticed("stopped waiting") })
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("a window that had lost the session ran the command")
+	}
+	works("in the window that took the session")
+	ask(three)
+	onLoop(three, func() bool { three.h.asker.Accepted(); return true })
+	three.waitWithin(t, "the command run there", agentStartWait, func() bool { _, err := os.Stat(ran); return err == nil })
+	if err := <-asked; err != nil {
+		t.Errorf("the command that the user ran: %v", err)
+	}
+	if w, err := three.h.work.now(); err == nil {
+		w.End()
+	}
+}

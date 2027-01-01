@@ -108,8 +108,8 @@ type Agents struct {
 	claudeAnswers map[string]*claudeAnswer
 	claudeWarned  map[string]bool
 	EditorPath    func() string // the TUI's editor socket, "" without one (editorsocket.go)
-	// editorTokens are the agents' secrets on the editor socket, by codename: made at an agent's
-	// first start in this run, and what the socket knows an agent by (editorsocket.go)
+	// editorTokens are the agents' secrets on the editor socket, by codename: made at each start of an
+	// agent, and what the socket knows an agent by (editorsocket.go)
 	editorTokens        map[string]string
 	editingAgent        string
 	editingAgentProfile *AgentProfile // exact record shown in the form; stale edits are refused
@@ -615,7 +615,7 @@ func (h *Agents) AgentEnv(ws feature.Workspace, dir string, p AgentProfile) []st
 	// (docs/decisions/crew.md#the-editor-socket)
 	if h.EditorPath != nil {
 		if path := h.EditorPath(); path != "" {
-			token := h.EditorToken(codename)
+			token := h.newEditorToken(codename)
 			env = append(env, "AUTODOC_EDITOR="+path, "AUTODOC_AGENT="+codename, "AUTODOC_EDITOR_TOKEN="+token)
 			// Codex's tool shells drop every variable named *TOKEN* (its shell environment policy), so a
 			// Codex agent's token is a file of its own folder too, which a name Codex keeps points to
@@ -694,13 +694,19 @@ func (h *Agents) AgentPathLink(dir string) string {
 	return filepath.Join(AgentBase(h.seams.Env(), h.agentDir), ".bin", hex.EncodeToString(sum[:])[:16])
 }
 
-// editorToken is codename's secret on the editor socket: random, made once a run.
+// EditorToken is codename's secret on the editor socket, made when there is none yet.
 func (h *Agents) EditorToken(codename string) string {
-	if h.editorTokens == nil {
-		h.editorTokens = map[string]string{}
-	}
 	if t, ok := h.editorTokens[codename]; ok {
 		return t
+	}
+	return h.newEditorToken(codename)
+}
+
+// newEditorToken makes codename's secret: random, and a new one for each start, so that what is left of
+// an agent that ended is known no more.
+func (h *Agents) newEditorToken(codename string) string {
+	if h.editorTokens == nil {
+		h.editorTokens = map[string]string{}
 	}
 	b := make([]byte, 16)
 	_, _ = rand.Read(b) // crypto/rand: never fails on the platforms AutoDoc runs on
@@ -874,7 +880,8 @@ func AgentGuide(ws feature.Workspace, bin, config, wrapper, crewKind string, via
 // docs/decisions/crew.md#the-editor-socket).
 const editorGuide = "## The page the user is writing\n\n" +
 	"`autodoc --editor <verb> '[params]'` reaches the page open in the AutoDoc that started you, its unsaved text " +
-	"included (`$AUTODOC_EDITOR`; it knows you by `$AUTODOC_EDITOR_TOKEN`, which `autodoc --editor` passes). Positions are 1-based lines and columns (a column is a character).\n\n" +
+	"included (`$AUTODOC_EDITOR`; it knows you by `$AUTODOC_EDITOR_TOKEN`, which `autodoc --editor` passes). Positions are 1-based lines and columns (a column is a character). " +
+	"Code -32099 says that no window has your session open, or that it changed while you waited: ask again once the user has one open.\n\n" +
 	"- `editor.document`: path, kind, modified, revision, cursor, selection; `editor.buffers`: every open buffer.\n" +
 	"- `editor.workspace`: the workspace you were started in (`spawn_workspace`), the one the editor is in now " +
 	"(`workspace_in_use`), and, when the editor has moved since you last asked, the `switch` from the one you last " +

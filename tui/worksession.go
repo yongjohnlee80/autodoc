@@ -59,6 +59,9 @@ type workSession struct {
 	// ended is told that the session's window is over though this one didn't leave: another took it, or
 	// its process is gone. Set before the program runs; called off the loop.
 	ended func(error)
+	// edit answers the agents' calls of the page while this window has the session (Host.sessionEdit); nil
+	// takes none. Set before the program runs; called off the loop.
+	edit sessionhost.EditFunc
 	// joined is told of each attach, however the crew is. Set before the program runs; called off the loop.
 	joined func()
 }
@@ -218,8 +221,12 @@ func (s *workSession) takes() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.
 const leaving = 2 * time.Second
 
 func (s *workSession) connect(ctx context.Context, id string, take bool) (*sessionhost.Window, error) {
+	var more []sessionhost.WindowOption
+	if s.edit != nil {
+		more = append(more, sessionhost.Answers(s.edit))
+	}
 	for end := time.Now().Add(leaving); ; {
-		w, err := sessionhost.Connect(ctx, s.stateDir, id, cmp.Or(s.product, agents.HostProduct), take, nil)
+		w, err := sessionhost.Connect(ctx, s.stateDir, id, cmp.Or(s.product, agents.HostProduct), take, nil, more...)
 		if !errors.Is(err, sessionhost.ErrBusy) || time.Now().After(end) {
 			return w, err
 		}
@@ -308,7 +315,8 @@ func (s *workSession) call(ctx context.Context, verb string, params []any) (v an
 func (s *workSession) run(c pty.Cmd, p agents.HostedAgent, server agentserver.Plan) (terminal.TerminalProcess, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), crewWait)
 	defer cancel()
-	if _, err := s.attached(ctx); err != nil {
+	w, err := s.attached(ctx)
+	if err != nil {
 		return nil, err
 	}
 	if r := s.untabbed(p.Codename); len(r) > 0 { // attached only now, it runs there already: never a second one
@@ -318,7 +326,11 @@ func (s *workSession) run(c pty.Cmd, p agents.HostedAgent, server agentserver.Pl
 	if err != nil {
 		return nil, err
 	}
-	return s.open(c, sessionhost.Plan{Label: p.Codename, Crew: p.Session.ID, About: string(about), Server: server})
+	plan := sessionhost.Plan{Label: p.Codename, Crew: p.Session.ID, About: string(about), Server: server}
+	if at := w.EditorAddr(); at != "" { // the session's, which outlives this window's own
+		c.Env, plan.Editor = sessionhost.InEditor(c.Env, at)
+	}
+	return s.open(c, plan)
 }
 
 // open starts c in the session, as plan says it is.

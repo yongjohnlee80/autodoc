@@ -39,7 +39,8 @@ func runEditor(ctx context.Context, verb, params string, env func(string) string
 	}
 	cli, err := golibrpc.Dial(ctx, sock, msgpackrpc.New(nil), golibrpc.ClientNetwork(ipc.Network), golibrpc.WithConnDialer(ipc.RPCDialer))
 	if err != nil {
-		return fmt.Errorf("--editor: the editor at %s does not answer: %w", sock, err)
+		return fmt.Errorf("--editor: the editor at %s does not answer: %w (if the AutoDoc window or session that started this agent is gone, "+
+			"only a new start of the agent reaches the page again: ask the user)", sock, err)
 	}
 	defer cli.Close()
 	res, err := cli.Call(ctx, verb, append([]any{token}, args...)...)

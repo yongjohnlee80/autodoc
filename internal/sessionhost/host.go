@@ -73,6 +73,8 @@ type Host struct {
 	// host not ending, so never once finish waits.
 	alive sync.WaitGroup
 
+	editorAt string // where the agents reach the page, "" for nowhere (editor.go); set before Serve
+
 	jobs   map[string]job // the crew's jobs that were handed out and not reported done, by id (jobs.go)
 	moved  chan struct{}  // closed, and made anew, each time at changes
 	served sync.WaitGroup
@@ -91,6 +93,10 @@ type attachment struct {
 	// the registrations whose answer was lost, by their instance: both end with the window
 	crewed map[string]bool
 	unsure map[string][]any
+	// answers is that the window takes the agents' calls of the page, edits those it has not answered
+	answers  bool
+	edits    map[uint32]chan editAnswer
+	lastEdit uint32
 }
 
 // New returns a host with no terminal.
@@ -334,7 +340,8 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 		answered = h.release(old)
 	}
 
-	a := &attachment{conn: c, letGo: make(chan struct{}), gone: make(chan struct{}), crewed: map[string]bool{}, unsure: map[string][]any{}}
+	a := &attachment{conn: c, letGo: make(chan struct{}), gone: make(chan struct{}), crewed: map[string]bool{}, unsure: map[string][]any{},
+		answers: hi.Edits, edits: map[uint32]chan editAnswer{}}
 	a.out = newSender(c)
 	a.out.behind = h.opts.behind
 	h.mu.Lock()
@@ -350,7 +357,7 @@ func (h *Host) attach(c net.Conn, hi hello) (*attachment, *refusal) {
 		took = "from another window"
 	}
 	h.log.add("attached", "", took)
-	a.out.send(told(kindWelcome, 0, welcome{Protocol: hi.Protocol, Session: h.opts.Session, Terminals: h.list(), Unanswered: !answered, Crew: h.crew.is()}))
+	a.out.send(told(kindWelcome, 0, welcome{Protocol: hi.Protocol, Session: h.opts.Session, Terminals: h.list(), Unanswered: !answered, Crew: h.crew.is(), Editor: h.editorAt}))
 	h.mu.Unlock()
 	h.look()
 	return a, nil
@@ -426,6 +433,13 @@ func (h *Host) order(a *attachment, f frame) bool {
 			return false
 		}
 		h.holding(a, func() { h.log.tell(facts) })
+		return true
+	case kindEdited:
+		var got editAnswer
+		if f.read(&got) != nil {
+			return false
+		}
+		h.holding(a, func() { a.edited(got) })
 		return true
 	case kindEnd:
 		if h.holding(a, func() {}) {
