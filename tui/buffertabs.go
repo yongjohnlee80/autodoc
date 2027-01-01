@@ -2,6 +2,7 @@ package tui
 
 import (
 	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -236,12 +237,12 @@ func (h *Host) bufferTabNames() map[*openBuffer]string {
 			drafts[b.file.name()]++
 			continue
 		}
-		bases[path.Base(b.file.path)]++
+		bases[fileBase(b.file.path)]++
 		paths[b.file.path]++
 	}
 	out := make(map[*openBuffer]string, len(h.buffers))
 	for _, b := range h.buffers {
-		switch base := path.Base(b.file.path); {
+		switch base := fileBase(b.file.path); {
 		case !b.file.open && drafts[b.file.name()] > 1:
 			out[b] = b.file.name() + " " + strconv.Itoa(b.n)
 		case !b.file.open:
@@ -256,6 +257,10 @@ func (h *Host) bufferTabNames() map[*openBuffer]string {
 	}
 	return out
 }
+
+// fileBase is p's last name. A workspace's paths have slashes on every OS; a file outside every
+// workspace has the OS's own path, on Windows with backslashes.
+func fileBase(p string) string { return path.Base(filepath.ToSlash(p)) }
 
 // bufferOfTab is the buffer a tab's id names (its number), or nil.
 func (h *Host) bufferOfTab(id string) *openBuffer {

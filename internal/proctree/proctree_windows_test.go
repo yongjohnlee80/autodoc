@@ -178,6 +178,71 @@ func TestAProgramGivesUpItsConsoleOnlyWhenAlone(t *testing.T) {
 	}
 }
 
+// TestAProgramStartedByAWindowHasNoWindowOfItsOwn: a console program that is started with NoWindow, or as a
+// tree, by a process without a console gets one that shows no window; started plainly it gets a window, which
+// is what the cell would miss otherwise. Started by a process with a console it is on that one.
+func TestAProgramStartedByAWindowHasNoWindowOfItsOwn(t *testing.T) {
+	const run = "-test.run=^TestAProgramStartedByAWindowHasNoWindowOfItsOwn$"
+	window := func() uintptr { h, _, _ := getConsoleWindow.Call(); return h }
+	role := os.Getenv("PROCTREE_NOWINDOW")
+	if role == "child" {
+		fmt.Print(window())
+		os.Exit(0)
+	}
+	if role != "" { // the process that starts one; its report says whose window the child's console has
+		child := exec.Command(os.Args[0], run)
+		child.Env = procenv.Env(os.Environ()).With("PROCTREE_NOWINDOW=child")
+		var said strings.Builder
+		child.Stdout = &said
+		var err error
+		switch role {
+		case "plain":
+			err = child.Run()
+		case "nowindow":
+			err = NoWindow(child).Run()
+		case "tree":
+			if _, err = StartTree(child); err == nil {
+				err = child.Wait()
+			}
+		}
+		what := "its own"
+		switch said.String() {
+		case "0":
+			what = "none"
+		case fmt.Sprint(window()):
+			what = "its starter's"
+		}
+		if err != nil {
+			what = err.Error()
+		}
+		_ = os.WriteFile(os.Getenv("PROCTREE_REPORT"), []byte(what), 0o600)
+		os.Exit(0)
+	}
+	for _, c := range []struct {
+		name, role string
+		flags      uint32
+		want       string
+	}{
+		{"plainly, by one without a console", "plain", windows.DETACHED_PROCESS, "its own"},
+		{"by one without a console", "nowindow", windows.DETACHED_PROCESS, "none"},
+		{"as a tree, by one without a console", "tree", windows.DETACHED_PROCESS, "none"},
+		{"by one with a console", "nowindow", windows.CREATE_NEW_CONSOLE, "its starter's"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			report := filepath.Join(t.TempDir(), "report")
+			cmd := exec.Command(os.Args[0], run)
+			cmd.Env = procenv.Env(os.Environ()).With("PROCTREE_NOWINDOW="+c.role, "PROCTREE_REPORT="+report)
+			cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: c.flags}
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("the helper: %v", err)
+			}
+			if got, err := os.ReadFile(report); err != nil || string(got) != c.want {
+				t.Errorf("the child's console has the window %q (%v), want %q", got, err, c.want)
+			}
+		})
+	}
+}
+
 // TestAProgramWithoutItsConsoleStartsAnother: one that gave up its console starts a program on its own
 // standard files, as Replace does, however many objects have taken the numbers of the console's handles,
 // and collecting the console's files closes none of those. What the log package writes is in its standard

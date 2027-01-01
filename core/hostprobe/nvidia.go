@@ -19,7 +19,9 @@ var smi = func(ctx context.Context, args ...string) (string, bool) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, path, args...).Output()
+	cmd := exec.CommandContext(ctx, path, args...)
+	noWindow(cmd)
+	out, err := cmd.Output()
 	return string(out), err == nil
 }
 

@@ -65,6 +65,15 @@ type Ended struct {
 // consoles to give up: elsewhere it does nothing and returns false.
 func ReleaseConsoleIfAlone() bool { return releaseConsoleIfAlone() }
 
+// NoWindow has cmd open no console window of its own, and answers it. On Windows a console program started
+// by a process without a console, as a window from the Start menu is (ReleaseConsoleIfAlone), gets a new one,
+// and the user sees it: closed, it ends the program. Where this process has a console, cmd shares that as
+// before. Elsewhere it changes nothing.
+func NoWindow(cmd *exec.Cmd) *exec.Cmd {
+	noWindow(cmd)
+	return cmd
+}
+
 // SetStderr sends this process's standard error to f: os.Stderr, and on Windows the OS's own handle
 // too, so a runtime crash's report lands there rather than on a console that has gone.
 func SetStderr(f *os.File) {

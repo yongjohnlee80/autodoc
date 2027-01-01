@@ -14,6 +14,10 @@ rest of the code uses only that API.
 - **A missing implementation fails the build.** Each package has an `unsupported.go`, built only
   when no implementation matches, that names the package in a compile error. There is no stub that
   compiles and does nothing.
+- **No program opens a window on Windows.** AutoDoc's window from the Start menu and its daemon have no
+  console, and a console program one of them starts would get a console window of its own; closed by the
+  user, it ends the program. So a command is made inside `proctree.NoWindow`; `internal/osaudit` holds every
+  `exec.Command` to it and lists the exceptions.
 - **Nothing outside those packages** imports `golang.org/x/sys/unix` or `golang.org/x/sys/windows`,
   uses `syscall`'s names (`SysProcAttr`, `Kill`, `Flock`, `Statfs`, `Stat_t`, signals other than
   `os.Interrupt` and `os.Kill`), dials or listens on `"unix"`, reads `runtime.GOOS`, or is a file of

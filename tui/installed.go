@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/client"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 	"github.com/yongjohnlee80/autodoc/rpc"
 )
 
@@ -70,7 +71,7 @@ func (a installedAutodoc) run(ctx context.Context, args ...string) ([]byte, erro
 	if a.config != "" {
 		args = append([]string{"--config", a.config}, args...)
 	}
-	cmd := exec.CommandContext(ctx, a.bin, args...)
+	cmd := proctree.NoWindow(exec.CommandContext(ctx, a.bin, args...))
 	cmd.Env = a.env
 	// a process the binary started may hold its pipes open after it has ended: the run ends all the
 	// same, with what the binary itself printed
@@ -113,10 +114,15 @@ func foundOf(out []byte) (client.Found, error) {
 }
 
 // daemon is --print-daemon --ensure: the daemon to dial, started when none answers, found by that
-// binary's own rules, restart handoffs and the store check included. It is a session's finder
+// binary's own rules, restart handoffs and the store check included. A run that ends in failure with
+// no word is made once more: with --ensure a second finds what the first began. It is a session's finder
 // (client.Session.UseFinder).
 func (a installedAutodoc) daemon(ctx context.Context) (client.Found, error) {
 	out, err := a.run(ctx, "--print-daemon", "--ensure")
+	var ended *runError
+	if errors.As(err, &ended) && ended.text == "" { // it gives its reason when it fails: something else ended it
+		out, err = a.run(ctx, "--print-daemon", "--ensure")
+	}
 	if err != nil {
 		return client.Found{}, err
 	}
