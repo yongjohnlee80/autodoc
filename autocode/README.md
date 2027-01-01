@@ -84,19 +84,22 @@ autocode --tui ~/work/greeter  # the same, in this terminal
 autocode                       # the project you had open last
 ```
 
+The terminal version, which Homebrew installs on Linux, has no window: it needs no `--tui`.
+
 If the command isn't found right after installing, open a new terminal: on some systems `~/.local/bin` is
 only on the `PATH` from then on. AutoCode is in your applications menu as well, on Linux and Windows.
 
 The first start asks whether you use Vim's keys. Either answer is fine, and **Options › Editor mode**
 changes it later.
 
-- **Open a file** in the tree on the left with Enter. **Ctrl+S** saves it.
+- **Open a file:** click it in the tree on the left and press Enter. **Ctrl+S** saves it.
 - **Make a file:** **Ctrl+S** in a new page asks for its name, `hello.go` for example, and puts it in the
   project's folder.
 - **Open a terminal** with **Go › Terminal**. It starts in the project's folder.
 - **Go to another project** with **Project › Open…**: choose one you had open before, or type a folder.
 - **Choose the project's knowledge base** with **Project › KB…**. AutoCode remembers it for the project.
-  **Ctrl+G** searches it, by words and by meaning.
+  If the list is empty, **Manage…** there makes one from a folder of notes; then choose it. **Ctrl+G**
+  searches it by words, and by meaning too once you set up a model for that in the same dialog.
 - **Every key** is under **Help › Keys** (F1). With Vim's keys, Space shows a card of commands.
 
 ## Sessions: your terminals go on without the window
