@@ -42,6 +42,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/fileowner"
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/internal/localfs"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 	"github.com/yongjohnlee80/autodoc/internal/profiling"
 	"github.com/yongjohnlee80/autodoc/rpc"
 )
@@ -497,7 +498,7 @@ const (
 func probeOutput(ctx context.Context, bin string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := proctree.NoWindow(exec.CommandContext(ctx, bin, args...))
 	cmd.WaitDelay = probeWaitDelay
 	return cmd.Output()
 }

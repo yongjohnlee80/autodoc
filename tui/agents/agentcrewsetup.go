@@ -18,6 +18,7 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 	corepaths "github.com/yongjohnlee80/autodoc/core/paths"
+	"github.com/yongjohnlee80/autodoc/internal/proctree"
 )
 
 // crewSetupOf is the setup of a crew agent of kind whose folder is dir, as the agent's own autodoc
@@ -33,7 +34,7 @@ func CrewSetupOf(bin, config, kind, dir string, command, environ []string) (crew
 	if err != nil {
 		return crew.Setup{}, fmt.Errorf("crew setup: %w", err)
 	}
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := proctree.NoWindow(exec.CommandContext(ctx, bin, args...))
 	cmd.Dir = dir
 	cmd.Env = environ
 	out, err := cmd.Output()
