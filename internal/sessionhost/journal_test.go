@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/internal/ipc"
 )
 
 func (d *played) kept() (out []string) { d.set(func() { out = slices.Clone(d.history) }); return }
