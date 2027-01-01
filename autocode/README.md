@@ -67,6 +67,9 @@ AutoDoc isn't changed.
 
 These two update it in their own way: `brew upgrade autocode`, `mise upgrade autocode`.
 
+If mise no longer finds `autodoc` afterwards, AutoCode's options went to AutoDoc's entry instead. This puts it
+back: `mise unuse -g github:yongjohnlee80/autodoc`, then `mise use -g github:yongjohnlee80/autodoc`.
+
 | System | What works |
 |---|---|
 | Linux (x86-64, ARM) | The window and the terminal version |

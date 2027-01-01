@@ -125,6 +125,15 @@ func real(t *testing.T) string {
 	return d
 }
 
+// The menu bar's row of panels shows each by its icon: one without is an empty button.
+func TestThePanelHasAnIcon(t *testing.T) {
+	for _, p := range (&Tree{}).Panels() {
+		if p.Icon == "" {
+			t.Errorf("the panel %q has no icon", p.ID)
+		}
+	}
+}
+
 // TestAFolderIsReadAsItIsOpened: folders first, each by name, case aside; .git is left out, a link to a
 // folder opens as one, and nothing below is read until it is opened. Enter opens a file.
 func TestAFolderIsReadAsItIsOpened(t *testing.T) {
