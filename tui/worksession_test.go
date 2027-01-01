@@ -121,6 +121,7 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 	r.keys(t, decltest.Type("hello again")...)
 	r.waitWithin(t, "what is typed", agentStartWait, func() bool { return strings.Contains(heardRaw(heardDir, "scribe"), "hello again") })
 
+	r.waitWithin(t, "the session's layout", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.layoutKnown }) })
 	// a shell with no tab yet is told of once an attach, though the preferences are read at each change
 	if got, want := onLoop(r, func() [2]int {
 		told := func() (n int) {

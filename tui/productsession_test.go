@@ -274,3 +274,153 @@ func TestAnotherProgramsSessions(t *testing.T) {
 	}
 	r2.h.work.leave()
 }
+
+// TestAWindowComesBackToItsTerminal: the terminal panel was open on a shell of the session's, and the next
+// window opens it again, with the shell in it and the keyboard left to the page; nothing is said of a shell
+// that waits. Closed, it stays closed and the shell is told of. The name is the one the session has, also when
+// the window had the session before it had a daemon to ask.
+func TestAWindowComesBackToItsTerminal(t *testing.T) {
+	useLineShell(t)
+	db, err := openDaemonStoreAt(t, filepath.Join(t.TempDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	d := startDaemonWith(t, "", map[string][]string{}, daemonOpts{prefs: map[string]string{prefMenuHide: "false"}, modules: []module.Module{worksession.New(db, func(string) bool { return false })}})
+	p := (&projectRecord{root: t.TempDir(), chosen: map[string]string{}}).of(t)
+	p.Sessions = true
+	dir, err := os.MkdirTemp("", "ws") // short: a socket's path is
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.MkdirAll(sessionhost.Folder(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	over := make(chan struct{})
+	start := func(_ context.Context, id string) error {
+		ln, err := ipc.Listen(ipc.AddrIn(sessionhost.Folder(dir), id+".sock"), nil)
+		if err != nil {
+			return err
+		}
+		s := client.NewSession(d.sock, nil).As(p.Name + "-session")
+		h := sessionhost.New(sessionhost.Options{Session: id, Product: p.Name, Daemon: s, NoCrew: true})
+		go func() { defer close(over); defer s.Close(); _ = h.Serve(ln) }()
+		return nil
+	}
+	fresh := true
+	window := func() *running {
+		work := &workSession{id: "mine", fresh: fresh, stateDir: dir, product: p.Name, start: start}
+		fresh = false
+		r := runTUI(t, NewSession(d.sock, nil).As(p.Name).NoOlder(), productOptions(Options{work: work, sessionDir: dir, seams: seamsFor(t)}, p))
+		onLoop(r, func() bool { r.h.layoutEvery = 20 * time.Millisecond; return true })
+		r.waitWithin(t, "attached and laid out", daemonWait, func() bool {
+			return onLoop(r, func() bool { w, _ := r.h.work.now(); return w != nil && r.h.layoutKnown })
+		})
+		return r
+	}
+	kept := func(r *running, what string, ok func(store.WorkSession) bool) {
+		t.Helper()
+		r.waitWithin(t, what, daemonWait, func() bool { w, _, _ := db.WorkSession(context.Background(), "mine"); return ok(w) })
+	}
+	leave := func(r *running) { onLoop(r, func() bool { r.h.work.leave(); return true }) }
+	shells := func(r *running) int { return onLoop(r, r.h.terminals.sessionShells) }
+
+	r := window()
+	onLoop(r, func() bool { r.h.terminals.toggleTerminal(); return true })
+	r.waitWithin(t, "the shell in the session", daemonWait, func() bool { // the tab is there while it starts, slowly on Windows
+		return shells(r) == 1 && onLoop(r, func() bool { return len(r.h.terminals.starting) == 0 })
+	})
+	kept(r, "the panel kept", func(w store.WorkSession) bool { return strings.Contains(w.Layout, `"terminal":true`) })
+	if err := db.RenameWorkSession(context.Background(), "mine", "the greeter"); err != nil {
+		t.Fatal(err)
+	}
+	leave(r)
+
+	r = window()
+	r.waitWithin(t, "the panel open, its shell in it", daemonWait, func() bool { return r.termShown() && shells(r) == 1 })
+	if r.focused("terminalView") {
+		t.Error("the terminal has the keyboard, which nobody gave it")
+	}
+	if onLoop(r, func() bool { return r.h.panelCovered("terminal") }) {
+		t.Error("the page lies over the terminal")
+	}
+	if r.noticed("A terminal runs on in this session") {
+		t.Error("the shell that is shown is told of")
+	}
+	r.waitWithin(t, "its name", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.sessionName == "the greeter" }) })
+	onLoop(r, func() bool {
+		r.h.sessionName = "guessed before there was a daemon"
+		r.h.connected = false
+		r.h.start()
+		return true
+	})
+	r.waitWithin(t, "its name, once there is a daemon", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.sessionName == "the greeter" }) })
+	onLoop(r, func() bool { r.h.terminals.toggleTerminal(); return true }) // covered or not, until it is closed
+	if r.termShown() {
+		onLoop(r, func() bool { r.h.terminals.toggleTerminal(); return true })
+	}
+	kept(r, "the panel closed", func(w store.WorkSession) bool { return !strings.Contains(w.Layout, "terminal") })
+	leave(r)
+
+	r = window()
+	r.waitWithin(t, "the shell told of", daemonWait, func() bool { return r.noticed("A terminal runs on in this session") })
+	if r.termShown() {
+		t.Error("the panel is open, and was closed")
+	}
+	leave(r)
+
+	// what has the keyboard as the panel comes keeps it: what is typed there is not for a shell
+	type place struct {
+		what string
+		take func(h *Host)
+		has  func(h *Host) bool
+		late func(h *Host) // in the turn in which the panel comes: toTree
+	}
+	page := func(h *Host) bool { return h.within("editor") }
+	tree := func(h *Host) bool { return h.within("explorerTree") }
+	toTree := func(h *Host) { h.showPanel("explorer"); h.focusWindow("explorer") }
+	for _, c := range []place{
+		{"the page", (*Host).focusEditor, page, nil},
+		{"the tree", toTree, tree, nil},
+		{"the tree, not laid out yet", (*Host).focusEditor, page, toTree},
+		{"a dialog", func(h *Host) { h.sessionList.open() }, func(h *Host) bool { return slices.IndexFunc(h.shownWindows(), h.hasKeyboard) < 0 }, nil},
+		{"the page alone", func(h *Host) { h.toggleMenuBar(); h.focusEditor() }, func(h *Host) bool { return page(h) && h.prefs.menuHidden }, nil},
+	} {
+		r = window()
+		r.waitWithin(t, "the shell waiting", daemonWait, func() bool {
+			return onLoop(r, func() bool { _, n := r.h.work.waitingShells(); return n == 1 })
+		})
+		has := func() bool { return onLoop(r, func() bool { return c.has(r.h) }) }
+		onLoop(r, func() bool { c.take(r.h); return true })
+		r.waitWithin(t, "the keyboard in "+c.what, daemonWait, has)
+		onLoop(r, func() bool {
+			if c.late != nil {
+				c.late(r.h)
+				c.has = tree
+			}
+			r.h.showTerminals()
+			return true
+		})
+		r.waitWithin(t, "the panel, its shell in it", daemonWait, func() bool {
+			return r.termShown() && shells(r) == 1 && onLoop(r, func() bool { return len(r.h.terminals.starting) == 0 })
+		})
+		time.Sleep(50 * time.Millisecond) // for a panel or a tab that takes it once it is laid out
+		if !has() {
+			t.Errorf("%s had the keyboard, and hasn't after the terminal came", c.what)
+		}
+		if onLoop(r, func() bool { return r.h.panelCovered("terminal") }) {
+			t.Errorf("%s had the keyboard, and its window lies over the terminal", c.what)
+		}
+		onLoop(r, func() bool { r.h.closeDrawer("terminal"); return true })
+		time.Sleep(100 * time.Millisecond) // a few of layoutEvery
+		kept(r, "the panel closed again", func(w store.WorkSession) bool { return !strings.Contains(w.Layout, "terminal") })
+		leave(r)
+	}
+	_ = sessionhost.End(context.Background(), dir, "mine")
+	select {
+	case <-over:
+	case <-time.After(10 * time.Second):
+		t.Error("the session's process did not end")
+	}
+}
