@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 
 	"github.com/yongjohnlee80/autodoc/app"
@@ -25,6 +26,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/autocode/start"
 	"github.com/yongjohnlee80/autodoc/autocode/tree"
 	autodocconfig "github.com/yongjohnlee80/autodoc/core/config"
+	"github.com/yongjohnlee80/autodoc/internal/install"
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/internal/userdirs"
 	"github.com/yongjohnlee80/autodoc/tui"
@@ -40,6 +42,10 @@ var (
 
 // name is the program's: its folders', its sessions' and its commands'.
 const name = "autocode"
+
+// needsAutodoc is the first AutoDoc whose daemon speaks the protocol this is built with (rpc.Protocol, held
+// by a test): it is raised with that.
+const needsAutodoc = "v0.3.20"
 
 // EnvAutodoc names the autodoc to run on, in place of the one on PATH.
 const EnvAutodoc = "AUTOCODE_AUTODOC"
@@ -158,7 +164,7 @@ func program() (*tui.Product, error) {
 	}
 	return &tui.Product{
 		Name: name, Title: "AutoCode",
-		Autodoc: bin, AutodocConfig: os.Getenv(app.EnvConfig),
+		Autodoc: bin, AutodocConfig: os.Getenv(app.EnvConfig), Needs: needsAutodoc,
 		ConfigDir: config, StateDir: state,
 		Project:      func() string { return "" },
 		Translations: i18n.Files,
@@ -166,17 +172,42 @@ func program() (*tui.Product, error) {
 	}, nil
 }
 
-// autodocBin is the installed autodoc, by absolute path: $AUTOCODE_AUTODOC's, else PATH's.
+// autodocBin is the installed autodoc, by absolute path: $AUTOCODE_AUTODOC's, else PATH's, else where
+// AutoDoc's installer put it. A program started from the desktop's menu often has a PATH without that place.
 func autodocBin() (string, error) {
-	bin := os.Getenv(EnvAutodoc)
-	if bin == "" {
-		bin = "autodoc"
+	if named := os.Getenv(EnvAutodoc); named != "" {
+		bin, err := exec.LookPath(named)
+		if err != nil {
+			return "", fmt.Errorf("$%s names an AutoDoc that can't be run: %w", EnvAutodoc, err)
+		}
+		return filepath.Abs(bin)
 	}
-	bin, err := exec.LookPath(bin)
-	if err != nil {
-		return "", fmt.Errorf("AutoCode runs on AutoDoc, and none was found (%w).\nInstall it from https://github.com/yongjohnlee80/autodoc/releases, or name it in $%s", err, EnvAutodoc)
+	bin, err := exec.LookPath("autodoc")
+	if err == nil {
+		return filepath.Abs(bin)
 	}
-	return filepath.Abs(bin)
+	for _, at := range installed() {
+		if bin, err := exec.LookPath(at); err == nil {
+			return bin, nil
+		}
+	}
+	return "", fmt.Errorf("AutoCode runs on AutoDoc %s or newer, and none was found (%w).\nInstall it from https://github.com/yongjohnlee80/autodoc/releases, or name it in $%s", needsAutodoc, err, EnvAutodoc)
+}
+
+// installed are the places where AutoDoc's installer puts it, by absolute path: its record's, and the one it
+// takes when none is asked for.
+func installed() (at []string) {
+	if r, ok, err := install.Current(); ok && err == nil && filepath.IsAbs(r.Bin) {
+		at = append(at, r.Bin)
+	}
+	if runtime.GOOS == "windows" {
+		if dir, err := userdirs.State(nil); err == nil { // %LocalAppData%
+			at = append(at, filepath.Join(dir, "Programs", "AutoDoc", "autodoc.exe"))
+		}
+	} else if home, err := userdirs.Home(nil); err == nil {
+		at = append(at, filepath.Join(home, ".local", "bin", "autodoc"))
+	}
+	return at
 }
 
 // folders are AutoCode's own, beside AutoDoc's: what the user writes, and what it keeps.

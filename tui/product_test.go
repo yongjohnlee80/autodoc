@@ -158,11 +158,15 @@ func TestAProductIsOfferedNoRestartThatWouldNotHelp(t *testing.T) {
 		proto          int64
 		script         func(t *testing.T, g *productRig)
 		says           string
+		needs          string
 	}{
-		{"the installed one is as old", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "the installed autodoc v2 does not serve it either"},
-		{"its range cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1") }, "the installed autodoc v2 does not serve it either"},
-		{"the daemon names no run", "", rpc.Protocol - 1, nil, "does not say which run it is"},
-		{"the daemon is newer", "run-new", rpc.Protocol + 1, nil, "Update this program"},
+		{"the installed one is as old", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "the installed autodoc v2 does not serve it either", ""},
+		{"the program says what it needs", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "needs AutoDoc v9 or newer, and v2 is installed here", "v9"},
+		{"and its daemon names no run", "", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.serves(t, rpc.MinProtocol, rpc.Protocol-1) }, "needs AutoDoc v9 or newer, and v2 is installed here", "v9"},
+		{"what is installed cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1"); g.says(t, "exit--version", "1") }, "the one installed here didn't say what it is. If it is older", "v9"},
+		{"its range cannot be read", "run-old", rpc.Protocol - 1, func(t *testing.T, g *productRig) { g.says(t, "exit--contracts", "1") }, "the installed autodoc v2 does not serve it either", ""},
+		{"the daemon names no run", "", rpc.Protocol - 1, nil, "does not say which run it is", ""},
+		{"the daemon is newer", "run-new", rpc.Protocol + 1, nil, "Update this program", "v9"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -173,6 +177,7 @@ func TestAProductIsOfferedNoRestartThatWouldNotHelp(t *testing.T) {
 				c.script(t, g)
 			}
 			g.names(t, printedDaemon{Address: sock, Instance: c.instance})
+			g.p.Needs = c.needs
 			r := g.run(t)
 			said, offered := r.refused(t)
 			if offered || !strings.Contains(said, c.says) {

@@ -15,8 +15,9 @@ AutoCode is AutoDoc's UI over a project folder: a program of its own, in this re
   in one repository.
 - **AutoDoc's latest release stays the repository's latest.** Installers ask GitHub for it, so
   AutoCode's are published without the mark, and the workflow fails if one ever has it.
-- **It serves nothing.** It runs on the daemon of the AutoDoc that is installed, found on the PATH or
-  named in `$AUTOCODE_AUTODOC` ([Another program runs the UI](contract.md#another-program-runs-the-ui)).
+- **It serves nothing.** It runs on the daemon of the AutoDoc that is installed: the one named in
+  `$AUTOCODE_AUTODOC`, else the one on the PATH, else where AutoDoc's installer put it. Who has too old a one is
+  told which release is needed ([Another program runs the UI](contract.md#another-program-runs-the-ui)).
 
 In the code: `autocode/go.mod`, `autocode/cmd/autocode`, `.github/workflows/release-autocode.yml`
 

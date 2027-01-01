@@ -6727,6 +6727,14 @@ En una pestaña nueva del terminal, en %2. Escriba ahí la contraseña: el agent
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>
         <translation>Todos los programas de este backend se desconectan y se vuelven a conectar solos. Una ventana de AutoDoc iniciada desde un binario anterior debe cerrarse e iniciarse de nuevo. Guarda antes tu trabajo.</translation>
     </message>
+    <message id="autodoc.text.product.needs_a_newer_autodoc">
+        <source>%1 needs AutoDoc %2 or newer, and %3 is installed here. Update AutoDoc: in its own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 necesita AutoDoc %2 o posterior, y aquí está instalado %3. Actualiza AutoDoc: en su propia ventana, Ayuda › Acerca de, o ejecutando de nuevo su línea de instalación. Después elige Reintentar.</translation>
+    </message>
+    <message id="autodoc.text.product.needs_an_autodoc">
+        <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
+        <translation>%1 necesita AutoDoc %2 o posterior. El que está en ejecución es %3, y el instalado aquí no dijo cuál es. Si es más antiguo, actualízalo: en la ventana de AutoDoc, Ayuda › Acerca de, o ejecutando de nuevo su línea de instalación. Después elige Reintentar.</translation>
+    </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
         <translation>%1 habla el protocolo %2 de AutoDoc, más antiguo que los que ofrece el backend en ejecución: autodoc %3 (protocolo %4). Actualiza este programa e inténtalo de nuevo.</translation>
