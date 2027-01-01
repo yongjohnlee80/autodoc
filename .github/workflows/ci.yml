@@ -477,7 +477,8 @@ jobs:
   # The installer's scripts (docs/decisions/install.md#scripts-over-the-releases-tarballs):
   # shellcheck, then their cells against a fake release, on Linux and on a Mac (the launcher
   # differs: a desktop entry, an app bundle), and the PowerShell scripts' cells on Windows
-  # (docs/decisions/install.md#windows), in Windows PowerShell 5.1 and in PowerShell 7.
+  # (docs/decisions/install.md#windows), in Windows PowerShell 5.1 and in PowerShell 7. AutoCode's own
+  # installers (docs/decisions/autocode.md#installing-it) go the same way.
   installer:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.head_ref == 'canary' || startsWith(github.head_ref, 'release/'))
     name: installer (${{ matrix.os }})
@@ -491,10 +492,13 @@ jobs:
       - name: shellcheck
         if: runner.os == 'Linux'
         # warnings and errors: the info notes are the scripts' deliberate `a && b || c`
-        run: shellcheck -s sh -S warning scripts/install/install-autodoc.sh scripts/install/update.sh scripts/install/test/run.sh
+        run: shellcheck -s sh -S warning scripts/install/install-autodoc.sh scripts/install/update.sh scripts/install/test/run.sh autocode/install-autocode.sh autocode/install-test/run.sh autocode/notices.sh
       - name: the installer's cells
         if: runner.os != 'Windows'
         run: sh scripts/install/test/run.sh
+      - name: AutoCode's installer's cells
+        if: runner.os != 'Windows'
+        run: sh autocode/install-test/run.sh
       # the fake autodoc.exe is built with Go
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         if: runner.os == 'Windows'
@@ -505,10 +509,18 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install/test/run.ps1
+      - name: AutoCode's PowerShell installer's cells (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File autocode/install-test/run.ps1
       - name: the PowerShell installer's cells (PowerShell 7)
         if: runner.os == 'Windows'
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/install/test/run.ps1
+      - name: AutoCode's PowerShell installer's cells (PowerShell 7)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File autocode/install-test/run.ps1
 
   # macOS watches workspace roots with FSEvents through cgo (golib vfs/local):
   # the follower's native watch, and the whole suite, on a Mac.
@@ -575,6 +587,9 @@ jobs:
           go vet ./...
           go test -count=1 -timeout 20m ./...
           if [ "$RUNNER_OS" != Linux ]; then go build -tags gui -o "$RUNNER_TEMP/" ./cmd/autocode; fi
+      - name: every part's licence is found, for the release's archives
+        working-directory: autocode
+        run: sh notices.sh -tags gui > "$RUNNER_TEMP/notices.txt" && grep -c '^====' "$RUNNER_TEMP/notices.txt"
 
   # The Linux GUI build (make build-gui, the release's -gui artifacts): cgo against the window
   # system's libraries. The static TUI build is the job above's.

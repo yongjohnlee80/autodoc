@@ -1,0 +1,204 @@
+# install-autocode.ps1: installs AutoCode for this user on Windows, with no administrator rights
+# (docs/decisions/autocode.md#installing-it).
+#
+#   irm https://raw.githubusercontent.com/yongjohnlee80/autodoc/main/autocode/install-autocode.ps1 | iex
+#   powershell -ExecutionPolicy Bypass -File install-autocode.ps1 [-Version vX.Y.Z] [-Yes] [-NoLauncher] [-AddToPath] [-Prefix DIR] [-BaseUrl URL]
+#
+# What install-autocode.sh does, on Windows: the newest autocode/v* release (GitHub's "latest" is always
+# AutoDoc's), checked against its sha256, as PREFIX\autocode.exe (PREFIX defaults to
+# %LOCALAPPDATA%\Programs\AutoCode), with a Start menu shortcut. Run again, it updates. It says so when
+# AutoDoc is missing or too old, and changes nothing of it. The build is unsigned: Windows may say the
+# publisher is unknown the first time it runs.
+#
+# Exit codes, as install-autocode.sh's: 0 installed or current; 2 no build for this system; 4 a download, a
+# checksum or the install failed (what was installed before is untouched). Piped into iex it has none, and
+# the terminal stays open. It changes the user's PATH only with -AddToPath; otherwise it prints how.
+
+[CmdletBinding()]
+param(
+	[string]$Version = "",
+	[switch]$Yes,
+	[switch]$NoLauncher,
+	[switch]$AddToPath,
+	[string]$Prefix = "",
+	[string]$BaseUrl = ""
+)
+
+$AutodocLeast = "v0.3.18" # as install-autocode.sh's; install-test/run.sh holds them together
+
+& {
+	$ErrorActionPreference = "Stop"
+	$ProgressPreference = "SilentlyContinue" # Invoke-WebRequest's progress bar slows a download many times over
+	[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+	$repo = "yongjohnlee80/autodoc"
+	$releases = "https://github.com/$repo/releases"
+	$base = $BaseUrl
+	if ($base -eq "") { $base = if ($env:AUTOCODE_RELEASES) { $env:AUTOCODE_RELEASES } else { $releases } }
+	$base = $base.TrimEnd("/")
+	$dir = $Prefix
+	if ($dir -eq "") { $dir = Join-Path $env:LOCALAPPDATA "Programs\AutoCode" }
+	$dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dir) # the shortcut names it from anywhere
+	$bin = Join-Path $dir "autocode.exe"
+	$tmp = Join-Path ([IO.Path]::GetTempPath()) ("autocode-install-" + [Guid]::NewGuid().ToString("N"))
+
+	function Say([string]$m) { Write-Host $m }
+	# Stop-Install ends the install with exit code Code and why.
+	function Stop-Install([int]$Code, [string]$Why) { $script:AutocodeExit = $Code; throw $Why }
+
+	# Fetch downloads Url into File; a file:// URL works too, as the tests use.
+	function Fetch([string]$Url, [string]$File) {
+		if ($Url.StartsWith("file://")) { Copy-Item -LiteralPath ([Uri]$Url).LocalPath -Destination $File -Force; return }
+		Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $File
+	}
+
+	# Newest-Of is the highest vX.Y.Z among the autocode/v* tags of a list of releases, as GitHub's API
+	# gives it. A version with a suffix (v1.0.0-rc.1) is for who names it.
+	function Newest-Of($List) {
+		$found = @($List | ForEach-Object { if ($_.tag_name -match "^autocode/v(\d+\.\d+\.\d+)$") { [Version]$Matches[1] } } | Sort-Object)
+		if ($found.Count -eq 0) { return "" }
+		return "v" + $found[-1]
+	}
+
+	# Newest is AutoCode's newest version: from GitHub's list of releases, page by page, or from the same
+	# list as releases.json at a base URL that isn't GitHub's (a mirror, or the tests' fake release).
+	function Newest {
+		$file = Join-Path $tmp "releases.json"
+		$github = $base.StartsWith("https://github.com/")
+		for ($page = 1; $page -le 10; $page++) {
+			$url = if ($github) { "https://api.github.com/repos/" + $base.Substring("https://github.com/".Length) + "?per_page=100&page=$page" } else { "$base/releases.json" }
+			Fetch $url $file
+			$list = @(Get-Content -Raw -LiteralPath $file -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ })
+			$v = Newest-Of $list
+			if ($v -ne "" -or -not $github -or $list.Count -eq 0) { return $v }
+		}
+		return ""
+	}
+
+	# Version-Of is the vX.Y.Z that the program's --version names, "" when it names none.
+	function Version-Of([string]$Exe) {
+		if ($Exe -eq "" -or -not (Test-Path -LiteralPath $Exe)) { return "" }
+		$ErrorActionPreference = "Continue" # its stderr is no error of this script's (Windows PowerShell 5.1)
+		try { $out = & $Exe --version 2>$null | Out-String } catch { return "" }
+		if ($out -match "v\d+\.\d+\.\d+[^\s]*") { return $Matches[0] }
+		return ""
+	}
+	function Numbers([string]$V) { return [Version](($V -replace "^v", "") -replace "-.*$", "") }
+
+	# Shortcut adds a Start menu shortcut. One that runs this program is kept as it is; one that runs
+	# another is replaced only when the user says so (-Yes asks nothing, and keeps it).
+	function Shortcut {
+		$menu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
+		$lnk = Join-Path $menu "AutoCode.lnk"
+		$shell = New-Object -ComObject WScript.Shell
+		if (Test-Path -LiteralPath $lnk) {
+			$old = $shell.CreateShortcut($lnk).TargetPath
+			if ($old -eq $bin) { return }
+			$answer = if ($Yes -or -not [Environment]::UserInteractive) { "" } else { Read-Host "The Start menu shortcut runs $old. Point it at $bin? [y/N]" }
+			if ($answer -notmatch "^(y|yes)$") { Say "Kept the Start menu shortcut, which runs $old."; return }
+		}
+		New-Item -ItemType Directory -Force -Path $menu | Out-Null
+		$s = $shell.CreateShortcut($lnk)
+		$s.TargetPath = $bin
+		$s.WindowStyle = 7 # minimized: AutoCode gives up the console this opens, and nothing flashes
+		$s.WorkingDirectory = $env:USERPROFILE
+		$s.Description = "AutoCode"
+		$s.Save()
+		Say "Added the Start menu shortcut AutoCode."
+	}
+
+	# Check-Autodoc says what to do when the AutoDoc that AutoCode would run on is missing or too old. It
+	# changes nothing: AutoDoc is the user's, and has its own installer.
+	function Check-Autodoc {
+		$get = "  irm $releases/latest/download/install-autodoc.ps1 | iex"
+		$name = if ($env:AUTOCODE_AUTODOC) { $env:AUTOCODE_AUTODOC } else { "autodoc" }
+		$found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+		$autodoc = if ($found) { $found.Source } else { Join-Path $env:LOCALAPPDATA "Programs\AutoDoc\autodoc.exe" }
+		if (-not (Test-Path -LiteralPath $autodoc)) {
+			Say ""
+			Say "AutoCode runs on AutoDoc, and AutoDoc isn't installed. Install it ($AutodocLeast or newer) with:"
+			Say $get
+			return
+		}
+		$has = Version-Of $autodoc
+		if ($has -ne "" -and (Numbers $has) -lt (Numbers $AutodocLeast)) {
+			Say ""
+			Say "AutoCode needs AutoDoc $AutodocLeast or newer, and $autodoc is $has. Update it as you installed it; with its installer:"
+			Say $get
+		}
+	}
+
+	$script:AutocodeExit = 0
+	try {
+		$arch = $env:PROCESSOR_ARCHITECTURE
+		if ($arch -ne "AMD64") { Stop-Install 2 "AutoCode has no Windows build for $arch yet: amd64 is the first." }
+		New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+		$want = $Version -replace "^autocode/", ""
+		if ($want -eq "") {
+			try { $want = Newest } catch { Stop-Install 4 "couldn't read the list of releases at ${base}: try again later, or name one with -Version" }
+			if ($want -eq "") { Stop-Install 4 "there is no AutoCode release at $base yet" }
+		}
+		if (-not $want.StartsWith("v")) { $want = "v$want" }
+
+		$installed = Version-Of $bin
+		if ($installed -eq $want) {
+			Say "AutoCode $want is installed already ($bin)."
+		} else {
+			$name = "autocode-$want-windows-amd64"
+			$zip = Join-Path $tmp "$name.zip"
+			try {
+				Fetch "$base/download/autocode/$want/$name.zip" $zip
+				Fetch "$base/download/autocode/$want/$name.zip.sha256" "$zip.sha256"
+			} catch { Stop-Install 4 "$name.zip didn't download: nothing was installed" }
+			$sum = (([string](Get-Content -Raw -LiteralPath "$zip.sha256")) -split "\s+")[0]
+			if ($sum -eq "" -or $sum -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash) { Stop-Install 4 "$name.zip doesn't match its checksum: nothing was installed" }
+			try { Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $tmp "unpack") -Force } catch { Stop-Install 4 "couldn't unpack $name.zip: nothing was installed" }
+			$new = Join-Path $tmp "unpack\$name.exe"
+			if (-not (Test-Path -LiteralPath $new)) { Stop-Install 4 "$name.zip holds no $name.exe: nothing was installed" }
+			$got = Version-Of $new
+			if ($got -ne $want) { Stop-Install 4 "the downloaded AutoCode says `"$got`", not ${want}: nothing was installed" }
+
+			# A program that runs can't be replaced, but it can be renamed: the old one moves aside, and the
+			# new one takes its name. When that fails, the old one gets its name back.
+			$staged = Join-Path $dir ".autocode.new.$PID.exe"
+			$aside = Join-Path $dir ".autocode.old.$PID.exe"
+			try {
+				New-Item -ItemType Directory -Force -Path $dir | Out-Null
+				Copy-Item -LiteralPath $new -Destination $staged -Force
+				if (Test-Path -LiteralPath $bin) { Move-Item -LiteralPath $bin -Destination $aside -Force }
+				Move-Item -LiteralPath $staged -Destination $bin -Force
+			} catch {
+				$why = "$_"
+				if (-not (Test-Path -LiteralPath $bin) -and (Test-Path -LiteralPath $aside)) { Move-Item -LiteralPath $aside -Destination $bin -Force }
+				Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+				Stop-Install 4 "couldn't install ${bin}: $why"
+			}
+			# one that still runs can't be deleted: the next install does it
+			Get-ChildItem -LiteralPath $dir -Filter ".autocode.old.*.exe" -Force | Remove-Item -Force -ErrorAction SilentlyContinue
+			Say "Installed AutoCode $want as $bin."
+			if ($installed -ne "") { Say "An AutoCode that runs is still ${installed}: start it again to use $want." }
+		}
+
+		if (-not $NoLauncher) { Shortcut }
+		$userPath = [string][Environment]::GetEnvironmentVariable("Path", "User")
+		if (-not (($userPath -split ";") -contains $dir)) {
+			if ($AddToPath) {
+				[Environment]::SetEnvironmentVariable("Path", (($userPath.TrimEnd(";"), $dir) -join ";").TrimStart(";"), "User")
+				Say "Added $dir to your PATH: a new terminal finds autocode."
+			} else {
+				Say ""
+				Say "$dir isn't on your PATH. To run autocode from a terminal, run this once (or install again with -AddToPath):"
+				Say "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$dir', 'User')"
+			}
+		}
+		Check-Autodoc
+		Say ""
+		Say "Done. To update AutoCode, run this installer again."
+	} catch {
+		if ($script:AutocodeExit -eq 0) { $script:AutocodeExit = 4 }
+		[Console]::Error.WriteLine("install-autocode: $_")
+	} finally {
+		Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+	}
+}
+if ($PSCommandPath) { exit $script:AutocodeExit } # not in iex, where it would close the user's terminal

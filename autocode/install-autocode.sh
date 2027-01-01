@@ -1,0 +1,285 @@
+#!/bin/sh
+# install-autocode.sh: installs AutoCode for this user, with no sudo (docs/decisions/autocode.md#installing-it).
+#
+#   curl -fsSL https://raw.githubusercontent.com/yongjohnlee80/autodoc/main/autocode/install-autocode.sh | sh
+#   sh install-autocode.sh [--version vX.Y.Z] [--yes] [--no-launcher] [--prefix DIR] [--base-url URL]
+#
+# It finds AutoCode's newest release (or the one --version names), downloads the build for this system,
+# checks it against the release's sha256, and installs it as PREFIX/bin/autocode (PREFIX defaults to
+# ~/.local), with a desktop entry on Linux. Run again, it updates. AutoCode runs on AutoDoc, which has an
+# installer of its own: this one says so when AutoDoc is missing or too old, and changes nothing of it.
+#
+# AutoCode's releases are in AutoDoc's repository, under autocode/v* tags. GitHub's "latest" release there
+# is always AutoDoc's, so the newest AutoCode is looked up in the list of releases.
+#
+# Exit codes: 0 installed or current; 1 usage; 2 no build for this system; 4 a download, a checksum or the
+# install failed (what was installed before is untouched).
+set -eu
+
+AUTODOC_LEAST=v0.3.18 # the AutoDoc that autocode/go.mod requires; install-test/run.sh holds the two together
+REPO=yongjohnlee80/autodoc
+RELEASES=https://github.com/$REPO/releases
+base=${AUTOCODE_RELEASES:-$RELEASES}
+version=""
+assume_yes=0
+launcher=1
+prefix="$HOME/.local"
+
+say() { printf '%s\n' "$*"; }
+warn() { printf 'install-autocode: %s\n' "$*" >&2; }
+die() {
+	code=$1
+	shift
+	warn "$*"
+	exit "$code"
+}
+
+usage() {
+	cat <<'EOF'
+install-autocode.sh: install or update AutoCode for this user (no sudo)
+
+  --version vX.Y.Z   install that release (default: the newest)
+  --yes              ask nothing: a launcher that runs another autocode is kept
+  --no-launcher      don't add a desktop entry
+  --prefix DIR       install under DIR (default ~/.local): DIR/bin/autocode
+  --base-url URL     where the releases are (default the GitHub releases)
+EOF
+}
+
+# ask prints a question and answers yes only for y or yes; with --yes, or no terminal, the answer is no.
+ask() {
+	[ "$assume_yes" -eq 0 ] || return 1
+	{ : </dev/tty; } 2>/dev/null || return 1
+	printf '%s [y/N] ' "$1" >/dev/tty
+	read -r answer </dev/tty || return 1
+	case $answer in y | Y | yes | YES | Yes) return 0 ;; esac
+	return 1
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# fetch URL FILE downloads URL into FILE (a file:// URL works too, as the tests use).
+fetch() { curl -fsSL --retry 2 -o "$2" "$1"; }
+
+# newest_of FILE prints the highest vX.Y.Z among the autocode/v* tags in FILE, a list of releases as
+# GitHub's API gives it. A version with a suffix (v1.0.0-rc.1) is for who names it.
+newest_of() {
+	tr ',{}' '\n\n\n' <"$1" |
+		sed -n 's/^[[:space:]]*"tag_name"[[:space:]]*:[[:space:]]*"autocode\/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"[[:space:]]*$/\1/p' |
+		sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1 | sed 's/^/v/'
+}
+
+# newest prints AutoCode's newest version: from GitHub's list of releases, page by page, or from the same
+# list as releases.json at a base URL that isn't GitHub's (a mirror, or the tests' fake release).
+newest() {
+	case $base in
+	https://github.com/*)
+		page=1
+		while [ "$page" -le 10 ]; do
+			fetch "https://api.github.com/repos/${base#https://github.com/}?per_page=100&page=$page" "$tmp/releases" || return 1
+			found=$(newest_of "$tmp/releases")
+			[ -z "$found" ] || break
+			grep -q '"tag_name"' "$tmp/releases" || break
+			page=$((page + 1))
+		done
+		;;
+	*)
+		fetch "$base/releases.json" "$tmp/releases" || return 1
+		found=$(newest_of "$tmp/releases")
+		;;
+	esac
+	printf '%s\n' "$found"
+}
+
+# verified ASSET downloads the release's ASSET and ASSET.sha256 into $tmp and checks one against the
+# other: 1 when a download fails, 2 when they don't match. Nothing outside $tmp is touched either way.
+verified() {
+	fetch "$base/download/autocode/$version/$1" "$tmp/$1" 2>/dev/null || return 1
+	fetch "$base/download/autocode/$version/$1.sha256" "$tmp/$1.sha256" 2>/dev/null || return 1
+	want=$(cut -d' ' -f1 <"$tmp/$1.sha256")
+	got=$(sha256 "$tmp/$1")
+	if [ -z "$want" ] || [ "$want" != "$got" ]; then
+		warn "$1: its checksum doesn't match the release's ($got, want ${want:-none})"
+		return 2
+	fi
+}
+
+# version_of BIN prints the vX.Y.Z that BIN's --version names, "" when it names none.
+version_of() {
+	"$1" --version 2>/dev/null | sed -n 's/.*\(v[0-9][0-9]*\.[0-9][0-9.]*[^[:space:]]*\).*/\1/p' | head -n 1 || true
+}
+
+# older A B reports whether version A is before B, by their three numbers.
+older() {
+	[ "${1%%-*}" != "${2%%-*}" ] && [ "$(printf '%s\n%s\n' "${1%%-*}" "${2%%-*}" | sed 's/^v//' | sort -t . -k 1,1n -k 2,2n -k 3,3n | head -n 1)" = "$(printf '%s' "${1%%-*}" | sed 's/^v//')" ]
+}
+
+# desktop_entry adds ~/.local/share/applications/autocode.desktop. One that runs this binary is kept as it
+# is; one that runs another is replaced only when the user says so.
+desktop_entry() {
+	apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+	entry="$apps/autocode.desktop"
+	if [ -f "$entry" ]; then
+		exec_line=$(sed -n 's/^Exec=//p' "$entry" | head -n 1)
+		[ "$exec_line" != "\"$bin\"" ] || return 0
+		say "A launcher exists already, $entry, running: $exec_line"
+		ask "Replace it with one that runs $bin?" || {
+			say "Kept it as it is."
+			return 0
+		}
+	fi
+	mkdir -p "$apps"
+	cat >"$apps/.autocode.desktop.new.$$" <<EOF
+[Desktop Entry]
+Type=Application
+Name=AutoCode
+GenericName=Code editor
+Comment=Work on a project with its notes and agents
+Exec="$bin"
+Icon=applications-development
+Terminal=false
+Categories=Development;TextEditor;
+Keywords=code;project;agents;editor;
+EOF
+	mv -f "$apps/.autocode.desktop.new.$$" "$entry"
+	if have update-desktop-database; then update-desktop-database "$apps" >/dev/null 2>&1 || true; fi
+	say "Added the launcher $entry."
+}
+
+# check_autodoc says what to do when the AutoDoc that AutoCode would run on is missing or too old. It
+# changes nothing: AutoDoc is the user's, and has its own installer.
+check_autodoc() {
+	get="curl -fsSL $RELEASES/latest/download/install-autodoc.sh | sh"
+	autodoc=$(command -v "${AUTOCODE_AUTODOC:-autodoc}" 2>/dev/null || true)
+	if [ -z "$autodoc" ] && [ -x "$HOME/.local/bin/autodoc" ]; then autodoc="$HOME/.local/bin/autodoc"; fi
+	if [ -z "$autodoc" ]; then
+		say ""
+		say "AutoCode runs on AutoDoc, and AutoDoc isn't installed. Install it ($AUTODOC_LEAST or newer) with:"
+		say "  $get"
+		return 0
+	fi
+	has=$(version_of "$autodoc")
+	if [ -n "$has" ] && older "$has" "$AUTODOC_LEAST"; then
+		say ""
+		say "AutoCode needs AutoDoc $AUTODOC_LEAST or newer, and $autodoc is $has. Update it as you installed it; with its installer:"
+		say "  $get"
+	fi
+}
+
+while [ $# -gt 0 ]; do
+	case $1 in
+	--version | --prefix | --base-url)
+		[ $# -ge 2 ] || die 1 "$1 needs a value"
+		option=$1
+		value=$2
+		shift 2
+		;;
+	--version=* | --prefix=* | --base-url=*)
+		option=${1%%=*}
+		value=${1#*=}
+		shift
+		;;
+	--yes | -y)
+		assume_yes=1
+		shift
+		continue
+		;;
+	--no-launcher)
+		launcher=0
+		shift
+		continue
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		die 1 "unknown option: $1"
+		;;
+	esac
+	case $option in
+	--version) version=$value ;;
+	--prefix) prefix=$value ;;
+	--base-url) base=$value ;;
+	esac
+done
+base=${base%/}
+case $prefix in /*) ;; *) prefix="$PWD/$prefix" ;; esac # the launcher names it from anywhere
+bindir="$prefix/bin"
+bin="$bindir/autocode"
+
+case $(uname -s) in
+Linux) os=linux ;;
+Darwin) os=darwin ;;
+MINGW* | MSYS* | CYGWIN* | Windows_NT)
+	die 2 "On Windows, install AutoCode with install-autocode.ps1 instead, in PowerShell: irm https://raw.githubusercontent.com/$REPO/main/autocode/install-autocode.ps1 | iex (under WSL, this script works as on Linux)."
+	;;
+*) die 2 "AutoCode has no build for $(uname -s)." ;;
+esac
+case $(uname -m) in
+x86_64 | amd64) arch=amd64 ;;
+aarch64 | arm64) arch=arm64 ;;
+*) die 2 "AutoCode has no build for $os/$(uname -m)." ;;
+esac
+
+have curl || die 4 "curl is needed to download AutoCode"
+have tar || die 4 "tar is needed to unpack AutoCode"
+if have sha256sum; then
+	sha256() { sha256sum "$1" | cut -d' ' -f1; }
+elif have shasum; then
+	sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
+else
+	die 4 "sha256sum or shasum is needed to check the download"
+fi
+
+tmp=$(mktemp -d 2>/dev/null || mktemp -d -t autocode-install)
+trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"; exit 4' HUP INT TERM
+
+if [ -z "$version" ]; then
+	version=$(newest) || die 4 "couldn't read the list of releases at $base: try again later, or name one with --version"
+	[ -n "$version" ] || die 4 "there is no AutoCode release at $base yet"
+fi
+version=${version#autocode/}
+case $version in v*) ;; *) version="v$version" ;; esac
+
+installed=""
+[ ! -x "$bin" ] || installed=$(version_of "$bin")
+
+if [ "$installed" = "$version" ]; then
+	say "AutoCode $version is installed already ($bin)."
+else
+	name="autocode-$version-$os-$arch"
+	verified "$name.tar.gz" || die 4 "$name.tar.gz didn't download, or didn't match its checksum: nothing was installed"
+	mkdir -p "$tmp/unpack"
+	tar -xzf "$tmp/$name.tar.gz" -C "$tmp/unpack" || die 4 "couldn't unpack $name.tar.gz: nothing was installed"
+	new="$tmp/unpack/$name"
+	[ -f "$new" ] || die 4 "$name.tar.gz holds no $name: nothing was installed"
+	chmod 0755 "$new"
+	got=$(version_of "$new")
+	[ "$got" = "$version" ] || die 4 "the downloaded AutoCode says \"${got:-no version}\", not $version: nothing was installed"
+	# One rename swaps the binary: an AutoCode that runs keeps the file it started from, and an
+	# interrupted install leaves the old one whole.
+	staged="$bindir/.autocode.new.$$"
+	if ! { mkdir -p "$bindir" && cp "$new" "$staged" && chmod 0755 "$staged" && mv -f "$staged" "$bin"; }; then
+		rm -f "$staged"
+		die 4 "couldn't install $bin"
+	fi
+	say "Installed AutoCode $version as $bin."
+	[ -z "$installed" ] || say "An AutoCode that runs is still $installed: start it again to use $version."
+fi
+
+if [ "$launcher" -eq 1 ] && [ "$os" = linux ]; then desktop_entry; fi
+
+case ":$PATH:" in
+*":$bindir:"*) ;;
+*)
+	say ""
+	say "$bindir isn't on your PATH. To run autocode from a terminal, add this line to your shell's rc file:"
+	say "  export PATH=\"$bindir:\$PATH\""
+	;;
+esac
+check_autodoc
+say ""
+say "Done. To update AutoCode, run this installer again."
