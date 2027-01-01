@@ -193,6 +193,7 @@ func TestTwoWindowsChangeOneRecord(t *testing.T) {
 type window struct {
 	leaves   bool     // its session has a project
 	left     []string // the folders it went to in another session
+	lookup   func()   // ends the lookup of the session to leave for
 	c        *Current
 	ready    map[string]bool
 	inUse    string
@@ -224,7 +225,7 @@ func (w *window) to(dir string) (err error) {
 
 func (w *window) ProjectSession(folder string, still func() bool, here func()) {
 	if w.leaves {
-		w.leaving = func() {
+		w.lookup = func() {
 			if still() {
 				w.left = append(w.left, folder)
 			}
@@ -307,7 +308,7 @@ func TestSwitch(t *testing.T) {
 	before, _ = rs.Recent()
 	w.told = nil
 	w.c.Switch(b, func(err error) { t.Errorf("the window that leaves hears of it: %v", err) })
-	w.leaving()
+	w.lookup()
 	if after, _ := rs.Recent(); !slices.Equal(w.left, []string{b}) || w.c.Root() != a || len(w.told) != 0 || !slices.Equal(roots(after), roots(before)) {
 		t.Errorf("it left for %q, is in %s, told %q", w.left, w.c.Root(), w.told)
 	}
@@ -315,7 +316,7 @@ func TestSwitch(t *testing.T) {
 	w.c.Switch(b, func(err error) { t.Errorf("the one that was chosen before hears of it: %v", err) })
 	stays := 0
 	w.c.Switch(a, func(error) { stays++ }) // the one it is in, chosen while b's session is looked up
-	if w.leaving(); stays != 1 || len(w.left) != 1 {
+	if w.lookup(); stays != 1 || len(w.left) != 1 {
 		t.Errorf("it left for %q though the user chose to stay (told %d times)", w.left, stays)
 	}
 
