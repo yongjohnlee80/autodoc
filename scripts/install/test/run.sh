@@ -20,7 +20,7 @@ trap 'rm -rf "$work"' EXIT
 # Nothing of the tester's own is reached, whatever a cell forgets: this script's home and its XDG folders are
 # a folder that no cell may write into, and the last cell looks there.
 watched="$work/watched"
-mkdir -p "$watched"
+mkdir -p "$watched" "$work/scratch"
 HOME=$watched XDG_DATA_HOME=$watched/data XDG_STATE_HOME=$watched/state XDG_CONFIG_HOME=$watched/config XDG_CACHE_HOME=$watched/cache
 export HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
 pass=0
@@ -85,7 +85,7 @@ fresh() {
 }
 # in_cell [NAME=VALUE]... COMMAND runs it with the cell's home and the system's tools, and nothing else of the
 # environment.
-in_cell() { env -i HOME="$H" PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$@"; }
+in_cell() { env -i HOME="$H" TMPDIR="$work/scratch" PATH="/usr/bin:/bin:/usr/sbin:/sbin" "$@"; }
 inst() { in_cell sh "$scripts/install-autodoc.sh" --base-url "file://$R" "$@"; }
 upd() { in_cell sh "$STATE/update.sh" --base-url "file://$R" "$@"; }
 rec() { sed -n "s/^$1[[:space:]]*=[[:space:]]*\"\(.*\)\"/\1/p" "$STATE/install.toml" 2>/dev/null; }
@@ -236,9 +236,9 @@ out=$(in_cell PATH="$work/fakeuname:/usr/bin:/bin" sh "$scripts/install-autodoc.
 case $out in *"install-autodoc.ps1"*) said=1 ;; *) said=0 ;; esac
 [ $st -eq 2 ] && [ $said -eq 1 ] && [ ! -e "$BIN" ] && ok "Windows: points at install-autodoc.ps1, installs nothing" || bad "Windows: points at install-autodoc.ps1, installs nothing" "status $st; $out"
 
-# The last cell: see watched.
-left=$(find "$watched" -mindepth 1)
-[ -z "$left" ] && ok "nothing is written outside a cell's own home" || bad "nothing is written outside a cell's own home" "$left"
+# The last cell: see watched. The installers' temporary folders are to be gone too.
+left=$(find "$watched" "$work/scratch" -mindepth 1)
+[ -z "$left" ] && ok "nothing is left in the tester's home and XDG folders, nor in the temporary one" || bad "nothing is left in the tester's home and XDG folders, nor in the temporary one" "$left"
 
 echo "installer cells: PASS=$pass FAIL=$fail"
 exit "$fail"

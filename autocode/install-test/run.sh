@@ -17,7 +17,7 @@ trap 'rm -rf "$work"' EXIT
 # Nothing of the tester's own is reached, whatever a cell forgets: this script's home and its XDG folders are
 # a folder that no cell may write into, and the last cell looks there.
 watched="$work/watched"
-mkdir -p "$watched"
+mkdir -p "$watched" "$work/scratch"
 HOME=$watched XDG_DATA_HOME=$watched/data XDG_STATE_HOME=$watched/state XDG_CONFIG_HOME=$watched/config XDG_CACHE_HOME=$watched/cache
 export HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CONFIG_HOME XDG_CACHE_HOME
 pass=0
@@ -93,7 +93,7 @@ fresh() {
 	fake "$AD" autodoc v9.0.0
 }
 # in_cell [NAME=VALUE]... COMMAND runs it with the cell's home and tools, and nothing else of the environment.
-in_cell() { env -i HOME="$H" PATH="$work/tools" "$@"; }
+in_cell() { env -i HOME="$H" TMPDIR="$work/scratch" PATH="$work/tools" "$@"; }
 inst() { in_cell sh "$script" --yes --base-url "file://$R" "$@" 2>&1; }
 says() { "$BIN" --version 2>/dev/null; }
 
@@ -244,15 +244,34 @@ if [ "$os" = linux ]; then
 	b=$(cksum "$ENTRY")
 	out=$(inst); st=$?
 	[ $st -eq 0 ] && [ "$(cksum "$ENTRY")" = "$b" ] && ok "a launcher that runs another autocode is kept" || bad "a launcher that runs another autocode is kept" "status $st; $out"
-	# that one goes; the version is there already, so nothing but the launcher's icon is downloaded
-	rm -r "$H/other one"
+	printf '[Desktop Entry]\nExec=gone --tui\n' >"$ENTRY" # a command on the user's PATH, by that name
+	inst >/dev/null
+	a=$(cat "$ENTRY")
+	printf '[Desktop Entry]\nExec="/media/away/autocode"\n' >"$ENTRY" # on a disk that isn't there just now
+	inst >/dev/null
+	case "$a $(cat "$ENTRY")" in *"Exec=gone --tui"*'Exec="/media/away/autocode"'*) ok "a launcher of the user's own is kept, whatever it names" ;; *) bad "a launcher of the user's own is kept, whatever it names" "$a; $(cat "$ENTRY")" ;; esac
+
+	# one that this installer made, whose program is gone; the version is there already, so nothing but the
+	# launcher's icon is downloaded
 	ICON="$H/.local/share/icons/hicolor/512x512/apps/autocode.png"
+	rm "$ENTRY"
+	inst --prefix "$H/first" >/dev/null
+	b=$(cksum "$ENTRY")
+	inst >/dev/null
+	[ "$(cksum "$ENTRY")" = "$b" ] && kept=1 || kept=0
+	rm -r "$H/first" "$ICON"
 	out=$(inst); st=$?
-	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && grep -qx "Icon=autocode" "$ENTRY" && [ -f "$ICON" ] && ok "a launcher whose program is gone is replaced, with its icon" || bad "a launcher whose program is gone is replaced, with its icon" "status $st; $out; $(cat "$ENTRY")"
+	whole() { grep -qxF "Exec=\"$BIN\"" "$ENTRY" && grep -qx "Icon=autocode" "$ENTRY" && [ -f "$ICON" ]; }
+	[ $st -eq 0 ] && [ $kept -eq 1 ] && whole && ok "the installer's own launcher is replaced once its program is gone, with its icon" || bad "the installer's own launcher is replaced once its program is gone, with its icon" "status $st; kept $kept; $out; $(cat "$ENTRY")"
+
+	# the icon out of reach, and there again later; the rest of the launcher is as the user has it
 	rm "$ENTRY" "$ICON" && mv "$R/download" "$R/away"
 	out=$(inst --version "$(says | cut -d' ' -f2)"); st=$?
+	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ! grep -qx "Icon=autocode" "$ENTRY" && ok "an icon out of reach: a launcher without it" || bad "an icon out of reach: a launcher without it" "status $st; $out"
 	mv "$R/away" "$R/download"
-	[ $st -eq 0 ] && grep -qxF "Exec=\"$BIN\"" "$ENTRY" && ok "an icon out of reach: a launcher without it" || bad "an icon out of reach: a launcher without it" "status $st; $out"
+	sed 's/^Name=.*/Name=My editor/' "$ENTRY" >"$work/mine" && cp "$work/mine" "$ENTRY"
+	out=$(inst); st=$?
+	[ $st -eq 0 ] && whole && grep -qx "Name=My editor" "$ENTRY" && ok "a rerun gives a launcher the icon it lacks, and changes nothing else" || bad "a rerun gives a launcher the icon it lacks, and changes nothing else" "status $st; $out; $(cat "$ENTRY")"
 fi
 fresh no-launcher
 if [ "$os" = linux ]; then # a menu takes a space in TryExec for the program's end, so a path like this home's has none
@@ -427,9 +446,9 @@ for c in "v0.3.0 dist" "autocode/main dist" 'autocode/v0.3.0" dist' "autocode/v0
 done
 [ $n -eq 5 ] && [ ! -e "$STORE/log" ] && ok "another tag, no files, or one without a checksum: nothing is begun" || bad "another tag, no files, or one without a checksum: nothing is begun" "$n of 5 refused; $(cat "$STORE/log" 2>/dev/null)"
 
-# The last cell: see watched.
-left=$(find "$watched" -mindepth 1)
-[ -z "$left" ] && ok "nothing is written outside a cell's own home" || bad "nothing is written outside a cell's own home" "$left"
+# The last cell: see watched. The installers' temporary folders are to be gone too.
+left=$(find "$watched" "$work/scratch" -mindepth 1)
+[ -z "$left" ] && ok "nothing is left in the tester's home and XDG folders, nor in the temporary one" || bad "nothing is left in the tester's home and XDG folders, nor in the temporary one" "$left"
 
 echo "AutoCode installer cells: PASS=$pass FAIL=$fail"
 exit "$fail"

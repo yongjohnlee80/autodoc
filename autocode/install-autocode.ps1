@@ -84,8 +84,7 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 	function Numbers([string]$V) { return [Version](($V -replace "^v", "") -replace "-.*$", "") }
 
 	# Shortcut adds a Start menu shortcut. One that runs this program is kept as it is; one that runs
-	# another is replaced only when the user says so (-Yes asks nothing, and keeps it), or when that program
-	# is gone.
+	# another is replaced only when the user says so (-Yes asks nothing, and keeps it).
 	function Shortcut {
 		$menu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 		$lnk = Join-Path $menu "AutoCode.lnk"
@@ -93,7 +92,7 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 		if (Test-Path -LiteralPath $lnk) {
 			$old = $shell.CreateShortcut($lnk).TargetPath
 			if ($old -eq $bin) { return }
-			$answer = if ($old -and -not (Test-Path -LiteralPath $old)) { "y" } elseif ($Yes -or -not [Environment]::UserInteractive) { "" } else { Read-Host "The Start menu shortcut runs $old. Point it at $bin? [y/N]" }
+			$answer = if ($Yes -or -not [Environment]::UserInteractive) { "" } else { Read-Host "The Start menu shortcut runs $old. Point it at $bin? [y/N]" }
 			if ($answer -notmatch "^(y|yes)$") { Say "Kept the Start menu shortcut, which runs $old."; return }
 		}
 		New-Item -ItemType Directory -Force -Path $menu | Out-Null
