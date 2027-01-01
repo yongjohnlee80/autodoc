@@ -66,8 +66,8 @@ type Product struct {
 
 	// env is what the installed autodoc runs in, for the cells; nil is this process's
 	env []string
-	// cutOffs are the runs of it that were made once more (installedAutodoc.daemon)
-	cutOffs cutOffs
+	// cutOffs are its session's runs of it that were made once more (productSession)
+	cutOffs *cutOffs
 }
 
 // cutOffs counts the runs of the installed autodoc that ended without a word and were made once more: each
@@ -84,7 +84,11 @@ func (c *cutOffs) add() {
 	c.n, c.last = c.n+1, time.Now()
 }
 
+// so is how many there were and when the last was; none for the nil cutOffs, of a program with no session.
 func (c *cutOffs) so() (n int, last time.Time) {
+	if c == nil {
+		return 0, time.Time{}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.n, c.last
@@ -256,7 +260,7 @@ func seldom(find func(context.Context) (client.Found, error), now func() time.Ti
 
 // installed is the autodoc p runs on.
 func (p *Product) installed() installedAutodoc {
-	return installedAutodoc{bin: p.Autodoc, config: p.AutodocConfig, env: p.env, cutOff: p.cutOffs.add}
+	return installedAutodoc{bin: p.Autodoc, config: p.AutodocConfig, env: p.env}
 }
 
 // ProductClient is a connection to the daemon p runs on, for a command of p's that opens no window.
@@ -265,7 +269,12 @@ func ProductClient(p *Product) *client.Session { return productSession(p) }
 // productSession is p's session: its own name, held to this build's protocol, its daemon named by
 // the installed autodoc.
 func productSession(p *Product) *Session {
-	return NewSession("", nil).As(p.Name).NoOlder().UseFinder(p.installed().daemon)
+	if p.cutOffs == nil {
+		p.cutOffs = new(cutOffs)
+	}
+	installed := p.installed()
+	installed.cutOff = p.cutOffs.add
+	return NewSession("", nil).As(p.Name).NoOlder().UseFinder(installed.daemon)
 }
 
 // title is the program's title: p's, or AutoDoc's for the nil Product.
