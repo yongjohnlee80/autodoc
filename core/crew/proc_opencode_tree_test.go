@@ -1,31 +1,33 @@
+//go:build linux || darwin
+
 package crew_test
 
 import (
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
 )
 
-func init() { helperMains = append(helperMains, openCodeTreeStep) }
-
 // openCodeTree names, in a process of TestUnderSharedOpenCodeAsksTheNearestOne's tree, the commands
 // still to start, each the next one's parent: "|" between them, a space between their words.
 const openCodeTree = "CREW_OPENCODE_TREE"
 
-// openCodeTreeStep is one process of that tree, when this is one: it starts the next and waits for
-// it, or, the last, answers what it runs under.
-func openCodeTreeStep() bool {
-	rest, ok := os.LookupEnv(openCodeTree)
-	if !ok {
-		return false
+// before TestMain, whose stand-in for the OpenCode CLI answers under that name
+func init() {
+	if rest, ok := os.LookupEnv(openCodeTree); ok {
+		openCodeTreeStep(rest)
+		os.Exit(0)
 	}
-	if rest == "." {
+}
+
+// openCodeTreeStep is one process of that tree: it starts the next and waits for it, or, the last,
+// answers what it runs under.
+func openCodeTreeStep(rest string) {
+	if rest == "" {
 		shared, err := crew.UnderSharedOpenCode()
 		switch {
 		case err != nil:
@@ -35,36 +37,37 @@ func openCodeTreeStep() bool {
 		default:
 			_, _ = os.Stdout.WriteString("answer: not shared\n")
 		}
-		return true
+		return
 	}
-	next, after, more := strings.Cut(rest, "|")
-	if !more {
-		after = "."
+	next, after, _ := strings.Cut(rest, "|")
+	if err := openCodeTreeCommand(os.Getenv("CREW_OPENCODE_DIR"), next, after).Run(); err != nil {
+		_, _ = os.Stdout.WriteString(next + ": " + err.Error() + "\n")
 	}
-	argv := strings.Split(next, " ")
-	cmd := exec.Command(filepath.Join(os.Getenv("CREW_OPENCODE_DIR"), argv[0]), argv[1:]...)
-	cmd.Env = append(os.Environ(), openCodeTree+"="+after)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	_ = cmd.Run()
-	return true
 }
 
-// TestUnderSharedOpenCodeAsksTheNearestOne: this test's own program, copied under OpenCode's name and
-// another's, run with OpenCode 2.5.1's words as the processes above.
+// openCodeTreeCommand is the process for command, a program of dir and its words, that starts rest.
+func openCodeTreeCommand(dir, command, rest string) *exec.Cmd {
+	argv := strings.Split(command, " ")
+	cmd := exec.Command(filepath.Join(dir, argv[0]), argv[1:]...)
+	cmd.Env = append(os.Environ(), openCodeTree+"="+rest, "CREW_OPENCODE_DIR="+dir)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd
+}
+
+// TestUnderSharedOpenCodeAsksTheNearestOne: this test's own program, under OpenCode's name and
+// another's, run with OpenCode 2.5.1's words as the processes above. Windows's is internal/proctree's,
+// which reads them there.
 func TestUnderSharedOpenCodeAsksTheNearestOne(t *testing.T) {
-	ext := ""
-	if runtime.GOOS == "windows" {
-		ext = ".exe"
-	}
 	dir := t.TempDir()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"opencode", "wrapper", "asks"} {
-		to := filepath.Join(dir, name+ext)
-		if runtime.GOOS == "windows" || os.Link(self, to) != nil { // a link to a program that runs can't be deleted on Windows
-			copyProgram(t, self, to)
+		if to := filepath.Join(dir, name); os.Link(self, to) != nil {
+			if err := copyTo(self, to); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	const (
@@ -79,36 +82,11 @@ func TestUnderSharedOpenCodeAsksTheNearestOne(t *testing.T) {
 		{"wrapper serve --service", "not shared"},                    // no OpenCode above
 	} {
 		first, rest, _ := strings.Cut(c.tree+"|asks", "|")
-		argv := strings.Split(first, " ")
-		cmd := exec.Command(filepath.Join(dir, argv[0]+ext), argv[1:]...)
-		if ext != "" {
-			rest = strings.ReplaceAll(strings.ReplaceAll("|"+rest, "|opencode ", "|opencode.exe "), "|wrapper ", "|wrapper.exe ")[1:]
-			rest = strings.TrimSuffix(rest, "asks") + "asks.exe"
-		}
-		cmd.Env = append(os.Environ(), openCodeTree+"="+rest, "CREW_OPENCODE_DIR="+dir)
+		cmd := openCodeTreeCommand(dir, first, rest)
+		cmd.Stdout, cmd.Stderr = nil, nil
 		out, err := cmd.CombinedOutput()
-		if err != nil || !strings.Contains(string(out), "answer: "+c.want+"\n") {
+		if err != nil || string(out) != "answer: "+c.want+"\n" {
 			t.Errorf("under %s: %v, want %q:\n%s", c.tree, err, c.want, out)
 		}
-	}
-}
-
-// copyProgram copies the program from to to, where a link won't do.
-func copyProgram(t *testing.T, from, to string) {
-	t.Helper()
-	in, err := os.Open(from)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY, 0o755)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		t.Fatal(err)
-	}
-	if err := out.Close(); err != nil {
-		t.Fatal(err)
 	}
 }

@@ -24,7 +24,7 @@ The packages, the planned seams (their design is pending):
 | Concern | Package |
 |---|---|
 | The interprocess connection and its same-user check | `internal/ipc` |
-| Process trees: start, signal, stop | `internal/proctree` |
+| Processes: starting, signalling and stopping a tree of them; what started one, its command line | `internal/proctree` |
 | An exclusive file lock | `internal/filelock` |
 | Free disk space | `internal/diskspace` |
 | The user's folders: home, cache, temporary | `internal/userdirs` |

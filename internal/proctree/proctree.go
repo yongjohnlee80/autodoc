@@ -84,6 +84,14 @@ func Alive(pid int) bool { return pid > 0 && alive(pid) }
 // system's own table. app gives it to core/crew (crew.ProcMade), which imports nothing of AutoDoc's.
 func Made(pid int) (at string, gone bool, err error) { return made(pid) }
 
+// Parent is the process that started pid's, 0 when there is none or it has ended, and the name of pid's own
+// program (opencode.exe): the name also beside an error about the parent, when it could be read. As Made, it
+// is told on Windows, for core/crew (crew.ProcParent), and is errors.ErrUnsupported elsewhere.
+func Parent(pid int) (parent int, name string, err error) { return parentOf(pid) }
+
+// Command is pid's command line, split into its words: told where Parent is (crew.ProcCommand).
+func Command(pid int) ([]string, error) { return commandOf(pid) }
+
 // Tree is a process started as the root of a tree of its own (StartTree), and every process it
 // starts in turn: one Stop ends them all.
 type Tree struct {

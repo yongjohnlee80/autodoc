@@ -66,3 +66,8 @@ func (t *Tree) close() {}
 
 // made is Made: core/crew reads /proc or the kernel's table itself.
 func made(int) (string, bool, error) { return "", false, errors.ErrUnsupported }
+
+// parentOf and commandOf are Parent and Command, which core/crew reads itself too.
+func parentOf(int) (int, string, error) { return 0, "", errors.ErrUnsupported }
+
+func commandOf(int) ([]string, error) { return nil, errors.ErrUnsupported }

@@ -40,3 +40,20 @@ func (o otherProcs) dead(p procRef) bool {
 
 // ancestorNamed can't tell without /proc.
 func ancestorNamed(string) (int, bool) { return 0, false }
+
+var errNoCommands = errors.New("crew: this system's processes can't be read")
+
+// procParent and procArgv are what the program says (ProcParent, ProcCommand).
+func procParent(pid int) (int, string, error) {
+	if ProcParent == nil {
+		return 0, "", errNoCommands
+	}
+	return ProcParent(pid)
+}
+
+func procArgv(pid int) ([]string, error) {
+	if ProcCommand == nil {
+		return nil, errNoCommands
+	}
+	return ProcCommand(pid)
+}

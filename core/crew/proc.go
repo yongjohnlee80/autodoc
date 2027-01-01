@@ -54,6 +54,13 @@ func procDead(s string) bool {
 // system that this package can't read itself (proc_other.go); on Linux and macOS it is not asked.
 var ProcMade func(pid int) (at string, gone bool, err error)
 
+// ProcParent and ProcCommand say, where ProcMade does and set as it is, what started the process pid (0 for
+// none) with the name of pid's own program, and pid's command line in words.
+var (
+	ProcParent  func(pid int) (parent int, name string, err error)
+	ProcCommand func(pid int) ([]string, error)
+)
+
 // procReader reads the running system; tests replace procs.
 type procReader interface {
 	dead(p procRef) bool
