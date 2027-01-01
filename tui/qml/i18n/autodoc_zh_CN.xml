@@ -1428,8 +1428,8 @@
         <translation>%1 个终端</translation>
     </message>
     <message id="autodoc.main.sessions">
-        <source>Sessions (&amp;l)…</source>
-        <translation>会话(&amp;L)…</translation>
+        <source>&amp;Sessions…</source>
+        <translation>会话(&amp;S)…</translation>
     </message>
     <message id="autodoc.dialog.sessions.title">
         <source>Sessions</source>
@@ -3665,6 +3665,10 @@ WHAT A KEY NEEDS
         <source>send the selection or the clipboard</source>
         <translation>发送所选内容或剪贴板</translation>
     </message>
+    <message id="autodoc.key.sessions">
+        <source>sessions</source>
+        <translation>会话</translation>
+    </message>
     <message id="autodoc.key.set_file_a_adds_d_clears">
         <source>set (file), a adds, d clears</source>
         <translation>设置(文件)，a 添加，d 清除</translation>
@@ -4162,8 +4166,8 @@ WHAT A KEY NEEDS
         <translation>保存(&amp;S)</translation>
     </message>
     <message id="autodoc.main.search">
-        <source>&amp;Search…</source>
-        <translation>搜索(&amp;S)…</translation>
+        <source>Sear&amp;ch…</source>
+        <translation>搜索(&amp;C)…</translation>
     </message>
     <message id="autodoc.main.search_2">
         <source>Sea&amp;rch</source>
