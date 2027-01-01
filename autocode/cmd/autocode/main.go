@@ -115,6 +115,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 // the start page, with the session all the same: the terminals that run in it are reached.
 func options(dir string, window bool, next tui.RelaunchIn) (tui.LaunchOptions, error) {
 	product, err := program()
+	if errors.Is(err, errNoAutodoc) && window { // started from a desktop's menu, it has nobody who reads stderr: the window says it
+		product, err = programOn(usualAutodoc())
+	}
 	if err != nil {
 		return tui.LaunchOptions{}, err
 	}
@@ -158,6 +161,11 @@ func program() (*tui.Product, error) {
 	if err != nil {
 		return nil, err
 	}
+	return programOn(bin)
+}
+
+// programOn is program on the autodoc at bin, which need not be there yet.
+func programOn(bin string) (*tui.Product, error) {
 	config, state, err := folders()
 	if err != nil {
 		return nil, err
@@ -191,8 +199,11 @@ func autodocBin() (string, error) {
 			return bin, nil
 		}
 	}
-	return "", fmt.Errorf("AutoCode runs on AutoDoc %s or newer, and none was found (%w).\nInstall it from https://github.com/yongjohnlee80/autodoc/releases, or name it in $%s", needsAutodoc, err, EnvAutodoc)
+	return "", fmt.Errorf("%wAutoCode runs on AutoDoc %s or newer, and none was found.\nInstall it from https://github.com/yongjohnlee80/autodoc/releases, or name it in $%s", errNoAutodoc, needsAutodoc, EnvAutodoc)
 }
+
+// errNoAutodoc is that none is installed. It has no words of its own: what it is wrapped in says all.
+var errNoAutodoc = errors.New("")
 
 // installed are the places where AutoDoc's installer puts it, by absolute path: its record's, and the one it
 // takes when none is asked for.
@@ -200,14 +211,26 @@ func installed() (at []string) {
 	if r, ok, err := install.Current(); ok && err == nil && filepath.IsAbs(r.Bin) {
 		at = append(at, r.Bin)
 	}
-	if runtime.GOOS == "windows" {
-		if dir, err := userdirs.State(nil); err == nil { // %LocalAppData%
-			at = append(at, filepath.Join(dir, "Programs", "AutoDoc", "autodoc.exe"))
-		}
-	} else if home, err := userdirs.Home(nil); err == nil {
-		at = append(at, filepath.Join(home, ".local", "bin", "autodoc"))
+	if usual := usualAutodoc(); usual != "" {
+		at = append(at, usual)
 	}
 	return at
+}
+
+// usualAutodoc is where AutoDoc's installer puts it when it isn't told otherwise; "" for a user with no home.
+func usualAutodoc() string {
+	if runtime.GOOS == "windows" {
+		dir, err := userdirs.State(nil) // %LocalAppData%
+		if err != nil {
+			return ""
+		}
+		return filepath.Join(dir, "Programs", "AutoDoc", "autodoc.exe")
+	}
+	home, err := userdirs.Home(nil)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".local", "bin", "autodoc")
 }
 
 // folders are AutoCode's own, beside AutoDoc's: what the user writes, and what it keeps.

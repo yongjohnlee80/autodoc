@@ -2003,6 +2003,10 @@
         <source>filter</source>
         <translation>筛选</translation>
     </message>
+    <message id="autodoc.dialog.mismatch.connecting_to_autodoc">
+        <source>connecting to AutoDoc</source>
+        <translation>连接到 AutoDoc</translation>
+    </message>
     <message id="autodoc.dialog.mismatch.backend_version_mismatch">
         <source>backend version mismatch</source>
         <translation>后端版本不匹配</translation>
@@ -2534,6 +2538,10 @@
     <message id="autodoc.dialog.vectors.purge">
         <source>&amp;Purge…</source>
         <translation>清除(&amp;P)…</translation>
+    </message>
+    <message id="autodoc.dialog.vimQuestion.the_editors_and_terminals_can_work_the_vim">
+        <source>The editors and terminals can work the Vim way, with modes: Esc for Normal mode, i to type again. Or the way an ordinary text editor does: you just type.</source>
+        <translation>编辑器和终端可以像 Vim 那样使用模式：Esc 进入 Normal 模式，i 恢复输入。也可以像普通文本编辑器那样，直接输入。</translation>
     </message>
     <message id="autodoc.dialog.vimQuestion.autodoc_s_editors_and_terminals_can_work_the_vim">
         <source>AutoDoc's editors and terminals can work the Vim way, with modes: Esc for Normal mode, i to type again. Or the way an ordinary text editor does: you just type.</source>
@@ -5261,6 +5269,10 @@ WHAT A KEY NEEDS
         <source>the choice of %1 as the KB was not saved; pick it again to try again</source>
         <translation>未能保存将 %1 选为知识库的选择；再次选择即可重试</translation>
     </message>
+    <message id="autodoc.notice.product.not_connected">
+        <source>%1 isn't connected to AutoDoc</source>
+        <translation>%1 未连接到 AutoDoc</translation>
+    </message>
     <message id="autodoc.notice.product.the_installed_autodoc_does_not_serve">
         <source>restart: %1 needs AutoDoc protocol %2, which the installed autodoc %3 does not serve. Nothing was stopped: update AutoDoc first</source>
         <translation>重启：%1 需要 AutoDoc 协议 %2，而已安装的 autodoc %3 不支持该协议。未停止任何程序：请先更新 AutoDoc</translation>
@@ -6463,6 +6475,14 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <source>%1 · read-only</source>
         <translation>%1 · 只读</translation>
     </message>
+    <message id="autodoc.text.files.save_the_draft_in_the_project">
+        <source>save it in the project: a name, or a path in its folder</source>
+        <translation>保存到项目中：名称，或项目文件夹内的路径</translation>
+    </message>
+    <message id="autodoc.text.files.not_in_the_project">
+        <source>%1 is not in the project's folder: give a path in it, or a whole path</source>
+        <translation>%1 不在项目文件夹内：请输入其中的路径，或完整路径</translation>
+    </message>
     <message id="autodoc.text.files.save_the_draft_a_path_in_the_workspace_md_is_add">
         <source>save the draft: a path in the workspace; .md is added when it has none · Enter on a file takes its folder</source>
         <translation>保存草稿：工作区中的路径；没有扩展名时自动添加 .md · 在文件上按 Enter 取用其文件夹</translation>
@@ -6718,6 +6738,14 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.product.needs_an_autodoc">
         <source>%1 needs AutoDoc %2 or newer. The one that runs is %3, and the one installed here didn't say what it is. If it is older, update it: in AutoDoc's own window, Help › About, or by running its install line again. Then choose Retry.</source>
         <translation>%1 需要 AutoDoc %2 或更高版本。正在运行的是 %3，而这里安装的版本无法确认。如果它较旧，请更新：在 AutoDoc 自己的窗口中打开“帮助 › 关于”，或重新运行其安装命令。然后选择“重试”。</translation>
+    </message>
+    <message id="autodoc.text.product.an_older_autodoc_runs_still">
+        <source>%1 needs AutoDoc %2 or newer. AutoDoc %4 is installed, but an older one, %3, still runs in the background. Restart Now stops it and starts the installed one.</source>
+        <translation>%1 需要 AutoDoc %2 或更高版本。AutoDoc %4 已安装，但较旧的 %3 仍在后台运行。“立即重启”会停止它并启动已安装的版本。</translation>
+    </message>
+    <message id="autodoc.text.product.no_autodoc_is_installed">
+        <source>%1 works together with AutoDoc, and none was found on this computer. Install AutoDoc %2 or newer: github.com/yongjohnlee80/autodoc has the line for your system. Then choose Retry.</source>
+        <translation>%1 需要与 AutoDoc 配合使用，但在这台电脑上没有找到。请安装 AutoDoc %2 或更高版本：适用于你的系统的安装命令见 github.com/yongjohnlee80/autodoc。然后选择“重试”。</translation>
     </message>
     <message id="autodoc.text.product.needs_an_update">
         <source>%1 speaks AutoDoc protocol %2, older than the running backend serves: autodoc %3 (protocol %4). Update this program, then try again.</source>
@@ -7362,6 +7390,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.recent.recent_files_the_newest_first">
         <source>%1 recent files, the newest first</source>
         <translation>%1 个最近文件，最新的在前</translation>
+    </message>
+    <message id="autodoc.text.recovery.had_unsaved_changes_when_it_last_closed">
+        <source>%1 had unsaved changes when the window last closed (%2). We kept a copy for you, just in case. Restore it?</source>
+        <translation>窗口上次关闭时(%2)%1 有未保存的更改。我们为你保留了一份副本，以防万一。要恢复吗？</translation>
     </message>
     <message id="autodoc.text.recovery.had_unsaved_changes_when_autodoc_last_closed_we">
         <source>%1 had unsaved changes when AutoDoc last closed (%2). We kept a copy for you, just in case. Restore it?</source>

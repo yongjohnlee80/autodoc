@@ -914,9 +914,13 @@ func (h *Host) save() {
 // (a guarded open or switch), and is dropped when the picker is closed without one.
 func (h *Host) nameDraft(then func()) {
 	h.draft = &draftSave{then: then, b: h.active}
-	h.set("App.fileNameError", h.tr("autodoc.text.files.save_the_draft_a_path_in_the_workspace_md_is_add"))
+	says, paths := "autodoc.text.files.save_the_draft_a_path_in_the_workspace_md_is_add", h.files.Paths
+	if h.product.project() != "" {
+		says, paths = "autodoc.text.files.save_the_draft_in_the_project", nil // the workspace is the KB beside it
+	}
+	h.set("App.fileNameError", h.tr(says))
 	h.setField("App.newFilePath", h.file.hint) // the name buffer.new suggested, to take or change
-	h.newPick.SetAll(h.files.Paths)
+	h.newPick.SetAll(paths)
 	h.newPick.Filter("")
 	h.open("fileName")
 }
@@ -1254,24 +1258,25 @@ func (h *Host) overwrite() {
 // is the draft being named. A path that exists, or is not a file, asks again with the reason.
 func (h *Host) createFile(name string) {
 	h.closeDialog("fileName")
-	name = strings.TrimSpace(strings.TrimPrefix(name, "/"))
-	if name == "" {
+	if strings.TrimSpace(strings.TrimPrefix(name, "/")) == "" {
 		h.set("App.fileNameError", h.tr("autodoc.text.files.a_name_is_required"))
 		h.open("fileName")
 		return
 	}
-	if path.Ext(name) == "" {
-		name += ".md"
+	ws, name, err := h.newFileAt(strings.TrimSpace(name))
+	if err != nil {
+		h.createRefused(name, err)
+		return
 	}
 	ds := h.draft // the naming this create answers; a later nameDraft replaces h.draft; nil for New file
 	if ds == nil {
-		h.createEmpty(name)
+		h.createEmpty(ws, name)
 		return
 	}
 	b := ds.b
 	content := h.editorFor(b).Value() // what is written: an edit after this is newer than the file
 	own, owned := b.ownRecovery()     // the draft's copy, read before the draft becomes the file
-	ws, tk := h.ws, h.bufferTicket(b, false)
+	tk := h.bufferTicket(b, false)
 	heldOf := h.wsHolder()
 	root, raw := h.rootOf(ws), kind.RawText(name)
 	do(h, func(ctx context.Context) created {
@@ -1329,6 +1334,26 @@ func (h *Host) createFile(name string) {
 			ds.then()
 		}
 	})
+}
+
+// newFileAt is where a new file called name goes: in the workspace in use, a Markdown file unless it says
+// otherwise; or, in another program's project, in that folder and called just what was typed, whichever KB
+// stands beside it. There an absolute path is one outside every workspace (ws "").
+func (h *Host) newFileAt(name string) (ws, at string, err error) {
+	if root := h.product.project(); root != "" {
+		if filepath.IsAbs(name) {
+			return "", filepath.Clean(name), nil
+		}
+		if err := inWorkspace(root, filepath.ToSlash(name)); err != nil {
+			return "", name, errors.New(h.trf("autodoc.text.files.not_in_the_project", name))
+		}
+		return "", filepath.Join(root, filepath.FromSlash(name)), nil
+	}
+	name = strings.TrimSpace(strings.TrimPrefix(name, "/"))
+	if path.Ext(name) == "" {
+		name += ".md"
+	}
+	return h.ws, name, nil
 }
 
 // created is writeNew's answer: where the new file is (ws "" for outside every workspace, its
@@ -1416,8 +1441,8 @@ func (h *Host) refuseName(name, reason string) {
 }
 
 // createEmpty is File › New file: an empty file at name, opened in a buffer of its own.
-func (h *Host) createEmpty(name string) {
-	ws, tk, sess, heldOf := h.ws, h.ticket(nil, feature.TicketWorkspace), h.session.Gen(), h.wsHolder()
+func (h *Host) createEmpty(ws, name string) {
+	tk, sess, heldOf := h.ticket(nil, feature.TicketWorkspace), h.session.Gen(), h.wsHolder()
 	root, raw := h.rootOf(ws), kind.RawText(name)
 	do(h, func(ctx context.Context) created {
 		return h.writeNew(ctx, heldOf, ws, name, root, []byte{})

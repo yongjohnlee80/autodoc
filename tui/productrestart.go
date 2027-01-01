@@ -82,8 +82,22 @@ func (h *Host) productMismatch(m *MismatchError, old *client.OlderServer) (strin
 	case h.restartAccepted: // it answered after a restart this program asked for: offered again, it would loop
 		return h.trf("autodoc.text.restart.this_tui_speaks_protocol_autodoc_speaks_protocol_again", m.Client, m.Version, m.Server, old.PID), false
 	}
-	return h.trf("autodoc.text.product.restart_now_starts_the_installed_one", name, m.Client, m.Version, m.Server, installed.version) +
-		" " + h.tr("autodoc.text.product.every_program_reconnects"), true
+	says := h.trf("autodoc.text.product.restart_now_starts_the_installed_one", name, m.Client, m.Version, m.Server, installed.version)
+	if h.product.Needs != "" && installed.version != "?" {
+		says = h.trf("autodoc.text.product.an_older_autodoc_runs_still", name, h.product.Needs, m.Version, installed.version)
+	}
+	return says + " " + h.tr("autodoc.text.product.every_program_reconnects"), true
+}
+
+// showNoAutodoc is the same dialog when no AutoDoc is installed where this program looks for it.
+func (h *Host) showNoAutodoc() {
+	h.mismatchTarget = restartTarget{}
+	h.set("App.mismatchQuestion", h.trf("autodoc.text.product.no_autodoc_is_installed", h.product.Title, h.product.Needs))
+	h.set("App.canRestartMismatch", false)
+	if !h.mismatchOpen {
+		h.open("mismatch")
+		h.mismatchOpen = true
+	}
 }
 
 // retryMismatch is the dialog's Retry, for another program: the daemon is looked for again, and

@@ -428,3 +428,40 @@ func TestARenamedKBStaysTheProjects(t *testing.T) {
 		t.Error("a renamed KB is said to be another than the project's")
 	}
 }
+
+// TestANewFileIsTheProjects: in another program's project a file is named in the project's folder, and is
+// called what was typed, whichever KB stands beside it. A path that leaves the folder is refused, and a whole
+// path goes anywhere.
+func TestANewFileIsTheProjects(t *testing.T) {
+	root, elsewhere := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rec := &projectRecord{root: root, chosen: map[string]string{root: "kb"}}
+	d := startDaemonWith(t, "", map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{})
+	p := rec.of(t)
+	r := runProject(t, d, p)
+	for name, at := range map[string]string{"hello.go": filepath.Join(root, "hello.go"), "sub/Makefile": filepath.Join(root, "sub", "Makefile"), filepath.Join(elsewhere, "x.txt"): filepath.Join(elsewhere, "x.txt")} {
+		onLoop(r, func() bool {
+			r.h.activate(r.h.newBuffer())
+			r.h.editor.SetValue("of " + filepath.Base(at))
+			r.h.nameDraft(nil)
+			r.h.createFile(name)
+			return true
+		})
+		r.waitWithin(t, name, daemonWait, func() bool { b, err := os.ReadFile(at); return err == nil && string(b) == "of "+filepath.Base(at) })
+		r.waitWithin(t, name+" open as it is called", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.file.open && r.h.file.path == at }) })
+	}
+	onLoop(r, func() bool {
+		r.h.activate(r.h.newBuffer())
+		r.h.nameDraft(nil)
+		r.h.createFile("../out.go")
+		return true
+	})
+	if said := r.source("App.fileNameError"); !strings.Contains(said, "not in the project's folder") {
+		t.Errorf("a path that leaves the project: %q", said)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(root), "out.go")); err == nil {
+		t.Error("it was written outside the project")
+	}
+}
