@@ -139,12 +139,29 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 	}
 
 	$script:AutocodeExit = 0
+	$lock = $null
+	$made = $false
 	try {
 		$arch = $env:PROCESSOR_ARCHITECTURE
 		if ($arch -ne "AMD64") { Stop-Install 2 "AutoCode has no Windows build for $arch yet: amd64 is the first." }
+		# One install at a time in this folder: another's files are left alone while it runs. The lock is a
+		# file held open, so it goes with the process that has it, however that ends.
+		try {
+			$made = -not (Test-Path -LiteralPath $dir)
+			New-Item -ItemType Directory -Force -Path $dir | Out-Null
+		} catch { Stop-Install 4 "couldn't make ${dir}: $_" }
+		for ($waited = 0; -not $lock; $waited++) {
+			try { $lock = New-Object IO.FileStream((Join-Path $dir ".autocode.lock"), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None, 1, [IO.FileOptions]::DeleteOnClose) } catch {
+				if ($waited -eq 0) { Say "Waiting for another install in $dir to end..." }
+				# refused for good, and not for the moment in which the other's file is being deleted
+				if ($waited -ge 10 -and $_.Exception.GetBaseException() -is [UnauthorizedAccessException]) { Stop-Install 4 "can't write in ${dir}: $_" }
+				if ($waited -ge 600) { Stop-Install 4 "another install in $dir doesn't end" }
+				Start-Sleep -Milliseconds 500
+			}
+		}
 		# An install that was cut off between its two renames left no autocode.exe, and the old one whole
 		# beside its place: that one gets its name back, before anything else can fail.
-		if (-not (Test-Path -LiteralPath $bin) -and (Test-Path -LiteralPath $dir)) {
+		if (-not (Test-Path -LiteralPath $bin)) {
 			$whole = Get-ChildItem -LiteralPath $dir -Filter ".autocode.old.*.exe" -Force | Sort-Object LastWriteTime | Select-Object -Last 1
 			if ($whole) { Move-Item -LiteralPath $whole.FullName -Destination $bin; Say "Brought back $bin, which an interrupted install had moved aside." }
 		}
@@ -180,7 +197,6 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 			$staged = Join-Path $dir ".autocode.new.$PID.exe"
 			$aside = Join-Path $dir ".autocode.old.$PID.exe"
 			try {
-				New-Item -ItemType Directory -Force -Path $dir | Out-Null
 				Copy-Item -LiteralPath $new -Destination $staged -Force
 				if (Test-Path -LiteralPath $bin) { Move-Item -LiteralPath $bin -Destination $aside -Force }
 				Move-Item -LiteralPath $staged -Destination $bin -Force
@@ -190,7 +206,7 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 				Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
 				Stop-Install 4 "couldn't install ${bin}: $why"
 			}
-			# one that still runs can't be deleted: the next install does it
+			# what earlier installs left: one that still runs can't be deleted, and the next install does it
 			Get-ChildItem -LiteralPath $dir -Force | Where-Object { $_.Name -match "^\.autocode\.(old|new)\..*\.exe$" } | Remove-Item -Force -ErrorAction SilentlyContinue
 			Say "Installed AutoCode $want as $bin."
 			if ($installed -ne "") { Say "An AutoCode that runs is still ${installed}: start it again to use $want." }
@@ -215,6 +231,8 @@ $AutodocLeast = "v0.3.20" # as install-autocode.sh's; install-test/run.sh holds 
 		if ($script:AutocodeExit -eq 0) { $script:AutocodeExit = 4 }
 		[Console]::Error.WriteLine("install-autocode: $_")
 	} finally {
+		if ($lock) { $lock.Dispose() }
+		if ($made -and (Test-Path -LiteralPath $dir) -and @(Get-ChildItem -LiteralPath $dir -Force).Count -eq 0) { Remove-Item -LiteralPath $dir -Force -ErrorAction SilentlyContinue }
 		Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 	}
 }

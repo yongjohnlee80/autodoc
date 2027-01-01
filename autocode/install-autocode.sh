@@ -63,14 +63,43 @@ fetch() { curl -fsSL --retry 2 -o "$2" "$1"; }
 
 # versions FILE prints the X.Y.Z of each autocode/v* release in FILE, a list as GitHub's API gives it, but
 # for a draft, one marked a prerelease, and one whose version has a suffix (v1.0.0-rc.1): those are for who
-# names them. A quote inside a release's text is escaped there, so none of it is taken for a field.
+# names them. Its last line is "of N", the number of releases in the list.
+#
+# It reads the JSON by its quotes: with the escaped ones gone, every second piece of a line is a string, and
+# what is between them has the braces. A release is an object in the outer array (depth 2), and is judged
+# when it ends, in whatever order its fields are.
 versions() {
-	tr ',{}' '\n\n\n' <"$1" | awk '
-		{ gsub(/^[ \t\r]+|[ \t\r]+$/, "") }
-		/^"tag_name" *:/ { tag = $0; sub(/^"tag_name" *: *"/, "", tag); sub(/"$/, "", tag); draft = 0 }
-		/^"draft" *: *true$/ { draft = 1 }
-		/^"prerelease" *: *false$/ { if (!draft && tag ~ /^autocode\/v[0-9]+\.[0-9]+\.[0-9]+$/) print substr(tag, 11) }
-		/^"prerelease" *:/ { tag = "" }'
+	awk '
+		{
+			gsub(/\\\\/, ""); gsub(/\\"/, "")
+			n = split($0, piece, "\"")
+			for (i = 1; i <= n; i++) {
+				if (i % 2 == 0) {
+					if (depth == 2 && value) { field[key] = piece[i]; value = 0 } else if (depth == 2) key = piece[i]
+					continue
+				}
+				s = piece[i]
+				if (depth == 2 && s ~ /^[ \t]*:/) {
+					sub(/^[ \t]*:[ \t]*/, "", s)
+					if (match(s, /^[a-z]+/)) field[key] = substr(s, 1, RLENGTH)
+					value = (s == "")
+				}
+				for (k = 1; k <= length(s); k++) {
+					c = substr(s, k, 1)
+					if (c == "{" || c == "[") {
+						depth++
+						if (depth == 2) { split("", field); value = 0 }
+					} else if (c == "}" || c == "]") {
+						if (depth == 2) {
+							count++
+							if (field["draft"] == "false" && field["prerelease"] == "false" && field["tag_name"] ~ /^autocode\/v[0-9]+\.[0-9]+\.[0-9]+$/) print substr(field["tag_name"], 11)
+						}
+						depth--
+					}
+				}
+			}
+		}
+		END { print "of " (count + 0) }' "$1"
 }
 
 # newest prints AutoCode's newest version, the highest in the whole list of releases, "" for none. The list
@@ -85,8 +114,9 @@ newest() {
 		*) if [ "$page" -eq 1 ]; then url="$base/releases.json"; else url="$base/releases-$page.json"; fi ;;
 		esac
 		fetch "$url" "$tmp/releases" || return 1
-		versions "$tmp/releases" >>"$tmp/versions"
-		[ "$(tr ',{}' '\n\n\n' <"$tmp/releases" | grep -c '^[[:space:]]*"tag_name"')" -ge 100 ] || break
+		versions "$tmp/releases" >"$tmp/page" || return 1
+		grep -v '^of ' "$tmp/page" >>"$tmp/versions" || true
+		[ "$(sed -n 's/^of //p' "$tmp/page")" -ge 100 ] || break
 		page=$((page + 1))
 	done
 	sort -t . -k 1,1n -k 2,2n -k 3,3n "$tmp/versions" | tail -n 1 | sed 's/^/v/'

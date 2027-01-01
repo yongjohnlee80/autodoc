@@ -139,8 +139,23 @@ try {
 	$code = Inst
 	Rename-Item -LiteralPath (Join-Path $R "away.json") "releases.json"
 	Cell "after an interrupted install, the old one is brought back with no network" ($code -eq 4 -and (Says) -eq "autocode v0.2.0") "exit ${code}, it says $(Says): $out"
+	# another install, between its two renames: this one waits, and takes none of its files
+	$lock = [IO.File]::Open((Join-Path $dir ".autocode.lock"), "OpenOrCreate", "ReadWrite", "None")
+	$its = (Join-Path $dir ".autocode.old.4712.exe"), (Join-Path $dir ".autocode.new.4712.exe")
+	Move-Item -LiteralPath $bin -Destination $its[0]
+	Copy-Item -LiteralPath (Join-Path $work "build\v0.10.0\autocode-v0.10.0-windows-amd64.exe") -Destination $its[1]
+	$p = Start-Process -FilePath $ps -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $work "second.txt") -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Yes -BaseUrl $base -Version v0.2.0"
+	Start-Sleep -Seconds 8
+	$waits = -not $p.HasExited -and -not (Test-Path -LiteralPath $bin) -and (Test-Path -LiteralPath $its[0]) -and (Test-Path -LiteralPath $its[1]) -and ((Get-Content -Raw (Join-Path $work "second.txt")) -match "Waiting for another install")
+	Move-Item -LiteralPath $its[1] -Destination $bin
+	$between = Says
+	$lock.Close()
+	$ended = $p.WaitForExit(120000)
+	Cell "two installs at once: the second waits for the first" ($waits -and $between -eq "autocode v0.10.0" -and $ended -and (Says) -eq "autocode v0.2.0" -and -not (Test-Path -LiteralPath $its[0]) -and -not (Test-Path -LiteralPath (Join-Path $dir ".autocode.lock"))) "waited: $waits, ended: $ended, it says $(Says): $(Get-Content -Raw (Join-Path $work 'second.txt'))"
+
 	# a file made in the folder from now on can't be renamed, and the old program can
-	& icacls $bin /inheritance:d /Q | Out-Null
+	New-Item -ItemType File -Path (Join-Path $dir ".autocode.lock") | Out-Null
+	foreach ($f in $bin, (Join-Path $dir ".autocode.lock")) { & icacls $f /inheritance:d /Q | Out-Null }
 	& icacls $dir /deny "*S-1-1-0:(OI)(IO)(DE)" /Q | Out-Null
 	& icacls $dir /deny "*S-1-1-0:(DC)" /Q | Out-Null
 	$code = Inst @("-Version", "v0.10.0")
@@ -188,6 +203,9 @@ try {
 	}
 
 	# one that only its install record names, off the PATH
+	Home "nothing"
+	$code = Inst @("-Version", "v0.5.0")
+	Cell "a first install that fails leaves no folder" ($code -eq 4 -and -not (Test-Path -LiteralPath (Split-Path -Parent $bin))) "exit ${code}: $out"
 	Home "record"
 	Remove-Item Env:AUTOCODE_AUTODOC
 	$own = Join-Path $H "else\autodoc.exe"

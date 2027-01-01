@@ -117,6 +117,18 @@ tr -d '\n' <"$R/releases.json" >"$work/one-line" && cp "$work/one-line" "$R/rele
 fresh one-line
 out=$(inst); st=$?
 [ "$(says)" = "autocode v0.10.0" ] && ok "a list in one line is read too" || bad "a list in one line is read too" "status $st; $out"
+# the fields in any order, text that looks like an end, and a nested object with fields of the same names
+fresh order
+cat >"$R/releases.json" <<'EOF'
+[{"prerelease": false, "draft": true, "tag_name": "autocode/v0.15.0"},
+ {"body": "} ] { \"draft\": false \\", "prerelease": true, "tag_name": "autocode/v0.12.0", "draft": false},
+ {"assets": [{"tag_name": "autocode/v0.14.0", "draft": false, "prerelease": false}], "prerelease": false,
+  "author": {"draft": true}, "draft": false, "tag_name": "autocode/v0.10.0", "x": null, "y": [1, "]"]},
+ {"tag_name": "autocode/v0.2.0", "draft": false, "prerelease": false}]
+EOF
+out=$(inst); st=$?
+[ "$(says)" = "autocode v0.10.0" ] && ok "a release's fields in any order" || bad "a release's fields in any order" "status $st; $out"
+
 fresh pages
 hundred=$(i=0; while [ $i -lt 99 ]; do printf 'v0.0.%s ' $i; i=$((i + 1)); done)
 # shellcheck disable=SC2086 # a word each
