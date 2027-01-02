@@ -1,8 +1,11 @@
 package start
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -148,6 +151,41 @@ func TestNothingIsMadeBeforeTheAnswer(t *testing.T) {
 	p.make(asked, false, nil) // a path typed on the page, and its folder asked about
 	if _, err := os.Stat(asked); err == nil || c.then == nil {
 		t.Errorf("a typed path: asked %v, its folder %v", c.then != nil, err)
+	}
+}
+
+// TestAPlaceThatCantBeWrittenIn: it is said before the question about unsaved text, however deep in it the project
+// would be, and where it can be written nothing is left of the look.
+func TestAPlaceThatCantBeWrittenIn(t *testing.T) {
+	in := folder(t)
+	if err := cantBeMade(filepath.Join(in, "a", "b")); err != nil {
+		t.Errorf("a place that can be written in: %v", err)
+	}
+	if es, err := os.ReadDir(in); err != nil || len(es) != 0 {
+		t.Errorf("the look left %v (%v)", es, err)
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a folder's mode shuts nobody out here")
+	}
+	if err := os.Chmod(in, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(in, 0o700) })
+	records := project.In(t.TempDir())
+	c := &unsaved{ScriptedCore: featuretest.NewScripted("")}
+	cur := records.Hold(project.Project{})
+	cur.Use(c)
+	p := New(c, records, cur, "")
+	p.New()
+	p.placed(in)
+	p.named("fresh")
+	p.create()
+	note, _ := c.Sets["App.projectNewNote"].(string)
+	if c.then != nil || !strings.Contains(note, "permission denied") || strings.Contains(note, ".autocode-") {
+		t.Errorf("a place that is shut: asked %v, says %q", c.then != nil, note)
+	}
+	if err := cantBeMade(filepath.Join(in, "a", "b")); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("deep in it: %v", err)
 	}
 }
 

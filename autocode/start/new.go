@@ -102,7 +102,7 @@ var errThere = errors.New("the folder is there already")
 // text for a project that can't be.
 func (p *Page) make(dir string, git bool, refuse func(why string)) {
 	tk := p.c.Ticket(&p.fresh.seq, feature.TicketLocal)
-	p.c.Go(func(context.Context) any { return feature.Answered(dir, inTheWay(dir)) }, func(v any) {
+	p.c.Go(func(context.Context) any { return feature.Answered(dir, cantBeMade(dir)) }, func(v any) {
 		switch err := v.(feature.AnswerOf[string]).Err(); {
 		case !tk.Current(): // another is being made since
 		case err != nil && (refuse != nil || !errors.Is(err, errThere)):
@@ -176,6 +176,30 @@ func inTheWay(dir string) error {
 		return nil
 	}
 	return err
+}
+
+// cantBeMade is inTheWay, and the error of a folder that isn't there and can't be made: one is made and taken away
+// again in the nearest folder that is there, as no system says beforehand who may write where.
+func cantBeMade(dir string) error {
+	if err := inTheWay(dir); err != nil {
+		return err
+	}
+	at := dir
+	for _, err := os.Stat(at); errors.Is(err, fs.ErrNotExist) && filepath.Dir(at) != at; _, err = os.Stat(at) {
+		at = filepath.Dir(at)
+	}
+	if at == dir { // there, and empty
+		return nil
+	}
+	tried, err := os.MkdirTemp(at, ".autocode-")
+	if err != nil {
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			err = pe.Err // its path is the tried one's
+		}
+		return &fs.PathError{Op: "mkdir", Path: dir, Err: err}
+	}
+	return os.Remove(tried)
 }
 
 // gitInit starts a git repository in dir, whatever repository this program was started from: one started in a hook of
