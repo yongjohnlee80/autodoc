@@ -336,7 +336,7 @@ func TestThePanesLinks(t *testing.T) {
 }
 
 // TestALinkOfAnotherKindAsksFirst: an address that is neither a web nor a mail address reaches the desktop's
-// opener only by a Yes to the question that shows it whole. On Windows a file in another computer's share is
+// opener only by a Yes to the question that shows it, a very long one by its start and its end. On Windows a file in another computer's share is
 // asked about too, however the link names it, and nothing looks for it before.
 func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
 	t.Parallel()
@@ -367,6 +367,19 @@ func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
 	gone(asks)
 	if got := <-browsed; got != other || len(browsed) != 0 {
 		t.Errorf("the opener was given %q and %d more, want the address once, for the Yes", got, len(browsed))
+	}
+	long := "some-app://start/" + strings.Repeat("x", 4000) + "/end"
+	click(long, asks)
+	if text := askText(r); !strings.Contains(text, "some-app://start/xx") || !strings.Contains(text, "xx/end") || strings.Contains(text, long) {
+		t.Errorf("a long address is asked about with %d characters: %.60q…", len(text), text)
+	}
+	if !strings.Contains(r.s.String(), "Don't open") {
+		t.Errorf("a long address pushes the answers off the screen:\n%s", r.s)
+	}
+	r.keys(t, key('o'))
+	gone(asks)
+	if got := <-browsed; got != long {
+		t.Errorf("the opener was given %d characters, want the whole address, %d", len(got), len(long))
 	}
 	if runtime.GOOS != "windows" {
 		return

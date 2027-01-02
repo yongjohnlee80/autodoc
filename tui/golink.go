@@ -209,7 +209,7 @@ func (h *Host) htmlLinkAs(a authority, href string) {
 	default: // whichever program this system has for it, with what the address tells it: a note may be from anywhere
 		h.ask(feature.Question{
 			Title: h.tr("autodoc.question.link.open_with_another_program"),
-			Text:  h.trf("autodoc.question.link.another_program_gets_the_address", href),
+			Text:  h.trf("autodoc.question.link.another_program_gets_the_address", cutMiddle(href, maxAskedAddressRunes)),
 			Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
 			OnYes: func() { h.openAddress(href) },
 		})
@@ -233,6 +233,10 @@ func (h *Host) htmlLinkAs(a authority, href string) {
 	h.openLinked(a, p)
 }
 
+// maxAskedAddressRunes bounds the address that a question about a link shows: a longer one keeps its start
+// and its end, and the question its answers on the screen.
+const maxAskedAddressRunes = 300
+
 // openAddress hands a link's address to the desktop's opener.
 func (h *Host) openAddress(href string) {
 	do(h, func(ctx context.Context) error { return h.browser(ctx, href) }, func(err error) {
@@ -252,7 +256,7 @@ func (h *Host) openLinked(a authority, file string) {
 	}
 	h.ask(feature.Question{
 		Title: h.tr("autodoc.question.link.open_from_another_computer"),
-		Text:  h.trf("autodoc.question.link.signs_in_to_the_other_computer", file),
+		Text:  h.trf("autodoc.question.link.signs_in_to_the_other_computer", cutMiddle(file, maxAskedAddressRunes)),
 		Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
 		OnYes: func() { h.openAbsoluteAs(a, file) },
 	})

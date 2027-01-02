@@ -122,3 +122,17 @@ func (a *Agents) RunningCodenames() []string {
 	}
 	return out
 }
+
+// NameOf is what the user calls the agent codename: what its tab says, or would say; its codename when no
+// profile has it any more.
+func (a *Agents) NameOf(codename string) string {
+	if i := a.instances[codename]; i != nil {
+		return a.tabLabel(i.profile)
+	}
+	for _, p := range a.Profiles() {
+		if p.Codename == codename {
+			return a.tabLabel(p)
+		}
+	}
+	return codename
+}
