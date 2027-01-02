@@ -29,7 +29,7 @@ var generatedPrefixes = []string{"autodoc.key.", "autodoc.card.", "autodoc.cmd."
 func goTableText(t *testing.T) map[string]string {
 	t.Helper()
 	h := newHost(NewSession("unused", nil), Options{GUI: true}) // a window's: the GUI build adds its views (relationViewFeatures)
-	fs := h.features()
+	fs := append(h.features(), splitKeys{h})                    // a program's with splits
 	r, err := feature.NewRegistry(fs...)
 	if err != nil {
 		t.Fatal(err)

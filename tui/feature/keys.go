@@ -171,6 +171,8 @@ type Card struct {
 	// Toggle, when set, is the sequence that opened the card, which closes it too, as q and Esc do:
 	// "?" for the todos panel's.
 	Toggle string
+	// OwnQ is whether q is a key of the card's, so that Esc alone closes it.
+	OwnQ bool
 	// Note, when set, is the card's footer's first words: what its keys cannot say (the list's own
 	// arrows, say).
 	Note string
@@ -697,7 +699,7 @@ func (k Keyset) Check(taken map[string]bool, cat *Catalog) error {
 		seen := map[string]bool{}
 		if c, ok := k.Card(place); ok {
 			for _, s := range reserved {
-				seen[s] = true
+				seen[s] = s != "q" || !c.OwnQ
 			}
 			if c.Back != "" {
 				seen["Backspace"] = true
@@ -927,6 +929,9 @@ func CardKeyHelp(c Card) string {
 	if c.Toggle != "" {
 		closes = c.Toggle + ", q or Esc closes"
 	}
+	if c.OwnQ {
+		closes = "Esc closes"
+	}
 	help := "a key runs its command · " + closes
 	if c.Back != "" {
 		help = "a key runs its command · Backspace goes back · " + closes
@@ -954,7 +959,7 @@ func CardQML(c Card, keys []Key) string {
 // closes it.
 Dialog {
     id: ` + c.ID + `
-    closeOnQ: true
+    closeOnQ: ` + strconv.FormatBool(!c.OwnQ) + `
     keyScope: ` + strconv.Quote("autodoc."+c.ID) + `
     title: qsTrId(` + strconv.Quote("autodoc.card."+c.ID+".title") + `)
     dim: false

@@ -303,7 +303,11 @@ func (h *Host) embeddedQML() fs.FS {
 		return tuidecl.Static(h.seams.embeddedQML)
 	}
 	if h.product != nil {
-		return tuidecl.Static(productFiles{FS: qmlFiles, title: h.product.Title, projects: h.product.hasProjects()})
+		var made func() map[string]string
+		if len(h.splits) > 1 {
+			made = h.splitCards // read as the document loads: the key catalog is there by then
+		}
+		return tuidecl.Static(productFiles{FS: qmlFiles, title: h.product.Title, projects: h.product.hasProjects(), made: made})
 	}
 	return tuidecl.Static(qmlFiles)
 }

@@ -53,7 +53,7 @@ func (h *Host) features() []feature.Feature {
 	fs := []feature.Feature{pageFind{h}, legacy{h}, h.terminals, h.agents, h.crew, h.crewInbox, h.asker, h.noticeLog, h.recent, h.tiles, h.explorer, h.outline, h.rel, h.ai, h.plugins, system.NewStartup(core{h}, h.startupSeams(), h.releaseVersion(), h.canUpdate), tasks, h.luaFeature()}
 	fs = append(fs, newRegistryBrowse(h))                                                                                             // Plugins › Browse the registry… (registrybrowse.go)
 	fs = append(fs, h.cands)                                                                                                          // the installs' candidates, and Audit… (candidate.go)
-	fs = append(fs, newCellNotePage(h))                                                                                               // a note's Rendered view on a terminal (notepage.go)
+	fs = append(fs, newNotePages(h))                                                                                                  // a note's Rendered view on a terminal (notepage.go)
 	fs = append(fs, newCardPage(h))                                                                                                   // a card's Rendered view on a terminal (cardpage.go)
 	fs = append(fs, &htmlPaneCells{h: h})                                                                                             // the HTML preview pane on a terminal (htmlpane_cells.go)
 	fs = append(fs, h.relationViewFeatures()...)                                                                                      // the GUI's GlobeMap and Mindmap (relationmap.go)
@@ -67,6 +67,9 @@ func (h *Host) features() []feature.Feature {
 	fs = append(fs, h.sessionList) // Go › Sessions (sessionlist.go)
 	fs = append(fs, h.inboxView)   // SPC a i, :inbox (crewinboxview.go)
 	fs = append(fs, h.grantsView)  // Go › Agent permissions, :permissions (grants.go)
+	if len(h.splits) > 1 {
+		fs = append(fs, splitKeys{h}) // the splits' keys and card (splitkeys.go)
+	}
 	fs = append(fs, h.moreFeatures...)
 	// the preferences every feature declares, read over their defaults until the store's arrive;
 	// their choosers are one feature of their own

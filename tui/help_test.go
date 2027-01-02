@@ -29,7 +29,13 @@ func TestEveryLeaderKeyHasAGroupOfItsCard(t *testing.T) {
 // starting in its column; a column's groups are in order, a blank row between two; and the card
 // fits the smallest screen, 80 × 20 less its frame.
 func TestTheLeaderCardsGroupsAlign(t *testing.T) {
-	k := feature.KeyCatalog([]feature.Feature{&agents.Agents{}}) // AGENTS is its feature's
+	groupsAlign(t, &agents.Agents{})              // AGENTS is its feature's
+	groupsAlign(t, &agents.Agents{}, splitKeys{}) // a program with splits
+}
+
+func groupsAlign(t *testing.T, fs ...feature.Feature) {
+	t.Helper()
+	k := feature.KeyCatalog(fs)
 	c, _ := k.Card(feature.Leader)
 	text := k.CardState()[feature.TextSource(feature.Leader)].(string)
 	lines := strings.Split(text, "\n")

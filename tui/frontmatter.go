@@ -61,11 +61,22 @@ func (s schemaInfo) state(t feature.Wording) string {
 
 // validateSoon checks the page's text after wait; a later call supersedes it. A typing pause waits
 // the rest of validateDelay, so the check comes validateDelay after the last keystroke.
-func (h *Host) validateSoon(wait time.Duration) {
-	tk := h.ticket(&h.split.fmGen, feature.TicketFile)
+func (h *Host) validateSoon(wait time.Duration) { h.checkSoon(h.split, wait) }
+
+// checkSoon is validateSoon for the text that s shows, whichever split is the page by then.
+func (h *Host) checkSoon(s *pageSplit, wait time.Duration) {
+	s.fmGen++
+	n, b, session, epoch := s.fmGen, s.buf, h.session.Gen(), h.epoch
+	if b == nil {
+		return
+	}
+	gen := b.file.gen
+	tk := feature.NewTicket(func() bool {
+		return s.fmGen == n && s.buf == b && b.file.gen == gen && h.session.Gen() == session && h.epoch == epoch
+	})
 	h.after(wait, func() {
 		if tk.Current() {
-			h.validateNow(tk)
+			h.checkNow(tk, s)
 		}
 	})
 }
@@ -75,31 +86,37 @@ func (h *Host) validateSoon(wait time.Duration) {
 // workspace, when another is entered (buffers.go), so the two differ: checked against the
 // workspace in use, a file from another one would be judged by a schema that does not describe it,
 // and at a path that is not its own. "" for a file outside every workspace, which is not checked.
-func (h *Host) checkedIn() string {
-	if h.file.open {
-		return h.file.ws
+func (h *Host) checkedIn(f *openedFile) string {
+	if f.open {
+		return f.ws
 	}
 	return h.ws
 }
 
 // validateNow sends the editor's text to doc.validate, in the workspace checkedIn names. Only
 // Markdown has frontmatter.
-func (h *Host) validateNow(tk feature.Ticket) {
-	p := h.file.path
-	if !h.file.open {
+func (h *Host) validateNow(tk feature.Ticket) { h.checkNow(tk, h.split) }
+
+func (h *Host) checkNow(tk feature.Ticket, s *pageSplit) {
+	f := &s.buf.file
+	p := f.path
+	if !f.open {
 		// a draft's hint says its kind: a .sql draft has no frontmatter; a Markdown one is checked as
 		// the draft always was
-		p = h.file.hint
+		p = f.hint
 		if h.resolver().Of(p).Traits().Frontmatter {
 			p = untitled + ".md"
 		}
 	}
-	ws := h.checkedIn()
+	ws := h.checkedIn(f)
 	if ws == "" || !h.resolver().Of(p).Traits().Frontmatter {
-		h.showDiagnostics(nil)
+		h.showDiagnosticsIn(s, nil)
 		return
 	}
 	text := h.page.Text
+	if s != h.split {
+		text = []byte(s.buf.buf.Value())
+	}
 	do(h, func(ctx context.Context) feature.AnswerOf[[]fmDiagnostic] {
 		res, err := h.call(ctx, "doc.validate", ws, p, text)
 		if err != nil {
@@ -116,10 +133,10 @@ func (h *Host) validateNow(tk feature.Ticket) {
 			return // later text was sent, another file opened, or another workspace or connection
 		}
 		if a.Err() != nil {
-			h.showDiagnostics(nil) // a check that could not run says nothing about the file
+			h.showDiagnosticsIn(s, nil) // a check that could not run says nothing about the file
 			return
 		}
-		h.showDiagnostics(a.Value)
+		h.showDiagnosticsIn(s, a.Value)
 	})
 }
 
@@ -130,19 +147,21 @@ type fmDiagnostic struct {
 }
 
 // showDiagnostics puts the first diagnostic over the page, with how many follow; none hides it.
-func (h *Host) showDiagnostics(ds []fmDiagnostic) {
-	h.split.fmDiagnostics = ds
+func (h *Host) showDiagnostics(ds []fmDiagnostic) { h.showDiagnosticsIn(h.split, ds) }
+
+func (h *Host) showDiagnosticsIn(s *pageSplit, ds []fmDiagnostic) {
+	s.fmDiagnostics = ds
 	if len(ds) == 0 {
-		h.set(h.split.source("diagnosticsShown"), false)
-		h.set(h.split.source("diagnosticsLine"), "")
+		h.set(s.source("diagnosticsShown"), false)
+		h.set(s.source("diagnosticsLine"), "")
 		return
 	}
 	line := h.trf("autodoc.text.frontmatter.frontmatter_line", ds[0].line, ds[0].message)
 	if len(ds) > 1 {
 		line = h.trf("autodoc.text.frontmatter.frontmatter_line_more", ds[0].line, ds[0].message, len(ds)-1)
 	}
-	h.set(h.split.source("diagnosticsLine"), line)
-	h.set(h.split.source("diagnosticsShown"), true)
+	h.set(s.source("diagnosticsLine"), line)
+	h.set(s.source("diagnosticsShown"), true)
 }
 
 // clearDiagnostics forgets the file's diagnostics and any check still under way.

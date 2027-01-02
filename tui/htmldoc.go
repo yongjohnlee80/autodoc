@@ -42,17 +42,20 @@ type documentComponent interface{ DocumentComponent() tuicore.Component }
 // pageView is the editor's own document view, an HTMLView; false for an editor without one (a
 // terminal's). It is kept as first read, at the editor's start: a CSV buffer's table takes the
 // document view's place while it is shown (tabledoc.go), and the page comes back for an HTML file.
-func (h *Host) pageView() (*htmlview.HTMLView, bool) {
-	if h.split.doc != nil {
-		return h.split.doc, true
+func (h *Host) pageView() (*htmlview.HTMLView, bool) { return h.split.pageView(h.editor) }
+
+// pageView is the document view of ed, the split's editor.
+func (s *pageSplit) pageView(ed editorWidget) (*htmlview.HTMLView, bool) {
+	if s.doc != nil {
+		return s.doc, true
 	}
-	dc, ok := h.editor.(documentComponent)
+	dc, ok := ed.(documentComponent)
 	if !ok {
 		return nil, false
 	}
 	v, ok := dc.DocumentComponent().(*htmlview.HTMLView)
 	if ok {
-		h.split.doc = v
+		s.doc = v
 	}
 	return v, ok
 }
@@ -118,12 +121,14 @@ func (h *Host) resourcesFor(ws, p string) (root, base string) {
 
 // resourceRefused is a page's report of a stylesheet or image its resolver refused: said once per
 // document, saying why.
-func (h *Host) resourceRefused(src string) {
-	if h.split.refusedNoted {
+func (h *Host) resourceRefused(src string) { h.refusedIn(h.split, src) }
+
+func (h *Host) refusedIn(s *pageSplit, src string) {
+	if s.refusedNoted || s.buf == nil {
 		return
 	}
-	h.split.refusedNoted = true
-	h.notify(refusalNotice(h.trf, src, h.file.ws))
+	s.refusedNoted = true
+	h.notify(refusalNotice(h.trf, src, s.buf.file.ws))
 }
 
 // refusalNotice says why a page's src was not loaded: a web or file: address, an absolute path, a
@@ -145,11 +150,11 @@ func refusalNotice(trf func(string, ...any) string, src, ws string) string {
 	return trf("autodoc.notice.htmldoc.resources_outside_this_file_s_folder_are_not_loa", src)
 }
 
-// linkPage gives the page its links, once the editor is built: they open as the preview pane's do,
-// against the open file's folder.
-func (h *Host) linkPage() {
-	if v, ok := h.pageView(); ok {
+// linkPage gives the split's page its links, once its editor is built: they open as the preview pane's do,
+// against the folder of the open file, which is the split's: a click gives it the keyboard first.
+func (h *Host) linkPage(s *pageSplit) {
+	if v, ok := s.pageView(s.editor); ok {
 		v.SetOnLink(h.htmlLink)
-		v.SetOnRefused(h.resourceRefused)
+		v.SetOnRefused(func(src string) { h.refusedIn(s, src) })
 	}
 }

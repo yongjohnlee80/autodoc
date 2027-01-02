@@ -431,7 +431,9 @@ func (h *Host) edit(agent string, a editorArgs, rev int, b *openBuffer, ed *edit
 	if ed.ReadOnly() {
 		return nil, &golibrpc.Error{Code: codeEditorReadOnly, Message: "the page is read-only"}
 	}
-	defer h.bufferEdited(b)
+	if h.splitOf(b) == nil { // asked before the edit: a watcher of it may change what is shown
+		defer h.heardEdit(b)
+	}
 	var end editor.TextPos
 	err := ed.Batch(func() error {
 		var err error

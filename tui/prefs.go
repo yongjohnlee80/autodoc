@@ -505,7 +505,18 @@ func (h *Host) startOnce() {
 // syncPageWidth sizes the page to hold the ruler's columns of text: its border, and the line
 // numbers' gutter when they show, whose width the editor says (it grows with the file's lines).
 func (h *Host) syncPageWidth() {
-	w := h.prefs.ruler + 2 + h.gutterWidth()
+	gutter := 0
+	for _, s := range h.shownSplits() {
+		ed := s.editor
+		if s == h.split {
+			ed = h.editor
+		}
+		gutter = max(gutter, h.gutterWidth(ed))
+	}
+	w := h.prefs.ruler + 2 + gutter
+	if n := len(h.arrangement); n > 1 {
+		w = n*w + n - 1 // each column holds the ruler's text, and a border is between two
+	}
 	if w != h.pageWidth {
 		h.pageWidth = w
 		h.set("App.pageWidth", w)

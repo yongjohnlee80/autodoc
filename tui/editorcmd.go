@@ -22,6 +22,9 @@ func (h *Host) writeFromEditor(quit bool) {
 	var then func()
 	if quit {
 		then = func() { h.guardAll(h.askBefore("quit"), h.quitSession) } // the other modified buffers are asked about
+		if h.splitMany() {
+			then = h.closeSplit
+		}
 	}
 	switch {
 	case !h.file.open:
@@ -35,7 +38,12 @@ func (h *Host) writeFromEditor(quit bool) {
 
 // quitFromEditor is q, asking over unsaved changes as every quit does, and q!, which discards the
 // shown buffer's. The other modified buffers are asked about even then: q! is said of the one shown.
+// Of several splits it closes the one it is said in, as Vim's does; its file stays open, its changes with it.
 func (h *Host) quitFromEditor(force bool) {
+	if h.splitMany() {
+		h.closeSplit()
+		return
+	}
 	if force {
 		// discarded on purpose: nothing to keep, and a copy kept earlier goes too
 		own, ok := h.active.ownRecovery()

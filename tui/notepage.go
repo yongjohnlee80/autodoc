@@ -22,10 +22,58 @@ import (
 // editor's document view, read-only (its first editing key opens the text and edits, HandleEvent),
 // its links opening as the pane's do (docs/decisions/editor.md#html-files-open-raw-or-simplified).
 
-// cellNotePage is the feature: a note's renderer on the terminal's editor, and one page view, the
+// notePages is the feature: each of the page's splits has its own renderer and page view, made when its
+// editor is the page's first.
+type notePages struct {
+	h  *Host
+	of map[editorWidget]*cellNotePage
+}
+
+func newNotePages(h *Host) *notePages {
+	return &notePages{h: h, of: map[editorWidget]*cellNotePage{}}
+}
+
+// at is ed's.
+func (n *notePages) at(ed editorWidget) *cellNotePage {
+	p := n.of[ed]
+	if p == nil {
+		p = &cellNotePage{h: n.h, ed: ed}
+		n.of[ed] = p
+	}
+	return p
+}
+
+func (*notePages) Name() string                         { return "notepage" }
+func (*notePages) State() map[string]any                { return map[string]any{} }
+func (*notePages) Commands() map[string]feature.Command { return map[string]feature.Command{} }
+func (*notePages) Reread(feature.Page)                  {}
+func (*notePages) Closed()                              {}
+
+// Moved changes nothing: the page has no place in the text to bring the cursor's to.
+func (*notePages) Moved(int, int) {}
+
+// Shown and Edited are of the split that is the page; what another split shows follows its text by
+// Host.splitTextChanged.
+func (n *notePages) Shown(pg feature.Page)  { n.at(n.h.editor).Shown(pg) }
+func (n *notePages) Edited(pg feature.Page) { n.at(n.h.editor).Edited(pg) }
+
+func (n *notePages) LanguageChanged() {
+	for _, p := range n.of {
+		p.LanguageChanged()
+	}
+}
+
+func (n *notePages) ThemeChanged() {
+	for _, p := range n.of {
+		p.ThemeChanged()
+	}
+}
+
+// cellNotePage is one split's: a note's renderer on the terminal's editor, and one page view, the
 // editor's document view while an HTML file is shown.
 type cellNotePage struct {
 	h    *Host
+	ed   editorWidget
 	view *notePageView
 	// shown is the HTML file the page shows (none for a note or any other page). Its own bytes carry
 	// no source spans, so the page's place maps to no place in the text: Raw opens at the cursor.
@@ -95,7 +143,7 @@ func (v *notePageView) HandleEvent(ev tuicore.Event) bool {
 
 // vimKeys reports whether the editor reads keys by Vim's keyset: Space is then the app's leader.
 func (p *cellNotePage) vimKeys() bool {
-	e, ok := p.h.editor.(*editor.Editor)
+	e, ok := p.ed.(*editor.Editor)
 	return !ok || e.Core().Keyset() == editor.KeysetVim
 }
 
@@ -108,7 +156,7 @@ func editingKey(k tuicore.KeyEvent) bool {
 // inEditor is at, a point in the page's frame, in the editor's: the page lies under the editor's
 // Raw | Rendered row when it shows one, so the two frames differ by where the page was placed.
 func (v *notePageView) inEditor(at tuicore.Point) tuicore.Point {
-	e, ok := v.page.h.editor.(*editor.Editor)
+	e, ok := v.page.ed.(*editor.Editor)
 	pc := v.Context()
 	if !ok || pc == nil || e.Context() == nil {
 		return at
@@ -123,13 +171,13 @@ func (v *notePageView) inEditor(at tuicore.Point) tuicore.Point {
 
 // menu opens the editor's menu at at, in the editor's frame.
 func (p *cellNotePage) menu(at tuicore.Point) bool {
-	e, ok := p.h.editor.(*editor.Editor)
+	e, ok := p.ed.(*editor.Editor)
 	return ok && e.ContextMenu().OpenAt(at)
 }
 
 // edit opens the text at its cursor and gives it k, the editing key that left the page.
 func (p *cellNotePage) edit(k tuicore.KeyEvent) bool {
-	e, ok := p.h.editor.(*editor.Editor)
+	e, ok := p.ed.(*editor.Editor)
 	if !ok {
 		return false
 	}
@@ -139,23 +187,13 @@ func (p *cellNotePage) edit(k tuicore.KeyEvent) bool {
 
 var _ editor.DocumentView = (*notePageView)(nil)
 
-func newCellNotePage(h *Host) *cellNotePage { return &cellNotePage{h: h} }
-
-func (*cellNotePage) Name() string                         { return "notepage" }
-func (*cellNotePage) State() map[string]any                { return map[string]any{} }
-func (*cellNotePage) Commands() map[string]feature.Command { return map[string]feature.Command{} }
-func (*cellNotePage) Reread(feature.Page)                  {}
-func (*cellNotePage) Closed()                              {}
-func (p *cellNotePage) notice(kind string) string          { return p.h.pageNotice(kind) }
-func (p *cellNotePage) isShown() bool                      { return p.view != nil && p.view.Visible() }
-
-// Moved changes nothing: the page has no place in the text to bring the cursor's to.
-func (*cellNotePage) Moved(int, int) {}
+func (p *cellNotePage) notice(kind string) string { return p.h.pageNotice(kind) }
+func (p *cellNotePage) isShown() bool             { return p.view != nil && p.view.Visible() }
 
 // toText opens the file's text at its cursor, as an editing key does: for a find the page can't
 // show. False when there is no terminal editor.
 func (p *cellNotePage) toText() bool {
-	e, ok := p.h.editor.(*editor.Editor)
+	e, ok := p.ed.(*editor.Editor)
 	if ok {
 		e.SetView(editor.ViewRaw)
 	}
@@ -187,11 +225,14 @@ func (p *cellNotePage) currentMark(i int) {
 	}
 }
 
-// notePage is the host's note page, nil when it has none.
-func (h *Host) notePage() *cellNotePage {
+// notePage is the page's note page, nil when the host has none.
+func (h *Host) notePage() *cellNotePage { return h.notePageOf(h.editor) }
+
+// notePageOf is that of the split whose editor is ed.
+func (h *Host) notePageOf(ed editorWidget) *cellNotePage {
 	for _, f := range h.reg.Features {
-		if p, ok := f.(*cellNotePage); ok {
-			return p
+		if n, ok := f.(*notePages); ok {
+			return n.at(ed)
 		}
 	}
 	return nil
@@ -200,7 +241,7 @@ func (h *Host) notePage() *cellNotePage {
 // onATerminal reports whether the program draws in a terminal's cells: not a window's native views,
 // and the editor the terminal's (preview.go's showDiagram decides the same way).
 func (p *cellNotePage) onATerminal() bool {
-	_, ok := p.h.editor.(*editor.Editor)
+	_, ok := p.ed.(*editor.Editor)
 	return ok && !p.h.native()
 }
 func (p *cellNotePage) LanguageChanged() { p.giveNotice(); p.giveSyntax() }
@@ -288,7 +329,7 @@ func (p *cellNotePage) Shown(pg feature.Page) {
 	v := p.viewOf()
 	p.giveSyntax() // the page may have been made before the program attached
 	p.images(pg)
-	setDocumentView(p.h.editor, v)
+	setDocumentView(p.ed, v)
 	p.h.setRenderedDocument(true)
 	if p.isShown() {
 		p.render(pg.Text)
@@ -298,7 +339,7 @@ func (p *cellNotePage) Shown(pg feature.Page) {
 // renderNote draws note pg's Rendered view in the editor: its Markdown cell renderer, highlighting
 // code in the program's languages, its images loading from the note's folder, and no page over it.
 func (p *cellNotePage) renderNote(pg feature.Page) {
-	e := p.h.editor.(*editor.Editor) // on a terminal (onATerminal)
+	e := p.ed.(*editor.Editor) // on a terminal (onATerminal)
 	if p.md == nil {
 		p.md = &editor.MarkdownCellRenderer{MarkdownBlocks: editor.MarkdownBlocks{HideMetadata: true}}
 	}
@@ -332,7 +373,7 @@ func (p *cellNotePage) renderNote(pg feature.Page) {
 // an HTML file's page.
 func (p *cellNotePage) noRenderer() {
 	p.closeEmbeds()
-	if e, ok := p.h.editor.(*editor.Editor); ok && p.md != nil && e.Renderer() == p.md {
+	if e, ok := p.ed.(*editor.Editor); ok && p.md != nil && e.Renderer() == p.md {
 		e.SetRenderer(nil)
 	}
 }
@@ -349,7 +390,7 @@ func (p *cellNotePage) closeEmbeds() {
 // embedsChanged lays the note's Rendered view out again when an embedded file changed on disk,
 // while the note's renderer is the editor's.
 func (p *cellNotePage) embedsChanged() {
-	if e, ok := p.h.editor.(*editor.Editor); ok && p.md != nil && e.Renderer() == p.md {
+	if e, ok := p.ed.(*editor.Editor); ok && p.md != nil && e.Renderer() == p.md {
 		e.RelayRendered()
 	}
 }

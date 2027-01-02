@@ -63,6 +63,7 @@ func withTitleBar(src []byte, own bool) []byte {
 // and its own title bar when the window opened without the system's.
 func (h *Host) windowLayout(src []byte) []byte {
 	src = withTitleBar(withCompare(withRelationViews(src, h.gui)), h.gui && h.titleBar)
+	src = withSplits(src, len(h.splits))
 	if h.product != nil {
 		src = bytes.Replace(src, []byte(titleBarTitle), []byte("title: "+strconv.Quote(h.product.title())+"\n"), 1)
 	}

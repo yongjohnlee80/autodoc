@@ -46,6 +46,7 @@ func (h *Host) state() map[string]any {
 
 		// the Plugins menu (plugins.go)
 		"App.fileTitle":          untitled,
+		"App.splitMany":          false, // two splits or more (splits.go)
 		"App.diagramTextShown":   true,
 		"App.diagramImageShown":  false,
 		"App.diagramNativeShown": false,
@@ -197,6 +198,11 @@ func (h *Host) state() map[string]any {
 		st[k] = v
 	}
 	st["App.statusShown"] = h.statusShown()
+	for _, sp := range h.splits[1:] { // the other splits' own start as the first's
+		for _, name := range splitSources {
+			st[sp.source(name)] = st["App."+name]
+		}
+	}
 	return st
 }
 

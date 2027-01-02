@@ -33,6 +33,9 @@ type sessionLayout struct {
 	// Terminal is that the terminal panel is open, on a shell of the session's: a window that comes back
 	// opens it. A new session has no shell to show in it.
 	Terminal bool `json:"terminal,omitempty"`
+	// Splits is the page's arrangement, each split by the file it shows (splits.go); empty for one split, and
+	// unread by a program without
+	Splits []layoutColumn `json:"splits,omitempty"`
 }
 
 type layoutFile struct {
@@ -53,6 +56,7 @@ type sessionFrom struct {
 // layout is what is open now.
 func (h *Host) layout() sessionLayout {
 	l := sessionLayout{Shown: -1, Agents: h.agents.RunningCodenames(), Terminal: h.panelOpen["terminal"] && h.terminals.sessionShells() > 0}
+	at := map[*openBuffer]int{}
 	for _, b := range h.buffers {
 		f := layoutFile{WS: b.file.ws, UID: h.uidOf(b.file.ws), Path: b.file.path, Raw: b.file.raw}
 		if b.file.open {
@@ -66,8 +70,10 @@ func (h *Host) layout() sessionLayout {
 		if b == h.active {
 			l.Shown = len(l.Files)
 		}
+		at[b] = len(l.Files)
 		l.Files = append(l.Files, f)
 	}
+	l.Splits = h.layoutSplits(at)
 	return l
 }
 
@@ -147,6 +153,7 @@ func (h *Host) terminalInFront(tries int) {
 // openLayout opens l's files beside what is open already, and starts its agents.
 func (h *Host) openLayout(l sessionLayout, starts bool) {
 	var shown *openBuffer
+	files := make([]*openBuffer, len(l.Files))
 	h.layoutComing = map[*openBuffer]layoutFile{}
 	for i, f := range l.Files {
 		ref := feature.FileRef{WS: h.wsNow(f.WS), Path: f.Path}
@@ -167,9 +174,13 @@ func (h *Host) openLayout(l sessionLayout, starts bool) {
 			h.activate(b)
 			h.loadInto(b, ref.WS, ref.Path, nil, f.Raw, nil)
 		}
+		files[i] = b
 		if i == l.Shown {
 			shown = b
 		}
+	}
+	if len(l.Splits) > 0 {
+		h.openSplits(l.Splits, files, shown)
 	}
 	if shown != nil {
 		h.activate(shown)

@@ -95,6 +95,18 @@
         <source>SPC — commands</source>
         <translation>SPC — commands</translation>
     </message>
+    <message id="autodoc.card.splitCard.help">
+        <source>THE SPLITS' CARD (SPC c; Ctrl+W with Vim's keys)</source>
+        <translation>THE SPLITS' CARD (SPC c; Ctrl+W with Vim's keys)</translation>
+    </message>
+    <message id="autodoc.card.splitCard.keyhelp">
+        <source>a key runs its command · Backspace goes back · Esc closes</source>
+        <translation>a key runs its command · Backspace goes back · Esc closes</translation>
+    </message>
+    <message id="autodoc.card.splitCard.title">
+        <source>SPC c — splits</source>
+        <translation>SPC c — splits</translation>
+    </message>
     <message id="autodoc.card.todoKeys.help">
         <source>THE TODOS PANEL'S KEYS (? in the todos panel)</source>
         <translation>THE TODOS PANEL'S KEYS (? in the todos panel)</translation>
@@ -959,6 +971,14 @@
         <source>profile the window</source>
         <translation>profile the window</translation>
     </message>
+    <message id="autodoc.cmd.quit.all">
+        <source>quit, whatever the splits</source>
+        <translation>quit, whatever the splits</translation>
+    </message>
+    <message id="autodoc.cmd.quit.all.help">
+        <source>quit, however many splits there are</source>
+        <translation>quit, however many splits there are</translation>
+    </message>
     <message id="autodoc.cmd.results.copy">
         <source>results: copy selection (the selected cells, or the cursor's, as TSV)</source>
         <translation>results: copy selection (the selected cells, or the cursor's, as TSV)</translation>
@@ -1094,6 +1114,46 @@
     <message id="autodoc.cmd.session.list.help">
         <source>the sessions: agents and terminals that go on without a window</source>
         <translation>the sessions: agents and terminals that go on without a window</translation>
+    </message>
+    <message id="autodoc.cmd.split.close">
+        <source>close the split</source>
+        <translation>close the split</translation>
+    </message>
+    <message id="autodoc.cmd.split.close.help">
+        <source>close this split; its file stays open</source>
+        <translation>close this split; its file stays open</translation>
+    </message>
+    <message id="autodoc.cmd.split.down">
+        <source>split down</source>
+        <translation>split down</translation>
+    </message>
+    <message id="autodoc.cmd.split.down.help">
+        <source>the same file in a split below</source>
+        <translation>the same file in a split below</translation>
+    </message>
+    <message id="autodoc.cmd.split.equal">
+        <source>splits of one size</source>
+        <translation>splits of one size</translation>
+    </message>
+    <message id="autodoc.cmd.split.next">
+        <source>the next split</source>
+        <translation>the next split</translation>
+    </message>
+    <message id="autodoc.cmd.split.only">
+        <source>close the other splits</source>
+        <translation>close the other splits</translation>
+    </message>
+    <message id="autodoc.cmd.split.only.help">
+        <source>close the other splits; their files stay open</source>
+        <translation>close the other splits; their files stay open</translation>
+    </message>
+    <message id="autodoc.cmd.split.right">
+        <source>split right</source>
+        <translation>split right</translation>
+    </message>
+    <message id="autodoc.cmd.split.right.help">
+        <source>the same file in a split to the right</source>
+        <translation>the same file in a split to the right</translation>
     </message>
     <message id="autodoc.cmd.terminal.open">
         <source>open the terminal</source>
@@ -3779,6 +3839,14 @@ WHAT A KEY NEEDS
         <source>close the buffers to the right</source>
         <translation>close the buffers to the right</translation>
     </message>
+    <message id="autodoc.key.close_the_other_splits">
+        <source>close the other splits</source>
+        <translation>close the other splits</translation>
+    </message>
+    <message id="autodoc.key.close_the_split">
+        <source>close the split</source>
+        <translation>close the split</translation>
+    </message>
     <message id="autodoc.key.editor_preferences">
         <source>editor preferences</source>
         <translation>editor preferences</translation>
@@ -3955,6 +4023,22 @@ WHAT A KEY NEEDS
         <source>show the 9th buffer</source>
         <translation>show the 9th buffer</translation>
     </message>
+    <message id="autodoc.key.split_down">
+        <source>split down</source>
+        <translation>split down</translation>
+    </message>
+    <message id="autodoc.key.split_right">
+        <source>split right</source>
+        <translation>split right</translation>
+    </message>
+    <message id="autodoc.key.splits">
+        <source>splits…</source>
+        <translation>splits…</translation>
+    </message>
+    <message id="autodoc.key.splits_of_one_size">
+        <source>splits of one size</source>
+        <translation>splits of one size</translation>
+    </message>
     <message id="autodoc.key.status_move_the_task">
         <source>status…: move the task</source>
         <translation>status…: move the task</translation>
@@ -4003,9 +4087,17 @@ WHAT A KEY NEEDS
         <source>the months (Archived)</source>
         <translation>the months (Archived)</translation>
     </message>
+    <message id="autodoc.key.the_next_split">
+        <source>the next split</source>
+        <translation>the next split</translation>
+    </message>
     <message id="autodoc.key.the_right_click_menu">
         <source>the right-click menu</source>
         <translation>the right-click menu</translation>
+    </message>
+    <message id="autodoc.key.the_split_that_way">
+        <source>the split that way</source>
+        <translation>the split that way</translation>
     </message>
     <message id="autodoc.key.the_status_line">
         <source>the status line</source>
@@ -4414,6 +4506,26 @@ WHAT A KEY NEEDS
     <message id="autodoc.main.set_up_an_agent">
         <source>Set up an &amp;agent…</source>
         <translation>Set up an &amp;agent…</translation>
+    </message>
+    <message id="autodoc.main.split_close">
+        <source>&amp;Close split</source>
+        <translation>&amp;Close split</translation>
+    </message>
+    <message id="autodoc.main.split_down">
+        <source>Split &amp;down</source>
+        <translation>Split &amp;down</translation>
+    </message>
+    <message id="autodoc.main.split_equal">
+        <source>&amp;Equal splits</source>
+        <translation>&amp;Equal splits</translation>
+    </message>
+    <message id="autodoc.main.split_only">
+        <source>Close the &amp;others</source>
+        <translation>Close the &amp;others</translation>
+    </message>
+    <message id="autodoc.main.split_right">
+        <source>Split &amp;right</source>
+        <translation>Split &amp;right</translation>
     </message>
     <message id="autodoc.main.status">
         <source>&amp;Status…</source>
@@ -6018,6 +6130,18 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.settings.workspace_settings">
         <source>workspace settings</source>
         <translation>workspace settings</translation>
+    </message>
+    <message id="autodoc.notice.splits.no_more">
+        <source>At most %1 columns, with %2 splits in each</source>
+        <translation>At most %1 columns, with %2 splits in each</translation>
+    </message>
+    <message id="autodoc.notice.splits.no_room">
+        <source>No room for another split here. Close one first, or hide a panel.</source>
+        <translation>No room for another split here. Close one first, or hide a panel.</translation>
+    </message>
+    <message id="autodoc.notice.splits.the_last">
+        <source>the last split stays: SPC b d closes its file</source>
+        <translation>the last split stays: SPC b d closes its file</translation>
     </message>
     <message id="autodoc.notice.stages.search_needs_lexical_or_semantic_one_stays_check">
         <source>search needs Lexical or Semantic: one stays checked</source>

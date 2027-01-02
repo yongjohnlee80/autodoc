@@ -952,7 +952,7 @@ func (h *Host) saved(held wsHold, c map[string]any) {
 	}
 	h.notify(h.trf("autodoc.notice.settings.saved", to, changed(core{h}, c)))
 	h.loadWorkspaces()
-	if _, ok := c["schema"]; ok && to == h.checkedIn() {
+	if _, ok := c["schema"]; ok && to == h.checkedIn(h.file) {
 		h.validateSoon(validateDelay)
 	}
 }

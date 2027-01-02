@@ -99,11 +99,11 @@ var ErrUnknownCommand = errors.New("unknown")
 // commandID is an id's shape: a lower-case first word, then dotted words.
 var commandID = manifests.CommandID
 
-// takenOver are golib's verbs AutoDoc's own entries replace: find and nohl are the page's find
-// (tui/find.go), so ':' and / share one.
 // SourceEditor is the source of a command that is golib's editor's own, as the lists of commands say it.
 const SourceEditor = "editor"
 
+// takenOver are golib's verbs AutoDoc's own entries replace: find and nohl are the page's find
+// (tui/find.go), so ':' and / share one.
 var TakenOver = map[string]bool{"find": true, "nohl": true}
 
 // golibVerbs are the names of golib's own verbs an entry may not take (a Lua command excepted).
@@ -125,9 +125,10 @@ type Catalog struct {
 	Names map[string]string // ':' name → the id of the entry owning it
 	// the editor's registry, kept in step, and the core every run outside ':' is given; nil before
 	// attach
-	Cmds   *editor.Commands
-	core   *editor.EditorCore
-	synced map[string][]string // the names each entry is registered under in cmds
+	Cmds     *editor.Commands
+	core     *editor.EditorCore
+	attached []*editor.Commands  // every attached editor's: a program of several registers the entries in each
+	synced   map[string][]string // the names each entry is registered under in cmds
 	// tr is an entry's English in the UI's language (Host.trOr); nil keeps English
 	Tr func(id, english string) string
 	// changed hears every add and remove: F1 is made from the catalog
@@ -309,7 +310,10 @@ func (c *Catalog) Attach(core *editor.EditorCore) {
 	if c == nil {
 		return // a host built without its options (tests)
 	}
-	c.core, c.Cmds = core, core.Commands()
+	c.Use(core)
+	if c.Cmds = core.Commands(); !slices.Contains(c.attached, c.Cmds) {
+		c.attached = append(c.attached, c.Cmds)
+	}
 	all := map[string]bool{}
 	for _, id := range c.Order {
 		all[id] = true
@@ -317,7 +321,15 @@ func (c *Catalog) Attach(core *editor.EditorCore) {
 	c.sync(all)
 }
 
-// sync re-registers the affected entries in the editor's registry, each under the names it owns,
+// Use gives every run outside ':' core: the page's editor, which is another as the keyboard goes to
+// another of its splits.
+func (c *Catalog) Use(core *editor.EditorCore) {
+	if c != nil {
+		c.core = core
+	}
+}
+
+// sync re-registers the affected entries in the attached editors' registries, each under the names it owns,
 // and tells changed. Every old registration goes before any new one is made, so a name moving
 // from one entry to another is never removed with its new owner.
 // syncAll registers every entry again: the command line's help in the UI's language, after a change of it.
@@ -335,7 +347,9 @@ func (c *Catalog) SyncAll() {
 func (c *Catalog) sync(affected map[string]bool) {
 	if c.Cmds != nil {
 		for id := range affected {
-			c.Cmds.Remove(c.synced[id]...)
+			for _, cmds := range c.attached {
+				cmds.Remove(c.synced[id]...)
+			}
 			delete(c.synced, id)
 		}
 		for _, id := range c.Order {
@@ -349,13 +363,16 @@ func (c *Catalog) sync(affected map[string]bool) {
 			if c.Tr != nil && help != "" {
 				help = c.Tr("autodoc.cmd."+id+".help", help)
 			}
-			_ = c.Cmds.Set(editor.Command{Name: own[0], Aliases: own[1:], Args: e.Args, Help: help, Complete: e.Complete,
+			cmd := editor.Command{Name: own[0], Aliases: own[1:], Args: e.Args, Help: help, Complete: e.Complete,
 				Run: func(x editor.CommandContext) error {
 					if err := c.userOnly(e); err != nil {
 						return err
 					}
 					return e.Run(Invocation{Name: x.Name, Args: x.Args, Line: x.Line, Bang: x.Bang, Core: x.Core})
-				}})
+				}}
+			for _, cmds := range c.attached {
+				_ = cmds.Set(cmd)
+			}
 			c.synced[id] = own
 		}
 	}

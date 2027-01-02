@@ -30,8 +30,8 @@ func markRoles() []editor.MarkRole {
 }
 
 // showMarks has the page's editor draw marks, with a column for their signs when the program asks for one.
-func (h *Host) showMarks() {
-	if e, ok := h.editor.(editor.MarkShower); ok {
+func (h *Host) showMarks(ed editorWidget) {
+	if e, ok := ed.(editor.MarkShower); ok {
 		e.SetMarkRoles(markRoles())
 		e.SetSignColumn(h.product != nil && h.product.SignColumn)
 	}
