@@ -89,9 +89,9 @@ type LaunchOptions struct {
 	// ProgramOptions are added to the program's own (Options.ProgramOptions): a build's choice of
 	// how the document runs, such as the native style a window build passes. nil: none.
 	ProgramOptions []tuidecl.ProgramOption
-	// NoteFile is told the open note's file as it opens (Options.NoteFile): --gui's Rendered view
+	// NoteFile is told the note's file that a split of the page shows, as it opens (Options.NoteFile): --gui's Rendered view
 	// draws its embeds from it. nil: nothing is told.
-	NoteFile func(path string)
+	NoteFile func(split, path string)
 	// NoteTranslator is told the host's trf (Options.NoteTranslator): --gui's Rendered view
 	// composes its notices with it. nil: nothing is told.
 	NoteTranslator func(trf func(id string, args ...any) string)

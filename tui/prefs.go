@@ -712,7 +712,7 @@ func (h *Host) leaderMenuBar() {
 	if !h.prefs.menuHidden {
 		h.keep(h.p.Call("menuBar", "forceActiveFocus"))
 	} else {
-		h.p.Post(func() { h.keep(h.p.Call("editor", "forceActiveFocus")) })
+		h.p.Post(func() { h.keep(h.focusPage()) })
 	}
 }
 

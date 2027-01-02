@@ -108,8 +108,8 @@ func TestThePageViewIsKeptWhileATableIsShown(t *testing.T) {
 	h.active = &openBuffer{}
 
 	h.documentFor("kb", "a.csv", false)
-	if h.active.table == nil || h.pageDoc != page {
-		t.Fatalf("a.csv: its table %v, the page kept %v", h.active.table != nil, h.pageDoc == page)
+	if h.split.tables[h.active] == nil || h.split.doc != page {
+		t.Fatalf("a.csv: its table %v, the page kept %v", h.split.tables[h.active] != nil, h.split.doc == page)
 	}
 	h.editor = pageEditor{Editor: editor.NewEditor()} // its component is not the page now: the kept one answers
 	if v, ok := h.pageView(); !ok || v != page {

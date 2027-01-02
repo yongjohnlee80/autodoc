@@ -3,7 +3,9 @@
 package tui
 
 import (
+	"cmp"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/yongjohnlee80/golib/gui"
@@ -34,15 +36,15 @@ import (
 // paragraph of more lines makes the paragraph one block. An edit that changes which it is changes
 // the blocks there, and the editor lays the line out again.
 
-// NoteEmbeds is the open note's file, which the host tells it as each document opens
-// (Options.NoteFile), and the note editor's renderer reads.
+// NoteEmbeds is the file of the note that each of the page's splits shows, which the host tells it as each
+// document opens (Options.NoteFile), and the split's renderer reads.
 type NoteEmbeds struct {
-	note atomic.Pointer[string]
-	tr   atomic.Pointer[func(id string, args ...any) string]
+	notes sync.Map // a split's id to its note's file, string to string
+	tr    atomic.Pointer[func(id string, args ...any) string]
 }
 
-// SetNote is the host's NoteFile: the open note's file on disk, "" for none.
-func (n *NoteEmbeds) SetNote(path string) { n.note.Store(&path) }
+// SetNote is the host's NoteFile: the file on disk of the note that split shows, "" for none.
+func (n *NoteEmbeds) SetNote(split, path string) { n.notes.Store(split, path) }
 
 // SetTranslator is the host's NoteTranslator: its trf, which the Rendered view's notices are
 // composed in. Until it is told, they are English.
@@ -56,11 +58,11 @@ func (n *NoteEmbeds) trf(id string, args ...any) string {
 	return inEnglish{}.Trf(id, args...)
 }
 
-func (n *NoteEmbeds) file() string {
-	if p := n.note.Load(); p != nil {
-		return *p
-	}
-	return ""
+// file is the file of the note that split shows.
+func (n *NoteEmbeds) file(split string) string {
+	p, _ := n.notes.Load(split)
+	file, _ := p.(string)
+	return file
 }
 
 // GUIStyle is the window's native style for AutoDoc's layout: golib's, opts added, with the note
@@ -84,9 +86,10 @@ func noteRenderer(notes *NoteEmbeds) func(tuidecl.RendererSpec) guiwidget.Render
 func (n *NoteEmbeds) Renderer(chain guiwidget.Diagrammer) func(tuidecl.RendererSpec) guiwidget.Renderer {
 	return func(s tuidecl.RendererSpec) guiwidget.Renderer {
 		var m tuidecl.MarkdownSpec
+		split := ""
 		switch spec := s.(type) {
 		case feature.NoteRendererSpec:
-			m = spec.MarkdownSpec
+			m, split = spec.MarkdownSpec, spec.Split
 		case tuidecl.MarkdownSpec:
 			m = spec
 		}
@@ -97,7 +100,7 @@ func (n *NoteEmbeds) Renderer(chain guiwidget.Diagrammer) func(tuidecl.RendererS
 		if m.Mermaid {
 			opts = append(opts, guiwidget.WithDiagrams(chain))
 		}
-		return &embedRenderer{MarkdownRenderer: guiwidget.NewMarkdownRenderer(opts...), notes: n, diagrams: chain,
+		return &embedRenderer{MarkdownRenderer: guiwidget.NewMarkdownRenderer(opts...), notes: n, split: cmp.Or(split, feature.FirstSplit), diagrams: chain,
 			retries: &embedRetries{delays: embedRetryDelays}}
 	}
 }
@@ -106,6 +109,7 @@ func (n *NoteEmbeds) Renderer(chain guiwidget.Diagrammer) func(tuidecl.RendererS
 type embedRenderer struct {
 	*guiwidget.MarkdownRenderer
 	notes    *NoteEmbeds
+	split    string               // whose editor it draws
 	diagrams guiwidget.Diagrammer // an embedded diagram's, whatever the declaration's mermaid flag
 	// alone are the lines Blocks last found holding an image alone, with their text then: the
 	// editor lays blocks out from the lines it split them from
@@ -223,7 +227,7 @@ func (r *embedRenderer) aloneAt(lines []string, b guiwidget.Block) (note, dest s
 	if !ok || b.To-b.From != 1 || ln >= len(lines) || lines[ln] != e.text {
 		return "", "", false
 	}
-	note = r.notes.file()
+	note = r.notes.file(r.split)
 	return note, e.dest, note != ""
 }
 

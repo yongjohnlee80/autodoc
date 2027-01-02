@@ -134,7 +134,7 @@ func (h *Host) showTerminals() {
 // over a panel opened meanwhile. That is looked for tries times, a second in all, and the panel left as it is
 // when the keyboard still waits then: for a view that isn't laid out at all.
 func (h *Host) terminalInFront(tries int) {
-	c, _ := h.p.Find("editor")
+	c, _ := h.p.Find(h.split.id)
 	if o, ok := c.(widgetcore.ContextOwner); ok && o.Context() != nil && o.Context().FocusPending() {
 		if tries > 0 {
 			core{h}.After(10*time.Millisecond, func() { h.terminalInFront(tries - 1) })

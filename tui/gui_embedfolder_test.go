@@ -42,7 +42,7 @@ func (f *folderRenderer) LayOut(b guiwidget.Block, lines []string, width float32
 	for _, l := range lines[b.From:b.To] {
 		if strings.Contains(l, "](data.csv)") {
 			f.mu.Lock()
-			f.laid = append(f.laid, laidEmbed{line: l, note: f.notes.file()})
+			f.laid = append(f.laid, laidEmbed{line: l, note: f.notes.file(firstSplit)})
 			f.mu.Unlock()
 		}
 	}

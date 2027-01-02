@@ -252,9 +252,6 @@ type Host struct {
 	// those in flight, a stale one too until its answer is dropped
 	wsListSeq uint64
 	wsListing int
-	// the open file's frontmatter check (frontmatter.go): fmGen numbers the checks, the latest wins
-	fmGen         uint64
-	fmDiagnostics []fmDiagnostic
 	// the event log's cursor (events.go), and whether the next workspace entered keeps the draft
 	// a peer's removal of this one left
 	evCursor int64
@@ -311,21 +308,20 @@ type Host struct {
 	remember             func(name string)
 	installed            func() (string, error) // Options.Installed
 	browser              func(context.Context, string) error
-	profiler             *profiling.Profiler // the window's monitor (Options.Profiler)
-	nativeViews          func() bool         // whether the backend draws native views (--gui); tests stand in for a GUI
-	docSwitch            func(on bool)       // stands in for the editor's SetRenderedDocument in tests; nil: the editor's
-	renderedSet          func(on bool)       // stands in for the editor's SetRenderedEnabled in tests; nil: the editor's
-	relaid               func()              // stands in for the editor's Relayout in tests; nil: the editor's
-	noteFile             func(string)        // told the open note's file (Options.NoteFile); nil: none
+	profiler             *profiling.Profiler      // the window's monitor (Options.Profiler)
+	nativeViews          func() bool              // whether the backend draws native views (--gui); tests stand in for a GUI
+	docSwitch            func(on bool)            // stands in for the editor's SetRenderedDocument in tests; nil: the editor's
+	renderedSet          func(on bool)            // stands in for the editor's SetRenderedEnabled in tests; nil: the editor's
+	relaid               func()                   // stands in for the editor's Relayout in tests; nil: the editor's
+	noteFile             func(split, file string) // told the note's file that a split shows (Options.NoteFile); nil: none
 	// browserOverride stands in for finding a headless browser in tests; nil: golib's HTMLRasterizer
 	browserOverride func() bool
 	//lint:ignore U1000 only the window's build (-tags gui) uses it
-	paneMermaid any                // the GUI pane's mermaid.js Diagrammer (mermaidjs_gui.go); nil until the pane opens
-	htmlAsk     *htmlOpen          // the HTML file the open question is about (OpenHTML.qml)
-	pageDir     string             // the root and base the page's resources load from (htmldoc.go)
-	pageDoc     *htmlview.HTMLView // the editor's own page view, kept while a table takes its place (htmldoc.go)
-	// refusedNoted: the open page's refused resource was said (resourceRefused)
-	refusedNoted bool
+	paneMermaid any       // the GUI pane's mermaid.js Diagrammer (mermaidjs_gui.go); nil until the pane opens
+	htmlAsk     *htmlOpen // the HTML file the open question is about (OpenHTML.qml)
+	// the layout's editors, and the one that is the page (pagesplit.go)
+	splits []*pageSplit
+	split  *pageSplit
 	// awaitExit waits for a stopped daemon's process to go (waitGone); a test's daemon shares the
 	// test's process, so its test waits on the daemon instead
 	awaitExit  func(ctx context.Context, pid int64) bool
@@ -541,10 +537,10 @@ type Options struct {
 	// ProgramOptions come after the program's own options (options): a build's choice of how
 	// the document runs, such as tuidecl.WithStyle for the window's native widgets. nil: none.
 	ProgramOptions []tuidecl.ProgramOption
-	// NoteFile is told, as a document opens and before its text reaches the editor, the file on
+	// NoteFile is told, as a document opens and before its text reaches the editor of split, the file on
 	// disk of a note read as Markdown, or "" for any other document: a window build's Rendered view
 	// draws the note's embeds from it. nil: nothing is told.
-	NoteFile func(path string)
+	NoteFile func(split, path string)
 	// NoteTranslator is told the host's trf as the host is made: a window build's Rendered view
 	// composes its notices with it, in the UI's language. nil: nothing is told.
 	NoteTranslator func(trf func(id string, args ...any) string)
@@ -624,6 +620,8 @@ func newHost(session *Session, opt Options) *Host {
 	first := h.newBuffer()
 	first.buf = nil
 	h.active, h.file, h.bufRecent = first, &first.file, []*openBuffer{first}
+	h.split = newPageSplit(firstSplit, first)
+	h.splits = []*pageSplit{h.split}
 	h.noticeLog = feature.NewNotices(core{h})
 	h.recent = explorer.NewRecent(core{h})
 	h.tiles = newTiles(core{h})
@@ -705,8 +703,8 @@ func (h *Host) attach(p *tuidecl.Program) error {
 	h.p = p
 	h.minimized.Observe(h.panelsHiddenChanged) // the dock dims a hidden panel (dock.go)
 	var ok bool
-	if h.editor, ok = tuidecl.FindAs[editorWidget](p, "editor"); !ok {
-		return errors.New("main.qml declares no Editor with id: editor")
+	if h.editor, ok = tuidecl.FindAs[editorWidget](p, h.split.id); !ok {
+		return fmt.Errorf("main.qml declares no Editor with id: %s", h.split.id)
 	}
 	if h.product != nil {
 		for _, id := range productDialogs {
@@ -716,6 +714,7 @@ func (h *Host) attach(p *tuidecl.Program) error {
 		}
 	}
 	h.core = h.editor.Core()
+	h.split.editor, h.split.core = h.editor, h.core
 	h.showMarks()
 	h.active.buf = h.core.Buffer()     // buffer 1 is what the editor shows already
 	h.core.SetJumps(h.jumps, h.jumpTo) // Ctrl+O and Ctrl+I walk the one list (navigation.go)

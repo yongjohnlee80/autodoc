@@ -136,7 +136,7 @@ func (pl *plugins) syncPluginEntries() {
 					title = cmp.Or(title, c.Title)
 				}
 			}
-			r := &feature.AddedRow{Owner: "plugin:" + e.m.Name, Source: feature.FromManifest, ID: cmd, Where: "editor", Files: row.Files,
+			r := &feature.AddedRow{Owner: "plugin:" + e.m.Name, Source: feature.FromManifest, ID: cmd, Where: feature.InEditorMenu, Files: row.Files,
 				Menu: e.label(), Title: title, Run: func() { pl.runPluginCommand(key, cmd) }}
 			// a row declared as it was keeps what the plugin's live run pushed to it (a stopped
 			// plugin's pushed nothing: forgetMenu)

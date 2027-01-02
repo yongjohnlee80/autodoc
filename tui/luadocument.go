@@ -10,6 +10,7 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/core/kind"
 	"github.com/yongjohnlee80/autodoc/script"
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
 // THE PAGE AND THE COMMANDS, AS A SCRIPT SEES THEM:
@@ -167,7 +168,7 @@ func (h *Host) commandInfos() []script.CommandInfo {
 	if cmds := h.core.Commands(); cmds != nil {
 		for _, c := range cmds.All() {
 			if !taken[c.Name] {
-				out = append(out, script.CommandInfo{Name: c.Name, Aliases: c.Aliases, Args: c.Args, Help: c.Help, Source: "editor"})
+				out = append(out, script.CommandInfo{Name: c.Name, Aliases: c.Aliases, Args: c.Args, Help: c.Help, Source: feature.SourceEditor})
 			}
 		}
 	}

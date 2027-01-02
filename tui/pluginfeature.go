@@ -313,6 +313,8 @@ type pluginHost interface {
 	feature.Core
 	// Attached reports whether the program runs: a plugin's dialog and the card's text need it
 	Attached() bool
+	// FocusPage gives the page's editor the keyboard
+	FocusPage() error
 	// DaemonAddress is where the session dials now
 	DaemonAddress() string
 	// Overlay is where a dialog plugin's float attaches

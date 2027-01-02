@@ -189,7 +189,7 @@ func TestTheRenderedViewIsToldTheNotesFile(t *testing.T) {
 	var told []string
 	var textAt []string // the editor's text when it was told: never the new file's
 	r.h.p.Post(func() {
-		r.h.noteFile = func(p string) { told = append(told, p); textAt = append(textAt, r.h.core.Value()) }
+		r.h.noteFile = func(_, p string) { told = append(told, p); textAt = append(textAt, r.h.core.Value()) }
 	})
 	r.h.p.Post(func() { r.h.openAbsolute(filepath.Join(kb, "a.md")) })
 	r.waitOpen(t, "kb", "a.md")

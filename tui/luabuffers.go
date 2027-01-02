@@ -34,10 +34,10 @@ func (s luaBuffers) Editor(n int) (*editor.EditorCore, bool) {
 	return s.h.editorFor(b), true
 }
 
-// Edited is a handle's edit of buffer n: for a buffer not shown, what the editor's textChanged is
-// for the shown one (the shown one hears its own).
+// Edited is a handle's edit of buffer n: for a buffer that no editor shows, what the editor's textChanged
+// is for a shown one.
 func (s luaBuffers) Edited(n int) {
-	if b := s.h.bufferNumbered(n); b != nil && b != s.h.active {
+	if b := s.h.bufferNumbered(n); b != nil {
 		s.h.bufferEdited(b)
 	}
 }
