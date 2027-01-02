@@ -368,7 +368,7 @@ func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
 	if got := <-browsed; got != other || len(browsed) != 0 {
 		t.Errorf("the opener was given %q and %d more, want the address once, for the Yes", got, len(browsed))
 	}
-	long := "some-app://start/" + strings.Repeat("x", 4000) + "/end"
+	long := "\n\n\nsome-app://start/" + strings.Repeat("x", 4000) + "/end"
 	click(long, asks)
 	if text := askText(r); !strings.Contains(text, "some-app://start/xx") || !strings.Contains(text, "xx/end") || strings.Contains(text, long) {
 		t.Errorf("a long address is asked about with %d characters: %.60q…", len(text), text)
@@ -395,6 +395,33 @@ func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
 	}
 	if now := onLoop(r, func() string { return r.h.file.path }); now != open || len(browsed) != 0 {
 		t.Errorf("after the refusals %q is open and %d went to the opener", now, len(browsed))
+	}
+}
+
+// TestAQuestionAboutALinkShowsWhereItGoes: the scheme and the host of an address are whole however long the rest
+// is, before them or after, as are a share's computer and its name; nothing in it breaks the line or turns it.
+func TestAQuestionAboutALinkShowsWhereItGoes(t *testing.T) {
+	x := func(n int) string { return strings.Repeat("x", n) }
+	type cell struct{ link, want string }
+	cells := []cell{
+		{"some-app://do/this?with=that", "some-app://do/this?with=that"},
+		{"tel:123", "tel:123"},
+		{"ssh://trusted.example:" + x(130) + "@other.invalid/a", "ssh://trusted.example:xxx…" + x(20) + "@other.invalid/a"},
+		{"ssh://a@b@other.invalid", "ssh://a@b@other.invalid"},
+		{"app://host.example/" + x(4000) + "/end", "app://host.example/" + x(98) + "…" + x(96) + "/end"},
+		{"app://" + x(253) + "?" + x(10), "app://" + x(253) + "?" + x(10)},
+		{"odd:" + x(4000), "odd:" + x(95) + "…" + x(100)},
+		{"\n\n app://host/a\nb\u2028c\u0085d\u202ee\x1b[2J", "app://host/a·b·c·d·e·[2J"},
+		{"odd:" + strings.Repeat("e\u0301", 300), "odd:" + strings.Repeat("e\u0301", 95) + "…" + strings.Repeat("e\u0301", 100)},
+	}
+	if runtime.GOOS == "windows" {
+		share := `\\` + x(200) + `.invalid\share`
+		cells = append(cells, cell{share + `\` + x(4000) + `\a.md`, share + `\` + x(98) + "…" + x(95) + `\a.md`}, cell{share + "\\a\nb.md", share + `\a·b.md`})
+	}
+	for _, c := range cells {
+		if got := askedAddress(c.link); got != c.want {
+			t.Errorf("%.60q is asked about as\n%q, want\n%q", c.link, got, c.want)
+		}
 	}
 }
 

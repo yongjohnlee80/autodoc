@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/yongjohnlee80/golib/parse/markdown"
 	"github.com/yongjohnlee80/golib/paths"
@@ -209,7 +210,7 @@ func (h *Host) htmlLinkAs(a authority, href string) {
 	default: // whichever program this system has for it, with what the address tells it: a note may be from anywhere
 		h.ask(feature.Question{
 			Title: h.tr("autodoc.question.link.open_with_another_program"),
-			Text:  h.trf("autodoc.question.link.another_program_gets_the_address", cutMiddle(href, maxAskedAddressRunes)),
+			Text:  h.trf("autodoc.question.link.another_program_gets_the_address", askedAddress(href)),
 			Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
 			OnYes: func() { h.openAddress(href) },
 		})
@@ -233,9 +234,33 @@ func (h *Host) htmlLinkAs(a authority, href string) {
 	h.openLinked(a, p)
 }
 
-// maxAskedAddressRunes bounds the address that a question about a link shows: a longer one keeps its start
-// and its end, and the question its answers on the screen.
-const maxAskedAddressRunes = 300
+// askedAddress is an address, or a file in another computer's share, as a question about a link shows it. Where
+// it goes is whole: its scheme and its host, the computer and its share. What is before the host (a user's name,
+// which can read as another host) and what comes after it are shortened in their middle, so that the question's
+// answers stay on the screen. What isn't printed, and could break the line or turn it round, is a "·".
+func askedAddress(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return '·'
+	}, strings.TrimSpace(s))
+	to, rest := "", s
+	if share := filepath.VolumeName(s); len(share) > len("C:") {
+		to, rest = cutMiddle(share, 340), s[len(share):] // the longest there are: a computer of 253, a share of 80
+	} else if scheme, after, ok := strings.Cut(s, "://"); ok {
+		end := strings.IndexAny(after, "/?#")
+		if end < 0 {
+			end = len(after)
+		}
+		user, host := "", after[:end]
+		if at := strings.LastIndexByte(host, '@'); at >= 0 {
+			user, host = cutMiddle(host[:at], 40)+"@", host[at+1:]
+		}
+		to, rest = cutMiddle(scheme, 40)+"://"+user+cutMiddle(host, 260), after[end:]
+	}
+	return to + cutMiddle(rest, 200)
+}
 
 // openAddress hands a link's address to the desktop's opener.
 func (h *Host) openAddress(href string) {
@@ -256,7 +281,7 @@ func (h *Host) openLinked(a authority, file string) {
 	}
 	h.ask(feature.Question{
 		Title: h.tr("autodoc.question.link.open_from_another_computer"),
-		Text:  h.trf("autodoc.question.link.signs_in_to_the_other_computer", cutMiddle(file, maxAskedAddressRunes)),
+		Text:  h.trf("autodoc.question.link.signs_in_to_the_other_computer", askedAddress(file)),
 		Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
 		OnYes: func() { h.openAbsoluteAs(a, file) },
 	})

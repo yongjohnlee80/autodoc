@@ -1,9 +1,12 @@
 package agents
 
 import (
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/golib/tui/widget/terminal"
@@ -124,15 +127,13 @@ func (a *Agents) RunningCodenames() []string {
 }
 
 // NameOf is what the user calls the agent codename: what its tab says, or would say; its codename when no
-// profile has it any more.
+// profile has it any more, or its name is empty.
 func (a *Agents) NameOf(codename string) string {
+	name := ""
 	if i := a.instances[codename]; i != nil {
-		return a.tabLabel(i.profile)
+		name = a.tabLabel(i.profile)
+	} else if p := slices.IndexFunc(a.Profiles(), func(p AgentProfile) bool { return p.Codename == codename }); p >= 0 {
+		name = a.tabLabel(a.Profiles()[p])
 	}
-	for _, p := range a.Profiles() {
-		if p.Codename == codename {
-			return a.tabLabel(p)
-		}
-	}
-	return codename
+	return cmp.Or(strings.TrimSpace(name), codename)
 }

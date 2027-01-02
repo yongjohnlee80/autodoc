@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -93,14 +94,14 @@ func overlay(r rune) bool { return (r >= 0x0334 && r <= 0x0338) || (r >= 0x20D0 
 const maxCardFolderRunes = 48
 
 // cutMiddle is s at most n characters, its middle replaced by "…" when longer: a path's start and
-// its last folders both stay.
+// its last folders both stay. A character is what is drawn as one: a letter with its marks.
 func cutMiddle(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
+	c := slices.Collect(tuicore.Graphemes(s))
+	if len(c) <= n {
 		return s
 	}
 	head := (n - 1) / 2
-	return string(r[:head]) + "…" + string(r[len(r)-(n-1-head):])
+	return strings.Join(c[:head], "") + "…" + strings.Join(c[len(c)-(n-1-head):], "")
 }
 
 // terminalExitBody is the mail that tells an agent how the command it ran in the terminal ended.
