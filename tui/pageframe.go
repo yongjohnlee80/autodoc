@@ -11,7 +11,7 @@ import (
 
 // showTitle titles the page's frame: the file's name, then the breadcrumb a feature put there.
 func (h *Host) showTitle() {
-	title := h.file.title(h.tr, h.inProject(h.file.path))
+	title := h.fileTitle(*h.file)
 	if len(h.crumbs) > 0 {
 		title += explorer.CrumbSep + strings.Join(h.crumbs, explorer.CrumbSep)
 	}
