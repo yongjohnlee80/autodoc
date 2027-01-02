@@ -93,9 +93,13 @@ func (w *watcher) share(ctx context.Context, rel string) *watch {
 }
 
 // pass hands each event of the project's watch to the folder it is in, or, when events were lost, to
-// every folder they may have been in. The watch over, so is every folder's.
+// every folder they may have been in. The watch over, so is every folder's. A file that was written is
+// not handed on: wait passes over it, and waiting there it would take the place of one that matters.
 func (w *watcher) pass(one *watch) {
 	for e := range one.driver {
+		if e.Op == vfs.OpWrite {
+			continue
+		}
 		w.mu.Lock()
 		for s, rel := range w.subs {
 			lost := e.Op == vfs.OpOverflow && (e.Path == "" || e.Path == "." || rel == e.Path || strings.HasPrefix(rel, e.Path+"/"))
