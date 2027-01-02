@@ -3,6 +3,8 @@
 package tui
 
 import (
+	"path/filepath"
+	"strings"
 	"testing"
 
 	guiwidget "github.com/yongjohnlee80/golib/gui/widget"
@@ -11,6 +13,10 @@ import (
 	"github.com/yongjohnlee80/golib/tui/widget/editor"
 	"github.com/yongjohnlee80/golib/tui/widget/htmlview"
 	widgettable "github.com/yongjohnlee80/golib/tui/widget/table"
+
+	"github.com/yongjohnlee80/autodoc/core/derived"
+	"github.com/yongjohnlee80/autodoc/core/registrations"
+	serving "github.com/yongjohnlee80/autodoc/internal/daemon"
 )
 
 // In the GUI a CSV file opens as its table, drawn in pixels, in the Rendered view the window starts
@@ -67,6 +73,34 @@ func TestACSVFileIsATableInTheGUI(t *testing.T) {
 	if s := now(); !s.page || s.table != nil {
 		t.Fatalf("a raw HTML file after the table: the page is the document view %v, a table %v", s.page, s.table != nil)
 	}
+}
+
+// An HTML file's page in a window follows an edit that wasn't typed in it, an agent's or a script's.
+func TestAnHTMLPageFollowsAnEditInTheGUI(t *testing.T) {
+	reg, err := registrations.New(nil, registrations.Documents(derived.MaxContainer, derived.MaxText))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := startManagedWith(t, map[string]string{"kb": fileDir(t, "a.md", "# A\n")}, serving.Options{Registrations: reg})
+	r := runTUI(t, NewSession(d.sock, nil), Options{ProgramOptions: []tuidecl.ProgramOption{tuidecl.WithStyle(GUIStyle(&NoteEmbeds{}))}})
+	r.waitAttached(t, "kb")
+	onLoop(r, func() bool { r.h.nativeViews = func() bool { return true }; return true })
+	path := filepath.Join(fileDir(t, "p.html", "<h1>Pantry</h1>\n"), "p.html")
+	r.openHTMLAnswer(t, path, "raw")
+	r.waitOpen(t, "", path)
+	page := func(has string) func(string) bool {
+		return func(string) bool {
+			return onLoop(r, func() bool {
+				v, ok := r.h.pageView()
+				return ok && v.Visible() && strings.Contains(string(v.Source()), has)
+			})
+		}
+	}
+	r.s.WaitFor(t, "the file's page", page("Pantry"))
+	if err := onLoop(r, func() error { _, err := r.h.core.Replace(editor.TextRange{}, "<p>flour</p>\n"); return err }); err != nil {
+		t.Fatal(err)
+	}
+	r.s.WaitFor(t, "the edit on the page", page("flour"))
 }
 
 // In the GUI the table's paste is the window's: the paste key's PasteEvent reaches the focused
