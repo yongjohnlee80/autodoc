@@ -118,7 +118,8 @@ func TestTheTerminalsStripHidesAndStopsAndCloses(t *testing.T) {
 	r.s.WaitForText(t, "stop the shells and close the terminal?")
 	r.keys(t, key('y'))
 	r.s.WaitFor(t, "Yes: the terminal closed", func(string) bool { return !r.termShown() })
-	if n := onLoop(r, func() int { p, _ := r.h.terminals.panel(); return len(p.Tabs()) }); n != 0 {
-		t.Errorf("x left %d shells' tabs", n)
-	}
+	// a tab goes as its shell has ended, which the closed panel doesn't wait for
+	r.waitWithin(t, "x: no shell's tab left", daemonWait, func() bool {
+		return onLoop(r, func() bool { p, _ := r.h.terminals.panel(); return len(p.Tabs()) == 0 })
+	})
 }
