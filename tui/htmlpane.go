@@ -167,9 +167,9 @@ func (h *Host) followCursorInPane() {
 	}
 }
 
-// htmlLink is a link clicked in the pane: a web or mail address goes to the system browser; a
-// file: URL, or a path relative to the note (a wikilink's page, a Markdown link), opens in the
-// editor, a workspace's file as that workspace's.
+// htmlLink is a link clicked in the pane: a web or mail address goes to the system browser, and an address
+// of another kind to the system's program for it, once the user said yes; a file: URL, or a path relative to
+// the note (a wikilink's page, a Markdown link), opens in the editor, a workspace's file as that workspace's.
 func (h *Host) htmlLink(href string) { h.htmlLinkAs(h.authorityNow(), href) }
 
 // driveFile is the file a link names by its drive (C:/notes/b.md, on Windows), which reads as an address
@@ -194,7 +194,7 @@ func driveFile(href string) (string, bool) {
 // (docs/decisions/contract.md#path-commands-run-within-the-workspace).
 func (h *Host) htmlLinkAs(a authority, href string) {
 	if file, ok := driveFile(href); ok {
-		h.openAbsoluteAs(a, file)
+		h.openLinked(a, file)
 		return
 	}
 	u, err := url.Parse(strings.TrimSpace(href))
@@ -219,14 +219,18 @@ func (h *Host) htmlLinkAs(a authority, href string) {
 			h.notify(fmt.Sprintf("%s names no file on this computer", href))
 			return
 		}
-		h.openAbsoluteAs(a, string(p))
+		h.openLinked(a, string(p))
 		return
 	case "":
-	default:
-		do(h, func(ctx context.Context) error { return h.browser(ctx, href) }, func(err error) {
-			if err != nil {
-				h.failed(h.trf("autodoc.notice.htmlpane.open", href), err)
-			}
+	case "http", "https", "mailto":
+		h.openAddress(href)
+		return
+	default: // whichever program this system has for it, with what the address tells it: a note may be from anywhere
+		h.ask(feature.Question{
+			Title: h.tr("autodoc.question.link.open_with_another_program"),
+			Text:  h.trf("autodoc.question.link.another_program_gets_the_address", href),
+			Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
+			OnYes: func() { h.openAddress(href) },
 		})
 		return
 	}
@@ -245,5 +249,30 @@ func (h *Host) htmlLinkAs(a authority, href string) {
 	if filepath.Ext(p) == "" {
 		p += ".md" // a wikilink names its page without the extension
 	}
-	h.openAbsoluteAs(a, p)
+	h.openLinked(a, p)
+}
+
+// openAddress hands a link's address to the desktop's opener.
+func (h *Host) openAddress(href string) {
+	do(h, func(ctx context.Context) error { return h.browser(ctx, href) }, func(err error) {
+		if err != nil {
+			h.failed(h.trf("autodoc.notice.htmlpane.open", href), err)
+		}
+	})
+}
+
+// openLinked opens the file a link names, in the editor. One in another computer's share, on Windows, is asked
+// about first, as Windows signs in there by itself; not when the open file is in that share too.
+func (h *Host) openLinked(a authority, file string) {
+	share := filepath.VolumeName(file) // a drive's is two characters, a share's \\host\share; none on other systems
+	if a.gated() || len(share) <= len("C:") || strings.EqualFold(share, filepath.VolumeName(h.diskPath())) {
+		h.openAbsoluteAs(a, file)
+		return
+	}
+	h.ask(feature.Question{
+		Title: h.tr("autodoc.question.link.open_from_another_computer"),
+		Text:  h.trf("autodoc.question.link.signs_in_to_the_other_computer", file),
+		Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
+		OnYes: func() { h.openAbsoluteAs(a, file) },
+	})
 }

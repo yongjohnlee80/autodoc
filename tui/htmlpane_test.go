@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -332,6 +333,51 @@ func TestThePanesLinks(t *testing.T) {
 	r.waitOpen(t, "kb", "b.md")
 	r.h.p.Post(func() { r.h.htmlLink("file:a.md") })
 	r.s.WaitFor(t, "the notice", func(string) bool { return r.noticed("file:a.md names no file on this computer") })
+}
+
+// TestALinkOfAnotherKindAsksFirst: an address that is neither a web nor a mail address reaches the desktop's
+// opener only by a Yes to the question that shows it whole. On Windows a file in another computer's share is
+// asked about too, however the link names it, and nothing looks for it before.
+func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
+	t.Parallel()
+	r, _ := runPane(t)
+	browsed := make(chan string, 4)
+	onLoop(r, func() bool {
+		r.h.browser = func(_ context.Context, p string) error { browsed <- p; return nil }
+		return true
+	})
+	click := func(href, title string) {
+		t.Helper()
+		onLoop(r, func() bool { r.h.htmlLink(href); return true })
+		r.s.WaitForText(t, title)
+	}
+	const other = "some-app://do/this?with=that"
+	click(other, "Open this link with another program?")
+	if !strings.Contains(askText(r), other) {
+		t.Errorf("the question is %q, without the address", askText(r))
+	}
+	onLoop(r, func() bool { r.h.asker.Rejected(); return true })
+	r.s.WaitFor(t, "the question gone", func(sc string) bool { return !strings.Contains(sc, "another program?") })
+	click(other, "Open this link with another program?")
+	onLoop(r, func() bool { r.h.asker.Accepted(); return true })
+	if got := <-browsed; got != other || len(browsed) != 0 {
+		t.Errorf("the opener was given %q and %d more, want the address once, for the Yes", got, len(browsed))
+	}
+	if runtime.GOOS != "windows" {
+		return
+	}
+	open := onLoop(r, func() string { return r.h.file.path })
+	for _, href := range []string{`\\no-such-host.invalid\share\a.md`, "//no-such-host.invalid/share/a.md", "file://no-such-host.invalid/share/a.md"} {
+		click(href, "Open a file on another computer?")
+		if !strings.Contains(askText(r), `\\no-such-host.invalid\share\a.md`) {
+			t.Errorf("for %s the question is %q, without the file", href, askText(r))
+		}
+		onLoop(r, func() bool { r.h.asker.Rejected(); return true })
+		r.s.WaitFor(t, "the question gone", func(sc string) bool { return !strings.Contains(sc, "another computer?") })
+	}
+	if now := onLoop(r, func() string { return r.h.file.path }); now != open || len(browsed) != 0 {
+		t.Errorf("after the refusals %q is open and %d went to the opener", now, len(browsed))
+	}
 }
 
 // TestThePaneFollowsTheOpenNote: with the pane open, another note opened shows its page at once

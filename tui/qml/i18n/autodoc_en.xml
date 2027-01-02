@@ -6439,6 +6439,38 @@ Revoked, its next use of %2 is refused, and asks you again by a card.</translati
         <source>&amp;Yes, dismiss it</source>
         <translation>&amp;Yes, dismiss it</translation>
     </message>
+    <message id="autodoc.question.link.another_program_gets_the_address">
+        <source>%1
+
+Your system decides which program opens an address of this kind, and that program does what the address says. Open it only if you trust the page it is on.</source>
+        <translation>%1
+
+Your system decides which program opens an address of this kind, and that program does what the address says. Open it only if you trust the page it is on.</translation>
+    </message>
+    <message id="autodoc.question.link.dont_open">
+        <source>&amp;Don't open</source>
+        <translation>&amp;Don't open</translation>
+    </message>
+    <message id="autodoc.question.link.open">
+        <source>&amp;Open</source>
+        <translation>&amp;Open</translation>
+    </message>
+    <message id="autodoc.question.link.open_from_another_computer">
+        <source>Open a file on another computer?</source>
+        <translation>Open a file on another computer?</translation>
+    </message>
+    <message id="autodoc.question.link.open_with_another_program">
+        <source>Open this link with another program?</source>
+        <translation>Open this link with another program?</translation>
+    </message>
+    <message id="autodoc.question.link.signs_in_to_the_other_computer">
+        <source>%1
+
+Windows may sign in to that computer with your account to read it. Open it only if you know that computer.</source>
+        <translation>%1
+
+Windows may sign in to that computer with your account to read it. Open it only if you know that computer.</translation>
+    </message>
     <message id="autodoc.question.luagate.a_capability_autodoc_does_not_know">
         <source>a capability AutoDoc does not know</source>
         <translation>a capability AutoDoc does not know</translation>
