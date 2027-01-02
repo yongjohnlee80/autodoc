@@ -408,12 +408,11 @@ func (v *pluginView) HandleEvent(ev tuicore.Event) bool {
 	}
 	if f, ok := ev.(tuicore.FocusEvent); ok {
 		if f.Terminal {
-			v.keys.away = !f.Gained
 			if !f.Gained {
 				v.releaseKeys() // what is let go now is never told
 			}
 		} else if !r.e.m.Modal() && f.Gained != r.focused && !r.closing {
-			r.focused, v.keys.away = f.Gained, false
+			r.focused = f.Gained
 			v.syncKeys()
 			r.send(plugin.MethodFocus, plugin.FocusParams(f.Gained))
 		}
