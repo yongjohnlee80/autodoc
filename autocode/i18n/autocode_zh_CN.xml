@@ -215,8 +215,24 @@
         <source>embedding provider (added in Workspace › Search models)</source>
         <translation>嵌入提供方(在“工作区 › 搜索模型”中添加)</translation>
     </message>
+    <message id="autodoc.card.group.agents">
+        <source>PROJECT</source>
+        <translation>项目</translation>
+    </message>
+    <message id="autodoc.key.open_a_project">
+        <source>open a project</source>
+        <translation>打开项目</translation>
+    </message>
+    <message id="autodoc.key.a_new_project">
+        <source>a new project</source>
+        <translation>新建项目</translation>
+    </message>
+    <message id="autodoc.key.its_tree">
+        <source>its tree</source>
+        <translation>项目树</translation>
+    </message>
     <message id="autodoc.key.the_explorer">
-        <source>the notes' tree</source>
+        <source>notes tree</source>
         <translation>笔记树</translation>
     </message>
     <message id="autodoc.key.open_a_document">
@@ -224,8 +240,8 @@
         <translation>打开笔记</translation>
     </message>
     <message id="autodoc.key.search_or_spc_again">
-        <source>search notes (or SPC again)</source>
-        <translation>搜索笔记 (或再按 SPC)</translation>
+        <source>search notes (or SPC)</source>
+        <translation>搜索笔记 (或 SPC)</translation>
     </message>
     <message id="autodoc.key.switch_workspace">
         <source>choose the KB</source>
@@ -235,17 +251,57 @@
         <source>manage the KBs</source>
         <translation>管理知识库</translation>
     </message>
-    <message id="autodoc.key.the_project_s_tree">
-        <source>the project's tree</source>
-        <translation>项目树</translation>
+    <message id="autodoc.help.group.autodoc_s">
+        <source>built in</source>
+        <translation>内置</translation>
     </message>
-    <message id="autodoc.key.open_a_project">
-        <source>open a project</source>
-        <translation>打开项目</translation>
+    <message id="autodoc.cmd.file.open">
+        <source>open a note</source>
+        <translation>打开笔记</translation>
     </message>
-    <message id="autodoc.key.a_new_project">
-        <source>a new project</source>
-        <translation>新建项目</translation>
+    <message id="autodoc.cmd.file.open.help">
+        <source>open a note</source>
+        <translation>打开笔记</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle">
+        <source>the notes' tree</source>
+        <translation>笔记树</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle.help">
+        <source>the notes' tree</source>
+        <translation>笔记树</translation>
+    </message>
+    <message id="autodoc.cmd.search.open">
+        <source>search the KB's notes</source>
+        <translation>搜索知识库的笔记</translation>
+    </message>
+    <message id="autodoc.cmd.search.open.help">
+        <source>search the KB's notes</source>
+        <translation>搜索知识库的笔记</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch">
+        <source>choose the KB</source>
+        <translation>选择知识库</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch.help">
+        <source>choose the KB</source>
+        <translation>选择知识库</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage">
+        <source>manage the KBs</source>
+        <translation>管理知识库</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage.help">
+        <source>manage the KBs</source>
+        <translation>管理知识库</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>最大化或还原终端或提供该功能的卡片</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize.help">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>最大化或还原终端或提供该功能的卡片</translation>
     </message>
     <message id="autodoc.help.keys">
         <source>KEYS
@@ -261,8 +317,8 @@
               switches with a preview. H and L, in Normal mode, go to the one before
               and after
   SPC O       the file's outline (Go › Outline…)
-  /           find in the page; n and N go on. In the Text mode / types a slash:
-              Search › Find in page. * and # find the word under the cursor
+  /           find in the page (Search › Find in page…); n and N go on. In the Text
+              mode / types a slash. * and # find the word under the cursor
   Ctrl+O Ctrl+I  back and forward along the jumps, in Normal mode
   Ctrl+;      the command line, in every editor mode (:, in Normal mode): :w, :e,
               :find …
@@ -344,9 +400,9 @@ THE KB
 
 WHAT A KEY NEEDS
   AutoCode runs on the installed AutoDoc, and starts its backend when none answers.
-  Help › Restart backend… starts it anew; Help › About says where its log is.
-  A few keys reach a program in a terminal only with kitty's keyboard protocol:
-  Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
+  Help › Restart backend… starts it anew; Help › About says why it could not be
+  reached. A few keys reach a program in a terminal only with kitty's keyboard
+  protocol: Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
         <translation>项目
   项目就是一个文件夹。任何文件夹打开后都是项目，AutoCode 不会往里面写任何东西。它会记
   住项目的知识库，启动时回到上一个项目。项目树跟随磁盘，不显示 .git。
@@ -356,7 +412,7 @@ WHAT A KEY NEEDS
   退出或切换项目之前会先询问。
   Ctrl+S 只覆盖您打开的那个版本。如果文件在磁盘上已改变，会先询问。在别处改变的文件，
   没有未保存的更改时会就地重新读取，撤销一次即可恢复。
-  Ctrl+T 以 Rendered (绘制成文档的 Markdown) 或 Raw 显示页面。
+  Ctrl+T 以 Rendered (渲染为文档的 Markdown) 或 Raw 显示页面。
 
 终端与会话
   shell 在项目的文件夹中启动。标签页上的 + 再开一个，≡ 是菜单。除 Ctrl+h/j/k/l、
@@ -371,10 +427,34 @@ WHAT A KEY NEEDS
   照常可用。
 
 按键需要什么
-  AutoCode 在已安装的 AutoDoc 上运行，没有响应时会启动其后端。帮助菜单可以重启后端，关
-  于窗口会说明日志的位置。
+  AutoCode 在已安装的 AutoDoc 上运行，没有响应时会启动其后端。帮助菜单可以重启后端，
+  “关于”会说明连接失败的原因。
   在终端里，Ctrl+;、Ctrl+Tab 和 Ctrl+Space 只有在支持 kitty 键盘协议时才能到达程序。窗
   口里全部可用。</translation>
+    </message>
+    <message id="autodoc.help.layout">
+        <source>THE LAYOUT
+  The page is a window of its own, with the panels around it: the project's tree, the
+  notes' tree, the terminal and the todos.
+  The project's tree is always tiled beside the page. Each of the others is tiled
+  beside it or floats over it, as its Layout says.
+  Layout › Tiled or Float is in each one's menu, right above Go to ›: on the page's
+  tabs, on the terminal's tabs, and on the ≡ of the notes' tree and of the todos.
+  :layout [window] opens it from the command line, the page's alone. Tab lists the
+  windows.
+  Under Tiled › you choose the edge that a panel sits at. Alt and a right drag move
+  the border between two.
+  When there is no room for all of them, the panel tiled last floats until there is.
+  Ctrl+h/j/k/l go to the panel on that side. SPC L moves one that floats.</source>
+        <translation>布局
+  页面本身是一个窗口，四周是面板：项目树、笔记树、终端和待办。
+  项目树始终平铺在页面旁边。其他面板按各自的布局平铺在旁边，或浮在页面之上。
+  “布局 › 平铺或浮动”在各自的菜单里，就在“转到 ›”上方：页面的标签、终端的标签，以及笔
+  记树和待办的 ≡。
+  :layout [窗口] 从命令行打开它，不带参数时是页面的。Tab 列出窗口。
+  在“平铺 ›”里选择面板所在的边缘。按住 Alt 右键拖动可以移动两者之间的边界。
+  放不下所有面板时，最后平铺的面板会浮动，直到有足够的空间。
+  Ctrl+h/j/k/l 转到那一侧的面板。SPC L 移动浮动的面板。</translation>
     </message>
 </context>
 </TS>

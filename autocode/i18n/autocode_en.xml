@@ -215,17 +215,33 @@
         <source>embedding provider (added in Workspace › Search models)</source>
         <translation>embedding provider (added in Workspace › Search models)</translation>
     </message>
+    <message id="autodoc.card.group.agents">
+        <source>PROJECT</source>
+        <translation>PROJECT</translation>
+    </message>
+    <message id="autodoc.key.open_a_project">
+        <source>open a project</source>
+        <translation>open a project</translation>
+    </message>
+    <message id="autodoc.key.a_new_project">
+        <source>a new project</source>
+        <translation>a new project</translation>
+    </message>
+    <message id="autodoc.key.its_tree">
+        <source>its tree</source>
+        <translation>its tree</translation>
+    </message>
     <message id="autodoc.key.the_explorer">
-        <source>the notes' tree</source>
-        <translation>the notes' tree</translation>
+        <source>notes tree</source>
+        <translation>notes tree</translation>
     </message>
     <message id="autodoc.key.open_a_document">
         <source>open a note</source>
         <translation>open a note</translation>
     </message>
     <message id="autodoc.key.search_or_spc_again">
-        <source>search notes (or SPC again)</source>
-        <translation>search notes (or SPC again)</translation>
+        <source>search notes (or SPC)</source>
+        <translation>search notes (or SPC)</translation>
     </message>
     <message id="autodoc.key.switch_workspace">
         <source>choose the KB</source>
@@ -235,17 +251,57 @@
         <source>manage the KBs</source>
         <translation>manage the KBs</translation>
     </message>
-    <message id="autodoc.key.the_project_s_tree">
-        <source>the project's tree</source>
-        <translation>the project's tree</translation>
+    <message id="autodoc.help.group.autodoc_s">
+        <source>built in</source>
+        <translation>built in</translation>
     </message>
-    <message id="autodoc.key.open_a_project">
-        <source>open a project</source>
-        <translation>open a project</translation>
+    <message id="autodoc.cmd.file.open">
+        <source>open a note</source>
+        <translation>open a note</translation>
     </message>
-    <message id="autodoc.key.a_new_project">
-        <source>a new project</source>
-        <translation>a new project</translation>
+    <message id="autodoc.cmd.file.open.help">
+        <source>open a note</source>
+        <translation>open a note</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle">
+        <source>the notes' tree</source>
+        <translation>the notes' tree</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle.help">
+        <source>the notes' tree</source>
+        <translation>the notes' tree</translation>
+    </message>
+    <message id="autodoc.cmd.search.open">
+        <source>search the KB's notes</source>
+        <translation>search the KB's notes</translation>
+    </message>
+    <message id="autodoc.cmd.search.open.help">
+        <source>search the KB's notes</source>
+        <translation>search the KB's notes</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch">
+        <source>choose the KB</source>
+        <translation>choose the KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch.help">
+        <source>choose the KB</source>
+        <translation>choose the KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage">
+        <source>manage the KBs</source>
+        <translation>manage the KBs</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage.help">
+        <source>manage the KBs</source>
+        <translation>manage the KBs</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>maximize or restore the terminal or a card that offers it</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize.help">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>maximize or restore the terminal or a card that offers it</translation>
     </message>
     <message id="autodoc.help.keys">
         <source>KEYS
@@ -261,8 +317,8 @@
               switches with a preview. H and L, in Normal mode, go to the one before
               and after
   SPC O       the file's outline (Go › Outline…)
-  /           find in the page; n and N go on. In the Text mode / types a slash:
-              Search › Find in page. * and # find the word under the cursor
+  /           find in the page (Search › Find in page…); n and N go on. In the Text
+              mode / types a slash. * and # find the word under the cursor
   Ctrl+O Ctrl+I  back and forward along the jumps, in Normal mode
   Ctrl+;      the command line, in every editor mode (:, in Normal mode): :w, :e,
               :find …
@@ -297,8 +353,8 @@
               switches with a preview. H and L, in Normal mode, go to the one before
               and after
   SPC O       the file's outline (Go › Outline…)
-  /           find in the page; n and N go on. In the Text mode / types a slash:
-              Search › Find in page. * and # find the word under the cursor
+  /           find in the page (Search › Find in page…); n and N go on. In the Text
+              mode / types a slash. * and # find the word under the cursor
   Ctrl+O Ctrl+I  back and forward along the jumps, in Normal mode
   Ctrl+;      the command line, in every editor mode (:, in Normal mode): :w, :e,
               :find …
@@ -351,9 +407,9 @@ THE KB
 
 WHAT A KEY NEEDS
   AutoCode runs on the installed AutoDoc, and starts its backend when none answers.
-  Help › Restart backend… starts it anew; Help › About says where its log is.
-  A few keys reach a program in a terminal only with kitty's keyboard protocol:
-  Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
+  Help › Restart backend… starts it anew; Help › About says why it could not be
+  reached. A few keys reach a program in a terminal only with kitty's keyboard
+  protocol: Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
         <translation>THE PROJECT
   A project is a folder. Any folder becomes one when you open it, and nothing is
   written into it. AutoCode remembers its KB, and comes back to the last project when
@@ -383,9 +439,37 @@ THE KB
 
 WHAT A KEY NEEDS
   AutoCode runs on the installed AutoDoc, and starts its backend when none answers.
-  Help › Restart backend… starts it anew; Help › About says where its log is.
-  A few keys reach a program in a terminal only with kitty's keyboard protocol:
-  Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</translation>
+  Help › Restart backend… starts it anew; Help › About says why it could not be
+  reached. A few keys reach a program in a terminal only with kitty's keyboard
+  protocol: Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</translation>
+    </message>
+    <message id="autodoc.help.layout">
+        <source>THE LAYOUT
+  The page is a window of its own, with the panels around it: the project's tree, the
+  notes' tree, the terminal and the todos.
+  The project's tree is always tiled beside the page. Each of the others is tiled
+  beside it or floats over it, as its Layout says.
+  Layout › Tiled or Float is in each one's menu, right above Go to ›: on the page's
+  tabs, on the terminal's tabs, and on the ≡ of the notes' tree and of the todos.
+  :layout [window] opens it from the command line, the page's alone. Tab lists the
+  windows.
+  Under Tiled › you choose the edge that a panel sits at. Alt and a right drag move
+  the border between two.
+  When there is no room for all of them, the panel tiled last floats until there is.
+  Ctrl+h/j/k/l go to the panel on that side. SPC L moves one that floats.</source>
+        <translation>THE LAYOUT
+  The page is a window of its own, with the panels around it: the project's tree, the
+  notes' tree, the terminal and the todos.
+  The project's tree is always tiled beside the page. Each of the others is tiled
+  beside it or floats over it, as its Layout says.
+  Layout › Tiled or Float is in each one's menu, right above Go to ›: on the page's
+  tabs, on the terminal's tabs, and on the ≡ of the notes' tree and of the todos.
+  :layout [window] opens it from the command line, the page's alone. Tab lists the
+  windows.
+  Under Tiled › you choose the edge that a panel sits at. Alt and a right drag move
+  the border between two.
+  When there is no room for all of them, the panel tiled last floats until there is.
+  Ctrl+h/j/k/l go to the panel on that side. SPC L moves one that floats.</translation>
     </message>
 </context>
 </TS>

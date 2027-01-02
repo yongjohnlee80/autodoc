@@ -215,17 +215,33 @@
         <source>embedding provider (added in Workspace › Search models)</source>
         <translation>provedor de embedding (adicionado em Espaço de trabalho › Modelos de busca)</translation>
     </message>
+    <message id="autodoc.card.group.agents">
+        <source>PROJECT</source>
+        <translation>PROJETO</translation>
+    </message>
+    <message id="autodoc.key.open_a_project">
+        <source>open a project</source>
+        <translation>abrir outro</translation>
+    </message>
+    <message id="autodoc.key.a_new_project">
+        <source>a new project</source>
+        <translation>criar um</translation>
+    </message>
+    <message id="autodoc.key.its_tree">
+        <source>its tree</source>
+        <translation>a sua árvore</translation>
+    </message>
     <message id="autodoc.key.the_explorer">
-        <source>the notes' tree</source>
-        <translation>a árvore de notas</translation>
+        <source>notes tree</source>
+        <translation>árvore de notas</translation>
     </message>
     <message id="autodoc.key.open_a_document">
         <source>open a note</source>
         <translation>abrir uma nota</translation>
     </message>
     <message id="autodoc.key.search_or_spc_again">
-        <source>search notes (or SPC again)</source>
-        <translation>procurar nas notas (ou SPC de novo)</translation>
+        <source>search notes (or SPC)</source>
+        <translation>buscar notas (ou SPC)</translation>
     </message>
     <message id="autodoc.key.switch_workspace">
         <source>choose the KB</source>
@@ -235,17 +251,57 @@
         <source>manage the KBs</source>
         <translation>gerenciar as KB</translation>
     </message>
-    <message id="autodoc.key.the_project_s_tree">
-        <source>the project's tree</source>
-        <translation>a árvore do projeto</translation>
+    <message id="autodoc.help.group.autodoc_s">
+        <source>built in</source>
+        <translation>incluídos</translation>
     </message>
-    <message id="autodoc.key.open_a_project">
-        <source>open a project</source>
-        <translation>abrir um projeto</translation>
+    <message id="autodoc.cmd.file.open">
+        <source>open a note</source>
+        <translation>abrir uma nota</translation>
     </message>
-    <message id="autodoc.key.a_new_project">
-        <source>a new project</source>
-        <translation>um novo projeto</translation>
+    <message id="autodoc.cmd.file.open.help">
+        <source>open a note</source>
+        <translation>abrir uma nota</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle">
+        <source>the notes' tree</source>
+        <translation>a árvore de notas</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle.help">
+        <source>the notes' tree</source>
+        <translation>a árvore de notas</translation>
+    </message>
+    <message id="autodoc.cmd.search.open">
+        <source>search the KB's notes</source>
+        <translation>buscar nas notas da KB</translation>
+    </message>
+    <message id="autodoc.cmd.search.open.help">
+        <source>search the KB's notes</source>
+        <translation>buscar nas notas da KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch">
+        <source>choose the KB</source>
+        <translation>escolher a KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch.help">
+        <source>choose the KB</source>
+        <translation>escolher a KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage">
+        <source>manage the KBs</source>
+        <translation>gerenciar as KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage.help">
+        <source>manage the KBs</source>
+        <translation>gerenciar as KB</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>maximizar ou restaurar o terminal ou um cartão que o ofereça</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize.help">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>maximizar ou restaurar o terminal ou um cartão que o ofereça</translation>
     </message>
     <message id="autodoc.help.keys">
         <source>KEYS
@@ -261,8 +317,8 @@
               switches with a preview. H and L, in Normal mode, go to the one before
               and after
   SPC O       the file's outline (Go › Outline…)
-  /           find in the page; n and N go on. In the Text mode / types a slash:
-              Search › Find in page. * and # find the word under the cursor
+  /           find in the page (Search › Find in page…); n and N go on. In the Text
+              mode / types a slash. * and # find the word under the cursor
   Ctrl+O Ctrl+I  back and forward along the jumps, in Normal mode
   Ctrl+;      the command line, in every editor mode (:, in Normal mode): :w, :e,
               :find …
@@ -295,7 +351,7 @@
   SPC b       o cartão de buffers: 1 a 9 mostram aquele buffer, d fecha o atual, s
               troca com prévia. H e L, no modo Normal, vão ao anterior e ao próximo
   SPC O       a estrutura do arquivo
-  /           localizar na página; n e N continuam. No modo Text, / digita uma barra:
+  /           localizar na página; n e N continuam. No modo Texto, / digita uma barra:
               use o menu de busca. * e # localizam a palavra sob o cursor
   Ctrl+O Ctrl+I  para trás e para frente pelos saltos, no modo Normal
   Ctrl+;      a linha de comando, em todos os modos (:, no modo Normal): :w, :e, :find
@@ -311,7 +367,7 @@
   Ctrl+W      escolher a KB (SPC w; SPC W as gerencia). SPC e a árvore de notas, SPC o
               abrir uma nota, SPC l os links de uma nota, SPC x as tarefas
   F10, Alt+letra  a barra de menus; SPC m a mostra ou oculta
-  SPC k       o modo do editor: Vim ou Text (as teclas de um editor de texto comum)
+  SPC k       o modo do editor: Vim ou Texto (as teclas de um editor de texto comum)
   ?           o cartão de teclas do Vim, no modo Normal; ? de novo o fecha
   SPC h       o histórico de notificações
   Shift+F10, a tecla Menu, SPC .  o menu de contexto da página
@@ -348,16 +404,16 @@ THE KB
 
 WHAT A KEY NEEDS
   AutoCode runs on the installed AutoDoc, and starts its backend when none answers.
-  Help › Restart backend… starts it anew; Help › About says where its log is.
-  A few keys reach a program in a terminal only with kitty's keyboard protocol:
-  Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
+  Help › Restart backend… starts it anew; Help › About says why it could not be
+  reached. A few keys reach a program in a terminal only with kitty's keyboard
+  protocol: Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
         <translation>O PROJETO
   Um projeto é uma pasta. Qualquer pasta vira um ao ser aberta, e nada é escrito nela.
   O AutoCode lembra a KB dele e, ao iniciar, volta ao último projeto. A árvore
   acompanha o disco e não mostra .git.
 
 A PÁGINA
-  No modo Vim, i digita e Esc volta ao Normal; no modo Text, basta digitar. [+] é um
+  No modo Vim, i digita e Esc volta ao Normal; no modo Texto, basta digitar. [+] é um
   arquivo com alterações não salvas. Ao sair ou trocar de projeto, pergunta-se antes
   sobre elas. Ctrl+S só grava sobre a versão que você abriu. Se o arquivo mudou no
   disco, pergunta. Um arquivo alterado em outro lugar é recarregado se não há
@@ -381,9 +437,37 @@ A KB
 
 O QUE UMA TECLA PRECISA
   O AutoCode funciona sobre o AutoDoc instalado e inicia o backend se nenhum responde.
-  O menu Ajuda o reinicia, e a tela Sobre diz onde está o log.
+  O menu Ajuda o reinicia, e a tela Sobre diz por que não foi possível chegar a ele.
   Em um terminal, Ctrl+;, Ctrl+Tab e Ctrl+Space só chegam ao programa com o protocolo
   de teclado do kitty. Uma janela tem todas.</translation>
+    </message>
+    <message id="autodoc.help.layout">
+        <source>THE LAYOUT
+  The page is a window of its own, with the panels around it: the project's tree, the
+  notes' tree, the terminal and the todos.
+  The project's tree is always tiled beside the page. Each of the others is tiled
+  beside it or floats over it, as its Layout says.
+  Layout › Tiled or Float is in each one's menu, right above Go to ›: on the page's
+  tabs, on the terminal's tabs, and on the ≡ of the notes' tree and of the todos.
+  :layout [window] opens it from the command line, the page's alone. Tab lists the
+  windows.
+  Under Tiled › you choose the edge that a panel sits at. Alt and a right drag move
+  the border between two.
+  When there is no room for all of them, the panel tiled last floats until there is.
+  Ctrl+h/j/k/l go to the panel on that side. SPC L moves one that floats.</source>
+        <translation>O LAYOUT
+  A página é uma janela própria, com os painéis ao redor: a árvore do projeto, a de
+  notas, o terminal e as tarefas.
+  A árvore do projeto fica sempre lado a lado com a página. Os outros ficam lado a
+  lado com ela ou flutuam sobre ela, conforme o seu Layout.
+  Layout › Lado a lado ou Flutuante está no menu de cada um, logo acima de Ir para ›:
+  nas abas da página, nas do terminal, e no ≡ da árvore de notas e das tarefas.
+  :layout [janela] o abre pela linha de comando; sozinho, o da página. Tab lista as
+  janelas.
+  Em Lado a lado › você escolhe a borda que um painel ocupa. Alt e um arrasto com o
+  botão direito movem a borda entre dois.
+  Quando não há espaço para todos, o último posto lado a lado flutua até haver.
+  Ctrl+h/j/k/l vão para o painel daquele lado. SPC L move um que flutua.</translation>
     </message>
 </context>
 </TS>

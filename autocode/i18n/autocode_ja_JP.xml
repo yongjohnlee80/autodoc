@@ -215,8 +215,24 @@
         <source>embedding provider (added in Workspace › Search models)</source>
         <translation>埋め込みプロバイダー (ワークスペース › 検索モデル で追加)</translation>
     </message>
+    <message id="autodoc.card.group.agents">
+        <source>PROJECT</source>
+        <translation>プロジェクト</translation>
+    </message>
+    <message id="autodoc.key.open_a_project">
+        <source>open a project</source>
+        <translation>開く</translation>
+    </message>
+    <message id="autodoc.key.a_new_project">
+        <source>a new project</source>
+        <translation>新しく作る</translation>
+    </message>
+    <message id="autodoc.key.its_tree">
+        <source>its tree</source>
+        <translation>ツリー</translation>
+    </message>
     <message id="autodoc.key.the_explorer">
-        <source>the notes' tree</source>
+        <source>notes tree</source>
         <translation>ノートのツリー</translation>
     </message>
     <message id="autodoc.key.open_a_document">
@@ -224,8 +240,8 @@
         <translation>ノートを開く</translation>
     </message>
     <message id="autodoc.key.search_or_spc_again">
-        <source>search notes (or SPC again)</source>
-        <translation>ノートを検索 (SPCもう一度でも)</translation>
+        <source>search notes (or SPC)</source>
+        <translation>ノートを検索 (SPCも)</translation>
     </message>
     <message id="autodoc.key.switch_workspace">
         <source>choose the KB</source>
@@ -235,17 +251,57 @@
         <source>manage the KBs</source>
         <translation>KBの管理</translation>
     </message>
-    <message id="autodoc.key.the_project_s_tree">
-        <source>the project's tree</source>
-        <translation>プロジェクトのツリー</translation>
+    <message id="autodoc.help.group.autodoc_s">
+        <source>built in</source>
+        <translation>組み込み</translation>
     </message>
-    <message id="autodoc.key.open_a_project">
-        <source>open a project</source>
-        <translation>プロジェクトを開く</translation>
+    <message id="autodoc.cmd.file.open">
+        <source>open a note</source>
+        <translation>ノートを開く</translation>
     </message>
-    <message id="autodoc.key.a_new_project">
-        <source>a new project</source>
-        <translation>新しいプロジェクト</translation>
+    <message id="autodoc.cmd.file.open.help">
+        <source>open a note</source>
+        <translation>ノートを開く</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle">
+        <source>the notes' tree</source>
+        <translation>ノートのツリー</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle.help">
+        <source>the notes' tree</source>
+        <translation>ノートのツリー</translation>
+    </message>
+    <message id="autodoc.cmd.search.open">
+        <source>search the KB's notes</source>
+        <translation>KBのノートを検索</translation>
+    </message>
+    <message id="autodoc.cmd.search.open.help">
+        <source>search the KB's notes</source>
+        <translation>KBのノートを検索</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch">
+        <source>choose the KB</source>
+        <translation>KBを選ぶ</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch.help">
+        <source>choose the KB</source>
+        <translation>KBを選ぶ</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage">
+        <source>manage the KBs</source>
+        <translation>KBの管理</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage.help">
+        <source>manage the KBs</source>
+        <translation>KBの管理</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>ターミナル、または最大化を提供するカードを最大化/元に戻す</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize.help">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>ターミナル、または最大化を提供するカードを最大化/元に戻す</translation>
     </message>
     <message id="autodoc.help.keys">
         <source>KEYS
@@ -261,8 +317,8 @@
               switches with a preview. H and L, in Normal mode, go to the one before
               and after
   SPC O       the file's outline (Go › Outline…)
-  /           find in the page; n and N go on. In the Text mode / types a slash:
-              Search › Find in page. * and # find the word under the cursor
+  /           find in the page (Search › Find in page…); n and N go on. In the Text
+              mode / types a slash. * and # find the word under the cursor
   Ctrl+O Ctrl+I  back and forward along the jumps, in Normal mode
   Ctrl+;      the command line, in every editor mode (:, in Normal mode): :w, :e,
               :find …
@@ -308,7 +364,7 @@
   F11, SPC z  ターミナルの最大化と復元。Ctrl+Tab と Ctrl+Shift+Tab はタブの切り替え
   Ctrl+G      KBのノートを検索: 単語で、モデルを設定すれば意味でも (SPC s)
   Ctrl+W      KBを選ぶ (SPC w。SPC W は管理)。SPC e ノートのツリー、SPC o ノートを開
-              く、 SPC l ノートのリンク、SPC x ToDo
+              く、SPC l ノートのリンク、SPC x ToDo
   F10, Alt+文字  メニューバー。SPC m で表示と非表示
   SPC k       エディターモード: Vim か Text (普通のテキストエディターのキー)
   ?           NormalモードでVimのキーのカード。もう一度 ? で閉じます
@@ -347,20 +403,20 @@ THE KB
 
 WHAT A KEY NEEDS
   AutoCode runs on the installed AutoDoc, and starts its backend when none answers.
-  Help › Restart backend… starts it anew; Help › About says where its log is.
-  A few keys reach a program in a terminal only with kitty's keyboard protocol:
-  Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
+  Help › Restart backend… starts it anew; Help › About says why it could not be
+  reached. A few keys reach a program in a terminal only with kitty's keyboard
+  protocol: Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
         <translation>プロジェクト
   プロジェクトはフォルダーです。どのフォルダーも、開けばプロジェクトになり、中には何も
-  書き込みません。 AutoCodeはプロジェクトのKBを覚え、起動時に最後のプロジェクトへ戻り
-  ます。ツリーはディスクに追従し、.git は表示しません。
+  書き込みません。AutoCodeはプロジェクトのKBを覚え、起動時に最後のプロジェクトへ戻りま
+  す。ツリーはディスクに追従し、.git は表示しません。
 
 ページ
   Vimモードでは i で入力し、EscでNormalに戻ります。Textモードではそのまま入力します。
   [+] は未保存の変更があるファイルです。終了やプロジェクトの切り替えの前に確認します。
   Ctrl+Sは開いた版にだけ上書きします。その後ディスク上で変わっていれば確認します。ほか
   で変更されたファイルは、未保存の変更がなければその場で読み直し、元に戻す1回で戻せま
-  す。 Ctrl+Tはページを Rendered (文書として描いたMarkdown) か Raw で表示します。
+  す。Ctrl+Tはページを Rendered (文書として描いたMarkdown) か Raw で表示します。
 
 ターミナルとセッション
   シェルはプロジェクトのフォルダーで始まります。タブの + でもう1つ、≡ でメニュー。
@@ -378,9 +434,36 @@ KB
 
 キーに必要なもの
   AutoCodeはインストール済みのAutoDoc上で動き、応答がなければバックエンドを起動しま
-  す。ヘルプのメニューから再起動でき、「バージョン情報」がログの場所を示します。ターミ
-  ナルでは、Ctrl+;、Ctrl+Tab、Ctrl+Space は kitty のキーボードプロトコルがある場合だけ
-  プログラムに届きます。ウィンドウではすべて使えます。</translation>
+  す。ヘルプのメニューから再起動でき、「バージョン情報」が接続できなかった理由を示しま
+  す。ターミナルでは、Ctrl+;、Ctrl+Tab、Ctrl+Space は kitty のキーボードプロトコルがあ
+  る場合だけプログラムに届きます。ウィンドウではすべて使えます。</translation>
+    </message>
+    <message id="autodoc.help.layout">
+        <source>THE LAYOUT
+  The page is a window of its own, with the panels around it: the project's tree, the
+  notes' tree, the terminal and the todos.
+  The project's tree is always tiled beside the page. Each of the others is tiled
+  beside it or floats over it, as its Layout says.
+  Layout › Tiled or Float is in each one's menu, right above Go to ›: on the page's
+  tabs, on the terminal's tabs, and on the ≡ of the notes' tree and of the todos.
+  :layout [window] opens it from the command line, the page's alone. Tab lists the
+  windows.
+  Under Tiled › you choose the edge that a panel sits at. Alt and a right drag move
+  the border between two.
+  When there is no room for all of them, the panel tiled last floats until there is.
+  Ctrl+h/j/k/l go to the panel on that side. SPC L moves one that floats.</source>
+        <translation>レイアウト
+  ページはそれ自体がひとつのウィンドウで、まわりにパネルがあります: プロジェクトのツリ
+  ー、ノートのツリー、ターミナル、ToDoです。
+  プロジェクトのツリーは、いつもページの横にタイルされます。ほかのパネルは、それぞれの
+  レイアウトに従い、横にタイルされるか、ページの上に浮かびます。
+  「レイアウト › タイル/フロート」は、それぞれのメニューの「移動 ›」のすぐ上にありま
+  す: ページのタブ、ターミナルのタブ、ノートのツリーとToDoの ≡ です。
+  :layout [ウィンドウ] はコマンドラインからそれを開きます。引数なしではページのもので
+  す。Tabでウィンドウを一覧します。
+  「タイル ›」で、パネルを置く端を選びます。Altと右ドラッグで、間の境界を動かせます。
+  すべてが入る広さがないときは、最後にタイルしたパネルが、広さが戻るまで浮かびます。
+  Ctrl+h/j/k/l はその側のパネルへ移動します。SPC L は浮かんでいるパネルを動かします。</translation>
     </message>
 </context>
 </TS>

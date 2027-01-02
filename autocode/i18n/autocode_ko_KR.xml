@@ -215,8 +215,24 @@
         <source>embedding provider (added in Workspace › Search models)</source>
         <translation>임베딩 제공자 (워크스페이스 › 검색 모델에서 추가)</translation>
     </message>
+    <message id="autodoc.card.group.agents">
+        <source>PROJECT</source>
+        <translation>프로젝트</translation>
+    </message>
+    <message id="autodoc.key.open_a_project">
+        <source>open a project</source>
+        <translation>프로젝트 열기</translation>
+    </message>
+    <message id="autodoc.key.a_new_project">
+        <source>a new project</source>
+        <translation>새 프로젝트</translation>
+    </message>
+    <message id="autodoc.key.its_tree">
+        <source>its tree</source>
+        <translation>프로젝트 트리</translation>
+    </message>
     <message id="autodoc.key.the_explorer">
-        <source>the notes' tree</source>
+        <source>notes tree</source>
         <translation>노트 트리</translation>
     </message>
     <message id="autodoc.key.open_a_document">
@@ -224,8 +240,8 @@
         <translation>노트 열기</translation>
     </message>
     <message id="autodoc.key.search_or_spc_again">
-        <source>search notes (or SPC again)</source>
-        <translation>노트 검색 (SPC 한 번 더도)</translation>
+        <source>search notes (or SPC)</source>
+        <translation>노트 검색 (또는 SPC)</translation>
     </message>
     <message id="autodoc.key.switch_workspace">
         <source>choose the KB</source>
@@ -235,17 +251,57 @@
         <source>manage the KBs</source>
         <translation>KB 관리</translation>
     </message>
-    <message id="autodoc.key.the_project_s_tree">
-        <source>the project's tree</source>
-        <translation>프로젝트 트리</translation>
+    <message id="autodoc.help.group.autodoc_s">
+        <source>built in</source>
+        <translation>기본</translation>
     </message>
-    <message id="autodoc.key.open_a_project">
-        <source>open a project</source>
-        <translation>프로젝트 열기</translation>
+    <message id="autodoc.cmd.file.open">
+        <source>open a note</source>
+        <translation>노트 열기</translation>
     </message>
-    <message id="autodoc.key.a_new_project">
-        <source>a new project</source>
-        <translation>새 프로젝트</translation>
+    <message id="autodoc.cmd.file.open.help">
+        <source>open a note</source>
+        <translation>노트 열기</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle">
+        <source>the notes' tree</source>
+        <translation>노트 트리</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle.help">
+        <source>the notes' tree</source>
+        <translation>노트 트리</translation>
+    </message>
+    <message id="autodoc.cmd.search.open">
+        <source>search the KB's notes</source>
+        <translation>KB의 노트 검색</translation>
+    </message>
+    <message id="autodoc.cmd.search.open.help">
+        <source>search the KB's notes</source>
+        <translation>KB의 노트 검색</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch">
+        <source>choose the KB</source>
+        <translation>KB 선택</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch.help">
+        <source>choose the KB</source>
+        <translation>KB 선택</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage">
+        <source>manage the KBs</source>
+        <translation>KB 관리</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage.help">
+        <source>manage the KBs</source>
+        <translation>KB 관리</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>터미널 또는 최대화를 제공하는 카드 최대화/복원</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize.help">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>터미널 또는 최대화를 제공하는 카드 최대화/복원</translation>
     </message>
     <message id="autodoc.help.keys">
         <source>KEYS
@@ -261,8 +317,8 @@
               switches with a preview. H and L, in Normal mode, go to the one before
               and after
   SPC O       the file's outline (Go › Outline…)
-  /           find in the page; n and N go on. In the Text mode / types a slash:
-              Search › Find in page. * and # find the word under the cursor
+  /           find in the page (Search › Find in page…); n and N go on. In the Text
+              mode / types a slash. * and # find the word under the cursor
   Ctrl+O Ctrl+I  back and forward along the jumps, in Normal mode
   Ctrl+;      the command line, in every editor mode (:, in Normal mode): :w, :e,
               :find …
@@ -344,9 +400,9 @@ THE KB
 
 WHAT A KEY NEEDS
   AutoCode runs on the installed AutoDoc, and starts its backend when none answers.
-  Help › Restart backend… starts it anew; Help › About says where its log is.
-  A few keys reach a program in a terminal only with kitty's keyboard protocol:
-  Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
+  Help › Restart backend… starts it anew; Help › About says why it could not be
+  reached. A few keys reach a program in a terminal only with kitty's keyboard
+  protocol: Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
         <translation>프로젝트
   프로젝트는 폴더입니다. 어떤 폴더든 열면 프로젝트가 되고, 그 안에는 아무것도 쓰지
   않습니다. AutoCode는 프로젝트의 KB를 기억하고, 시작할 때 마지막 프로젝트로
@@ -375,9 +431,37 @@ KB
 
 키에 필요한 것
   AutoCode는 설치된 AutoDoc 위에서 돌고, 응답이 없으면 백엔드를 시작합니다. 도움말 ›
-  백엔드 다시 시작…이 새로 시작하고, 도움말 › 정보가 로그 위치를 알려 줍니다.
+  백엔드 다시 시작…이 새로 시작하고, 도움말 › 정보가 연결하지 못한 까닭을 알려 줍니다.
   터미널에서는 Ctrl+;, Ctrl+Tab, Ctrl+Space가 kitty 키보드 프로토콜이 있어야만
   프로그램에 닿습니다. 창에서는 모두 됩니다.</translation>
+    </message>
+    <message id="autodoc.help.layout">
+        <source>THE LAYOUT
+  The page is a window of its own, with the panels around it: the project's tree, the
+  notes' tree, the terminal and the todos.
+  The project's tree is always tiled beside the page. Each of the others is tiled
+  beside it or floats over it, as its Layout says.
+  Layout › Tiled or Float is in each one's menu, right above Go to ›: on the page's
+  tabs, on the terminal's tabs, and on the ≡ of the notes' tree and of the todos.
+  :layout [window] opens it from the command line, the page's alone. Tab lists the
+  windows.
+  Under Tiled › you choose the edge that a panel sits at. Alt and a right drag move
+  the border between two.
+  When there is no room for all of them, the panel tiled last floats until there is.
+  Ctrl+h/j/k/l go to the panel on that side. SPC L moves one that floats.</source>
+        <translation>레이아웃
+  페이지는 그 자체로 하나의 창이고, 둘레에 패널이 있습니다: 프로젝트 트리, 노트 트리,
+  터미널, 할 일.
+  프로젝트 트리는 늘 페이지 옆에 타일로 놓입니다. 나머지는 저마다의 레이아웃에 따라
+  옆에 타일로 놓이거나 페이지 위에 뜹니다.
+  레이아웃 › 타일 또는 플로팅은 각 메뉴의 이동 › 바로 위에 있습니다: 페이지의 탭,
+  터미널의 탭, 노트 트리와 할 일의 ≡.
+  :layout [창]은 명령줄에서 그 메뉴를 엽니다. 인수가 없으면 페이지의 것입니다. Tab은
+  창 목록을 보여 줍니다.
+  타일 ›에서 패널이 놓일 가장자리를 고릅니다. Alt와 오른쪽 드래그로 둘 사이의 경계를
+  옮깁니다.
+  모두 들어갈 자리가 없으면, 마지막에 타일로 놓은 패널이 자리가 날 때까지 떠 있습니다.
+  Ctrl+h/j/k/l은 그쪽 패널로 갑니다. SPC L은 떠 있는 패널을 옮깁니다.</translation>
     </message>
 </context>
 </TS>

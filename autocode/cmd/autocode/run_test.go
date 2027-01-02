@@ -4,18 +4,24 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"html"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yongjohnlee80/autodoc/app"
+	"github.com/yongjohnlee80/autodoc/autocode/i18n"
 	"github.com/yongjohnlee80/autodoc/tui"
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 	tuicore "github.com/yongjohnlee80/golib/tui"
 )
 
@@ -285,15 +291,109 @@ func TestTheWaysIntoAProject(t *testing.T) {
 	s.shows("greeter/")
 	s.lacks("a new project")
 	s.keys(tuicore.KeyEvent{Code: ' ', Mods: tuicore.ModCtrl}) // SPC's card, with AutoCode's keys and words
-	s.shows("open a project", "the project's tree", "the notes' tree", "choose the KB")
+	s.shows("PROJECT", "open a project", "its tree", "notes tree", "choose the KB")
 	s.types("P")
 	s.shows("OPENED BEFORE")
 	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape}, tuicore.KeyEvent{Code: tuicore.KeyF1})
 	s.shows("SPC P       open a project")
 	s.lacks("No project is open.")
+	card := tuicore.KeyEvent{Code: ' ', Mods: tuicore.ModCtrl}
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape}, card)
+	s.shows("its tree")
+	s.types("N")
+	s.shows("In the folder")
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape}, card)
+	s.shows("its tree")
+	s.types("E") // it was shown
+	s.lacks("greeter/")
 	if fi, err := os.Stat(filepath.Join(in, "greeter")); err != nil || !fi.IsDir() {
 		t.Errorf("the project's folder: %v", err)
 	}
+}
+
+// TestTheCardFitsTheSmallestScreen: SPC's card, as AutoCode has it, is no wider and no higher than a screen of 80 by 20
+// leaves it, in every language; and every key that a catalog says in AutoCode's words is on it.
+func TestTheCardFitsTheSmallestScreen(t *testing.T) {
+	const rows = 16
+	home(t)
+	daemon(t)
+	s := onScreen(t, t.TempDir())
+	s.firstRun()
+	text := regexp.MustCompile(`(?s)<message id="([^"]+)">.*?<translation>([^<]+)</translation>`)
+	for i, lang := range []string{"en", "ko_KR", "ja_JP", "zh_CN", "es", "pt_BR"} { // as Options › Language has them
+		b, err := i18n.Files.ReadFile("autocode_" + lang + ".xml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		said := map[string]string{}
+		for _, m := range text.FindAllStringSubmatch(string(b), -1) {
+			said[m[1]] = html.UnescapeString(m[2])
+		}
+		s.keys(tuicore.KeyEvent{Code: 'o', Mods: tuicore.ModAlt})
+		s.types("l")
+		s.shows("日本語")
+		s.types(strconv.Itoa(i + 1))
+		s.lacks("日本語")
+		s.keys(tuicore.KeyEvent{Code: ' ', Mods: tuicore.ModCtrl})
+		row := "P  " + said["autodoc.key.open_a_project"] // on the card alone
+		s.shows(row)
+		at := s.String()
+		for id, x := range said {
+			if strings.HasPrefix(id, "autodoc.key.") && !strings.Contains(at, "  "+x) {
+				t.Errorf("%s: %s, %q, is not on the card", lang, id, x)
+			}
+		}
+		if w, h := cardSize(t, at, row); w > feature.CardBodyWidth || h > rows {
+			t.Errorf("%s: the card is %d cells by %d rows, and %d by %d is what it has:\n%s", lang, w, h, feature.CardBodyWidth, rows, at)
+		}
+		s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
+		s.lacks(row)
+	}
+}
+
+// cardSize is the widest line, in cells, and the lines of the dialog on the screen that has row in it:
+// from the frame's first line to the rule over its last part, less the empty lines at either end.
+func cardSize(t *testing.T, screen, row string) (width, height int) {
+	t.Helper()
+	lines := strings.Split(screen, "\n")
+	on := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, row) })
+	inside := func(l string) string { // between the two sides of the frame, the last ones left of the middle and right of it
+		mid := len(l) / 2
+		for mid > 0 && !utf8.RuneStart(l[mid]) {
+			mid--
+		}
+		from, to := strings.LastIndex(l[:mid], "│"), strings.Index(l[mid:], "│")
+		if from < 0 || to < 0 {
+			return ""
+		}
+		return strings.TrimRight(l[from+len("│"):mid+to], " ")
+	}
+	var body []string
+	for i := on; i >= 0 && !strings.Contains(lines[i], "┌ "); i-- {
+		body = append([]string{inside(lines[i])}, body...)
+	}
+	for i := on + 1; i < len(lines) && !strings.Contains(lines[i], "├─"); i++ {
+		body = append(body, inside(lines[i]))
+	}
+	for len(body) > 0 && body[0] == "" {
+		body = body[1:]
+	}
+	for len(body) > 0 && body[len(body)-1] == "" {
+		body = body[:len(body)-1]
+	}
+	if len(body) < 10 {
+		t.Fatalf("no card with %q on the screen:\n%s", row, screen)
+	}
+	left := 1000
+	for _, l := range body {
+		if l != "" {
+			left = min(left, len(l)-len(strings.TrimLeft(l, " ")))
+		}
+	}
+	for _, l := range body {
+		width = max(width, tuicore.StringWidth(l)-left)
+	}
+	return width, len(body)
 }
 
 // TestATerminalGoesOnWithoutTheWindow: a program in a terminal outlives the window, and the next one,
