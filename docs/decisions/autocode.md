@@ -25,14 +25,22 @@ In the code: `autocode/go.mod`, `autocode/cmd/autocode`, `.github/workflows/rele
 ## Its layout is AutoDoc's, and more
 
 AutoCode's screen is the layout of the AutoDoc it is linked with, and a few pieces put in at named
-places as the program starts. The menu entries that do nothing in AutoCode yet, the agents' and the
-Inbox's, are left out by name in the same way. A copy would go stale, and would name commands that the AutoDoc a
+places as the program starts. A copy would go stale, and would name commands that the AutoDoc a
 release is built on may not have. A place that is gone, or there twice, is an error in the tests and
 at the start.
+
+**The menus are AutoCode's own**, in the place of AutoDoc's, grouped for a code editor: the project is in
+File, and the KB with its todos in Workspace. AutoDoc's menus are about notes, and one list for both served
+neither. So that a row AutoDoc adds isn't missed, a test fails until the row is in AutoCode's menus or is
+named as left out, with a reason. The agents' rows are left out until AutoCode runs agents.
 
 In the code: `autocode/layout`
 
 ## A project is a folder
+
+Any folder is a project once it is opened. The start page takes one opened before, one looked for, or a path
+typed; for a path with no folder it asks whether to create it. File › New project… creates one by name, with a
+git repository in it if asked. With none open, the place of the project's tree says so and offers both.
 
 To open a project declares nothing, scans nothing and indexes nothing. Its identity is its folder's
 whole path, symlinks resolved.

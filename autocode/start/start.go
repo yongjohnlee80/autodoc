@@ -1,9 +1,12 @@
-// Package start is the start page: the projects opened before, the last one first, or a folder typed.
-// It opens by itself when the window has no project, and as Project › Open….
+// Package start is the way into a project: the start page, with the projects opened before, the last one first, a
+// folder typed or looked for, and one made when it isn't there; and the dialog for a new project (new.go). The page
+// opens by itself when the window has no project, and as File › Open project….
 package start
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +24,7 @@ type Page struct {
 	pick    *feature.Pick[project.Project]
 	gone    string // the folder that the window's session was in, and that is gone
 	typed   uint64 // the typed folders looked at: only the latest is opened
+	fresh   fresh  // the new project being written down (new.go)
 }
 
 // New is the start page over records, which moves cur. gone is the folder that the window's session was in,
@@ -40,15 +44,30 @@ func (*Page) Name() string { return "start" }
 
 func (p *Page) State() map[string]any {
 	return map[string]any{"App.projectRows": p.pick.List.Model(), "App.projectField": "", "App.projectTitle": "",
-		"App.projectPreviewTitle": "", "App.projectPreviewText": "", "App.projectPreviewAt": 0}
+		"App.projectPreviewTitle": "", "App.projectPreviewText": "", "App.projectPreviewAt": 0,
+		"App.projectNote": "", "App.projectFolder": "",
+		"App.projectNewName": "", "App.projectNewPlace": "", "App.projectNewPath": "", "App.projectNewNote": "",
+		"App.projectNewGit": false, "App.projectGitThere": false}
 }
 
 func (p *Page) Commands() map[string]feature.Command {
-	return map[string]feature.Command{"App.openProject": feature.None(p.Open)}
+	return map[string]feature.Command{
+		"App.openProject":         feature.None(p.Open),
+		"App.browseProject":       feature.None(func() { p.browse("projectFolder", p.beside()) }),
+		"App.projectFolderChosen": feature.OneString("a folder", p.chosen),
+		"App.newProject":          feature.None(p.New),
+		"App.projectNewNamed":     feature.OneString("a name", p.named),
+		"App.projectNewPlaced":    feature.OneString("a folder", p.placed),
+		"App.toggleProjectNewGit": feature.None(func() { p.fresh.git = !p.fresh.git; p.c.Set("App.projectNewGit", p.fresh.git) }),
+		"App.browseProjectPlace":  feature.None(func() { p.browse("projectPlace", typed(p.fresh.place)) }),
+		"App.projectPlaceChosen":  feature.OneString("a folder", p.placeChosen),
+		"App.createProject":       feature.None(p.create),
+	}
 }
 
 func (p *Page) Catalog() []feature.Entry {
-	return []feature.Entry{feature.Builtin("project.open", "open a project", "App.openProject()", p.Open)}
+	return []feature.Entry{feature.Builtin("project.open", "open a project", "App.openProject()", p.Open),
+		feature.Builtin("project.new", "a new project", "App.newProject()", p.New)}
 }
 
 func (p *Page) Picks() map[string]feature.Picker {
@@ -67,6 +86,7 @@ func (p *Page) Open() { p.list(func(open func()) { open() }) }
 
 func (p *Page) list(how func(open func())) {
 	p.c.Ticket(&p.typed, feature.TicketLocal)
+	p.c.Set("App.projectNote", "")
 	title := p.c.Tr("autocode.start.title")
 	if p.gone != "" && p.cur.Root() == "" {
 		title = p.c.Trf("autocode.start.gone", lastOf(p.gone, 50))
@@ -131,24 +151,71 @@ type picker struct {
 	page *Page
 }
 
-// Accept opens the folder typed, when the text is a folder's whole path, and else the row chosen.
+// Filter shows the projects that match; what was said of the text before holds no more.
+func (k picker) Filter(text string) {
+	k.page.c.Set("App.projectNote", "")
+	k.Pick.Filter(text)
+}
+
+// Accept opens the folder typed, when the text is a folder's whole path, and else the row chosen. A folder that
+// isn't there is made, asked first. A text that is neither is said to be none.
 func (k picker) Accept(i int, text string) {
-	tk := k.newer()
+	p, tk := k.page, k.newer()
 	dir := typed(text)
 	if dir == "" {
+		if _, ok := k.Pick.List.At(i); !ok && strings.TrimSpace(text) != "" {
+			p.c.Set("App.projectNote", p.c.Trf("autocode.start.not_found", strings.TrimSpace(text)))
+			return
+		}
 		k.Pick.Accept(i, text)
 		return
 	}
-	k.page.c.Go(func(context.Context) any { return isFolder(dir) }, func(v any) {
+	p.c.Go(func(context.Context) any { return lookAt(dir) }, func(v any) {
+		a := v.(at)
 		switch {
 		case !tk.Current(): // answered again since, or the page closed or opened again
-		case v.(bool):
-			k.page.c.Close(k.Dialog)
-			k.page.open(dir)
+		case a.folder:
+			p.c.Close(k.Dialog)
+			p.open(dir)
+		case a.there:
+			p.c.Set("App.projectNote", p.c.Trf("autocode.start.a_file", dir))
+		case a.err != nil:
+			p.c.Failed(dir, a.err)
 		default:
-			k.Pick.Accept(i, text)
+			p.askToMake(dir)
 		}
 	})
+}
+
+// askToMake makes the folder dir and opens it, when the user wants that.
+func (p *Page) askToMake(dir string) {
+	p.c.Ask(feature.Question{Title: p.c.Tr("autocode.start.make_title"), Text: p.c.Trf("autocode.start.make_text", dir),
+		Yes: p.c.Tr("autocode.start.make_yes"), OnYes: func() { p.make(dir, false, nil) }})
+}
+
+// browse opens one of the two folder dialogs, at the folder dir; "" is the home folder.
+func (p *Page) browse(dialog, dir string) {
+	if dir == "" {
+		dir, _ = os.UserHomeDir()
+	}
+	p.c.Set("App.projectFolder", dir)
+	p.c.Open(dialog)
+}
+
+// beside is the folder that the window's project is in, "" with none: where the next one likely is.
+func (p *Page) beside() string {
+	if r := p.cur.Root(); r != "" {
+		return filepath.Dir(r)
+	}
+	return ""
+}
+
+// chosen opens the folder that was looked for.
+func (p *Page) chosen(dir string) {
+	p.c.Ticket(&p.typed, feature.TicketLocal) // a folder typed before, still looked at, isn't opened over it
+	p.c.Close("projectFolder")
+	p.c.Close(p.pick.Dialog)
+	p.open(dir)
 }
 
 // Dismiss is the page closed with nothing chosen: a folder still being looked at is not opened.
@@ -167,10 +234,22 @@ func (k picker) EnterRow(i int) {
 // at is not opened over it.
 func (k picker) newer() feature.Ticket { return k.page.c.Ticket(&k.page.typed, feature.TicketLocal) }
 
-// isFolder is whether a folder is at path. Off the loop: a disk may be slow to say.
-func isFolder(path string) bool {
+// at is what is at a path: nothing, a folder, or something else.
+type at struct {
+	there, folder bool
+	err           error // why it can't be said
+}
+
+// lookAt is what is at path. Off the loop: a disk may be slow to say.
+func lookAt(path string) at {
 	fi, err := os.Stat(path)
-	return err == nil && fi.IsDir()
+	switch {
+	case err == nil:
+		return at{there: true, folder: fi.IsDir()}
+	case errors.Is(err, fs.ErrNotExist):
+		return at{}
+	}
+	return at{err: err}
 }
 
 // typed is text as a whole path, ~ being the home folder; "" when it is none.

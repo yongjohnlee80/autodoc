@@ -3,25 +3,81 @@
 <TS version="2.1" language="ja_JP">
 <context>
     <name>autocode</name>
-    <message id="autocode.menu.project">
-        <source>&amp;Project</source>
-        <translation>プロジェクト(&amp;P)</translation>
+    <message id="autocode.menu.workspace">
+        <source>&amp;Workspace</source>
+        <translation>ワークスペース(&amp;w)</translation>
     </message>
-    <message id="autocode.menu.open">
-        <source>&amp;Open…</source>
-        <translation>開く…(&amp;O)</translation>
+    <message id="autocode.menu.new_project">
+        <source>New &amp;project…</source>
+        <translation>新しいプロジェクト(&amp;p)…</translation>
     </message>
-    <message id="autocode.menu.tree">
-        <source>&amp;Tree</source>
-        <translation>ツリー(&amp;T)</translation>
+    <message id="autocode.menu.open_project">
+        <source>Op&amp;en project…</source>
+        <translation>プロジェクトを開く(&amp;e)…</translation>
     </message>
     <message id="autocode.menu.kb">
-        <source>&amp;KB…</source>
-        <translation>KB…(&amp;K)</translation>
+        <source>Choose &amp;KB…</source>
+        <translation>KBを選ぶ(&amp;k)…</translation>
+    </message>
+    <message id="autocode.menu.manage_kbs">
+        <source>M&amp;anage KBs…</source>
+        <translation>KBの管理(&amp;a)…</translation>
+    </message>
+    <message id="autocode.menu.notes">
+        <source>N&amp;otes tree</source>
+        <translation>ノートのツリー(&amp;o)</translation>
+    </message>
+    <message id="autocode.menu.open_note">
+        <source>O&amp;pen note…</source>
+        <translation>ノートを開く(&amp;p)…</translation>
+    </message>
+    <message id="autocode.menu.search_notes">
+        <source>Sea&amp;rch notes…  (Ctrl+G)</source>
+        <translation>ノートを検索(&amp;r)…  (Ctrl+G)</translation>
+    </message>
+    <message id="autocode.menu.todos">
+        <source>&amp;Todos…  (SPC x)</source>
+        <translation>ToDo(&amp;t)…  (SPC x)</translation>
+    </message>
+    <message id="autocode.menu.new_store">
+        <source>Ne&amp;w todo store…</source>
+        <translation>新しいToDoストア(&amp;w)…</translation>
+    </message>
+    <message id="autocode.menu.load_store">
+        <source>Loa&amp;d todo store…</source>
+        <translation>ToDoストアを読み込む(&amp;d)…</translation>
+    </message>
+    <message id="autocode.menu.search_models">
+        <source>Search mod&amp;els…</source>
+        <translation>検索モデル(&amp;e)…</translation>
+    </message>
+    <message id="autocode.menu.tree">
+        <source>&amp;Project tree</source>
+        <translation>プロジェクトのツリー(&amp;p)</translation>
+    </message>
+    <message id="autocode.menu.zoom_in">
+        <source>&amp;Zoom in  (Ctrl+=)</source>
+        <translation>拡大(&amp;z)  (Ctrl+=)</translation>
+    </message>
+    <message id="autocode.menu.zoom_out">
+        <source>Zoom &amp;out  (Ctrl+-)</source>
+        <translation>縮小(&amp;o)  (Ctrl+-)</translation>
+    </message>
+    <message id="autocode.menu.actual_size">
+        <source>&amp;Actual size  (Ctrl+0)</source>
+        <translation>実際のサイズ(&amp;a)  (Ctrl+0)</translation>
+    </message>
+    <message id="autocode.menu.title_bar_own">
+        <source>&amp;2. AutoCode's own</source>
+        <translation>&amp;2. AutoCode独自のもの</translation>
     </message>
     <message id="autocode.tree.heading">
         <source> project </source>
         <translation> プロジェクト </translation>
+    </message>
+    <message id="autocode.tree.none">
+        <source>No project is open.</source>
+        <translation>プロジェクトは開かれていません。</translation>
     </message>
     <message id="autocode.start.title">
         <source>open a project</source>
@@ -46,6 +102,114 @@
     <message id="autocode.start.opening">
         <source>open %1</source>
         <translation>%1 を開く</translation>
+    </message>
+    <message id="autocode.start.browse">
+        <source>&amp;Browse…</source>
+        <translation>参照(&amp;b)…</translation>
+    </message>
+    <message id="autocode.start.new">
+        <source>&amp;New project…</source>
+        <translation>新しいプロジェクト(&amp;n)…</translation>
+    </message>
+    <message id="autocode.start.folder">
+        <source>the project's folder</source>
+        <translation>プロジェクトのフォルダー</translation>
+    </message>
+    <message id="autocode.start.not_found">
+        <source>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
+        <translation>以前に開いたプロジェクトに、パスに「%1」を含むものはありません。ほかのプロジェクトを開くには、~/work/greeter のようにフォルダーの完全なパスを入力するか、「参照」を選んでください。</translation>
+    </message>
+    <message id="autocode.start.a_file">
+        <source>%1 is a file. A project is a folder.</source>
+        <translation>%1 はファイルです。プロジェクトはフォルダーです。</translation>
+    </message>
+    <message id="autocode.start.make_title">
+        <source>create this folder?</source>
+        <translation>このフォルダーを作成しますか？</translation>
+    </message>
+    <message id="autocode.start.make_text">
+        <source>There is no folder %1. It is created empty, and opened as a project.</source>
+        <translation>フォルダー %1 はありません。空のフォルダーを作成し、プロジェクトとして開きます。</translation>
+    </message>
+    <message id="autocode.start.make_yes">
+        <source>&amp;Yes, create it</source>
+        <translation>はい、作成する(&amp;y)</translation>
+    </message>
+    <message id="autocode.start.make_failed">
+        <source>create %1</source>
+        <translation>%1 の作成</translation>
+    </message>
+    <message id="autocode.new.title">
+        <source>a new project</source>
+        <translation>新しいプロジェクト</translation>
+    </message>
+    <message id="autocode.new.name">
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message id="autocode.new.place">
+        <source>In the folder</source>
+        <translation>作成先のフォルダー</translation>
+    </message>
+    <message id="autocode.new.path">
+        <source>Creates %1</source>
+        <translation>%1 を作成します</translation>
+    </message>
+    <message id="autocode.new.git">
+        <source>Start a &amp;git repository in it</source>
+        <translation>その中で git リポジトリを始める(&amp;g)</translation>
+    </message>
+    <message id="autocode.new.create">
+        <source>&amp;Create</source>
+        <translation>作成(&amp;c)</translation>
+    </message>
+    <message id="autocode.new.cancel">
+        <source>C&amp;ancel</source>
+        <translation>キャンセル(&amp;a)</translation>
+    </message>
+    <message id="autocode.new.no_name">
+        <source>Give the project a name.</source>
+        <translation>プロジェクトの名前を入力してください。</translation>
+    </message>
+    <message id="autocode.new.bad_name">
+        <source>“%1” is no name of a folder: it has / or \ in it, or is a dot.</source>
+        <translation>「%1」はフォルダーの名前に使えません。/ か \ を含むか、点だけの名前です。</translation>
+    </message>
+    <message id="autocode.new.bad_place">
+        <source>Give the whole path of the folder it goes in, such as ~/work.</source>
+        <translation>作成先のフォルダーの完全なパスを、~/work のように入力してください。</translation>
+    </message>
+    <message id="autocode.new.there">
+        <source>%1 is there already, and not empty. “Open project” opens it as it is.</source>
+        <translation>%1 はすでにあり、空ではありません。「プロジェクトを開く」でそのまま開けます。</translation>
+    </message>
+    <message id="autocode.new.git_failed">
+        <source>start a git repository in %1</source>
+        <translation>%1 での git リポジトリの開始</translation>
+    </message>
+    <message id="autodoc.notice.registrations.this_backend_reads_otherwise_than_this_build_it">
+        <source>this backend reads %1 otherwise than this build: it keeps its own; Help › Restart backend… restarts it as this build</source>
+        <translation>このバックエンドはこのビルドとは異なる方法で %1 を読み込みます: 独自の方法を維持します。ヘルプ › バックエンドを再起動… でこのビルドとして再起動します</translation>
+    </message>
+    <message id="autodoc.notice.session.the_backend_is_autodoc_protocol_older_than_this">
+        <source>the backend is autodoc %1 (protocol %2), older than this TUI (%3): Help › Restart backend… starts the installed one</source>
+        <translation>バックエンドは autodoc %1 (プロトコル %2) で、この TUI (%3) より古いです: ヘルプ › バックエンドを再起動… でインストール済みのものを起動します</translation>
+    </message>
+    <message id="autodoc.notice.workspace.cannot_be_served_its_root_is_gone_go_manage_work">
+        <source>%1 cannot be served: its root is gone (Workspace › Manage KBs…)</source>
+        <translation>%1 を提供できません: ルートがありません (ワークスペース › KBの管理…)</translation>
+    </message>
+    <message id="autodoc.notice.workspace.no_workspace_go_manage_workspaces_adds_one">
+        <source>no workspace: Workspace › Manage KBs… adds one</source>
+        <translation>ワークスペースがありません: ワークスペース › KBの管理… で追加してください</translation>
+    </message>
+    <message id="autodoc.text.settings.the_daemon_s_system_search_models">
+        <source>the daemon's (Workspace › Search models)</source>
+        <translation>デーモンのもの (ワークスペース › 検索モデル)</translation>
+    </message>
+    <message id="autodoc.dialog.workspaceSettings.embedding_provider_added_in_system_search_models">
+        <source>embedding provider (added in Workspace › Search models)</source>
+        <translation>埋め込みプロバイダー (ワークスペース › 検索モデル で追加)</translation>
     </message>
 </context>
 </TS>

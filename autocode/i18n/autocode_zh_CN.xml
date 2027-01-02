@@ -3,25 +3,81 @@
 <TS version="2.1" language="zh_CN">
 <context>
     <name>autocode</name>
-    <message id="autocode.menu.project">
-        <source>&amp;Project</source>
-        <translation>项目(&amp;P)</translation>
+    <message id="autocode.menu.workspace">
+        <source>&amp;Workspace</source>
+        <translation>工作区(&amp;W)</translation>
     </message>
-    <message id="autocode.menu.open">
-        <source>&amp;Open…</source>
-        <translation>打开…(&amp;O)</translation>
+    <message id="autocode.menu.new_project">
+        <source>New &amp;project…</source>
+        <translation>新建项目(&amp;P)…</translation>
     </message>
-    <message id="autocode.menu.tree">
-        <source>&amp;Tree</source>
-        <translation>文件树(&amp;T)</translation>
+    <message id="autocode.menu.open_project">
+        <source>Op&amp;en project…</source>
+        <translation>打开项目(&amp;E)…</translation>
     </message>
     <message id="autocode.menu.kb">
-        <source>&amp;KB…</source>
-        <translation>KB…(&amp;K)</translation>
+        <source>Choose &amp;KB…</source>
+        <translation>选择知识库(&amp;K)…</translation>
+    </message>
+    <message id="autocode.menu.manage_kbs">
+        <source>M&amp;anage KBs…</source>
+        <translation>管理知识库(&amp;A)…</translation>
+    </message>
+    <message id="autocode.menu.notes">
+        <source>N&amp;otes tree</source>
+        <translation>笔记树(&amp;O)</translation>
+    </message>
+    <message id="autocode.menu.open_note">
+        <source>O&amp;pen note…</source>
+        <translation>打开笔记(&amp;P)…</translation>
+    </message>
+    <message id="autocode.menu.search_notes">
+        <source>Sea&amp;rch notes…  (Ctrl+G)</source>
+        <translation>搜索笔记(&amp;R)…  (Ctrl+G)</translation>
+    </message>
+    <message id="autocode.menu.todos">
+        <source>&amp;Todos…  (SPC x)</source>
+        <translation>待办(&amp;T)…  (SPC x)</translation>
+    </message>
+    <message id="autocode.menu.new_store">
+        <source>Ne&amp;w todo store…</source>
+        <translation>新建待办库(&amp;W)…</translation>
+    </message>
+    <message id="autocode.menu.load_store">
+        <source>Loa&amp;d todo store…</source>
+        <translation>加载待办库(&amp;D)…</translation>
+    </message>
+    <message id="autocode.menu.search_models">
+        <source>Search mod&amp;els…</source>
+        <translation>搜索模型(&amp;E)…</translation>
+    </message>
+    <message id="autocode.menu.tree">
+        <source>&amp;Project tree</source>
+        <translation>项目树(&amp;P)</translation>
+    </message>
+    <message id="autocode.menu.zoom_in">
+        <source>&amp;Zoom in  (Ctrl+=)</source>
+        <translation>放大(&amp;Z)  (Ctrl+=)</translation>
+    </message>
+    <message id="autocode.menu.zoom_out">
+        <source>Zoom &amp;out  (Ctrl+-)</source>
+        <translation>缩小(&amp;O)  (Ctrl+-)</translation>
+    </message>
+    <message id="autocode.menu.actual_size">
+        <source>&amp;Actual size  (Ctrl+0)</source>
+        <translation>实际大小(&amp;A)  (Ctrl+0)</translation>
+    </message>
+    <message id="autocode.menu.title_bar_own">
+        <source>&amp;2. AutoCode's own</source>
+        <translation>&amp;2. AutoCode 自己的</translation>
     </message>
     <message id="autocode.tree.heading">
         <source> project </source>
         <translation> 项目 </translation>
+    </message>
+    <message id="autocode.tree.none">
+        <source>No project is open.</source>
+        <translation>没有打开的项目。</translation>
     </message>
     <message id="autocode.start.title">
         <source>open a project</source>
@@ -46,6 +102,114 @@
     <message id="autocode.start.opening">
         <source>open %1</source>
         <translation>打开 %1</translation>
+    </message>
+    <message id="autocode.start.browse">
+        <source>&amp;Browse…</source>
+        <translation>浏览(&amp;B)…</translation>
+    </message>
+    <message id="autocode.start.new">
+        <source>&amp;New project…</source>
+        <translation>新建项目(&amp;N)…</translation>
+    </message>
+    <message id="autocode.start.folder">
+        <source>the project's folder</source>
+        <translation>项目的文件夹</translation>
+    </message>
+    <message id="autocode.start.not_found">
+        <source>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
+        <translation>以前打开过的项目中，没有路径包含“%1”的。要打开其他项目，请输入文件夹的完整路径，例如 ~/work/greeter，或选择“浏览”。</translation>
+    </message>
+    <message id="autocode.start.a_file">
+        <source>%1 is a file. A project is a folder.</source>
+        <translation>%1 是一个文件。项目是一个文件夹。</translation>
+    </message>
+    <message id="autocode.start.make_title">
+        <source>create this folder?</source>
+        <translation>要创建这个文件夹吗？</translation>
+    </message>
+    <message id="autocode.start.make_text">
+        <source>There is no folder %1. It is created empty, and opened as a project.</source>
+        <translation>没有文件夹 %1。将创建一个空文件夹，并作为项目打开。</translation>
+    </message>
+    <message id="autocode.start.make_yes">
+        <source>&amp;Yes, create it</source>
+        <translation>是，创建(&amp;Y)</translation>
+    </message>
+    <message id="autocode.start.make_failed">
+        <source>create %1</source>
+        <translation>创建 %1</translation>
+    </message>
+    <message id="autocode.new.title">
+        <source>a new project</source>
+        <translation>新建项目</translation>
+    </message>
+    <message id="autocode.new.name">
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message id="autocode.new.place">
+        <source>In the folder</source>
+        <translation>所在文件夹</translation>
+    </message>
+    <message id="autocode.new.path">
+        <source>Creates %1</source>
+        <translation>将创建 %1</translation>
+    </message>
+    <message id="autocode.new.git">
+        <source>Start a &amp;git repository in it</source>
+        <translation>在其中初始化 git 仓库(&amp;G)</translation>
+    </message>
+    <message id="autocode.new.create">
+        <source>&amp;Create</source>
+        <translation>创建(&amp;C)</translation>
+    </message>
+    <message id="autocode.new.cancel">
+        <source>C&amp;ancel</source>
+        <translation>取消(&amp;A)</translation>
+    </message>
+    <message id="autocode.new.no_name">
+        <source>Give the project a name.</source>
+        <translation>请给项目起个名称。</translation>
+    </message>
+    <message id="autocode.new.bad_name">
+        <source>“%1” is no name of a folder: it has / or \ in it, or is a dot.</source>
+        <translation>“%1”不能作文件夹名称：其中有 / 或 \，或者只是点。</translation>
+    </message>
+    <message id="autocode.new.bad_place">
+        <source>Give the whole path of the folder it goes in, such as ~/work.</source>
+        <translation>请输入所在文件夹的完整路径，例如 ~/work。</translation>
+    </message>
+    <message id="autocode.new.there">
+        <source>%1 is there already, and not empty. “Open project” opens it as it is.</source>
+        <translation>%1 已经存在，而且不是空的。用“打开项目”可以直接打开它。</translation>
+    </message>
+    <message id="autocode.new.git_failed">
+        <source>start a git repository in %1</source>
+        <translation>在 %1 中初始化 git 仓库</translation>
+    </message>
+    <message id="autodoc.notice.registrations.this_backend_reads_otherwise_than_this_build_it">
+        <source>this backend reads %1 otherwise than this build: it keeps its own; Help › Restart backend… restarts it as this build</source>
+        <translation>此后端读取 %1 的方式与此版本不同：它保留自己的方式；“帮助 › 重启后端…”会以此版本重启它</translation>
+    </message>
+    <message id="autodoc.notice.session.the_backend_is_autodoc_protocol_older_than_this">
+        <source>the backend is autodoc %1 (protocol %2), older than this TUI (%3): Help › Restart backend… starts the installed one</source>
+        <translation>后端为 autodoc %1(协议 %2)，比此 TUI(%3)旧：“帮助 › 重启后端…”会启动已安装的版本</translation>
+    </message>
+    <message id="autodoc.notice.workspace.cannot_be_served_its_root_is_gone_go_manage_work">
+        <source>%1 cannot be served: its root is gone (Workspace › Manage KBs…)</source>
+        <translation>无法为 %1 提供服务：其根目录已不存在(工作区 › 管理知识库…)</translation>
+    </message>
+    <message id="autodoc.notice.workspace.no_workspace_go_manage_workspaces_adds_one">
+        <source>no workspace: Workspace › Manage KBs… adds one</source>
+        <translation>没有工作区：“工作区 › 管理知识库…”可添加</translation>
+    </message>
+    <message id="autodoc.text.settings.the_daemon_s_system_search_models">
+        <source>the daemon's (Workspace › Search models)</source>
+        <translation>守护进程的(工作区 › 搜索模型)</translation>
+    </message>
+    <message id="autodoc.dialog.workspaceSettings.embedding_provider_added_in_system_search_models">
+        <source>embedding provider (added in Workspace › Search models)</source>
+        <translation>嵌入提供方(在“工作区 › 搜索模型”中添加)</translation>
     </message>
 </context>
 </TS>

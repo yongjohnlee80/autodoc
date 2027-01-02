@@ -3,6 +3,7 @@ package start
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -146,9 +147,9 @@ func TestTyped(t *testing.T) {
 			t.Errorf("typed(%q) = %q, want %q", text, got, want)
 		}
 	}
-	for path, want := range map[string]bool{home: true, filepath.Join(home, "file"): false, filepath.Join(home, "none"): false} {
-		if isFolder(path) != want {
-			t.Errorf("isFolder(%q) is %v", path, !want)
+	for path, want := range map[string]at{home: {there: true, folder: true}, filepath.Join(home, "file"): {there: true}, filepath.Join(home, "none"): {}} {
+		if got := lookAt(path); got != want {
+			t.Errorf("at %s: %+v, want %+v", path, got, want)
 		}
 	}
 	if strings.Contains(typed("~root"), home) {
@@ -161,5 +162,132 @@ func TestALongPathKeepsItsEnd(t *testing.T) {
 		if got := lastOf(path, 8); got != want {
 			t.Errorf("%s: %q, want %q", path, got, want)
 		}
+	}
+}
+
+// onPage is the start page in a window on the project at root, "" for none.
+func onPage(t *testing.T, root string) (*Page, *project.Current, *featuretest.ScriptedCore) {
+	t.Helper()
+	records := project.In(t.TempDir())
+	c := featuretest.NewScripted("")
+	cur := records.Hold(project.Project{Root: root})
+	cur.Use(c)
+	return New(c, records, cur, ""), cur, c
+}
+
+// TestAFolderThatIsntThere is made when the user says so, with those above it, and opened. A file, a word that no
+// project has, and a word typed after that are answered in the page, which stays.
+func TestAFolderThatIsntThere(t *testing.T) {
+	p, cur, c := onPage(t, "")
+	pick, in := p.Picks()["project"], folder(t)
+	p.Open()
+	dir := filepath.Join(in, "a", "new")
+	pick.Accept(-1, dir)
+	if _, err := os.Stat(dir); err == nil || cur.Root() != "" || len(c.Asked) != 1 || !strings.Contains(c.Asked[0].Text, "make_text") {
+		t.Fatalf("typed: in %q, asked %+v, the folder's error %v", cur.Root(), c.Asked, err)
+	}
+	if len(c.Closed) != 0 {
+		t.Errorf("the page closed before the answer: %q", c.Closed)
+	}
+	c.Asked[0].OnYes()
+	if cur.Root() != dir || !slices.Contains(c.Closed, "projectPick") {
+		t.Errorf("yes: in %q, closed %q, said %q", cur.Root(), c.Closed, c.Failures)
+	}
+
+	file := filepath.Join(in, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]string{file: "a_file", "nothing": "not_found", "work/greeter": "not_found"} {
+		p.Open()
+		closed := len(c.Closed)
+		pick.Filter(text)
+		pick.Accept(-1, text)
+		if note, _ := c.Sets["App.projectNote"].(string); !strings.Contains(note, want) || len(c.Closed) != closed || cur.Root() != dir {
+			t.Errorf("%s: the page says %q, in %q", text, note, cur.Root())
+		}
+		pick.Filter(text + "x")
+		if note := c.Sets["App.projectNote"]; note != "" {
+			t.Errorf("%s, then more: the page still says %q", text, note)
+		}
+	}
+	// one that can't be made: under a file
+	pick.Accept(-1, filepath.Join(file, "below"))
+	if n := len(c.Asked); n > 1 {
+		c.Asked[n-1].OnYes()
+	}
+	if len(c.Failures) != 1 || cur.Root() != dir {
+		t.Errorf("below a file: said %q, in %q", c.Failures, cur.Root())
+	}
+}
+
+// TestAFolderLookedFor: it starts beside the project open now, and the one chosen is opened.
+func TestAFolderLookedFor(t *testing.T) {
+	one, two := folder(t), folder(t)
+	p, cur, c := onPage(t, one)
+	cmds := p.Commands()
+	if err := cmds["App.browseProject"].Run(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Sets["App.projectFolder"]; got != filepath.Dir(one) || c.Opened[len(c.Opened)-1] != "projectFolder" {
+		t.Errorf("it looks in %v, opened %q", got, c.Opened)
+	}
+	p.chosen(two)
+	if cur.Root() != two {
+		t.Errorf("chosen: in %q (%q)", cur.Root(), c.Failures)
+	}
+}
+
+// TestANewProject: what is written down makes a folder, which is shown before, or is refused with why, the dialog
+// staying; a folder with something in it is never taken for a new one. With git, a repository is in it.
+func TestANewProject(t *testing.T) {
+	old := folder(t)
+	p, cur, c := onPage(t, old)
+	in := folder(t)
+	p.New()
+	if c.Opened[len(c.Opened)-1] != "projectNew" || c.Sets["App.projectNewPlace"] != filepath.Dir(old) {
+		t.Fatalf("opened %q, in the folder %v", c.Opened, c.Sets["App.projectNewPlace"])
+	}
+	refused := func(what, why string) {
+		t.Helper()
+		opened := len(c.Opened)
+		p.create()
+		if note, _ := c.Sets["App.projectNewNote"].(string); !strings.Contains(note, why) || len(c.Opened) != opened+1 || cur.Root() != old {
+			t.Errorf("%s: says %q, in %q, opened %q", what, note, cur.Root(), c.Opened[opened:])
+		}
+	}
+	refused("no name", "no_name")
+	for _, name := range []string{"a/b", `a\b`, "..", "."} {
+		p.named(name)
+		refused(name, "bad_name")
+	}
+	p.named(" greeter ")
+	p.placed("work")
+	refused("no whole path", "bad_place")
+	p.placeChosen(in)
+	if err := os.MkdirAll(filepath.Join(in, "greeter", "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	refused("a folder with something in it", "there")
+	p.named("fresh")
+	dir := filepath.Join(in, "fresh")
+	if says, _ := c.Sets["App.projectNewPath"].(string); !strings.Contains(says, "path") {
+		t.Errorf("before it is made the dialog says %q", says)
+	}
+	if err := p.Commands()["App.toggleProjectNewGit"].Run(nil); err != nil || c.Sets["App.projectNewGit"] != true {
+		t.Errorf("git: %v, %v", c.Sets["App.projectNewGit"], err)
+	}
+	t.Setenv("GIT_DIR", filepath.Join(in, "elsewhere"))
+	p.create()
+	if cur.Root() != dir || len(c.Failures) != 0 {
+		t.Fatalf("made: in %q, said %q", cur.Root(), c.Failures)
+	}
+	if c.Sets["App.projectGitThere"] == true {
+		if _, err := os.Stat(filepath.Join(dir, ".git", "HEAD")); err != nil {
+			t.Errorf("no repository in it: %v", err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(in, "elsewhere")); err == nil {
+		t.Error("the repository went where this program's own GIT_DIR says")
 	}
 }

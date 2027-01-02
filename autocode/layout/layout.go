@@ -1,12 +1,13 @@
 // Package layout is AutoCode's screen: AutoDoc's own, taken from the AutoDoc it is linked with, with
-// AutoCode's pieces put in it and what AutoCode cannot do yet left out. So it names only what that
-// AutoDoc can do.
+// AutoCode's menus in the place of AutoDoc's, and AutoCode's pieces put in it.
 package layout
 
 import (
 	"bytes"
 	_ "embed"
+	"errors"
 	"fmt"
+	"slices"
 )
 
 var (
@@ -24,30 +25,29 @@ var pieces = []struct {
 	before string
 	qml    []byte
 }{
-	{"the Project menu", "        Menu {\n            title: qsTrId(\"autodoc.main.go\")\n", menu},
 	{"the project's tree", "        Panel {\n            id: explorer\n", tree},
 	{"the start page", "    Recent { id: recent }\n", start},
 }
 
-// without are the lines of AutoDoc's menus that do nothing here: AutoCode runs no agents yet.
-var without = []struct{ what, line string }{
-	{"Go › Inbox", `            MenuItem { text: qsTrId("autodoc.main.inbox"); onTriggered: App.openInbox() }`},
-	{"Go › Agent permissions", `            MenuItem { text: qsTrId("autodoc.main.agent_permissions"); onTriggered: App.openGrants() }`},
-	{"Go › Agent", `            MenuItem { text: qsTrId("autodoc.main.agent"); checkable: true; checked: App.agentShown; onTriggered: App.toggleAgent() }`},
-	{"System › Agent profiles", `            MenuItem { text: qsTrId("autodoc.main.agent_profiles"); onTriggered: App.openAgentProfiles() }`},
-	{"System › Set up an agent", `            MenuItem { text: qsTrId("autodoc.main.set_up_an_agent"); onTriggered: App.openAgentSetup() }`},
-}
+// The menus of AutoDoc's menu bar are all between these two: AutoCode's take their place (menu.qml).
+const (
+	menusFrom = "        Menu {\n            title: qsTrId(\"autodoc.main.file\")\n"
+	menusTo   = "        // the dock, the bar's corner"
+)
 
-// Main is autodoc, AutoDoc's layout (tui.MainQML), with AutoCode's pieces in it and the menu entries it
-// goes without left out. An error names the one whose place is not there, or is there more than once.
+// Main is autodoc, AutoDoc's layout (tui.MainQML), with AutoCode's menus in the place of its own, and AutoCode's
+// pieces in it. An error names the one whose place is not there, or is there more than once.
 func Main(autodoc []byte) ([]byte, error) {
-	out := autodoc
-	for _, w := range without {
-		if n := bytes.Count(out, []byte(w.line+"\n")); n != 1 {
-			return nil, fmt.Errorf("AutoDoc's layout has %d places for %s, not one", n, w.what)
+	for _, mark := range []string{menusFrom, menusTo} {
+		if n := bytes.Count(autodoc, []byte(mark)); n != 1 {
+			return nil, fmt.Errorf("AutoDoc's layout has %d places for the menus, not one", n)
 		}
-		out = bytes.Replace(out, []byte(w.line+"\n"), nil, 1)
 	}
+	from, to := bytes.Index(autodoc, []byte(menusFrom)), bytes.Index(autodoc, []byte(menusTo))
+	if to < from {
+		return nil, errors.New("AutoDoc's layout has its menu bar's corner before the menus")
+	}
+	out := slices.Concat(autodoc[:from], menu, autodoc[to:])
 	for _, p := range pieces {
 		if n := bytes.Count(out, []byte(p.before)); n != 1 {
 			return nil, fmt.Errorf("AutoDoc's layout has %d places for %s, not one", n, p.what)

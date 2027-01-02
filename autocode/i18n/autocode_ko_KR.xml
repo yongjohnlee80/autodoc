@@ -3,25 +3,81 @@
 <TS version="2.1" language="ko_KR">
 <context>
     <name>autocode</name>
-    <message id="autocode.menu.project">
-        <source>&amp;Project</source>
-        <translation>프로젝트(&amp;P)</translation>
+    <message id="autocode.menu.workspace">
+        <source>&amp;Workspace</source>
+        <translation>워크스페이스(&amp;w)</translation>
     </message>
-    <message id="autocode.menu.open">
-        <source>&amp;Open…</source>
-        <translation>열기…(&amp;O)</translation>
+    <message id="autocode.menu.new_project">
+        <source>New &amp;project…</source>
+        <translation>새 프로젝트(&amp;p)…</translation>
     </message>
-    <message id="autocode.menu.tree">
-        <source>&amp;Tree</source>
-        <translation>트리(&amp;T)</translation>
+    <message id="autocode.menu.open_project">
+        <source>Op&amp;en project…</source>
+        <translation>프로젝트 열기(&amp;e)…</translation>
     </message>
     <message id="autocode.menu.kb">
-        <source>&amp;KB…</source>
-        <translation>KB…(&amp;K)</translation>
+        <source>Choose &amp;KB…</source>
+        <translation>KB 선택(&amp;k)…</translation>
+    </message>
+    <message id="autocode.menu.manage_kbs">
+        <source>M&amp;anage KBs…</source>
+        <translation>KB 관리(&amp;a)…</translation>
+    </message>
+    <message id="autocode.menu.notes">
+        <source>N&amp;otes tree</source>
+        <translation>노트 트리(&amp;o)</translation>
+    </message>
+    <message id="autocode.menu.open_note">
+        <source>O&amp;pen note…</source>
+        <translation>노트 열기(&amp;p)…</translation>
+    </message>
+    <message id="autocode.menu.search_notes">
+        <source>Sea&amp;rch notes…  (Ctrl+G)</source>
+        <translation>노트 검색(&amp;r)…  (Ctrl+G)</translation>
+    </message>
+    <message id="autocode.menu.todos">
+        <source>&amp;Todos…  (SPC x)</source>
+        <translation>할 일(&amp;t)…  (SPC x)</translation>
+    </message>
+    <message id="autocode.menu.new_store">
+        <source>Ne&amp;w todo store…</source>
+        <translation>새 할 일 저장소(&amp;w)…</translation>
+    </message>
+    <message id="autocode.menu.load_store">
+        <source>Loa&amp;d todo store…</source>
+        <translation>할 일 저장소 불러오기(&amp;d)…</translation>
+    </message>
+    <message id="autocode.menu.search_models">
+        <source>Search mod&amp;els…</source>
+        <translation>검색 모델(&amp;e)…</translation>
+    </message>
+    <message id="autocode.menu.tree">
+        <source>&amp;Project tree</source>
+        <translation>프로젝트 트리(&amp;p)</translation>
+    </message>
+    <message id="autocode.menu.zoom_in">
+        <source>&amp;Zoom in  (Ctrl+=)</source>
+        <translation>확대(&amp;z)  (Ctrl+=)</translation>
+    </message>
+    <message id="autocode.menu.zoom_out">
+        <source>Zoom &amp;out  (Ctrl+-)</source>
+        <translation>축소(&amp;o)  (Ctrl+-)</translation>
+    </message>
+    <message id="autocode.menu.actual_size">
+        <source>&amp;Actual size  (Ctrl+0)</source>
+        <translation>실제 크기(&amp;a)  (Ctrl+0)</translation>
+    </message>
+    <message id="autocode.menu.title_bar_own">
+        <source>&amp;2. AutoCode's own</source>
+        <translation>&amp;2. AutoCode 자체</translation>
     </message>
     <message id="autocode.tree.heading">
         <source> project </source>
         <translation> 프로젝트 </translation>
+    </message>
+    <message id="autocode.tree.none">
+        <source>No project is open.</source>
+        <translation>열린 프로젝트가 없습니다.</translation>
     </message>
     <message id="autocode.start.title">
         <source>open a project</source>
@@ -46,6 +102,114 @@
     <message id="autocode.start.opening">
         <source>open %1</source>
         <translation>%1 열기</translation>
+    </message>
+    <message id="autocode.start.browse">
+        <source>&amp;Browse…</source>
+        <translation>찾아보기(&amp;b)…</translation>
+    </message>
+    <message id="autocode.start.new">
+        <source>&amp;New project…</source>
+        <translation>새 프로젝트(&amp;n)…</translation>
+    </message>
+    <message id="autocode.start.folder">
+        <source>the project's folder</source>
+        <translation>프로젝트 폴더</translation>
+    </message>
+    <message id="autocode.start.not_found">
+        <source>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
+        <translation>전에 연 프로젝트 중 경로에 “%1”이(가) 있는 것이 없습니다. 다른 프로젝트를 열려면 ~/work/greeter처럼 폴더의 전체 경로를 입력하거나 “찾아보기”를 고르세요.</translation>
+    </message>
+    <message id="autocode.start.a_file">
+        <source>%1 is a file. A project is a folder.</source>
+        <translation>%1은(는) 파일입니다. 프로젝트는 폴더입니다.</translation>
+    </message>
+    <message id="autocode.start.make_title">
+        <source>create this folder?</source>
+        <translation>이 폴더를 만들까요?</translation>
+    </message>
+    <message id="autocode.start.make_text">
+        <source>There is no folder %1. It is created empty, and opened as a project.</source>
+        <translation>%1 폴더가 없습니다. 빈 폴더를 만들어 프로젝트로 엽니다.</translation>
+    </message>
+    <message id="autocode.start.make_yes">
+        <source>&amp;Yes, create it</source>
+        <translation>예, 만들기(&amp;y)</translation>
+    </message>
+    <message id="autocode.start.make_failed">
+        <source>create %1</source>
+        <translation>%1 만들기</translation>
+    </message>
+    <message id="autocode.new.title">
+        <source>a new project</source>
+        <translation>새 프로젝트</translation>
+    </message>
+    <message id="autocode.new.name">
+        <source>Name</source>
+        <translation>이름</translation>
+    </message>
+    <message id="autocode.new.place">
+        <source>In the folder</source>
+        <translation>만들 위치</translation>
+    </message>
+    <message id="autocode.new.path">
+        <source>Creates %1</source>
+        <translation>%1을(를) 만듭니다</translation>
+    </message>
+    <message id="autocode.new.git">
+        <source>Start a &amp;git repository in it</source>
+        <translation>그 안에 git 저장소 시작(&amp;g)</translation>
+    </message>
+    <message id="autocode.new.create">
+        <source>&amp;Create</source>
+        <translation>만들기(&amp;c)</translation>
+    </message>
+    <message id="autocode.new.cancel">
+        <source>C&amp;ancel</source>
+        <translation>취소(&amp;a)</translation>
+    </message>
+    <message id="autocode.new.no_name">
+        <source>Give the project a name.</source>
+        <translation>프로젝트 이름을 입력하세요.</translation>
+    </message>
+    <message id="autocode.new.bad_name">
+        <source>“%1” is no name of a folder: it has / or \ in it, or is a dot.</source>
+        <translation>“%1”은(는) 폴더 이름으로 쓸 수 없습니다. / 또는 \가 들어 있거나 점뿐입니다.</translation>
+    </message>
+    <message id="autocode.new.bad_place">
+        <source>Give the whole path of the folder it goes in, such as ~/work.</source>
+        <translation>~/work처럼 만들 위치의 전체 경로를 입력하세요.</translation>
+    </message>
+    <message id="autocode.new.there">
+        <source>%1 is there already, and not empty. “Open project” opens it as it is.</source>
+        <translation>%1이(가) 이미 있고 비어 있지 않습니다. “프로젝트 열기”로 그대로 열 수 있습니다.</translation>
+    </message>
+    <message id="autocode.new.git_failed">
+        <source>start a git repository in %1</source>
+        <translation>%1에 git 저장소 시작</translation>
+    </message>
+    <message id="autodoc.notice.registrations.this_backend_reads_otherwise_than_this_build_it">
+        <source>this backend reads %1 otherwise than this build: it keeps its own; Help › Restart backend… restarts it as this build</source>
+        <translation>이 백엔드는 %1을(를) 이 빌드와 다르게 읽습니다: 백엔드 방식을 유지합니다. 도움말 › 백엔드 다시 시작…으로 이 빌드로 다시 시작합니다</translation>
+    </message>
+    <message id="autodoc.notice.session.the_backend_is_autodoc_protocol_older_than_this">
+        <source>the backend is autodoc %1 (protocol %2), older than this TUI (%3): Help › Restart backend… starts the installed one</source>
+        <translation>백엔드가 autodoc %1 (프로토콜 %2)로, 이 TUI(%3)보다 오래되었습니다: 도움말 › 백엔드 다시 시작…으로 설치된 버전을 시작합니다</translation>
+    </message>
+    <message id="autodoc.notice.workspace.cannot_be_served_its_root_is_gone_go_manage_work">
+        <source>%1 cannot be served: its root is gone (Workspace › Manage KBs…)</source>
+        <translation>%1을(를) 제공할 수 없습니다: 루트가 없습니다 (워크스페이스 › KB 관리…)</translation>
+    </message>
+    <message id="autodoc.notice.workspace.no_workspace_go_manage_workspaces_adds_one">
+        <source>no workspace: Workspace › Manage KBs… adds one</source>
+        <translation>워크스페이스 없음: 워크스페이스 › KB 관리…에서 추가하세요</translation>
+    </message>
+    <message id="autodoc.text.settings.the_daemon_s_system_search_models">
+        <source>the daemon's (Workspace › Search models)</source>
+        <translation>데몬 기본값 (워크스페이스 › 검색 모델)</translation>
+    </message>
+    <message id="autodoc.dialog.workspaceSettings.embedding_provider_added_in_system_search_models">
+        <source>embedding provider (added in Workspace › Search models)</source>
+        <translation>임베딩 제공자 (워크스페이스 › 검색 모델에서 추가)</translation>
     </message>
 </context>
 </TS>
