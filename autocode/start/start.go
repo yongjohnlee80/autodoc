@@ -25,6 +25,7 @@ type Page struct {
 	gone    string // the folder that the window's session was in, and that is gone
 	typed   uint64 // the typed folders looked at: only the latest is opened
 	fresh   fresh  // the new project being written down (new.go)
+	shown   bool   // the page opened by itself
 }
 
 // New is the start page over records, which moves cur. gone is the folder that the window's session was in,
@@ -87,8 +88,15 @@ func (p *Page) Picks() map[string]feature.Picker {
 }
 
 // Started opens the page in a window with no project.
-func (p *Page) Started() {
-	if p.cur.Root() == "" {
+func (p *Page) Started() { p.byItself() }
+
+// Unconnected opens it where no AutoDoc answers: a project is a folder, and is opened and edited without one.
+// A connection that comes later doesn't open it again.
+func (p *Page) Unconnected() { p.byItself() }
+
+func (p *Page) byItself() {
+	if p.cur.Root() == "" && !p.shown {
+		p.shown = true
 		p.list(p.c.BeneathSession) // a session may be live, in a project
 	}
 }
