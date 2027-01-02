@@ -27,8 +27,10 @@ import (
 // plugins is the plugins: the folder's, as found; those running; and their menu, letters and
 // commands.
 type plugins struct {
-	c         pluginHost
-	seams     *seams // its host's (seams.go)
+	c     pluginHost
+	seams *seams // its host's (seams.go)
+	// keyboard is a test's stand-in for the window's (pluginkeys.go); nil is the backend's
+	keyboard  rawKeyboard
 	pluginOpt Plugins
 	// the folder's plugins, as found, and the Plugins menu's rows
 	pluginList []pluginEntry

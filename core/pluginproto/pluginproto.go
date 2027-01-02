@@ -16,8 +16,10 @@ const (
 	Min = 1
 	// Current is the newest version, the one a new manifest declares.
 	//
+	// 13: [surface] keys = "all" and host.surface.shown
+	// (docs/decisions/plugins.md#a-surface-with-every-key);
 	// 12: [window] and plugin.pointer drag, release and cancel;
 	// 11: [[menu]] and host.menu (docs/decisions/plugins.md#editor-menu-rows);
 	// 10: [surface] (docs/decisions/plugins.md#pixel-surfaces)
-	Current = 12
+	Current = 13
 )

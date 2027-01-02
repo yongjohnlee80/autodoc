@@ -315,6 +315,9 @@ func (pl *plugins) cardClosed(name string) {
 	}
 	if r.focused { // a hidden panel is sent no focus change of its own
 		r.focused = false
+		if r.view != nil {
+			r.view.syncKeys()
+		}
 		r.send(plugin.MethodFocus, plugin.FocusParams(false))
 	}
 	if !r.hidden {

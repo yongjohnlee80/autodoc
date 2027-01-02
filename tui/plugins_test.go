@@ -262,6 +262,12 @@ func runTestPlugin(mode string) int {
 			return 1
 		}
 		return 0
+	case "allkeys": // protocol 13: a card with every key (pluginkeys_linux_test.go)
+		if err := plugin.Serve(context.Background(), keyed{&echo{mode: mode}}); err != nil {
+			fmt.Fprintln(os.Stderr, "serve:", err)
+			return 1
+		}
+		return 0
 	case "deaf": // ignores plugin.close and SIGTERM, starting nothing: only the kill ends it
 		signal.Ignore(syscall.SIGTERM)
 	case "stubborn": // ignores plugin.close and SIGTERM, and starts a child of its own
@@ -453,6 +459,46 @@ func (e *echo) say(line string) {
 		f.Text(0, i, l, plugin.Style{})
 	}
 	_ = e.peer.Frame(f)
+}
+
+// keyed is echo at protocol 13 (mode "allkeys"): it says each key with its kind, each pointer event with where
+// it was, and a paste with the chord that asked for it. A press of f shows its cells, one of p its pixels, and one of w writes
+// the clipboard.
+type keyed struct{ *echo }
+
+func (k keyed) Key(e plugin.Key) {
+	mods := ""
+	for _, m := range []struct {
+		on   bool
+		name string
+	}{{e.Ctrl, "C"}, {e.Alt, "A"}, {e.Shift, "S"}, {e.Super, "W"}} {
+		if m.on {
+			mods += m.name + "-"
+		}
+	}
+	k.say(strings.TrimSpace(fmt.Sprintf("k %s%s %s", mods, e.Key, e.Kind)))
+	if e.Kind != "release" && e.Key == "w" {
+		_ = k.peer.WriteClipboard(fmt.Sprint("written ", len(k.lines)))
+		k.say("wrote")
+	}
+	if e.Kind != "release" && (e.Key == "f" || e.Key == "p") {
+		if err := k.peer.SurfaceShown(e.Key == "p"); err != nil {
+			k.say("shown: " + err.Error())
+		}
+	}
+}
+
+func (k keyed) PasteKey(text string, chord plugin.Key) {
+	k.say(fmt.Sprintf("k paste %q with %s %s ctrl=%v", text, chord.Key, chord.Kind, chord.Ctrl))
+}
+
+func (k keyed) Surface(sf *plugin.Surface, info plugin.SurfaceInfo) {
+	k.say(fmt.Sprintf("releases %v", info.Releases))
+	k.echo.Surface(sf, info)
+}
+
+func (k keyed) SurfacePointer(p plugin.SurfacePointer) {
+	k.say(fmt.Sprintf("p %s %s %.0f,%.0f", p.Kind, p.Button, p.X, p.Y))
 }
 
 // sessioned is echo at protocol 7 (mode "session"). It says the slot it was opened with, a command's

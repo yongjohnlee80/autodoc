@@ -9,6 +9,7 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/plugin"
 	"github.com/yongjohnlee80/gio/op/extimage"
+	"github.com/yongjohnlee80/golib/gui"
 	tuicore "github.com/yongjohnlee80/golib/tui"
 )
 
@@ -46,5 +47,31 @@ func TestASurfaceViewShapesThePointerAsItsPluginAsks(t *testing.T) {
 	}
 	if s := (surfaceView{v: &pluginView{}}).PointerShape(); s != tuicore.PointerDefault {
 		t.Errorf("a view with no run: %v", s)
+	}
+}
+
+// unsized is a surface's owner that takes no size.
+type unsized struct{}
+
+func (unsized) Resize(surfaceGeometry) {}
+func (unsized) Close()                 {}
+
+// In the window a card has its surface's native view while it shows its pixels, and none while its plugin has
+// it show its cells, which are painted then. The window's keyboard tells releases.
+func TestAWindowsCardHasNoNativeViewWhileItsCellsShow(t *testing.T) {
+	b := gui.NewBackend()
+	st := b.NewStream()
+	defer st.Close()
+	pl := &plugins{c: core{&Host{backend: b}}, seams: &seams{}}
+	run := &pluginRun{surface: unsized{}, surfaceStream: st}
+	v := &pluginView{run: run, pl: pl}
+	for _, cells := range []bool{false, true, false} {
+		run.cells = cells
+		if _, native := v.NativeView(); native == cells || v.surfaceMode() == cells {
+			t.Errorf("with its cells shown %v: a native view %v, the pointer in dp %v", cells, native, v.surfaceMode())
+		}
+	}
+	if !pl.rawKeysHere() {
+		t.Error("the window's keyboard is not told apart from a terminal's")
 	}
 }
