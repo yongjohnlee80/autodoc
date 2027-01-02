@@ -233,9 +233,17 @@ func (d Document) File() string {
 // Key is a key typed into the dialog. Key is its text for a printable key (" " for Space), or one of
 // Up, Down, Left, Right, Enter, Tab, Backspace, Delete, Insert, Home, End, PageUp, PageDown, F1 to
 // F12. Esc is never sent: it closes the dialog.
+//
+// A card with every key ([surface] keys = "all", protocol 13) is told more while it shows its pixels: Esc
+// ("Esc"), a modifier pressed alone ("Ctrl", "Alt", "Shift", "Super", with no side), Super, and Kind, which
+// is "press", "repeat" (the key is still down) or "release". Each press is followed by exactly one release,
+// under the press's own Key, also when the card stops being sent keys before the user lets go. There Key is the
+// symbol that the keyboard's layout gives, and Text is empty. Anywhere else Kind is empty, and a press.
 type Key struct {
 	Key, Text        string
 	Ctrl, Alt, Shift bool
+	Super            bool
+	Kind             string
 }
 
 // Pointer is a view-local, zero-based pointer event. Kind and Button: "press"/"left", or
@@ -347,7 +355,25 @@ func CommandDocParams(id string, d Document) []any {
 
 // KeyParams are plugin.key's.
 func KeyParams(k Key) []any {
-	return one(map[string]any{"key": k.Key, "text": k.Text, "ctrl": k.Ctrl, "alt": k.Alt, "shift": k.Shift})
+	return one(k.wire())
+}
+
+// wire is k's map: what protocol 13 added is in it only where it says something, so that an earlier plugin is
+// sent what it always was.
+func (k Key) wire() map[string]any {
+	m := map[string]any{"key": k.Key, "text": k.Text, "ctrl": k.Ctrl, "alt": k.Alt, "shift": k.Shift}
+	if k.Super {
+		m["super"] = true
+	}
+	if k.Kind != "" {
+		m["kind"] = k.Kind
+	}
+	return m
+}
+
+func keyOf(m map[string]any) Key {
+	return Key{Key: str(m, "key"), Text: str(m, "text"), Ctrl: flag(m, "ctrl"), Alt: flag(m, "alt"), Shift: flag(m, "shift"),
+		Super: flag(m, "super"), Kind: str(m, "kind")}
 }
 
 // PointerParams are plugin.pointer's coordinates in the plugin view's frame.
@@ -680,7 +706,7 @@ func ReadKey(params []any) (Key, error) {
 	if err != nil {
 		return Key{}, err
 	}
-	return Key{Key: str(m, "key"), Text: str(m, "text"), Ctrl: flag(m, "ctrl"), Alt: flag(m, "alt"), Shift: flag(m, "shift")}, nil
+	return keyOf(m), nil
 }
 
 // ReadPointer refuses malformed or unsupported pointer actions before they reach a plugin.

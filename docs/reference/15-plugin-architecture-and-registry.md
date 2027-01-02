@@ -34,7 +34,7 @@ Every plugin directory contains a strictly decoded `plugin.toml` manifest at its
 
 AutoDoc's plugin contract evolves through twelve cumulative protocol versions. A manifest must declare the minimum `protocol` version required for the features it uses, and AutoDoc refuses any manifest that mixes newer keys with an older protocol number—ensuring a plugin never runs half-broken on an older host.
 
-![Evolution of AutoDoc Plugin Protocols 1 to 12](plugin-protocols.mmd)
+![Evolution of AutoDoc Plugin Protocols 1 to 13](plugin-protocols.mmd)
 
 ### Protocol 1: Modal Dialogs and Styled Cell Frames
 
@@ -124,6 +124,16 @@ Protocol 12 gives a card the window icons AutoDoc's own panels have, and the poi
 - **The window keeps its keys:** a protocol-12 card is not sent the widget-cycling keys (F6, Shift+F6), nor the maximize keys when it lists `maximize`.
 
 An AutoDoc of 1 to 11 lists a protocol-12 plugin disabled ("protocol 12; this AutoDoc speaks 1 to 11"), and a protocol-11 card is sent exactly what it was. Whatever their protocol, cards can be tiled like the terminal and the agents (Layout › on a card's menu). Both UI kits gained panes at the same time (15.6).
+
+### Protocol 13: A Surface with Every Key
+
+Protocol 13 lets a card stand for another machine's keyboard and screen, a remote desktop:
+- **`[surface] keys = "all"`**: while the card shows its pixels and has the keys, it is sent every key. Esc no longer closes it there; F6 still leaves it, and F11 maximizes it when it lists `maximize`. `plugin.key` gains `super` and `kind` (`press`, `repeat`, `release`), a modifier pressed alone is a key, and each press is followed by exactly one release, also when the card loses the keys first.
+- **Ctrl+V** comes as `plugin.paste {text, key}`, with the clipboard's text, in its place among the keys.
+- **`host.surface.shown {shown}`** shows the card's cells in place of its pixels, and its pixels again: a form, then the picture. With its cells shown, Esc closes the panel as on any card.
+- In a terminal each press brings its release at once, as most keys' releases are not told there.
+
+An AutoDoc of 1 to 12 lists a protocol-13 plugin disabled, and a protocol-12 card is sent exactly what it was ([a surface with every key](../decisions/plugins.md#a-surface-with-every-key)).
 
 ---
 

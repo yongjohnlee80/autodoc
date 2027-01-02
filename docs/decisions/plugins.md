@@ -36,7 +36,7 @@ In the code: `plugin/serve.go`, `plugin/protocol.go`, `plugin/link.go`
 
 ## Protocol versions and strict manifests
 
-A host speaks a range of plugin protocols (today 1 to 12) and speaks to each plugin the one its
+A host speaks a range of plugin protocols (today 1 to 13) and speaks to each plugin the one its
 manifest names: `plugin.open` carries it and `host.ready` must echo it. The protocol rises whenever a
 manifest can declare something an older host must not run without, when a meaning changes, or when
 a plugin must handle something new. So every protocol's additions are declared in the manifest, a
@@ -507,6 +507,46 @@ the card closes or hides.
   terminal's own resolution.
 
 In the code: `tui/pluginsurface_cells.go`, `tui/pluginview.go`
+
+## A surface with every key
+
+A card that is another machine's screen needs its keyboard whole: Esc, a modifier alone, and the
+moment a key is let go. From protocol 13 a card's `[surface]` may ask for it with `keys = "all"`, and
+its plugin may show the card's cells in place of its pixels.
+
+- **Only while it shows pixels and has the keys.** The same plugin has a form, which is a card of
+  cells: there Esc closes the panel, as on every card. So no plugin has Esc without a picture of
+  something that needs it.
+- **F6 is never the plugin's,** nor are the maximize keys when the card lists maximize: the way out is
+  the same on every card, and no plugin can take it. A modal dialog has no such way out, so it can't
+  ask for every key.
+- **Every press has one release, and the host sends it.** The plugin would hold a key down over there
+  for as long as it waits, so the host keeps what is down and releases it whenever the card stops
+  being sent keys: the focus lost, the window's lost, the card hidden or closed, its cells shown,
+  AutoDoc quitting. A release
+  carries its press's name. The window names a key by its symbol, and a key pressed with Shift and
+  let go without has another symbol by then, so a symbol that isn't down releases those that are.
+- **The pointer is held while a button is down,** for the same reason: a drag to the edge of the
+  picture ends off it.
+- **A terminal tells few releases,** even with kitty's keyboard protocol: text keys have none under
+  the flags golib asks for. So there every press brings its release at once, which types and sends
+  chords; it can't hold a key. The plugin is told which it has (`releases`).
+- **A paste is the chord with its text,** in one message and in its place. The plugin must set the
+  other side's clipboard before the chord arrives there, and only the host can read this one. Keys
+  wait behind it, at most a second and at most 100 of them: one more gives the chord up, and none is
+  lost, as it may be a release. A failed read drops the chord: pressed without its text it would
+  paste whatever was copied over there before.
+- **It writes the clipboard only while the user is at it.** What such a card writes comes from another
+  machine, which decides when it does: just before the user pastes into a terminal here it could put a
+  command there. So the host drops a write unless the card has the keys, shows its pixels, and its
+  window is the one with the keyboard. A lost window is the host's matter alone: it changes nothing
+  for the plugin, whose connection goes on, and no session keeps anything of it.
+- **No input method.** Raw keys and composed text exclude each other in the window. Another machine
+  has an input method of its own.
+- **The install question says so,** as for the feed: the card takes every key, and the clipboard as
+  the user pastes.
+
+In the code: `tui/pluginkeys.go`, `tui/pluginview.go`, `core/manifests/manifests.go`
 
 ## Surfaces without pixels
 

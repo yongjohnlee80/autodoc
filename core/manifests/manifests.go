@@ -134,12 +134,17 @@ type Plugin struct {
 
 // Surface is a manifest's [surface]. Required refuses to open the plugin where the host draws no
 // pixels (the terminal); ContextMenu is who a right press is for, "host" (the card's menu, the
-// default) or "plugin"; TextInput is a surface that takes IME text and reports its caret.
+// default) or "plugin"; TextInput is a surface that takes IME text and reports its caret; Keys is which
+// keys its card is sent while it shows its pixels, "card" (the default) or, from protocol 13, "all".
 type Surface struct {
 	Required    bool   `toml:"required"`
 	ContextMenu string `toml:"context_menu"`
 	TextInput   bool   `toml:"text_input"`
+	Keys        string `toml:"keys"`
 }
+
+// AllKeys is whether s's card is sent every key, Esc and releases included, while it shows its pixels.
+func (s *Surface) AllKeys() bool { return s != nil && s.Keys == "all" }
 
 // Command is one of a manifest's [[commands]]: its id (plugin.command's), its title on the menu,
 // and its letter on the SPC p card ("" for none).
@@ -413,6 +418,9 @@ func (m *Plugin) Declares() []string {
 	if m.Feed.Document {
 		parts = append(parts, "reads the open note's text (feed)")
 	}
+	if m.Surface.AllKeys() {
+		parts = append(parts, "takes every key while it is in front, Esc included, and the clipboard as you paste")
+	}
 	if len(m.Commands) > 0 {
 		cmds := make([]string, len(m.Commands))
 		for i, c := range m.Commands {
@@ -586,7 +594,8 @@ func checkMenu(m *Plugin, md toml.MetaData) string {
 }
 
 // checkSurface is why m's [surface] cannot run ("" when it can): it needs protocol = 10, a dialog or
-// card to draw in, and a context_menu of host or plugin.
+// card to draw in, and a context_menu of host or plugin. Its keys need protocol = 13, and every key is a
+// card's alone: nothing would close a modal dialog that is sent Esc.
 func checkSurface(m *Plugin, md toml.MetaData) string {
 	switch {
 	case !md.IsDefined("surface"):
@@ -595,10 +604,18 @@ func checkSurface(m *Plugin, md toml.MetaData) string {
 		return "declares [surface]: needs protocol = 10"
 	case m.Service():
 		return "[surface]: a service has nothing to draw in"
-	case m.Surface.ContextMenu == "":
-		m.Surface.ContextMenu = "host"
-	case m.Surface.ContextMenu != "host" && m.Surface.ContextMenu != "plugin":
+	case m.Surface.ContextMenu != "" && m.Surface.ContextMenu != "host" && m.Surface.ContextMenu != "plugin":
 		return fmt.Sprintf("[surface] context_menu %q: want host or plugin", m.Surface.ContextMenu)
+	case md.IsDefined("surface", "keys") && m.Protocol < 13:
+		return "declares [surface] keys: needs protocol = 13"
+	case m.Surface.Keys != "" && m.Surface.Keys != "card" && m.Surface.Keys != "all":
+		return fmt.Sprintf("[surface] keys %q: want card or all", m.Surface.Keys)
+	case m.Surface.AllKeys() && !m.Card():
+		return "[surface] keys = \"all\": a card's alone ([dialog] modal = false)"
+	case m.Surface.AllKeys() && m.Surface.TextInput:
+		return "[surface] keys = \"all\" has no text_input: a key is a key, not composed text"
 	}
+	m.Surface.ContextMenu = cmp.Or(m.Surface.ContextMenu, "host")
+	m.Surface.Keys = cmp.Or(m.Surface.Keys, "card")
 	return ""
 }

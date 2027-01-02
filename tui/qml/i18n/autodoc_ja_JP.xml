@@ -5036,6 +5036,18 @@ WHAT A KEY NEEDS
         <source>%1 was put in the folder by hand: update it there</source>
         <translation>%1 は手動でフォルダーに置かれたものです: そこで更新してください</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.no_clipboard_here">
+        <source>%1: AutoDoc can't read this terminal's clipboard, so the key goes on alone. Paste with the terminal's own paste.</source>
+        <translation>%1: AutoDoc はこの端末のクリップボードを読み取れないため、キーだけを送ります。端末自身の貼り付けを使ってください。</translation>
+    </message>
+    <message id="autodoc.notice.pluginkeys.paste_failed">
+        <source>%1: nothing was pasted: %2</source>
+        <translation>%1: 何も貼り付けられませんでした: %2</translation>
+    </message>
+    <message id="autodoc.notice.pluginkeys.paste_too_long">
+        <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
+        <translation>%1: 何も貼り付けられませんでした: テキストが 1 MiB を超えています</translation>
+    </message>
     <message id="autodoc.notice.pluginpanels.card_hidden">
         <source>%1 card hidden: %2</source>
         <translation>%1 カードを非表示にしました: %2</translation>
