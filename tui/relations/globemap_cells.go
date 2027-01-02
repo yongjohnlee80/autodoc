@@ -96,6 +96,7 @@ func clipLine(x0, y0, x1, y1, w, h int) (int, int, int, int, bool) {
 // loop and never changed once installed.
 type cellGlobe struct {
 	ws     string
+	root   wsRoot // ws as it was listed when the map was asked for
 	m      relMap
 	at     []graphlayout.Point
 	bounds graphlayout.Rect
@@ -115,8 +116,8 @@ type CellGlobeMap struct {
 	statusN   int
 	store     *GraphStore  // the workspaces' graph files: the groups; nil for none
 	editor    *GroupEditor // the settings' groups
-	groups    *relGroups   // groupsWS's groups: each document's colour
-	groupsWS  string
+	groups    *relGroups   // groupsAt's groups: each document's colour
+	groupsAt  wsRoot
 	view      *cellGlobeView
 	selected  int     // a document of cur, by its index in cur.m.Nodes; -1 none
 	zoom      float64 // over the fitted scale: 1 is the whole map in view
@@ -128,7 +129,7 @@ type CellGlobeMap struct {
 
 func newCellGlobeMap(c feature.Core, store *GraphStore, page int) *CellGlobeMap {
 	g := &CellGlobeMap{c: c, page: page, store: store, selected: -1, zoom: 1, ground: themeGround(nil)}
-	g.editor = &GroupEditor{c: c, store: store, view: viewGlobeMap, name: "globe", changed: g.groupsEdited,
+	g.editor = &GroupEditor{c: c, store: store, view: viewGlobeMap, name: "globe", changed: g.groupsEdited, read: g.readGroups,
 		ground: func() color.NRGBA { return g.ground }}
 	g.opens = func(ws, path string) {
 		g.c.HidePanel(GlobeMapPanelID) // hidden, not closed, as the window's: the dock shows it again
@@ -211,16 +212,17 @@ func (g *CellGlobeMap) Catalog() []feature.Entry {
 // groups, read first when this workspace's are not yet.
 func (g *CellGlobeMap) OpenSettings() {
 	ws := g.c.Workspace()
+	at := wsRootNow(g.c, ws)
 	g.c.Open("globeMapSettings")
-	if ws == "" || (g.groupsWS == ws && g.editor.ws == ws && !g.editor.loading) {
+	if ws == "" || (g.groupsAt == at && g.editor.lists(at)) {
 		g.editor.show("") // its groups listed already: as they are
 		return
 	}
 	var types []string
-	if g.cur != nil && g.cur.ws == ws {
+	if g.cur != nil && g.cur.root == at {
 		types = g.cur.m.Types
 	}
-	g.editor.loadingFor(ws) // not the last workspace's groups while ws's are read
+	g.editor.loadingFor(at) // not the last workspace's groups while ws's are read
 	g.readGroups(ws, types)
 }
 
@@ -234,10 +236,15 @@ func (g *CellGlobeMap) groupsEdited(list []Group) {
 func (g *CellGlobeMap) Toggle() { g.c.TogglePanel(GlobeMapPanelID) }
 
 // Entered: another workspace's map, when it shows; its settings' groups are that workspace's, read
-// with its map or as the settings open, and nothing is edited meanwhile.
+// with its map or as the settings open, and nothing is edited meanwhile. What was read of another
+// workspace that had the name is dropped: it is not this one's.
 func (g *CellGlobeMap) Entered(ws string) {
-	if ws != g.editor.ws {
-		g.editor.loadingFor(ws)
+	at := wsRootNow(g.c, ws)
+	if at != g.editor.at {
+		g.editor.loadingFor(at)
+	}
+	if g.groupsAt.name == ws && g.groupsAt != at {
+		g.cur, g.groups, g.groupsAt = nil, nil, wsRoot{}
 	}
 	if g.open {
 		g.Load()
@@ -262,6 +269,7 @@ func (g *CellGlobeMap) Load() {
 		g.title()
 		return
 	}
+	root := wsRootNow(g.c, ws)
 	g.status, g.statusArg = "autodoc.text.globemap_gui.reading", ws
 	g.title()
 	g.c.Go(func(ctx context.Context) any {
@@ -295,7 +303,7 @@ func (g *CellGlobeMap) Load() {
 		if err != nil {
 			return err
 		}
-		return &cellGlobe{ws: ws, m: m, at: at, bounds: bounds}
+		return &cellGlobe{ws: ws, root: root, m: m, at: at, bounds: bounds}
 	}, func(v any) {
 		if !tk.Current() || !g.open {
 			return
@@ -305,7 +313,7 @@ func (g *CellGlobeMap) Load() {
 		case *cellGlobe:
 			g.cur, g.zoom, g.selected = v, 1, hub(v.m)
 			g.fit()
-			if g.groupsWS != v.ws {
+			if g.groupsAt != v.root || !g.editor.lists(v.root) { // the editor lets go of them as another is entered
 				g.readGroups(v.ws, v.m.Types)
 			}
 		case error:
@@ -332,12 +340,13 @@ func (g *CellGlobeMap) readGroups(ws string, types []string) {
 	if g.store == nil {
 		return
 	}
+	at := wsRootNow(g.c, ws)
 	g.store.Groups(ws, viewGlobeMap, types, g.ground, func(list []Group) {
-		if ws != g.c.Workspace() {
+		if at != wsRootNow(g.c, g.c.Workspace()) {
 			return
 		}
-		g.editor.listed(ws, types, list)
-		g.groupsWS = ws
+		g.editor.listed(at, types, list)
+		g.groupsAt = at
 		g.groupsEdited(list)
 	})
 }

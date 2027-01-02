@@ -43,7 +43,7 @@ func editorState(e *GroupEditor) EditorState {
 	if e == nil {
 		return EditorState{}
 	}
-	return EditorState{Workspace: e.ws, Loading: e.loading, Groups: slices.Clone(e.list)}
+	return EditorState{Workspace: e.at.name, Loading: e.loading, Groups: slices.Clone(e.list)}
 }
 
 func groupsOf(gs *relGroups) []Group {
@@ -63,7 +63,7 @@ func nodePaths(m relMap) []string {
 
 // Snapshot is the GlobeMap's in cells.
 func (g *CellGlobeMap) Snapshot() ViewState {
-	s := ViewState{Open: g.open, Viewed: g.view != nil, Workspace: g.groupsWS, Groups: groupsOf(g.groups),
+	s := ViewState{Open: g.open, Viewed: g.view != nil, Workspace: g.groupsAt.name, Groups: groupsOf(g.groups),
 		Builds: g.seq, Editor: editorState(g.editor)}
 	if g.cur != nil {
 		s.Loaded, s.Nodes = true, nodePaths(g.cur.m)
@@ -76,7 +76,7 @@ func (g *CellGlobeMap) Snapshot() ViewState {
 
 // Snapshot is the Mindmap's in cells.
 func (m *CellMindmap) Snapshot() ViewState {
-	s := ViewState{Open: m.open, Viewed: m.view != nil, Workspace: m.groupsWS, Groups: groupsOf(m.groups),
+	s := ViewState{Open: m.open, Viewed: m.view != nil, Workspace: m.groupsAt.name, Groups: groupsOf(m.groups),
 		Depth: m.depth, Builds: m.seq, Editor: editorState(m.editor)}
 	if m.cur != nil {
 		s.Loaded, s.Nodes, s.Tints = true, nodePaths(m.cur.m), maps.Clone(m.cur.tints)

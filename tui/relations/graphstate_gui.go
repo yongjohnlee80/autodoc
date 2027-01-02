@@ -43,7 +43,7 @@ func (g *GlobeMap) Snapshot() GlobeState {
 
 // Snapshot is the window Mindmap's.
 func (m *Mindmap) Snapshot() ViewState {
-	s := ViewState{Open: m.open, Viewed: m.view != nil, Workspace: m.groupsWS, Groups: groupsOf(m.groups),
+	s := ViewState{Open: m.open, Viewed: m.view != nil, Workspace: m.groupsAt.name, Groups: groupsOf(m.groups),
 		Depth: m.depth, Builds: m.seq, Editor: editorState(m.editor)}
 	if m.cur != nil {
 		s.Loaded, s.Nodes = true, nodePaths(m.cur.m)

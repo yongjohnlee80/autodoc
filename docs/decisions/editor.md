@@ -465,6 +465,20 @@ has cells, not pixels:
 
 In the code: `tui/globemap.go`, `tui/globemap_cells.go`, `tui/relationviews_cells.go`
 
+## The views' groups belong to a name and a root
+
+The GlobeMap's and the Mindmap's groups are kept in the workspace's graph file, under its root. A
+workspace can be removed and its name added again at another root, whose graph file is another one.
+So the store, both views and their settings know whose groups they hold by the workspace's name and
+its root, never by its name alone.
+
+- **Another root's groups are never drawn or listed.** They are read again from the new root's file
+  when the view or its settings open.
+- **An edit of them is not saved.** Saved, the whole list would take the place of the new root's
+  groups. The settings read and show the new root's in their place, and the next edit is theirs.
+
+In the code: `tui/relations/graphstore.go` (`wsRoot`), `tui/relations/groupeditor.go` (`moved`)
+
 ## Process stats
 
 AutoDoc reports what its own processes use. One package reads a process: resident and peak memory,

@@ -31,6 +31,16 @@ type GraphStore struct {
 // of the root it had before.
 type wsRoot struct{ name, root string }
 
+// wsRootNow is the workspace ws as last listed; its root "" while it is not. The views and their
+// editors know whose groups they hold by it, never by the name alone.
+func wsRootNow(c feature.Core, ws string) wsRoot {
+	list := c.Workspaces()
+	if i := slices.IndexFunc(list, func(w feature.Workspace) bool { return w.Name == ws }); i >= 0 {
+		return wsRoot{ws, list[i].Root}
+	}
+	return wsRoot{name: ws}
+}
+
 // graphWS is one workspace's graph file, as read and written.
 type graphWS struct {
 	file    string
@@ -58,16 +68,13 @@ func NewGraphStore(c feature.Core, files AbsoluteFiles, userFile string) *GraphS
 // with runs fn with ws's graph file once it is read: at once when it has been. Nothing for a
 // workspace the daemon does not list. The file is the one at ws's root as last listed.
 func (s *GraphStore) with(ws string, fn func(*graphWS)) {
-	list := s.c.Workspaces()
-	i := slices.IndexFunc(list, func(w feature.Workspace) bool { return w.Name == ws })
-	if i < 0 || list[i].Root == "" {
+	key := wsRootNow(s.c, ws)
+	if key.root == "" {
 		return
 	}
-	root := list[i].Root
-	key := wsRoot{ws, root}
 	g := s.byWS[key]
 	if g == nil {
-		g = &graphWS{file: GraphFile(root)}
+		g = &graphWS{file: GraphFile(key.root)}
 		s.byWS[key] = g
 	}
 	if g.read {

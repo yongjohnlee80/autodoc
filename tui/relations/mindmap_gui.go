@@ -27,6 +27,7 @@ import (
 // never changed once installed.
 type mind struct {
 	root   feature.FileRef
+	at     wsRoot // root's workspace as it was listed when the map was asked for
 	m      relMap
 	laid   *guimermaid.Laid // laid out from mindmapModel(m, root, …): its ids "n<i>" index m.Nodes
 	groups *relGroups       // the groups it was laid out in; nil: none read yet
@@ -50,13 +51,13 @@ type Mindmap struct {
 
 	store    *GraphStore
 	editor   *GroupEditor // the settings' groups
-	groups   *relGroups   // groupsWS's groups (graphstore_gui.go): each document's outline and colour
-	groupsWS string
+	groups   *relGroups   // groupsAt's groups (graphstore.go): each document's outline and colour
+	groupsAt wsRoot
 }
 
 func newMindmap(c feature.Core) *Mindmap {
 	m := &Mindmap{c: c, depth: 1}
-	m.editor = &GroupEditor{c: c, view: ViewMindmap, name: "mind", shapes: true, changed: m.groupsEdited,
+	m.editor = &GroupEditor{c: c, view: ViewMindmap, name: "mind", shapes: true, changed: m.groupsEdited, read: m.readGroups,
 		ground: func() color.NRGBA { return m.palette().background }}
 	return m
 }
@@ -136,8 +137,9 @@ func (m *Mindmap) Load() {
 		return
 	}
 	width, th, depth := m.width(), mindTheme(m.palette()), m.depth
+	at := wsRootNow(m.c, ref.WS)
 	var gs *relGroups
-	if m.groupsWS == ref.WS {
+	if m.groupsAt == at {
 		gs = m.groups
 	}
 	m.asked = width
@@ -172,7 +174,7 @@ func (m *Mindmap) Load() {
 		if err != nil {
 			return err
 		}
-		return &mind{root: ref, m: rm, laid: laid, width: width, groups: gs}
+		return &mind{root: ref, at: at, m: rm, laid: laid, width: width, groups: gs}
 	}, func(v any) {
 		if !tk.Current() || !m.open {
 			return
@@ -181,7 +183,7 @@ func (m *Mindmap) Load() {
 		switch v := v.(type) {
 		case *mind:
 			m.cur, m.scroll = v, 0
-			if m.groupsWS != v.root.WS {
+			if m.groupsAt != v.at {
 				m.readGroups(v.root.WS, v.m.Types) // laid out again in them once read
 			}
 		case error:
@@ -266,7 +268,7 @@ func (m *Mindmap) LanguageChanged() {
 	for _, src := range []string{"App.mindDepths", "App.mindShapeChoices"} {
 		m.c.Set(src, relationChoice(m.c, src))
 	}
-	if m.editor.ws != "" {
+	if m.editor.at.name != "" {
 		m.editor.show("")
 	}
 	m.title()

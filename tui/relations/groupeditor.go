@@ -23,9 +23,10 @@ type GroupEditor struct {
 	name    string // the App names' stem: "globe", "mind"
 	shapes  bool   // the Mindmap's: a group has an outline
 	changed func([]Group)
-	ground  func() color.NRGBA // the view's ground, for a new group's colour
+	read    func(ws string, types []string) // the view's readGroups: the groups of ws as it is now
+	ground  func() color.NRGBA              // the view's ground, for a new group's colour
 
-	ws    string
+	at    wsRoot // the workspace whose groups list holds, by its root too: its name may pass to another
 	list  []Group
 	types []string // the workspace's schema types, as graph.map last said
 	row   int
@@ -37,18 +38,36 @@ type GroupEditor struct {
 	edits uint64
 }
 
-// loadingFor binds the editor to ws, whose groups are being read: no rows, and no edits, until
+// loadingFor binds the editor to at, whose groups are being read: no rows, and no edits, until
 // they are listed.
-func (e *GroupEditor) loadingFor(ws string) {
-	e.ws, e.list, e.row, e.loading = ws, nil, 0, true
-	e.show(e.c.Trf("autodoc.text.mindmap_gui.reading", ws))
+func (e *GroupEditor) loadingFor(at wsRoot) {
+	e.at, e.list, e.row, e.loading = at, nil, 0, true
+	e.show(e.c.Trf("autodoc.text.mindmap_gui.reading", at.name))
+}
+
+// lists reports whether the editor holds at's groups, read already.
+func (e *GroupEditor) lists(at wsRoot) bool { return e.at == at && !e.loading }
+
+// moved reports whether the editor's workspace has another root than its groups were read at: it was
+// removed, and its name added again elsewhere. They are another graph file's then, and saved they
+// would take the place of those of the new root, so nothing is: the new root's are read and shown.
+func (e *GroupEditor) moved() bool {
+	now := wsRootNow(e.c, e.at.name)
+	if now == e.at {
+		return false
+	}
+	e.loadingFor(now)
+	if e.read != nil {
+		e.read(now.name, nil)
+	}
+	return true
 }
 
 func (e *GroupEditor) source(s string) string { return "App." + e.name + s }
 
-// listed is the view's groups for ws, as read or edited: the dialog shows them.
-func (e *GroupEditor) listed(ws string, types []string, list []Group) {
-	e.ws, e.types, e.list, e.loading = ws, types, list, false
+// listed is the view's groups for at, as read or edited: the dialog shows them.
+func (e *GroupEditor) listed(at wsRoot, types []string, list []Group) {
+	e.at, e.types, e.list, e.loading = at, types, list, false
 	e.show("")
 }
 
@@ -74,7 +93,7 @@ func (e *GroupEditor) show(note string) {
 		}
 	}
 	if note == "" {
-		note = e.c.Trf("autodoc.text.groupeditor_gui.a_document_wears_the_first_group_its_query_match", e.ws)
+		note = e.c.Trf("autodoc.text.groupeditor_gui.a_document_wears_the_first_group_its_query_match", e.at.name)
 	}
 	e.c.Set(e.source("GroupRows"), feature.Choices(rows...))
 	e.c.Set(e.source("GroupRow"), e.row)
@@ -86,13 +105,13 @@ func (e *GroupEditor) show(note string) {
 
 // edit puts list as the groups: saved, shown, and handed to the view.
 func (e *GroupEditor) edit(list []Group) {
-	if e.loading {
+	if e.loading || e.moved() {
 		return
 	}
 	e.edits++
 	e.list = list
-	if e.store != nil && e.ws != "" {
-		e.store.save(e.ws, e.view, list)
+	if e.store != nil && e.at.name != "" {
+		e.store.save(e.at.name, e.view, list)
 	}
 	e.show("")
 	if e.changed != nil {
@@ -185,12 +204,12 @@ func (e *GroupEditor) move(d int) {
 
 // addMissing adds a group for each schema type and folder no group queries.
 func (e *GroupEditor) AddMissing() {
-	if e.store == nil || e.ws == "" || e.loading {
+	if e.store == nil || e.at.name == "" || e.loading || e.moved() {
 		return
 	}
-	ws := e.ws
-	e.store.AddMissing(ws, e.view, e.list, e.types, e.ground(), func(list []Group) {
-		if e.ws != ws || e.loading { // bound to another workspace meanwhile: its own groups stand
+	at := e.at
+	e.store.AddMissing(at.name, e.view, e.list, e.types, e.ground(), func(list []Group) {
+		if !e.lists(at) { // bound to another workspace meanwhile: its own groups stand
 			return
 		}
 		e.list = list
