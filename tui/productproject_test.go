@@ -258,12 +258,16 @@ func TestAMoveLeavesTheConnectionsWords(t *testing.T) {
 }
 
 // TestAProjectsOwnFileNeedsNoWorkspace: a file under the project that no workspace holds opens with
-// no badge, toast or question; one elsewhere has them, as in AutoDoc's window.
+// no badge, toast or question, and is named by its path in the project; one elsewhere has them, as in AutoDoc's window.
 func TestAProjectsOwnFileNeedsNoWorkspace(t *testing.T) {
 	t.Parallel()
 	d := startDaemon(t, twoKBs())
 	root, away := t.TempDir(), t.TempDir()
 	for _, dir := range []string{root, away} {
+		dir = filepath.Join(dir, "sub")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -274,13 +278,22 @@ func TestAProjectsOwnFileNeedsNoWorkspace(t *testing.T) {
 		dir string
 		own bool
 	}{{root, true}, {away, false}} {
-		abs := filepath.Join(c.dir, "main.go")
+		abs := filepath.Join(c.dir, "sub", "main.go")
 		onLoop(r, func() bool { r.h.openAbsolute(abs); return true })
 		r.waitWithin(t, abs, daemonWait, func() bool { return onLoop(r, func() bool { return r.h.file.open && r.h.file.path == abs }) })
-		badge := strings.Contains(onLoop(r, func() string { return r.h.file.title(r.h.tr, r.h.inProject(r.h.file.path)) }), "no workspace")
+		title := onLoop(r, func() string { return r.h.fileTitle(*r.h.file) })
+		badge := strings.Contains(title, "no workspace")
 		if toast := r.said("is in no workspace") > 0; badge == c.own || toast == c.own {
 			t.Errorf("%s: a badge %v, a toast %v; the project's own file has neither, another both", abs, badge, toast)
 		}
+		want := abs // the project's own file by its path there
+		if c.own {
+			want = filepath.Join("sub", "main.go")
+		}
+		if !strings.HasPrefix(title, want) {
+			t.Errorf("%s is titled %q, want %q", abs, title, want)
+		}
+		r.waitStatus(t, "opened "+want)
 	}
 }
 

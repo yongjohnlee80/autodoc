@@ -133,11 +133,14 @@ func (n openedFile) readAs() string {
 // outside reports whether the open file is outside every workspace.
 func (n openedFile) outside() bool { return n.open && n.ws == "" }
 
-// title is the file's name as the page and the status line show it, its badges in tr's language
-// (h.tr): a derived document's carries its read-only badge, an outside file's that it is in no
-// workspace.
-// Its caller says whether the file is the project's own, which needs no workspace (productproject.go).
-func (n openedFile) title(tr func(string) string, own bool) string {
+// fileTitle is the file n's name as the page and the status line show it, a project's own by its path in the
+// project, its badges in the language of the UI: a derived document's carries its read-only badge, an outside
+// file's that it is in no workspace, which a project's own needs not (productproject.go).
+func (h *Host) fileTitle(n openedFile) string {
+	name, tr, own := n.name(), h.tr, n.open && h.inProject(n.path)
+	if own {
+		name = h.pathShown(n.path)
+	}
 	trf := func(id, arg string) string { return feature.Fill(tr(id), arg) }
 	badges := []string{}
 	if n.outside() && !own {
@@ -153,9 +156,9 @@ func (n openedFile) title(tr func(string) string, own bool) string {
 		badges = append(badges, tr("autodoc.text.files.deleted_on_disk"))
 	}
 	if len(badges) == 0 {
-		return n.name()
+		return name
 	}
-	return n.name() + "  [" + strings.Join(badges, " · ") + "]"
+	return name + "  [" + strings.Join(badges, " · ") + "]"
 }
 
 // outsideBadge marks a file outside every workspace (the kit's, feature.OutsideBadge).
@@ -552,7 +555,7 @@ func (h *Host) loadInto(b *openBuffer, ws, p string, prev *editor.JumpPos, raw b
 		if b == h.active {
 			h.land(land, feature.FileRef{WS: ws, Path: p}, a.content)
 		}
-		h.say(h.trf("autodoc.notice.files.opened", p))
+		h.say(h.trf("autodoc.notice.files.opened", h.pathShown(p)))
 		if ws == "" && !h.inProject(p) {
 			h.notify(h.trf("autodoc.notice.files.it_is_in_no_workspace_no_search_links_backlinks", p))
 		}
@@ -886,7 +889,7 @@ func (h *Host) setDirty(v bool) {
 		mark = " [+]"
 	}
 	if h.file.open || v {
-		h.set("App.statusCenter", h.file.title(h.tr, h.inProject(h.file.path))+mark)
+		h.set("App.statusCenter", h.fileTitle(*h.file)+mark)
 	} else {
 		h.set("App.statusCenter", "")
 	}

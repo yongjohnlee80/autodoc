@@ -111,6 +111,18 @@ func (h *Host) inProject(abs string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// pathShown is abs, a path on this machine, as the user reads it: in the project's folder by its path there.
+func (h *Host) pathShown(abs string) string {
+	if !h.inProject(abs) {
+		return abs
+	}
+	rel, err := filepath.Rel(h.product.project(), abs)
+	if err != nil || rel == "." {
+		return abs
+	}
+	return rel
+}
+
 // folder is where a relative path, a new terminal and a file dialog start: the project's folder for
 // another program, "" with none open; the folder of the workspace in use for AutoDoc.
 func (h *Host) folder() string {
