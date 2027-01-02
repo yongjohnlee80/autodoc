@@ -92,7 +92,7 @@ back: `mise unuse -g github:yongjohnlee80/autodoc`, then `mise use -g github:yon
 ```sh
 autocode ~/work/greeter        # open a folder in a window
 autocode --tui ~/work/greeter  # the same, in this terminal
-autocode                       # the project you had open last
+autocode                       # the project you had open last, or a page to choose one
 ```
 
 The terminal version, which Homebrew installs on Linux, has no window: it needs no `--tui`.
