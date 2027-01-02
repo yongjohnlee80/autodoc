@@ -86,11 +86,19 @@ without asking.
 - **Up to 50 repositories.** The sandbox is made anew for each command and takes longer with each folder:
   0.2 s at 50, 0.9 s at 150, and with 330 no command runs (codex-cli 0.178.0 on Linux). The look for them
   stops at the 51st, follows no link, and goes through at most 200,000 folders.
-- **What isn't told of, and is said as the agent starts:** a workspace with more than 50; one that is the
-  home folder or holds it, or holds the files of Codex or of AutoDoc; one with a `.git` that is a link, as
-  Codex then runs no command at all; one with a repository that is no folder's `.git`, as a bare one, which
-  Codex wouldn't close. So is every workspace on Windows, until it is shown that Codex's sandbox closes
-  `.git` there too. The agent then writes where the user's own settings let it.
+- **What isn't told of, and is said as the agent starts.** The agent then writes where the user's own
+  settings let it.
+  - A workspace with more than 50 repositories.
+  - The home folder, or what holds it.
+  - A workspace that is, holds or is in a folder of Codex's or AutoDoc's own: Codex's home, AutoDoc's data
+    and state, its config's usual folder, and the `lua/` beside its config. Their files say what runs
+    outside the sandbox: a command written into `lua/` runs in AutoDoc, past the card that asks the user
+    about an agent's. Nor one that holds AutoDoc's config, wherever the user keeps it.
+  - One with a `.git` that is a link, as Codex then runs no command at all; one with a repository that is no
+    folder's `.git`, as a bare one, which Codex wouldn't close; one with a folder that can't be read for
+    another reason than the user's rights, as a repository there could stay open.
+  - **Every workspace on macOS and Windows,** until it is shown that Codex's sandbox closes `.git` there
+    too. Each has another sandbox than Linux.
 
 **What a closed `.git` doesn't do.** A repository made or cloned after the agent started is closed at its
 next start. Hooks that a project keeps among its own files (`core.hooksPath`, as `.husky` does), and a

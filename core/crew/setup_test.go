@@ -732,18 +732,12 @@ func TestSetupForCodexOnAHostWithNoAgentServer(t *testing.T) {
 		said("needs the agent's own app-server, which this system can't run") != 1 {
 		t.Fatalf("no agent server: notices %q; want why it can't be woken and why its MCP server isn't given, each once", s.Notices)
 	}
-	// nor is it told its workspace, as on such a system nobody knows yet what its sandbox closes there
+	// its sandbox is its own then, so it is told its workspace on its own command line
 	in := crew.SetupInput{Kind: crew.KindCodex, Host: crew.HostWindow, Env: map[string]string{"PATH": newer, "HOME": t.TempDir()}, Dir: t.TempDir(),
-		AgentDir: t.TempDir(), Workspace: t.TempDir(), NoAgentServer: true}
-	s, err = crew.SetupFor(in, "")
-	if err != nil || !slices.Equal(s.Argv, []string{"--no-daemon"}) || said("it isn't known yet whether Codex keeps") != 1 {
-		t.Fatalf("no agent server, a workspace: %q, %q, %v", s.Argv, s.Notices, err)
-	}
-	// one with no folder of its own runs in a sandbox of its own: its own command line says it
-	in.AgentDir, in.NoAgentServer = "", false
+		AgentDir: t.TempDir(), Workspace: t.TempDir(), System: "linux", NoAgentServer: true}
 	s, err = crew.SetupFor(in, "")
 	if err != nil || len(s.Argv) != 3 || s.Argv[0] != "-c" || !strings.HasPrefix(s.Argv[1], "sandbox_workspace_write.writable_roots=[") || s.Argv[2] != "--no-daemon" {
-		t.Fatalf("no folder of its own, a workspace: %q, %v", s.Argv, err)
+		t.Fatalf("no agent server, a workspace: %q, %v", s.Argv, err)
 	}
 	older := codexOnPath(t, codexOlderHelp)
 	s, err = crew.SetupFor(crew.SetupInput{Kind: crew.KindCodex, Host: crew.HostWindow, Env: map[string]string{"PATH": older}, Dir: t.TempDir(),

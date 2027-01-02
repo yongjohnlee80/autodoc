@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/internal/endpoint"
+	"github.com/yongjohnlee80/autodoc/internal/procenv"
 )
 
 // crewSetupMain runs `autodoc crew setup --kind K [--host window|nvim] [--program P]
@@ -73,13 +76,18 @@ func crewSetupMain(configPath string, args []string, environ []string, stdout, s
 		fmt.Fprintln(stderr, "autodoc:", err)
 		return 1
 	}
+	own, configDir, err := autodocsFolders(configPath)
+	if err != nil {
+		fmt.Fprintln(stderr, "autodoc:", err)
+		return 1
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(stderr, "autodoc:", err)
 		return 1
 	}
 	s, err := crew.SetupFor(crew.SetupInput{Kind: *kind, Program: *program, Command: command, Host: *host, Autodoc: *autodoc, Env: env,
-		DataDir: data, Dir: dir, AgentDir: *agentDir, Workspace: *workspace, Servers: servers, NoAgentServer: *noAgentServer}, filepath.Join(data, "claude-hooks.json"))
+		DataDir: data, Dir: dir, AgentDir: *agentDir, Workspace: *workspace, System: procenv.System, Own: own, ConfigDir: configDir, Servers: servers, NoAgentServer: *noAgentServer}, filepath.Join(data, "claude-hooks.json"))
 	if err != nil {
 		fmt.Fprintln(stderr, "autodoc:", err)
 		return 1
@@ -94,6 +102,32 @@ func crewSetupMain(configPath string, args []string, environ []string, stdout, s
 	}
 	fmt.Fprintln(stdout, string(b))
 	return 0
+}
+
+// autodocsFolders are AutoDoc's own folders, none of which a Codex agent may write in as its workspace:
+// its state, where the agents' folders are, the folder of its config where that is the default one, and
+// the commands beside the config at configPath, which it runs. configDir is that config's folder.
+func autodocsFolders(configPath string) (own []string, configDir string, err error) {
+	e, err := endpoint.Load(configPath)
+	if err != nil {
+		return nil, "", err
+	}
+	state, err := e.StateDir()
+	if err != nil {
+		return nil, "", err
+	}
+	usual, err := config.DefaultPath()
+	if err != nil {
+		return nil, "", err
+	}
+	if configPath == "" {
+		configPath = usual
+	}
+	if configPath, err = filepath.Abs(configPath); err != nil {
+		return nil, "", err
+	}
+	configDir = filepath.Dir(configPath)
+	return []string{state, filepath.Dir(usual), filepath.Join(configDir, "lua")}, configDir, nil
 }
 
 // crewMCPServer is the crew's own MCP server for a session (autodoc crew mcp), as SetupFor's kinds

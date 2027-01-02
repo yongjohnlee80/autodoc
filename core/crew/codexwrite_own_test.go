@@ -2,6 +2,7 @@ package crew
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -96,6 +97,19 @@ func TestAWorkspaceCodexCantKeepClosedIsNotTold(t *testing.T) {
 	if got, why := repositoriesIn(bare, 50, 100); got != nil || !strings.Contains(why, "lone.git") {
 		t.Errorf("a bare repository: %q, %q", got, why)
 	}
+	t.Run("a bare one by links", func(t *testing.T) { // as git takes one
+		ws := realTemp(t)
+		gitFolder(t, filepath.Join(ws, ".git", "kept"))
+		if err := os.MkdirAll(filepath.Join(ws, "bare"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range []string{"HEAD", "objects", "refs"} {
+			link(t, filepath.Join(ws, ".git", "kept", n), filepath.Join(ws, "bare", n))
+		}
+		if got, why := repositoriesIn(ws, 50, 100); got != nil || !strings.Contains(why, "bare") {
+			t.Errorf("%q, %q", got, why)
+		}
+	})
 	// a worktree of it names a folder in it: the repository itself stays open
 	write(t, filepath.Join(bare, "work", ".git"), "gitdir: ../lone.git/worktrees/work\n")
 	if got, why := repositoriesIn(bare, 50, 100); got != nil || why == "" {
@@ -118,49 +132,96 @@ func TestAWorkspaceCodexCantKeepClosedIsNotTold(t *testing.T) {
 }
 
 // TestWhichWorkspaceACodexIsTold: the folders of the user's own config.toml stay, since a command line's
-// list takes the place of that one. Never told: the home folder and what holds it, and a folder that
-// holds the files of Codex or of AutoDoc; nor any where the config can't be read.
+// list takes the place of that one. Never told: the home folder and what holds it; a workspace that is,
+// holds or is in a folder of Codex's or AutoDoc's own; one that holds AutoDoc's config. Nor any where
+// Codex's config can't be read.
 func TestWhichWorkspaceACodexIsTold(t *testing.T) {
 	home := realTemp(t)
-	ws, data := filepath.Join(home, "notes"), filepath.Join(home, "data", "autodoc")
-	gitFolder(t, filepath.Join(ws, "one", ".git"))
-	write(t, filepath.Join(data, "a"), "")
+	in := func(p string) string { return filepath.Join(home, filepath.FromSlash(p)) }
+	ws, data, state, work := in("notes"), in("data/autodoc"), in("state/autodoc"), in("work")
+	gitFolder(t, in("notes/one/.git"))
+	for _, p := range []string{"data/autodoc/a", "data/autodoc/below/a", "state/autodoc/agent/kb/other/AGENTS.md", "work/lua/mine.lua", "work/lua/pack/init.lua", "work/notes/a.md", ".codex/rules/a"} {
+		write(t, in(p), "")
+	}
 	env := map[string]string{"HOME": home}
-	told := func(what string, want ...string) {
+	own, holding := []string{data, state, filepath.Join(work, "lua"), ""}, []string{work, ""}
+	told := func(what, ws string, want ...string) {
 		t.Helper()
-		if got, why := codexRoots(ws, env, data, ""); why != "" || !slices.Equal(got, want) {
+		if got, why := codexRoots(ws, env, own, holding); why != "" || !slices.Equal(got, want) {
 			t.Errorf("%s: %q, %q; want %q", what, got, why, want)
 		}
 	}
 	not := func(ws, word string) {
 		t.Helper()
-		if got, why := codexRoots(ws, env, data, ""); got != nil || !strings.Contains(why, word) {
+		if got, why := codexRoots(ws, env, own, holding); got != nil || !strings.Contains(why, word) {
 			t.Errorf("%s: %q, %q; want %q", ws, got, why, word)
 		}
 	}
-	one := filepath.Join(ws, "one")
-	told("no config", ws, one)
-	config := filepath.Join(home, ".codex", "config.toml")
+	one := in("notes/one")
+	told("no config", ws, ws, one)
+	config := in(".codex/config.toml")
 	write(t, config, "sandbox_mode = \"workspace-write\"\n[sandbox_workspace_write]\nwritable_roots = [\"~/mine\", \"near\", '"+ws+"']\n")
-	told("the user's own", filepath.Join(home, "mine"), filepath.Join(home, ".codex", "near"), ws, one)
-	env["CODEX_HOME"] = filepath.Join(home, "codex-work")
-	told("another home of Codex, with none", ws, one)
-	write(t, filepath.Join(env["CODEX_HOME"], "config.toml"), "writable_roots = [")
+	told("the user's own", ws, in("mine"), in(".codex/near"), ws, one)
+	env["CODEX_HOME"] = in("codex-work")
+	told("another home of Codex, with none", ws, ws, one)
+	write(t, in("codex-work/config.toml"), "writable_roots = [")
 	not(ws, "can't be read")
 	delete(env, "CODEX_HOME")
+	write(t, config, "")
+	told("beside the config that the user keeps with their work", in("work/notes"), in("work/notes"))
 
 	not(home, "home folder")
 	not(filepath.Dir(home), "home folder")
 	not(filepath.VolumeName(home)+string(filepath.Separator), "home folder")
-	not(filepath.Join(home, "data"), "of AutoDoc")
-	not(data, "of AutoDoc")
-	not(filepath.Join(home, ".codex"), "of Codex")
-	not(filepath.Join(home, "gone"), "can't be read")
+	for _, p := range []string{
+		"data", "data/autodoc", "data/autodoc/below", // the data folder: what holds it, itself, what is in it
+		"state", "state/autodoc/agent/kb/other", // another agent's folder, with what it is told
+		"work/lua", "work/lua/pack", // the commands that AutoDoc runs
+		".codex", ".codex/rules",
+	} {
+		not(in(p), "what runs outside the sandbox")
+	}
+	holding, own = []string{work}, nil
+	not(work, "AutoDoc's config")
+	own = []string{in("gone/autodoc")} // a folder of its own that isn't there yet
+	if err := os.MkdirAll(in("gone"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	not(in("gone"), "what runs outside the sandbox")
+	not(in("nowhere"), "can't be read")
 	t.Run("a link to the home folder", func(t *testing.T) {
 		at := filepath.Join(realTemp(t), "home")
 		link(t, home, at)
 		not(at, "home folder")
+		own = nil
+		told("a workspace behind a link, by its own path", filepath.Join(at, "notes"), ws, one)
 	})
+	t.Run("a folder of its own behind a link", func(t *testing.T) {
+		at := filepath.Join(realTemp(t), "data")
+		link(t, data, at)
+		own = []string{at}
+		not(in("data/autodoc/below"), "what runs outside the sandbox")
+		own = []string{filepath.Join(at, "below", "not", "there")} // yet
+		not(in("data/autodoc/below"), "what runs outside the sandbox")
+	})
+}
+
+// TestAFolderThatCantBeReadStopsTheLook: one that the user may not read is no way in for the agent
+// either; any other failure could hide a repository.
+func TestAFolderThatCantBeReadStopsTheLook(t *testing.T) {
+	ws := realTemp(t)
+	gitFolder(t, filepath.Join(ws, "one", ".git"))
+	for err, told := range map[error]bool{fs.ErrPermission: true, fs.ErrInvalid: false} {
+		read := func(dir string) ([]fs.DirEntry, error) {
+			if filepath.Base(dir) == "one" {
+				return nil, &fs.PathError{Op: "open", Path: dir, Err: err}
+			}
+			return os.ReadDir(dir)
+		}
+		if _, why := lookForRepositories(ws, 50, 100, read); (why == "") != told || !told && !strings.Contains(why, "its folder one can't be read") {
+			t.Errorf("%v: %q", err, why)
+		}
+	}
 }
 
 // TestACodexIsToldItsWorkspaceWhereItsSandboxIs: on its own app-server's command line, or on its own
@@ -176,7 +237,7 @@ func TestACodexIsToldItsWorkspaceWhereItsSandboxIs(t *testing.T) {
 		}
 	}
 	want := codexRootsKey + "=" + tomlValue([]string{ws})
-	in := SetupInput{Kind: KindCodex, Host: HostWindow, AgentDir: filepath.Join(home, "agent"), Workspace: ws, Env: map[string]string{"HOME": home}}
+	in := SetupInput{Kind: KindCodex, Host: HostWindow, System: "linux", AgentDir: filepath.Join(home, "agent"), Workspace: ws, Env: map[string]string{"HOME": home}}
 	setup := func() Setup {
 		t.Helper()
 		s, err := SetupFor(in, "")
@@ -196,6 +257,25 @@ func TestACodexIsToldItsWorkspaceWhereItsSandboxIs(t *testing.T) {
 	if s := setup(); strings.Contains(strings.Join(s.Server, " "), codexRootsKey) || len(s.Notices) != 1 || !strings.Contains(s.Notices[0], "home folder") {
 		t.Errorf("the home folder: %q, %q", s.Server, s.Notices)
 	}
+	in.Workspace = ws
+	for _, system := range []string{"darwin", "windows", ""} { // where nobody has shown it
+		in.System = system
+		if s := setup(); strings.Contains(strings.Join(s.Server, " "), codexRootsKey) || len(s.Notices) != 1 || !strings.Contains(s.Notices[0], "isn't known on this system") {
+			t.Errorf("%q: %q, %q", system, s.Server, s.Notices)
+		}
+	}
+	in.System, in.Workspace, in.ConfigDir = "linux", filepath.Join(home, "one"), filepath.Join(home, "one", "config")
+	if err := os.MkdirAll(in.ConfigDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if s := setup(); len(s.Notices) != 1 || !strings.Contains(s.Notices[0], "AutoDoc's config") {
+		t.Errorf("one that holds AutoDoc's config: %q, %q", s.Server, s.Notices)
+	}
+	in.ConfigDir, in.Own = "", []string{filepath.Join(home, "one", "state")}
+	if s := setup(); len(s.Notices) != 1 || !strings.Contains(s.Notices[0], "what runs outside the sandbox") {
+		t.Errorf("one that holds AutoDoc's own: %q, %q", s.Server, s.Notices)
+	}
+	in.Own = nil
 	in.Kind, in.Workspace = KindClaude, ws
 	if s := setup(); strings.Contains(strings.Join(s.Argv, " "), codexRootsKey) {
 		t.Errorf("another kind: %q", s.Argv)

@@ -58,6 +58,12 @@ type SetupInput struct {
 	// Workspace is the folder of the workspace the agent is started for, when it may write there: for
 	// Codex alone, whose sandbox is told (codexWrites). "" leaves the sandbox as the user has it.
 	Workspace string
+	// System is the system this runs on, as Go names it, and Own are AutoDoc's own folders, beside
+	// DataDir and AgentDir, whose files say what runs on it: read for Workspace, as is ConfigDir, the
+	// folder of AutoDoc's config, which is the user's own where they chose it.
+	System    string
+	Own       []string
+	ConfigDir string
 	// Servers are the MCP servers the daemon offers the session (none from a daemon without them): a
 	// kind that takes MCP servers delivers each its own way.
 	Servers []MCPServer
