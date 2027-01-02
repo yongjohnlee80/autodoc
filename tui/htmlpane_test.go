@@ -439,6 +439,11 @@ func TestAQuestionAboutALinkShowsWhereItGoes(t *testing.T) {
 			t.Errorf("%.60q is asked about as\n%q, want\n%q", c.link, got, c.want)
 		}
 	}
+	// however long, a file's name is one line that leaves room for the answers, with its start and its end
+	got := askedFile(`\\files.invalid\share\` + x(4000) + "\u2028\u202e" + `\end.md`)
+	if n := len([]rune(got)); n > 300 || strings.ContainsAny(got, "\u2028\u202e") || !strings.Contains(got, `files.invalid\share\`) || !strings.HasSuffix(got, `··\end.md`) {
+		t.Errorf("a long file is asked about with %d characters: %q", n, got)
+	}
 	if runtime.GOOS != "windows" { // no other system has such a name
 		return
 	}
