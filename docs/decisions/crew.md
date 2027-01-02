@@ -622,6 +622,11 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
   loopback, is refused at registration. The daemon never connects to an arbitrary host.
 - Antigravity's token lives only in memory, so its bridge stays detached and registers again
   whenever the daemon restarts. The other locators are stored, and need nothing after a restart.
+- The command that starts a bridge (agy's, Codex's) answers once the bridge has said, on a pipe, that it
+  is up. An agent's tool shell may be a sandbox that ends with its command, and a program still being
+  loaded there then fails for want of a library. One that could not be loaded is started again, three
+  times at most; one that ends before its word fails the command, with what it wrote to its log. Until
+  2027-01-02 the command said that the bridge ran, whatever had become of it.
 - An agy agent's launch turn runs its bridge, and agy gives the agent its workspace's MCP tools only
   from the next turn on. So the bridge's first registration waits until the launch turn has ended
   (its language server's conversation summary says idle), and the first wake starts a turn of its

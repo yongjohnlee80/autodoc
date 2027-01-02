@@ -96,6 +96,7 @@ func crewBridgeMain(ctx context.Context, args []string, stdout, stderr io.Writer
 	}
 	unlock, err := lockBridge(dir, "agy", c.Session)
 	if errors.Is(err, errBridgeRunning) {
+		bridgeUp()
 		fmt.Fprintln(stderr, "autodoc: this session's agy bridge is already running")
 		return 0
 	}
@@ -104,6 +105,7 @@ func crewBridgeMain(ctx context.Context, args []string, stdout, stderr io.Writer
 		return 1
 	}
 	defer unlock()
+	bridgeUp()
 	// NOTE: a look every bridgeEvery is how a daemon restart (which forgets the token) and the
 	// language server's end are seen: neither tells the bridge.
 	tick := time.NewTicker(bridgeEvery)
