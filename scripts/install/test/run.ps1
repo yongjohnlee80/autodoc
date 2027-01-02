@@ -77,6 +77,15 @@ function Run([string]$home_, [string]$file, [string[]]$argv) {
 	return $LASTEXITCODE
 }
 
+# Typed runs a line as if typed into a PowerShell, with LOCALAPPDATA and APPDATA under home, and answers what it says.
+function Typed([string]$home_, [string]$line) {
+	$env:LOCALAPPDATA = Join-Path $home_ "Local"
+	$env:APPDATA = Join-Path $home_ "Roaming"
+	New-Item -ItemType Directory -Force -Path $env:LOCALAPPDATA, $env:APPDATA | Out-Null
+	$ErrorActionPreference = "Continue" # as in Run
+	return (& $ps -NoProfile -ExecutionPolicy Bypass -Command $line 2>&1 | Out-String)
+}
+
 $origLocal, $origRoaming = $env:LOCALAPPDATA, $env:APPDATA
 try {
 	Publish "v1.0.0"
@@ -162,6 +171,23 @@ try {
 	$siblings = @(Get-ChildItem -LiteralPath $h5 -Directory | Where-Object { $_.Name -like "AutoDoc-*" -and $_.Name -ne $accent })
 	if ($code -eq 0 -and $code2 -eq 0 -and (Test-Path -LiteralPath $bin5) -and (& $bin5 --version) -eq "autodoc v1.1.0" -and $siblings.Count -eq 0) { Ok "a non-ASCII prefix is installed and updated in place" }
 	else { Bad "a non-ASCII prefix" "install $code, update $code2, binary $(if (Test-Path -LiteralPath $bin5) { & $bin5 --version }), other AutoDoc-* folders: $($siblings.Name -join ', '): $(Get-Content -Raw (Join-Path $h5 'out.txt'))" }
+
+	# piped into iex, as the README has it, its messages are seen: the PowerShell it was typed in goes on, and
+	# nothing of the script is left there
+	$left = "'still here'; if (`$ErrorActionPreference -eq 'Continue' -and -not (Get-Command Die, Say -ErrorAction SilentlyContinue)) { 'nothing left' }"
+	$env:AUTODOC_RELEASES = $base
+	try {
+		$h6 = Join-Path $work "home6"
+		$out = Typed $h6 "Get-Content -Raw -LiteralPath '$installer' | Invoke-Expression; $left"
+		$bin6 = Join-Path $h6 "Local\Programs\AutoDoc\autodoc.exe"
+		if ((Test-Path -LiteralPath $bin6) -and $out -match "Installed AutoDoc" -and $out -match "Done\." -and $out -match "still here" -and $out -match "nothing left") { Ok "in iex an install is said, and the shell goes on" }
+		else { Bad "in iex an install is said, and the shell goes on" $out }
+		$h7 = Join-Path $work "home7"
+		$env:AUTODOC_RELEASES = "$base/none"
+		$out = Typed $h7 "Get-Content -Raw -LiteralPath '$installer' | Invoke-Expression; $left"
+		if ($out -match "install-autodoc: couldn't reach" -and $out -match "still here" -and $out -match "nothing left") { Ok "in iex a failure is said, and the shell goes on" }
+		else { Bad "in iex a failure is said, and the shell goes on" $out }
+	} finally { Remove-Item Env:AUTODOC_RELEASES -ErrorAction SilentlyContinue }
 
 	# -NoLauncher adds no shortcut
 	$h4 = Join-Path $work "home4"

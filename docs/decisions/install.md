@@ -124,6 +124,7 @@ On Windows, AutoDoc installs with `install-autodoc.ps1` and updates with `update
 - **The swap:** a running `autodoc.exe` can't be replaced, but it can be renamed. The old binary moves aside, the new one takes its name in one move, and the old one is deleted when it no longer runs: then, or at the next install.
 - **The PATH:** changed only with `-AddToPath`; otherwise the script prints the command that would.
 - **Unsigned:** the build is unsigned, so the first run can show Windows' unknown-publisher warning.
+- **Piped into `iex`** the script runs in the terminal it was typed in. It ends there by its last line and never by `exit`, which would close that terminal with every message in it. Run as a file it has its exit codes, which AutoCode's installer reads.
 - **Updating:** `update.ps1` runs the newest release's `install-autodoc.ps1`, fetched and verified, so there's one install path, as on Linux and macOS.
 
 In the code: `scripts/install/install-autodoc.ps1`, `scripts/install/update.ps1`, `scripts/install/test/run.ps1`
