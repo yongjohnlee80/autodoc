@@ -226,7 +226,7 @@ func startCellReaped(t *testing.T, reap bool, env []string, argv []string, setsi
 			chained := make([]int, len(chain)) // in the chain's order, whichever of them wrote first
 			for _, l := range lines {
 				under, pid, _ := strings.Cut(l, ":")
-				if left, err := strconv.Atoi(under); err == nil && left < len(chain) {
+				if left, err := strconv.Atoi(under); err == nil && left >= 0 && left < len(chain) {
 					chained[len(chain)-1-left], _ = strconv.Atoi(pid)
 				}
 			}
