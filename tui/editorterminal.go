@@ -162,9 +162,11 @@ func (h *Host) editorTerminalRun(ctx context.Context, caller editorCaller, a edi
 				h.notify(h.trf("autodoc.notice.editorterminal.not_run_answered_before_it_showed", agent))
 			},
 			OnYes: func() {
-				if ctx.Err() != nil { // the agent stopped waiting: nothing runs for no one
+				// the agent stopped waiting, or has ended while the card was open (its call may outlive
+				// it): nothing runs for no one
+				if err := stillThere(ctx, caller); err != nil {
 					h.notify(h.trf("autodoc.notice.editorterminal.not_run_the_agent_stopped_waiting", agent))
-					answered <- ctx.Err()
+					answered <- err
 					return
 				}
 				_, _, mailed := h.crewHeld() // at the Run: the card may have waited while the scope changed

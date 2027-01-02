@@ -514,6 +514,7 @@ func (h *Host) open(a *attachment, o opening) {
 	}
 	go func() {
 		<-t.done
+		h.agentEnded(t.editor)
 		h.log.add(t.kind()+"_ended", t.label, fmt.Sprintf("exit %d", *t.over.Load()))
 		h.noted.Done()
 		if o.Plan.Crew != "" && h.crew != nil {
