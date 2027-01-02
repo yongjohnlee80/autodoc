@@ -34,6 +34,7 @@ The packages, the planned seams (their design is pending):
 | The user's folders: home, cache, temporary | `internal/userdirs` |
 | The default shell | `internal/usershell` |
 | The environment, the programs on its PATH, and an agent's own autodoc first on one (a link and a /bin/sh script on Unix; the build's own folder on Windows, its config through `$AUTODOC_CONFIG`) | `internal/procenv` |
+| The desktop's default app for a file or an address | `internal/opener` |
 | What this process uses: CPU, resident memory | `core/procstat` |
 | What this machine offers: RAM, GPU | `core/hostprobe` |
 

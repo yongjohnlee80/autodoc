@@ -2,9 +2,13 @@ package tui
 
 import (
 	"context"
+	"fmt"
+	"net/url"
 	"path/filepath"
+	"strings"
 
 	"github.com/yongjohnlee80/golib/parse/markdown"
+	"github.com/yongjohnlee80/golib/paths"
 
 	"github.com/yongjohnlee80/autodoc/core/kind"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -140,5 +144,116 @@ func (h *Host) goToLink(l cursorLink) {
 		default:
 			h.htmlLinkAs(who, l.dest)
 		}
+	})
+}
+
+// htmlLink is a link clicked in a page (the preview pane, an HTML file's own): a web or mail address goes to
+// the system browser, and an address of another kind to the system's program for it, once the user said yes.
+// A file: URL, or a path relative to the note (a wikilink's page, a Markdown link), opens in the editor, a
+// workspace's file as that workspace's.
+func (h *Host) htmlLink(href string) { h.htmlLinkAs(h.authorityNow(), href) }
+
+// driveFile is the file a link names by its drive (C:/notes/b.md, on Windows), which reads as an address
+// whose scheme is the drive's letter: the desktop's opener would run it where it is a program.
+func driveFile(href string) (string, bool) {
+	href = strings.TrimSpace(href)
+	if i := strings.IndexAny(href, "?#"); i >= 0 {
+		href = href[:i]
+	}
+	if file, err := url.PathUnescape(href); err == nil {
+		href = file
+	}
+	if filepath.VolumeName(href) == "" {
+		return "", false
+	}
+	return filepath.Clean(href), true
+}
+
+// htmlLinkAs is htmlLink as a acts. A gated script's link goes to the browser only as a web or mail
+// address: any other scheme the desktop's opener would launch (an app, a script) is the user's to
+// follow, as file.open_default_app is; a file opens within its bounds
+// (docs/decisions/contract.md#path-commands-run-within-the-workspace).
+func (h *Host) htmlLinkAs(a authority, href string) {
+	if file, ok := driveFile(href); ok {
+		h.openLinked(a, file)
+		return
+	}
+	u, err := url.Parse(strings.TrimSpace(href))
+	if err != nil || href == "" {
+		return
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if a.gated() && scheme != "" && scheme != "file" && scheme != "http" && scheme != "https" && scheme != "mailto" {
+		h.notify(fmt.Sprintf("%s is the user's to follow: a script may not", href))
+		return
+	}
+	switch scheme {
+	case "file":
+		// golib's reader names the OS path: a drive's file:///C:/x and a share's file://server/x on
+		// Windows, where the URL's path alone is /C:/x. A fragment or query names a place in the file.
+		file := strings.TrimSpace(href)
+		if i := strings.IndexAny(file, "?#"); i >= 0 {
+			file = file[:i]
+		}
+		p, err := paths.FromURL(file)
+		if err != nil {
+			h.notify(fmt.Sprintf("%s names no file on this computer", href))
+			return
+		}
+		h.openLinked(a, string(p))
+		return
+	case "":
+	case "http", "https", "mailto":
+		h.openAddress(href)
+		return
+	default: // whichever program this system has for it, with what the address tells it: a note may be from anywhere
+		h.ask(feature.Question{
+			Title: h.tr("autodoc.question.link.open_with_another_program"),
+			Text:  h.trf("autodoc.question.link.another_program_gets_the_address", href),
+			Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
+			OnYes: func() { h.openAddress(href) },
+		})
+		return
+	}
+	if u.Path == "" {
+		return // a fragment of this note
+	}
+	full := h.diskPath()
+	if full == "" {
+		h.notify(h.tr("autodoc.notice.htmlpane.the_note_is_not_on_disk_yet_save_it_then_its_lin"))
+		return
+	}
+	p := filepath.Join(filepath.Dir(full), filepath.FromSlash(u.Path))
+	if filepath.IsAbs(filepath.FromSlash(u.Path)) {
+		p = filepath.FromSlash(u.Path)
+	}
+	if filepath.Ext(p) == "" {
+		p += ".md" // a wikilink names its page without the extension
+	}
+	h.openLinked(a, p)
+}
+
+// openAddress hands a link's address to the desktop's opener.
+func (h *Host) openAddress(href string) {
+	do(h, func(ctx context.Context) error { return h.browser(ctx, href) }, func(err error) {
+		if err != nil {
+			h.failed(h.trf("autodoc.notice.htmlpane.open", href), err)
+		}
+	})
+}
+
+// openLinked opens the file a link names, in the editor. One in another computer's share, on Windows, is asked
+// about first, as Windows signs in there by itself; not when the open file is in that share too.
+func (h *Host) openLinked(a authority, file string) {
+	share := filepath.VolumeName(file) // a drive's is two characters, a share's \\host\share; none on other systems
+	if a.gated() || len(share) <= len("C:") || strings.EqualFold(share, filepath.VolumeName(h.diskPath())) {
+		h.openAbsoluteAs(a, file)
+		return
+	}
+	h.ask(feature.Question{
+		Title: h.tr("autodoc.question.link.open_from_another_computer"),
+		Text:  h.trf("autodoc.question.link.signs_in_to_the_other_computer", file),
+		Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
+		OnYes: func() { h.openAbsoluteAs(a, file) },
 	})
 }

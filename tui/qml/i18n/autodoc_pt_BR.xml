@@ -5048,6 +5048,10 @@ O QUE UMA TECLA PRECISA
         <source>%1: nothing was pasted: %2</source>
         <translation>%1: nada foi colado: %2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_overtaken">
+        <source>%1: nothing was pasted: too many keys were pressed before the clipboard answered</source>
+        <translation>%1: nada foi colado: muitas teclas foram pressionadas antes de a área de transferência responder</translation>
+    </message>
     <message id="autodoc.notice.pluginkeys.paste_too_long">
         <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
         <translation>%1: nada foi colado: o texto passa de 1 MiB</translation>
@@ -6080,6 +6084,38 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
         <source>&amp;Run</source>
         <translation>Executa&amp;r</translation>
     </message>
+    <message id="autodoc.question.link.another_program_gets_the_address">
+        <source>%1
+
+Your system decides which program opens an address of this kind, and that program does what the address says. Open it only if you trust the page it is on.</source>
+        <translation>%1
+
+O sistema decide qual programa abre um endereço deste tipo, e esse programa faz o que o endereço diz. Abra somente se você confia na página em que ele está.</translation>
+    </message>
+    <message id="autodoc.question.link.dont_open">
+        <source>&amp;Don't open</source>
+        <translation>Não abrir(&amp;d)</translation>
+    </message>
+    <message id="autodoc.question.link.open">
+        <source>&amp;Open</source>
+        <translation>Abrir(&amp;o)</translation>
+    </message>
+    <message id="autodoc.question.link.open_from_another_computer">
+        <source>Open a file on another computer?</source>
+        <translation>Abrir um arquivo de outro computador?</translation>
+    </message>
+    <message id="autodoc.question.link.open_with_another_program">
+        <source>Open this link with another program?</source>
+        <translation>Abrir este link com outro programa?</translation>
+    </message>
+    <message id="autodoc.question.link.signs_in_to_the_other_computer">
+        <source>%1
+
+Windows may sign in to that computer with your account to read it. Open it only if you know that computer.</source>
+        <translation>%1
+
+Para lê-lo, o Windows pode entrar nesse computador com a sua conta. Abra somente se você conhece esse computador.</translation>
+    </message>
     <message id="autodoc.question.luagate.a_capability_autodoc_does_not_know">
         <source>a capability AutoDoc does not know</source>
         <translation>uma capacidade que o AutoDoc não conhece</translation>
@@ -6753,6 +6789,10 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
     <message id="autodoc.text.mindmap_gui.is_not_indexed_yet">
         <source>%1 is not indexed yet</source>
         <translation>%1 ainda não foi indexado</translation>
+    </message>
+    <message id="autodoc.text.product.autodoc_ended_without_a_word">
+        <source>AutoDoc ended without a word and was run again (times: %1, the last at %2)</source>
+        <translation>O AutoDoc terminou sem dizer nada e foi executado de novo (vezes: %1, a última às %2)</translation>
     </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>

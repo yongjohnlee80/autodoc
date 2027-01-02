@@ -206,7 +206,10 @@ draws it.
 - **Images** load from the note's folder only.
 - **Links:** a click on a link opens what it names:
   - a note or a file, in the editor;
-  - a web or mail address, in the browser.
+  - a web or mail address, in the browser;
+  - an address of any other kind, in the program your system has for it, once you said yes: the question
+    shows the whole address. On Windows a file on another computer, when the open one isn't there too, is
+    asked about as well.
 
 Under the page, **Open in browser** (`b`) writes the page to the cache and opens it in the system
 browser, and **Close** (`q`) closes the pane.

@@ -66,6 +66,32 @@ type Product struct {
 
 	// env is what the installed autodoc runs in, for the cells; nil is this process's
 	env []string
+	// cutOffs are its session's runs of it that were made once more (productSession)
+	cutOffs *cutOffs
+}
+
+// cutOffs counts the runs of the installed autodoc that ended without a word and were made once more: each
+// went well in the end, so Help › About is the only place that tells of them.
+type cutOffs struct {
+	mu   sync.Mutex
+	n    int
+	last time.Time
+}
+
+func (c *cutOffs) add() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.n, c.last = c.n+1, time.Now()
+}
+
+// so is how many there were and when the last was; none for the nil cutOffs, of a program with no session.
+func (c *cutOffs) so() (n int, last time.Time) {
+	if c == nil {
+		return 0, time.Time{}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.n, c.last
 }
 
 // valid is why p cannot run the UI; nil when it can. Its folders are absolute, since the window's
@@ -243,7 +269,12 @@ func ProductClient(p *Product) *client.Session { return productSession(p) }
 // productSession is p's session: its own name, held to this build's protocol, its daemon named by
 // the installed autodoc.
 func productSession(p *Product) *Session {
-	return NewSession("", nil).As(p.Name).NoOlder().UseFinder(p.installed().daemon)
+	if p.cutOffs == nil {
+		p.cutOffs = new(cutOffs)
+	}
+	installed := p.installed()
+	installed.cutOff = p.cutOffs.add
+	return NewSession("", nil).As(p.Name).NoOlder().UseFinder(installed.daemon)
 }
 
 // title is the program's title: p's, or AutoDoc's for the nil Product.

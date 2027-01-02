@@ -5040,6 +5040,10 @@ WHAT A KEY NEEDS
         <source>%1: nothing was pasted: %2</source>
         <translation>%1: 아무것도 붙여넣지 않았습니다: %2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_overtaken">
+        <source>%1: nothing was pasted: too many keys were pressed before the clipboard answered</source>
+        <translation>%1: 아무것도 붙여넣지 않았습니다: 클립보드가 응답하기 전에 누른 키가 너무 많습니다</translation>
+    </message>
     <message id="autodoc.notice.pluginkeys.paste_too_long">
         <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
         <translation>%1: 아무것도 붙여넣지 않았습니다: 텍스트가 1 MiB보다 깁니다</translation>
@@ -6072,6 +6076,38 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <source>&amp;Run</source>
         <translation>실행(&amp;r)</translation>
     </message>
+    <message id="autodoc.question.link.another_program_gets_the_address">
+        <source>%1
+
+Your system decides which program opens an address of this kind, and that program does what the address says. Open it only if you trust the page it is on.</source>
+        <translation>%1
+
+이런 종류의 주소를 어떤 프로그램이 열지는 시스템이 정하며, 그 프로그램은 주소에 적힌 대로 동작합니다. 이 링크가 있는 문서를 신뢰할 때만 여세요.</translation>
+    </message>
+    <message id="autodoc.question.link.dont_open">
+        <source>&amp;Don't open</source>
+        <translation>열지 않기(&amp;D)</translation>
+    </message>
+    <message id="autodoc.question.link.open">
+        <source>&amp;Open</source>
+        <translation>열기(&amp;O)</translation>
+    </message>
+    <message id="autodoc.question.link.open_from_another_computer">
+        <source>Open a file on another computer?</source>
+        <translation>다른 컴퓨터에 있는 파일을 열까요?</translation>
+    </message>
+    <message id="autodoc.question.link.open_with_another_program">
+        <source>Open this link with another program?</source>
+        <translation>이 링크를 다른 프로그램으로 열까요?</translation>
+    </message>
+    <message id="autodoc.question.link.signs_in_to_the_other_computer">
+        <source>%1
+
+Windows may sign in to that computer with your account to read it. Open it only if you know that computer.</source>
+        <translation>%1
+
+파일을 읽기 위해 Windows가 사용자 계정으로 그 컴퓨터에 로그인할 수 있습니다. 아는 컴퓨터일 때만 여세요.</translation>
+    </message>
     <message id="autodoc.question.luagate.a_capability_autodoc_does_not_know">
         <source>a capability AutoDoc does not know</source>
         <translation>AutoDoc이 모르는 권한</translation>
@@ -6745,6 +6781,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.mindmap_gui.is_not_indexed_yet">
         <source>%1 is not indexed yet</source>
         <translation>%1은(는) 아직 색인되지 않았습니다</translation>
+    </message>
+    <message id="autodoc.text.product.autodoc_ended_without_a_word">
+        <source>AutoDoc ended without a word and was run again (times: %1, the last at %2)</source>
+        <translation>AutoDoc이 아무 말 없이 종료되어 다시 실행했습니다 (횟수: %1, 마지막: %2)</translation>
     </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>

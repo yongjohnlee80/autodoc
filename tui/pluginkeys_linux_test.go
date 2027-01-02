@@ -150,7 +150,7 @@ func TestClosingACardWithEveryKeyReleasesWhatIsDown(t *testing.T) {
 }
 
 // A plugin that no longer reads as the user closes its card is closed once, and not told of as a failure.
-func TestClosingACardWhoseQueueIsFullEndsItOnce(t *testing.T) {
+func TestClosingACardThatTakesNoMoreEndsItOnce(t *testing.T) {
 	t.Parallel()
 	r, run, logs, at := keyedCard(t, &fakeRawKeys{})
 	r.keys(t, tuicore.MouseEvent{Kind: tuicore.MousePress, Button: tuicore.MouseLeft, X: at.X, Y: at.Y, Count: 1},
@@ -177,7 +177,7 @@ func TestAWindowThatLosesTheKeyboardReleasesACardsKeys(t *testing.T) {
 // the keys, nor while another window has the keyboard.
 func TestACardWithEveryKeyWritesTheClipboardOnlyWhileTheUserIsThere(t *testing.T) {
 	t.Parallel()
-	r, _, logs, _ := keyedCard(t, &fakeRawKeys{})
+	r, run, logs, _ := keyedCard(t, &fakeRawKeys{})
 	wrote, was := 0, string(r.s.Backend.Clipboard())
 	if was != "" { // it wrote with its first surface, before it had the keys
 		t.Fatalf("a card without the keys wrote the clipboard: %q", was)
@@ -200,6 +200,12 @@ func TestACardWithEveryKeyWritesTheClipboardOnlyWhileTheUserIsThere(t *testing.T
 	write("another window in front", false)
 	r.keys(t, tuicore.FocusEvent{Terminal: true, Gained: true})
 	write("back again", true)
+	r.keys(t, tuicore.FocusEvent{Terminal: true})
+	onLoop(r, func() bool { return r.h.p.Call("editor", "forceActiveFocus") == nil }) // as a dialog over the card does, or an agent's command
+	waitSaid(t, logs, "card", "focus false")
+	onLoop(r, func() bool { run.view.RequestFocus(); return true })
+	waitSaidN(t, logs, "card", "focus true", 2)
+	write("the keys left the card and came back, with another window in front", false)
 }
 
 // What a run asked is not carried out once it was stopped, nor in the name of the run that has its card by then.
@@ -287,23 +293,39 @@ func TestAPasteTheClipboardFailsIsDropped(t *testing.T) {
 // down over there.
 func TestAPasteThatTooManyKeysFollowIsDropped(t *testing.T) {
 	t.Parallel()
-	r, _, logs, _ := keyedCard(t, &fakeRawKeys{})
-	r.keys(t, down(tuicore.KeyLeftControl, tuicore.ModCtrl), down('v', tuicore.ModCtrl))
-	waitReads(t, r, 1)
+	r, run, logs, _ := keyedCard(t, &fakeRawKeys{})
 	want := []string{"C-Ctrl press"}
-	for range maxHeldKeys / 2 {
-		r.keys(t, down('a', 0), up('a', 0))
-		want = append(want, "a press", "a release")
+	// all in one turn of the loop, as the clipboard's own time would run out between them on a busy machine
+	waiting, given := 0, false
+	onLoop(r, func() bool {
+		v := run.view
+		press := func(es ...tuicore.Event) {
+			for _, e := range es {
+				v.takeKey(e.(tuicore.KeyEvent))
+			}
+		}
+		press(down(tuicore.KeyLeftControl, tuicore.ModCtrl), down('v', tuicore.ModCtrl))
+		for range maxHeldKeys / 2 {
+			press(down('a', 0), up('a', 0))
+			want = append(want, "a press", "a release")
+		}
+		if p := v.keys.paste; p != nil {
+			waiting = len(p.held)
+		}
+		press(up(tuicore.KeyLeftControl, 0))
+		given = v.keys.paste == nil
+		press(up('v', 0), down('b', 0), up('b', 0))
+		return true
+	})
+	if waiting != maxHeldKeys || !given {
+		t.Fatalf("%d keys waited behind the paste, and one more gave it up: %v; want %d, true", waiting, given, maxHeldKeys)
 	}
-	if got := saidLines(t, logs, "card", "k "); len(got) != 1 {
-		t.Fatalf("before one key too many the plugin was sent %q", got)
-	}
-	r.keys(t, up(tuicore.KeyLeftControl, 0), up('v', 0), down('b', 0), up('b', 0))
-	wantKeys(t, logs, append(want, "C-Ctrl release", "b press", "b release")...)
-	r.waitShown(t, "nothing was pasted")
+	want = append(want, "C-Ctrl release", "b press", "b release")
+	wantKeys(t, logs, want...)
+	r.waitNotice(t, "too many keys were pressed before the clipboard answered")
 	r.s.Backend.AnswerClipboard("too late", nil)
 	r.keys(t, down('c', 0), up('c', 0))
-	wantKeys(t, logs, append(want, "C-Ctrl release", "b press", "b release", "c press", "c release")...)
+	wantKeys(t, logs, append(want, "c press", "c release")...)
 }
 
 // Text longer than one message to a plugin is not pasted, and the user is told: sent, it would end the plugin.
