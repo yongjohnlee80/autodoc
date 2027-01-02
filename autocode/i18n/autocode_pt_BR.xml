@@ -111,9 +111,13 @@
         <source>&amp;New project…</source>
         <translation>&amp;Novo projeto…</translation>
     </message>
-    <message id="autocode.start.folder">
-        <source>the project's folder</source>
-        <translation>a pasta do projeto</translation>
+    <message id="autocode.start.folder_how">
+        <source>Enter goes into a folder, “Select” takes the one you are in</source>
+        <translation>Enter entra em uma pasta, “Selecionar” escolhe a atual</translation>
+    </message>
+    <message id="autodoc.text.files.unsaved_quit">
+        <source>%1 has unsaved changes. Save them first?</source>
+        <translation>%1 tem alterações não salvas. Salvá-las primeiro?</translation>
     </message>
     <message id="autocode.start.not_found">
         <source>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
@@ -302,6 +306,14 @@
     <message id="autodoc.cmd.panel.maximize.help">
         <source>maximize or restore the terminal or a card that offers it</source>
         <translation>maximizar ou restaurar o terminal ou um cartão que o ofereça</translation>
+    </message>
+    <message id="autodoc.cmd.panel.resume">
+        <source>resume the terminal's tab (SIGCONT)</source>
+        <translation>retomar a aba do terminal (SIGCONT)</translation>
+    </message>
+    <message id="autodoc.cmd.panel.resume.help">
+        <source>resume the terminal's tab (SIGCONT)</source>
+        <translation>retomar a aba do terminal (SIGCONT)</translation>
     </message>
     <message id="autodoc.help.keys">
         <source>KEYS
