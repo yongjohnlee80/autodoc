@@ -198,7 +198,7 @@ func TestAFolderThatIsntThere(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for text, want := range map[string]string{file: "a_file", "nothing": "not_found", "work/greeter": "not_found"} {
+	for text, want := range map[string]string{"": "empty", file: "a_file", "nothing": "not_found", "work/greeter": "not_found"} {
 		p.Open()
 		closed := len(c.Closed)
 		pick.Filter(text)
@@ -269,6 +269,12 @@ func TestANewProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused("a folder with something in it", "there")
+	if err := os.WriteFile(filepath.Join(in, "file"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.placed(filepath.Join(in, "file"))
+	refused("a place that is a file", "make_failed")
+	p.placeChosen(in)
 	p.named("fresh")
 	dir := filepath.Join(in, "fresh")
 	if says, _ := c.Sets["App.projectNewPath"].(string); !strings.Contains(says, "path") {
@@ -278,6 +284,7 @@ func TestANewProject(t *testing.T) {
 		t.Errorf("git: %v, %v", c.Sets["App.projectNewGit"], err)
 	}
 	t.Setenv("GIT_DIR", filepath.Join(in, "elsewhere"))
+	t.Setenv("GIT_OBJECT_DIRECTORY", filepath.Join(in, "objects"))
 	p.create()
 	if cur.Root() != dir || len(c.Failures) != 0 {
 		t.Fatalf("made: in %q, said %q", cur.Root(), c.Failures)
@@ -287,7 +294,9 @@ func TestANewProject(t *testing.T) {
 			t.Errorf("no repository in it: %v", err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(in, "elsewhere")); err == nil {
-		t.Error("the repository went where this program's own GIT_DIR says")
+	for _, name := range []string{"elsewhere", "objects"} {
+		if _, err := os.Stat(filepath.Join(in, name)); err == nil {
+			t.Errorf("the repository, or a part of it, went to %s, where this program's own variables say", name)
+		}
 	}
 }

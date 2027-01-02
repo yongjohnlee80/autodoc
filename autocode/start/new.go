@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/yongjohnlee80/autodoc/internal/proctree"
@@ -32,8 +33,8 @@ func (p *Page) New() {
 	} else if p.fresh.place == "" {
 		p.fresh.place, _ = os.UserHomeDir()
 	}
-	p.c.Set("App.projectNewName", "")
-	p.c.Set("App.projectNewPlace", p.fresh.place)
+	feature.SetField(p.c, "App.projectNewName", "")
+	feature.SetField(p.c, "App.projectNewPlace", p.fresh.place)
 	p.c.Set("App.projectNewGit", false)
 	p.says()
 	p.c.Go(func(context.Context) any { _, err := exec.LookPath("git"); return err == nil }, func(v any) {
@@ -48,7 +49,7 @@ func (p *Page) placed(place string) { p.fresh.place = place; p.says() }
 // placeChosen is the folder that was looked for, for the project to go in.
 func (p *Page) placeChosen(dir string) {
 	p.c.Close("projectPlace")
-	p.c.Set("App.projectNewPlace", dir)
+	feature.SetField(p.c, "App.projectNewPlace", dir)
 	p.placed(dir)
 }
 
@@ -87,19 +88,19 @@ func (p *Page) create() {
 		refuse(p.c.Trf(why, p.fresh.name))
 		return
 	}
-	p.make(dir, p.fresh.git, func() { refuse(p.c.Trf("autocode.new.there", dir)) })
+	p.make(dir, p.fresh.git, refuse)
 }
 
 // errThere is the error of a folder that is there already, with something in it.
 var errThere = errors.New("the folder is there already")
 
-// make makes the folder dir, with a git repository in it when git, and opens it. there is called when the folder is
-// there and has something in it; nil opens that one as it is.
-func (p *Page) make(dir string, git bool, there func()) {
+// make makes the folder dir, with a git repository in it when git, and opens it. refuse is told why none is made; nil
+// opens a folder that is there and has something in it as it is, and says another failure as any is said.
+func (p *Page) make(dir string, git bool, refuse func(why string)) {
 	tk := p.c.Ticket(&p.fresh.seq, feature.TicketLocal)
 	type made struct{ err, git error }
 	p.c.Go(func(ctx context.Context) any {
-		if err := makeFolder(dir); err != nil && (there != nil || !errors.Is(err, errThere)) {
+		if err := makeFolder(dir); err != nil && (refuse != nil || !errors.Is(err, errThere)) {
 			return made{err: err}
 		}
 		if !git {
@@ -109,8 +110,11 @@ func (p *Page) make(dir string, git bool, there func()) {
 	}, func(v any) {
 		m := v.(made)
 		switch {
-		case m.err != nil && errors.Is(m.err, errThere):
-			there()
+		case errors.Is(m.err, errThere):
+			refuse(p.c.Trf("autocode.new.there", dir))
+			return
+		case m.err != nil && refuse != nil:
+			refuse(p.c.Trf("autocode.start.make_failed", dir) + ": " + feature.WireMessage(m.err))
 			return
 		case m.err != nil:
 			p.c.Failed(p.c.Trf("autocode.start.make_failed", dir), m.err)
@@ -138,15 +142,20 @@ func makeFolder(dir string) error {
 	return os.MkdirAll(dir, 0o755)
 }
 
-// gitInit starts a git repository in dir, whatever repository this program was started from.
+// gitInit starts a git repository in dir, whatever repository this program was started from: one started in a hook of
+// git's has variables that name that one, and git itself says which they are.
 func gitInit(ctx context.Context, dir string) error {
+	names, err := proctree.NoWindow(exec.CommandContext(ctx, "git", "rev-parse", "--local-env-vars")).Output()
+	if err != nil {
+		return fmt.Errorf("git rev-parse --local-env-vars: %w", err)
+	}
+	theirs := strings.Fields(string(names))
 	cmd := exec.CommandContext(ctx, "git", "init", "--quiet")
 	cmd.Dir = dir
-	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); name != "GIT_DIR" && name != "GIT_WORK_TREE" && name != "GIT_INDEX_FILE" {
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(theirs, name)
+	})
 	if out, err := proctree.NoWindow(cmd).CombinedOutput(); err != nil {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
 	}

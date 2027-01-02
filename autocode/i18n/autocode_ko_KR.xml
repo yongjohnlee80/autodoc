@@ -119,6 +119,10 @@
         <source>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
         <translation>전에 연 프로젝트 중 경로에 “%1”이(가) 있는 것이 없습니다. 다른 프로젝트를 열려면 ~/work/greeter처럼 폴더의 전체 경로를 입력하거나 “찾아보기”를 고르세요.</translation>
     </message>
+    <message id="autocode.start.empty">
+        <source>Type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
+        <translation>~/work/greeter처럼 폴더의 전체 경로를 입력하거나 “찾아보기”를 고르세요.</translation>
+    </message>
     <message id="autocode.start.a_file">
         <source>%1 is a file. A project is a folder.</source>
         <translation>%1은(는) 파일입니다. 프로젝트는 폴더입니다.</translation>

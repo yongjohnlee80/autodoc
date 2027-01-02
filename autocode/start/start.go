@@ -163,8 +163,12 @@ func (k picker) Accept(i int, text string) {
 	p, tk := k.page, k.newer()
 	dir := typed(text)
 	if dir == "" {
-		if _, ok := k.Pick.List.At(i); !ok && strings.TrimSpace(text) != "" {
-			p.c.Set("App.projectNote", p.c.Trf("autocode.start.not_found", strings.TrimSpace(text)))
+		if _, ok := k.Pick.List.At(i); !ok {
+			note := p.c.Tr("autocode.start.empty")
+			if word := strings.TrimSpace(text); word != "" {
+				note = p.c.Trf("autocode.start.not_found", word)
+			}
+			p.c.Set("App.projectNote", note)
 			return
 		}
 		k.Pick.Accept(i, text)

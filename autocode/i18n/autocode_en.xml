@@ -119,6 +119,10 @@
         <source>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
         <translation>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</translation>
     </message>
+    <message id="autocode.start.empty">
+        <source>Type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
+        <translation>Type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</translation>
+    </message>
     <message id="autocode.start.a_file">
         <source>%1 is a file. A project is a folder.</source>
         <translation>%1 is a file. A project is a folder.</translation>

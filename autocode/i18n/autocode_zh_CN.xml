@@ -119,6 +119,10 @@
         <source>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
         <translation>以前打开过的项目中，没有路径包含“%1”的。要打开其他项目，请输入文件夹的完整路径，例如 ~/work/greeter，或选择“浏览”。</translation>
     </message>
+    <message id="autocode.start.empty">
+        <source>Type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
+        <translation>请输入文件夹的完整路径，例如 ~/work/greeter，或选择“浏览”。</translation>
+    </message>
     <message id="autocode.start.a_file">
         <source>%1 is a file. A project is a folder.</source>
         <translation>%1 是一个文件。项目是一个文件夹。</translation>
