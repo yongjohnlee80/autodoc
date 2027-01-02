@@ -88,7 +88,7 @@ const codexSystemFolder = "/etc/codex"
 
 // codexReadOnly is what the user is told of the agent of in where it runs its commands read-only, and the
 // folders it is told count for nothing: the user's config.toml says so, or sets no mode, and that is Codex's default in a
-// folder it isn't told to trust (codex-cli 0.178.0). "" where it isn't, and where AutoDoc can't tell:
+// folder that the user never told it to trust or not (codex-cli 0.178.0). "" where it isn't, and where AutoDoc can't tell:
 // with an option of the command (command, nil when the host can't say it) or a setting beside the mode
 // that may decide, and with a folder of Codex's on the system (system). Nor where the agent doesn't start
 // in a folder of its own, as its trust counts then: only a window is known to start it there.
@@ -139,7 +139,7 @@ func codexReadOnly(in SetupInput, command []string, system string) string {
 		return fmt.Sprintf("Codex is read-only, as %s says: this agent writes nowhere, its workspace included, unless you let it in Codex", shown)
 	case "":
 		for p, project := range c.Projects {
-			if project.Trust == "trusted" && holds(p, in.AgentDir) {
+			if project.Trust != "" && holds(p, in.AgentDir) { // either word: its default is then workspace-write (codex-cli 0.178.0)
 				return ""
 			}
 		}
