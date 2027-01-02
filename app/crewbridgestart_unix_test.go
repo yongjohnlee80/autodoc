@@ -110,6 +110,28 @@ func TestABridgeThatEndsAtOnceIsAnError(t *testing.T) {
 	endBridge(t, pid)
 }
 
+// TestNoBridgeIsStartedInASandbox: where agy's language server doesn't answer, the command starts nothing,
+// fails, and says what to do.
+func TestNoBridgeIsStartedInASandbox(t *testing.T) {
+	d := newCrewDaemon(t)
+	path := d.agentOfKind("tifa", "agent-1", "store-1", crew.KindAgy)
+	ls := httptest.NewServer(http.NotFoundHandler())
+	gone := strings.TrimPrefix(ls.URL, "http://")
+	ls.Close()
+	t.Chdir(agentFolder(path))
+	for k, v := range map[string]string{"AUTODOC_TEST_MAIN": "1", "AUTODOC_CREW_CONTEXT": path, "ANTIGRAVITY_LS_ADDRESS": gone,
+		"ANTIGRAVITY_CSRF_TOKEN": "token", "ANTIGRAVITY_CONVERSATION_ID": "conv"} {
+		t.Setenv(k, v)
+	}
+	var out, errOut strings.Builder
+	if code := crewBridgeMain(context.Background(), []string{"--agy"}, &out, &errOut); code != 1 || out.Len() != 0 || !strings.Contains(errOut.String(), "outside the sandbox") {
+		t.Errorf("exit %d, %q, %q", code, out.String(), errOut.String())
+	}
+	if logs, _ := filepath.Glob(filepath.Join(bridgeDir(path, agentFolder(path)), "agy-bridge-*")); len(logs) != 0 {
+		t.Errorf("a bridge was started: %v", logs)
+	}
+}
+
 // TestABridgeNobodyWaitsForSaysNothing: with no launcher's pipe as descriptor 3, whatever 3 is stays as it is.
 func TestABridgeNobodyWaitsForSaysNothing(t *testing.T) {
 	t.Setenv(bridgeUpEnv, "1")
