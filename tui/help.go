@@ -244,7 +244,7 @@ THE PANELS
   Preferences sets another edge or the centre: the default of System › Agent profiles… (SPC G),
   each profile a name and the command that starts it (claude, codex…).
   It starts in AutoDoc's own folder for the workspace, told about the workspace in AGENTS.md and
-  CLAUDE.md there, and keeps running while hidden. Each agent has a tab, named by its codename:
+  CLAUDE.md there, and keeps running while hidden. Each agent has a tab with its name:
   + on the strip offers the profiles (a running one goes to its tab, a stopped one starts), and
   a tab's menu (≡, a right click anywhere on the strip or on an empty panel, or Enter on the
   strip) has Go to ›, Restart, Close (asked first while the agent runs), Profiles…, Resume, Theme and

@@ -48,15 +48,15 @@ func rowIDs(rows []widgetcore.MenuItemModel) []string {
 	return ids
 }
 
-func TestAgentTabsAreNamedByCodenameAndPlusOffersTheProfiles(t *testing.T) {
+func TestAgentTabsSayTheAgentsNamesAndPlusOffersTheProfiles(t *testing.T) {
 	a, c := modelAgents(t)
 	one, _ := a.Profile("one")
 	first, err := a.StartInstance(one)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tabs := c.panel.Tabs(); len(tabs) != 1 || tabs[0].Label != "one" {
-		t.Fatalf("tabs %+v: want one, named by its codename", tabs)
+	if tabs := c.panel.Tabs(); len(tabs) != 1 || tabs[0].Label != "One" {
+		t.Fatalf("tabs %+v: want one, with the agent's name", tabs)
 	}
 	if c.panel.addMenu == nil || c.panel.tabMenu == nil {
 		t.Fatal("the strip was given no menus")
@@ -271,5 +271,78 @@ func TestTheStripsXEndsARestartUnderWay(t *testing.T) {
 		if a.instances["two"] == nil || len(c.closed) != 0 {
 			t.Errorf("unanswered: two %v, closed %v; want two kept, nothing closed", a.instances["two"], c.closed)
 		}
+	}
+}
+
+// TestAnAgentsNameIsItsOwn: a new or a changed name that another agent has is refused, whatever its
+// case and its spaces. Two that share one from before go on: each can be edited under it, and their
+// tabs say the codename too. A script's name for a tab is the codename either way.
+func TestAnAgentsNameIsItsOwn(t *testing.T) {
+	a, c := modelAgents(t)
+	refused := func(name, codename string) bool {
+		_, ok := a.StoreAgentProfile(name, "sh", codename, "", "")
+		return !ok
+	}
+	for _, name := range []string{"One", "one", "  ONE "} {
+		if !refused(name, "three") {
+			t.Errorf("a second %q was kept", name)
+		}
+	}
+	if why, _ := c.state["App.agentFormError"].(string); !strings.Contains(why, "is the name of another agent (one)") {
+		t.Errorf("the form says %q", why)
+	}
+	// With no codename typed, it is the name that is refused, and not the codename made from it.
+	if !refused("One", "") {
+		t.Error("a second One with no codename was kept")
+	}
+	if why, _ := c.state["App.agentFormError"].(string); !strings.Contains(why, "is the name of another agent") {
+		t.Errorf("with no codename typed the form says %q", why)
+	}
+	if refused("Three", "three") {
+		t.Error("a name of its own was refused")
+	}
+
+	a.editingAgent = "two"
+	if !refused("One", "two") {
+		t.Error("two was renamed to one's name")
+	}
+	a.editingAgent, a.editingAgentProfile = "", nil
+
+	// An agent that runs keeps its name though its profile was renamed: its tab says it still.
+	two, _ := a.Profile("two")
+	if _, err := a.StartInstance(two); err != nil {
+		t.Fatal(err)
+	}
+	a.editingAgent = "two"
+	if refused("Second", "two") {
+		t.Fatal("two was not renamed")
+	}
+	a.editingAgent, a.editingAgentProfile = "", nil
+	if !refused("Two", "four") {
+		t.Error("a name that a running agent's tab says was given to another")
+	}
+	if err := a.RemoveInstance("two"); err != nil {
+		t.Fatal(err)
+	}
+
+	shared := []AgentProfile{{Name: "One", Command: "sh", Codename: "one"}, {Name: "one", Command: "sh", Codename: "other"}}
+	a.keepAgents(shared, "one")
+	a.editingAgent = "other"
+	if _, ok := a.StoreAgentProfile("one", "bash", "other", "", ""); !ok {
+		t.Error("one that shares its name from before can't be edited")
+	}
+	for _, code := range []string{"one", "other"} {
+		p, _ := a.Profile(code)
+		instance, err := a.StartInstance(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := a.TabCodename(instance.tab); got != code {
+			t.Errorf("a script's name for %s's tab: %q", code, got)
+		}
+	}
+	tabs := c.panel.Tabs() // two's is there until its process has gone
+	if len(tabs) < 2 || tabs[len(tabs)-2].Label != "One (one)" || tabs[len(tabs)-1].Label != "one (other)" {
+		t.Errorf("two of one name: %+v", tabs)
 	}
 }

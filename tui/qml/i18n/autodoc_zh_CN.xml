@@ -3315,7 +3315,7 @@ THE PANELS
   Preferences sets another edge or the centre: the default of System › Agent profiles… (SPC G),
   each profile a name and the command that starts it (claude, codex…).
   It starts in AutoDoc's own folder for the workspace, told about the workspace in AGENTS.md and
-  CLAUDE.md there, and keeps running while hidden. Each agent has a tab, named by its codename:
+  CLAUDE.md there, and keeps running while hidden. Each agent has a tab with its name:
   + on the strip offers the profiles (a running one goes to its tab, a stopped one starts), and
   a tab's menu (≡, a right click anywhere on the strip or on an empty panel, or Enter on the
   strip) has Go to ›, Restart, Close (asked first while the agent runs), Profiles…, Resume, Theme and
@@ -3440,7 +3440,7 @@ WHAT A KEY NEEDS
   首选项设置为其他边缘或居中：使用“系统 › 智能体配置…”(SPC G)中的默认配置，
   每个配置包含名称和启动命令(claude、codex…)。
   它在 AutoDoc 为该工作区准备的专用文件夹中启动，通过其中的 AGENTS.md 和
-  CLAUDE.md 了解工作区，隐藏时仍保持运行。每个智能体有一个以其代号命名的标签页：
+  CLAUDE.md 了解工作区，隐藏时仍保持运行。每个智能体有一个显示其名称的标签页：
   标签栏上的 + 列出各配置(已运行的会切换到其标签页，已停止的会启动)，
   标签页菜单(≡，在标签栏或空面板上任意处右键，或在
   标签栏上按 Enter)包含 转到 ›、重启、关闭(智能体运行时会先询问)、配置…、继续、主题与
@@ -6366,6 +6366,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.agentprofiles.codename_taken_by">
         <source>codename taken by %1</source>
         <translation>代号已被 %1 使用</translation>
+    </message>
+    <message id="autodoc.text.agentprofiles.name_taken_by">
+        <source>%1 is the name of another agent (%2)</source>
+        <translation>%1 是另一个智能体（%2）的名称</translation>
     </message>
     <message id="autodoc.text.agentprofiles.edit">
         <source>edit %1</source>

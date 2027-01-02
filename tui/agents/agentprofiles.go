@@ -229,11 +229,16 @@ func (h *Agents) StoreAgentProfile(name, command, codename, envText, kind string
 		return refuse(h.c.Trf("autodoc.text.agentprofiles.not_a_kind", kind))
 	}
 	agents := h.Profiles()
-	at := -1
+	at := slices.IndexFunc(agents, func(a AgentProfile) bool { return a.Codename == h.editingAgent })
+	// A name is one agent's: its tab and every list go by it. Two that share one from before keep it
+	// until one is renamed. It is asked before the codename, which is made from it when none was typed.
+	if at < 0 || !sameName(agents[at].Name, name) {
+		if other, taken := h.nameTaken(name, h.editingAgent); taken {
+			return refuse(h.c.Trf("autodoc.text.agentprofiles.name_taken_by", other.Name, other.Codename))
+		}
+	}
 	for i, a := range agents {
-		if a.Codename == h.editingAgent {
-			at = i
-		} else if a.Codename == codename {
+		if i != at && a.Codename == codename {
 			return refuse(h.c.Trf("autodoc.text.agentprofiles.codename_taken_by", a.Name))
 		}
 	}
@@ -264,6 +269,22 @@ func (h *Agents) StoreAgentProfile(name, command, codename, envText, kind string
 	h.editingAgent, h.editingAgentProfile, h.formKind = "", nil, ""
 	h.c.Say(h.c.Trf("autodoc.text.agentprofiles.saved_the_agent_profile", name))
 	return AgentProfile{Name: name, Command: command, Codename: codename, Kind: kind, Env: env}, true
+}
+
+// nameTaken is the agent other than codename that has name: one of the profiles, or one that runs and
+// whose tab still says the name it was started with.
+func (h *Agents) nameTaken(name, codename string) (AgentProfile, bool) {
+	for _, p := range h.Profiles() {
+		if p.Codename != codename && sameName(p.Name, name) {
+			return p, true
+		}
+	}
+	for _, code := range h.instanceOrder {
+		if i := h.instances[code]; i != nil && code != codename && sameName(i.profile.Name, name) {
+			return i.profile, true
+		}
+	}
+	return AgentProfile{}, false
 }
 
 // envRefusal is why the form's env field was refused (parseProfileEnv), in the catalog's language.

@@ -3317,7 +3317,7 @@ THE PANELS
   Preferences sets another edge or the centre: the default of System › Agent profiles… (SPC G),
   each profile a name and the command that starts it (claude, codex…).
   It starts in AutoDoc's own folder for the workspace, told about the workspace in AGENTS.md and
-  CLAUDE.md there, and keeps running while hidden. Each agent has a tab, named by its codename:
+  CLAUDE.md there, and keeps running while hidden. Each agent has a tab with its name:
   + on the strip offers the profiles (a running one goes to its tab, a stopped one starts), and
   a tab's menu (≡, a right click anywhere on the strip or on an empty panel, or Enter on the
   strip) has Go to ›, Restart, Close (asked first while the agent runs), Profiles…, Resume, Theme and
@@ -3445,7 +3445,7 @@ WHAT A KEY NEEDS
   다른 가장자리나 가운데를 정하지 않으면 위쪽에서 열립니다: 시스템 › 에이전트 프로필…(SPC G)의 기본값으로,
   각 프로필은 이름과 시작 명령(claude, codex…)입니다.
   에이전트는 워크스페이스용 AutoDoc 전용 폴더에서 시작하며, 그곳의 AGENTS.md와
-  CLAUDE.md에서 워크스페이스에 대해 안내받고, 숨겨져도 계속 실행됩니다. 에이전트마다 코드명으로 된 탭이 있습니다:
+  CLAUDE.md에서 워크스페이스에 대해 안내받고, 숨겨져도 계속 실행됩니다. 에이전트마다 이름이 적힌 탭이 있습니다:
   탭 줄의 +는 프로필을 보여 주고 (실행 중이면 그 탭으로, 멈춘 것은 시작),
   탭 메뉴(≡, 탭 줄이나 빈 패널 아무 곳에서 오른쪽 클릭, 또는 탭 줄에서 Enter)에는
   이동 ›, 다시 시작, 닫기(에이전트 실행 중이면 먼저 물음), 프로필…, 재개, 테마 및
@@ -6373,6 +6373,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.agentprofiles.codename_taken_by">
         <source>codename taken by %1</source>
         <translation>%1이(가) 사용 중인 코드명</translation>
+    </message>
+    <message id="autodoc.text.agentprofiles.name_taken_by">
+        <source>%1 is the name of another agent (%2)</source>
+        <translation>%1은(는) 다른 에이전트(%2)의 이름입니다</translation>
     </message>
     <message id="autodoc.text.agentprofiles.edit">
         <source>edit %1</source>
