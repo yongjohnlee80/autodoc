@@ -6,7 +6,7 @@ go 1.26.12
 // work on both at once: go work init . ./autocode, in the repository's root, never committed.
 require github.com/yongjohnlee80/autodoc v0.3.22
 
-require github.com/yongjohnlee80/golib v0.8.76
+require github.com/yongjohnlee80/golib v0.8.75
 
 require (
 	cloud.google.com/go/compute/metadata v0.3.0 // indirect
