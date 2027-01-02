@@ -6,7 +6,7 @@ go 1.26.12
 // work on both at once: go work init . ./autocode, in the repository's root, never committed.
 require github.com/yongjohnlee80/autodoc v0.3.22
 
-require github.com/yongjohnlee80/golib v0.8.73
+require github.com/yongjohnlee80/golib v0.8.75
 
 require (
 	cloud.google.com/go/compute/metadata v0.3.0 // indirect
@@ -25,17 +25,17 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	github.com/yongjohnlee80/gio v0.1.9 // indirect
-	github.com/yongjohnlee80/golib/gui v0.3.25 // indirect
+	github.com/yongjohnlee80/gio v0.1.10 // indirect
+	github.com/yongjohnlee80/golib/gui v0.3.26 // indirect
 	github.com/yuin/gopher-lua v1.1.2 // indirect
 	golang.org/x/exp/shiny v0.0.0-20250408133849-7e4ce0ab07d0 // indirect
 	golang.org/x/image v0.45.0 // indirect
-	golang.org/x/net v0.60.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/term v0.46.0 // indirect
-	golang.org/x/text v0.42.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	modernc.org/libc v1.79.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
