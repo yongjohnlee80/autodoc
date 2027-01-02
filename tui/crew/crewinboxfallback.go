@@ -7,10 +7,10 @@ import (
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
-// The fallback in the human's feed (docs/decisions/crew.md#the-fallback-exactly-once): a job whose
-// host is away shows, in every window, as waiting for it until a later change says its host took
-// it; one whose outcome is unknown gives the user its text, in every window but the one whose
-// crew host took it and told the user itself.
+// The fallback in the human's feed (docs/decisions/crew.md#the-fallback-exactly-once), in every window:
+// mail that waits for an agent which reads it itself is told of; a message that nobody can deliver gives
+// the user its text, but for the window whose crew host took it and told the user itself. A job of an
+// earlier daemon's, whose host is away, shows as waiting for it until a later change says it was taken.
 
 // fallbackToast is the toast id of job's wait for its host.
 func fallbackToast(job string) string { return "crew-fallback:" + job }
@@ -48,7 +48,8 @@ func (x *Inbox) readFallback(gen uint64, job, kind string) {
 }
 
 // showFallback shows job's view m: waiting for its absent host while it is open or leased, else
-// the wait ends; an unknown outcome's text to the user, unless this window's host took the job.
+// the wait ends; that its mail waits for the agent, as the feed first hears of it; an unknown outcome's
+// text to the user, unless this window's host took the job.
 func (x *Inbox) showFallback(job, kind string, m map[string]any) {
 	id := fallbackToast(job)
 	state, present := feature.Str(m, "state"), m["host_present"] == true
@@ -68,13 +69,19 @@ func (x *Inbox) showFallback(job, kind string, m map[string]any) {
 			delete(x.open, id)
 		}
 	}
-	if state == mail.JobUnknown && kind == mail.ChangeFallbackUnknown && (x.took == nil || !x.took(job)) {
-		x.c.Notify(x.c.Trf("autodoc.notice.crewfallback.unknown", feature.Str(m, "recipient"), feature.Str(m, "text")))
+	text := feature.Str(m, "text")
+	waits := kind == mail.ChangeFallback && feature.Str(m, "outcome") == string(mail.FallbackUserTold)
+	unknown := state == mail.JobUnknown && kind == mail.ChangeFallbackUnknown && (x.took == nil || !x.took(job))
+	switch {
+	case waits || unknown && text == "": // the mail is its agent's still, whatever came of a notice of it
+		x.c.Notify(x.c.Trf("autodoc.notice.crewfallback.waits", feature.Str(m, "recipient"), feature.Str(m, "from")))
+	case unknown:
+		x.c.Notify(x.c.Trf("autodoc.notice.crewfallback.unknown", feature.Str(m, "recipient"), text))
 	}
 }
 
-// fallbackEnded is what a job's ended wait says, by how it ended: delivered; typed into its agent's
-// prompt, waiting for the user's Enter; or not known to have arrived (its text is in a notice).
+// fallbackEnded is what a job's ended wait says, by how it ended: delivered; typed into its agent's input
+// by an earlier host, not sent; or not known to have arrived (its text is in a notice).
 func (x *Inbox) fallbackEnded(m map[string]any) string {
 	switch {
 	case feature.Str(m, "state") == mail.JobUnknown:

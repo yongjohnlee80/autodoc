@@ -96,9 +96,6 @@ func TestABareAssignmentReachesTheWindowsAgent(t *testing.T) {
 	if p[6] != agents.MessagePlain || p[7] != "[todos] task assigned to you: Re-sync the mirrors" || p[8] != false {
 		t.Errorf("kind %v, subject %v, fire %v; want a plain message, the notice's subject, queued", p[6], p[7], p[8])
 	}
-	if len(c.panel.pastes)+len(c.panel.keys) != 0 {
-		t.Errorf("typed %q and pressed %q into the agent, want nothing", c.panel.pastes, c.panel.keys)
-	}
 	crewOf(a).Connected()
 	settleMessaging(c, w)
 	if len(*sends) != 1 {

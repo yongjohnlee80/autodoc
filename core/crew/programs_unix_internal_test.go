@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -76,5 +77,56 @@ func TestADottedNameIsItselfOnUnix(t *testing.T) {
 	real := writeClaude(t, filepath.Join(later, "claude"))
 	if got, _, err := ClaudeOf("claude.sh", wrappers+string(os.PathListSeparator)+later, work, ""); err != nil || got != real {
 		t.Errorf("claude.sh, a wrapper, then claude on PATH: %q, %v; want the claude it runs, %q", got, err, real)
+	}
+}
+
+// TestAScriptThatHandsOverIsWhatItRuns: on PATH a launcher of the desktop's that finds its program on PATH,
+// then the script that a distribution's package puts there, a few variables and an exec of the real one: that
+// one is found, with all it knows. Only a script whose last command execs an absolute path, as written, is
+// followed.
+func TestAScriptThatHandsOverIsWhatItRuns(t *testing.T) {
+	launcher, bin, lib, work := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	script := func(dir, text string) string {
+		t.Helper()
+		p := filepath.Join(dir, "claude")
+		if err := os.WriteFile(p, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	real := writeClaude(t, filepath.Join(lib, "claude"))
+	script(launcher, "#!/bin/bash\nexec account-exec claude \"$@\"\n")
+	pkg := script(bin, "#!/bin/bash\nexport DISABLE_UPDATES=1\nexec "+real+" \"$@\"\n")
+	if got, k, err := ClaudeOf("claude", launcher+string(os.PathListSeparator)+bin, work, ""); err != nil || got != real || !k[ClaudeSessionStart] {
+		t.Errorf("a launcher, then the package's script: %q, %v, %v; want %q", got, k, err, real)
+	}
+	if got, _, err := ClaudeOf(pkg, "", work, ""); err != nil || got != real {
+		t.Errorf("the package's script named itself: %q, %v; want %q", got, err, real)
+	}
+	for text, want := range map[string]string{
+		"#!/bin/sh\nexec /opt/claude\n":                               "/opt/claude",
+		"#!/bin/sh\nexec \"/opt/claude code/claude\" \"$@\" # it\n\n": "/opt/claude code/claude",
+		"#!/bin/sh\nexec '/opt/claude' --flag\n# the end\n":           "/opt/claude",
+		"#!/bin/sh\nexec claude \"$@\"\n":                             "", // found on PATH
+		"#!/bin/sh\nexec /opt/$V/claude \"$@\"\n":                     "",
+		"#!/bin/sh\nexec \"$HOME/claude\"\n":                          "",
+		"#!/bin/sh\nexec /opt/*/claude\n":                             "",
+		"#!/bin/sh\nexec /opt/claude \"$@\"\nfi\n":                    "", // one way of several
+		"#!/bin/sh\n/opt/claude \"$@\"\n":                             "",
+		"exec /opt/claude\n":                                          "", // no script
+	} {
+		if got := handedTo(script(work, text)); got != want {
+			t.Errorf("%q hands over to %q, want %q", text, got, want)
+		}
+	}
+	if got := handedTo(script(work, "#!/bin/sh\n"+strings.Repeat("#", handOverMax)+"\nexec /opt/claude\n")); got != "" {
+		t.Errorf("a long script hands over to %q", got)
+	}
+	pipe := filepath.Join(work, "pipe")
+	if err := syscall.Mkfifo(pipe, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := handedTo(pipe); got != "" { // opened, it would wait for a writer
+		t.Errorf("a pipe hands over to %q", got)
 	}
 }

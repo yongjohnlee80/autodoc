@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -82,50 +83,6 @@ func TestTheAgentsAreServedWhileNoWindowIsThere(t *testing.T) {
 	s.wait("the host's end", s.over)
 }
 
-// TestWhatIsTypedForNobody: one paste, that nothing in the text ends or turns into a key, into the
-// agent alone, and only when its program takes one.
-func TestWhatIsTypedForNobody(t *testing.T) {
-	v := &serving{}
-	s, _ := aloneStage(t, v, time.Millisecond)
-	w := s.window(false, nil)
-	s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
-	_, other := s.open(w) // a terminal of that name that is no agent
-	p := plan
-	p.Label, p.Crew = "gold", s.register(w, "gold")
-	if _, err := w.Open(p); err != nil {
-		t.Fatal(err)
-	}
-	prog := <-s.plays
-	w.Leave()
-	a := s.alone("served", v.begun)
-
-	if err := a.Paste("gold", "text"); !errors.Is(err, ErrNoPaste) {
-		t.Errorf("into a program that takes no paste: %v", err)
-	}
-	prog.print("\x1b[?2004h")
-	s.until("the paste taken", func() bool {
-		return a.Paste("gold", "one\ntwo\x1b[201~\rrm -rf\x03\u009b201~ 한\tx") == nil
-	})
-	if err := a.Enter("gold"); err != nil {
-		t.Error(err)
-	}
-	want := "\x1b[200~one\rtwo[201~rm -rf201~ 한\tx\x1b[201~\r"
-	s.until("what is typed", func() bool { return strings.HasSuffix(prog.got(), "~\r") })
-	if got := prog.got(); got != want {
-		t.Errorf("typed %q, want %q", got, want)
-	}
-	for _, name := range []string{"an agent", "nobody"} {
-		if a.Paste(name, "x") == nil || a.Enter(name) == nil {
-			t.Errorf("%q is typed into", name)
-		}
-	}
-	prog.exit(0)
-	s.until("an agent that ended is typed into no more", func() bool { return a.Paste("gold", "x") != nil })
-	if other.got() != "" {
-		t.Errorf("the other terminal got %q", other.got())
-	}
-}
-
 // TestACrewCallOfOneWhoHoldsItThroughTheHost: a claim and a renewal say how the crew is, a release ends
 // nothing, and what is passed on is without the caller's own run.
 func TestACrewCallOfOneWhoHoldsItThroughTheHost(t *testing.T) {
@@ -162,6 +119,64 @@ func TestACrewCallOfOneWhoHoldsItThroughTheHost(t *testing.T) {
 		var e *rpc.Error
 		if _, err := a.Call(ctx, verb, keptScope, "mine", int64(1), true); !errors.As(err, &e) || e.Code != code {
 			t.Errorf("%s of a crew that was let go: %v", verb, err)
+		}
+	}
+}
+
+// TestWhoServesAloneAsksAsTheSession: what serves the agents without a window has the session's daemon: its
+// store, and the verbs that aren't the crew's, while the session holds its scope; without it they are
+// refused.
+func TestWhoServesAloneAsksAsTheSession(t *testing.T) {
+	v := &serving{}
+	s, d := aloneStage(t, v, time.Millisecond)
+	w := s.window(false, nil)
+	s.until("the crew held", func() bool { return w.Crew().State == CrewHeld })
+	w.Leave()
+	a := s.alone("served", v.begun)
+	if a.StoreID() != d.StoreID() || a.DaemonAddress() != "" { // this daemon's connection doesn't say where it is
+		t.Errorf("its store %q, want %q; its daemon at %q", a.StoreID(), d.StoreID(), a.DaemonAddress())
+	}
+	if _, err := a.Call(t.Context(), "doc.read"); err == nil || err.Error() != "no such verb: doc.read" { // this daemon's own answer
+		t.Errorf("a verb of everybody's: %v, want the daemon asked", err)
+	}
+	d.down()
+	s.until("the crew away", func() bool { return s.h.crew.is().State != CrewHeld })
+	if _, err := a.Call(t.Context(), "doc.read"); !errors.Is(err, ErrCrewAway) {
+		t.Errorf("with the daemon away: %v, want %v", err, ErrCrewAway)
+	}
+}
+
+// TestACrewVerbThroughTheHost: a claim and a renewal are answered from how the crew is, a release does
+// nothing, and another verb of the crew's is asked with what comes after its scope, run and epoch, or, where
+// it names another scope first, with that one. Any other verb is the caller's own.
+func TestACrewVerbThroughTheHost(t *testing.T) {
+	var asked []any
+	ask := func(verb string, tail []any) (any, error) { asked = append([]any{verb}, tail...); return "answer", nil }
+	as := func(c Crew) func() Crew { return func() Crew { return c } }
+	for state, want := range map[CrewState]error{CrewHeld: nil, CrewLost: ErrCrewLost, CrewAway: ErrCrewAway} {
+		for _, verb := range []string{"crew.claim", "crew.renew"} {
+			got, err, ok := CrewCallAs(verb, nil, as(Crew{State: state, Epoch: 7}), ask)
+			if !ok || want == nil && (err != nil || got.(map[string]any)["epoch"] != int64(7)) || want != nil && (err == nil || !strings.Contains(err.Error(), want.Error())) {
+				t.Errorf("%s, the crew %v: %v %v %v, want %v", verb, state, got, err, ok, want)
+			}
+		}
+	}
+	if _, err, ok := CrewCallAs("crew.release", nil, as(Crew{}), ask); !ok || err != nil || asked != nil {
+		t.Errorf("a release: %v %v, asked %v; want nothing done", err, ok, asked)
+	}
+	for _, c := range []struct {
+		verb   string
+		params []any
+		want   []any
+	}{
+		{"crew.exit", []any{"scope", "run", int64(1), "session", "why"}, []any{"crew.exit", "session", "why"}},
+		{"crew.adopt", []any{"from", "scope", "run", int64(1)}, []any{"crew.adopt", "from"}},
+		{"crew.exit", []any{"scope"}, nil}, // too few to be the crew's
+		{"doc.read", []any{"kb", "a.md", "x", "y"}, nil},
+	} {
+		asked = nil
+		if _, _, ok := CrewCallAs(c.verb, c.params, as(Crew{State: CrewHeld}), ask); ok != (c.want != nil) || !slices.Equal(asked, c.want) {
+			t.Errorf("%s %v: asked %v, want %v", c.verb, c.params, asked, c.want)
 		}
 	}
 }

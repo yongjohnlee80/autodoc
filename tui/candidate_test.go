@@ -73,8 +73,9 @@ func TestAuditHandsAFreshCopyAndItsToastReopensTheCard(t *testing.T) {
 	heardDir := t.TempDir()
 	agent := hearingAgent(t, heardDir)
 	dir := t.TempDir()
-	_, r, _ := runSetupTUI(t, agentsFolder(t), []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(agent, "scribe")}},
-		"", nil, Options{Plugins: Plugins{Dir: dir, LogDir: t.TempDir()}})
+	_, r, _ := runSetupTUIOn(t, agentsFolder(t), []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Kind: "codex", Command: agentCall(agent, "scribe")}},
+		"", nil, Options{Plugins: Plugins{Dir: dir, LogDir: t.TempDir()}}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{ids: true})
+	post := givePostbox(r)
 	repo := pluginRepo(t, "Echo", "true")
 	full := runGit(t, repo, "rev-parse", "HEAD")
 
@@ -86,8 +87,8 @@ func TestAuditHandsAFreshCopyAndItsToastReopensTheCard(t *testing.T) {
 	task := func(n int) (root, copy string) {
 		t.Helper()
 		// the first hand-over starts Scribe: an agent's start, on agentStartWait, not a frame's clock
-		r.waitWithin(t, "the audit handed over", agentStartWait, func() bool { return len(heard(heardDir, "scribe")) >= 4*n })
-		got := heard(heardDir, "scribe")[4*(n-1):]
+		r.waitWithin(t, "the audit handed over", agentStartWait, func() bool { return len(post.lines("scribe")) >= 4*n })
+		got := post.lines("scribe")[4*(n-1):]
 		if got[0] != "Task: Audit echo at "+full[:7] || !strings.HasPrefix(got[3], "Instruction: Audit the repository") {
 			t.Fatalf("Scribe heard %q", got)
 		}
@@ -107,30 +108,19 @@ func TestAuditHandsAFreshCopyAndItsToastReopensTheCard(t *testing.T) {
 		}
 		return filepath.Dir(file), copy
 	}
-	// settled waits until the n-th hand-over is over and its notices are gone: the base's notice
-	// (the window holds no crew scope) comes with its paste, and its Enter follows it
-	// (agentmessaging.go). A toast that comes or goes moves the audit's toast, so a click aimed at
-	// it before then can land on another (the notifications history). rung is whether the hand-over
-	// rang the doorbell: a started agent isn't rung (agentmessaging.go), so the first has no notice,
-	// and the second's is certain (no crew scope), so it must be seen, then gone: a look between the
-	// Enter and the notice's first frame sees none yet. It lingers longer than the screen's own waits
-	// (decltest.WaitTimeout), so the wait is its own.
-	settled := func(n int, rung bool) {
+	// settled waits until a hand-over is over and its notices are gone: that the audit's task waits in the
+	// mail of an agent that was started for it. A toast that comes or goes moves the audit's toast, so a click
+	// aimed at it before then can land on another (the notifications history). It lingers longer than the
+	// screen's own waits (decltest.WaitTimeout), so the wait is its own.
+	settled := func(n int) {
 		t.Helper()
-		deadline := time.Now().Add(20 * time.Second)
-		seen := !rung
-		for {
+		const waits = "has it in its mail"
+		r.waitWithin(t, "the hand-over's notices gone", 20*time.Second, func() bool {
 			sc := r.s.String()
-			showing := strings.Contains(noticeText(sc), "doorbell didn't ring")
-			seen = seen || showing
-			if seen && !showing && strings.Count(heardRaw(heardDir, "scribe"), "\x1b[201~\r") >= n &&
-				strings.Contains(sc, "audit of echo sent to Scribe") {
-				return
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("the audit %d not handed over with its notices gone:\n%s", n, sc)
-			}
-			time.Sleep(20 * time.Millisecond)
+			return r.noticed(waits) && !strings.Contains(noticeText(sc), waits) && strings.Contains(sc, "audit of echo sent to Scribe")
+		})
+		if raw := heardRaw(heardDir, "scribe"); raw != "" || len(post.of("scribe")) != n {
+			t.Fatalf("Scribe has %d messages, and %q typed; want %d, and nothing", len(post.of("scribe")), raw, n)
 		}
 	}
 
@@ -142,7 +132,7 @@ func TestAuditHandsAFreshCopyAndItsToastReopensTheCard(t *testing.T) {
 	r.waitWithin(t, `"start the agent?"`, daemonWait, func() bool { return strings.Contains(r.s.String(), "start the agent?") })
 	r.keys(t, key('y'))
 	root1, copy1 := task(1)
-	settled(1, false) // the agent was started for it: not rung
+	settled(1)
 	if strings.Contains(r.s.String(), "Yes, at my own risk") || r.card() != nil {
 		t.Fatal("the card stayed up while the audit was handed over")
 	}
@@ -160,7 +150,7 @@ func TestAuditHandsAFreshCopyAndItsToastReopensTheCard(t *testing.T) {
 	r.s.WaitForText(t, "running")
 	r.keys(t, enter())
 	root2, copy2 := task(2)
-	settled(2, true)
+	settled(2)
 	if root2 == root1 || !gone(filepath.Join(copy2, "agent-was-here")) || gone(filepath.Join(copy1, "agent-was-here")) {
 		t.Fatalf("the second audit's copy %s is not fresh beside the first's %s", copy2, copy1)
 	}

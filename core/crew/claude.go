@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -339,8 +340,9 @@ func ClaudeOf(program, path, dir, cache string) (string, ClaudeHooks, error) {
 // claudeOf is the Claude Code binary program runs, and what it knows (ClaudeKnowsIn, cache), found
 // as a shell in dir with PATH path finds it: a path (relative to dir) is that file; a name is the
 // first file on path that reads as a Claude Code. A mise shim (a link to mise) is the tool mise runs
-// for it there (`mise which`). A file that doesn't read as one (a wrapper script) is taken to run the
-// same CLI as mise's or a later one on path, which are tried next: mise's tool for the name, then
+// for it there (`mise which`). A script that hands over to one is that one (claudeAt). Any other file that
+// doesn't read as one (a wrapper script) is taken to run the same CLI as mise's or a later one on path,
+// which are tried next: mise's tool for the name, then
 // the later files on path. When mise can't answer (it timed out or failed, as it can while other
 // agents start), nothing is taken in its place: a binary an earlier lookup resolved to may no longer
 // be the one the launcher runs, and naming hooks the running one doesn't know can stall its start.
@@ -351,8 +353,7 @@ func claudeOf(program, path, dir, cache string) (string, ClaudeHooks, error) {
 		if !filepath.IsAbs(bin) {
 			bin = filepath.Join(dir, bin)
 		}
-		k, err := ClaudeKnowsIn(bin, cache)
-		return bin, k, err
+		return claudeAt(bin, cache)
 	}
 	hits := programsOn(program, path, dir)
 	if len(hits) == 0 {
@@ -361,15 +362,15 @@ func claudeOf(program, path, dir, cache string) (string, ClaudeHooks, error) {
 	mise := programsOn("mise", path, dir)
 	var tried []string
 	seen := map[string]bool{}
-	try := func(bin string) (ClaudeHooks, bool) {
+	try := func(bin string) (string, ClaudeHooks, bool) {
 		real, err := filepath.EvalSymlinks(bin)
 		if err != nil || seen[real] {
-			return nil, false
+			return "", nil, false
 		}
 		seen[real] = true
 		tried = append(tried, bin)
-		k, err := ClaudeKnowsIn(bin, cache)
-		return k, err == nil
+		at, k, err := claudeAt(bin, cache)
+		return at, k, err == nil
 	}
 	triedMise, miseFailed := false, ""
 	which := func(misebin string) string {
@@ -393,13 +394,13 @@ func claudeOf(program, path, dir, cache string) (string, ClaudeHooks, error) {
 				continue
 			}
 		}
-		if k, ok := try(bin); ok {
-			return bin, k, nil
+		if at, k, ok := try(bin); ok {
+			return at, k, nil
 		}
 		if i == 0 && !triedMise && len(mise) > 0 { // a wrapper first: mise's own, before the later ones
 			if w := which(mise[0]); w != "" {
-				if k, ok := try(w); ok {
-					return w, k, nil
+				if at, k, ok := try(w); ok {
+					return at, k, nil
 				}
 			}
 		}
@@ -409,6 +410,56 @@ func claudeOf(program, path, dir, cache string) (string, ClaudeHooks, error) {
 	}
 	return "", nil, fmt.Errorf("crew: none of %s reads as a Claude Code", strings.Join(tried, ", "))
 }
+
+// claudeAt is the Claude Code at bin, and what it knows: bin itself, or the one that the script bin hands
+// over to (handedTo), as a distribution's package has it on the PATH.
+func claudeAt(bin, cache string) (string, ClaudeHooks, error) {
+	k, err := ClaudeKnowsIn(bin, cache)
+	if err != nil {
+		if to := handedTo(bin); to != "" {
+			if k, err := ClaudeKnowsIn(to, cache); err == nil {
+				return to, k, nil
+			}
+		}
+	}
+	return bin, k, err
+}
+
+// handOver is a shell script's last command when it is its program's from then on: exec, and an absolute
+// path, quoted or not, with nothing in it for the shell to fill in.
+var handOver = regexp.MustCompile(`^exec\s+(?:"(/[^"$\x60\\]+)"|'(/[^']+)'|(/[^\s"'$\x60\\;&|<>()*?\[]+))(?:\s|$)`)
+
+// handedTo is the program that the shell script at path hands over to with its last command
+// (`exec /usr/lib/claude-code/claude "$@"`), "" for anything else: a binary, or a script that finds its
+// program some other way, which is not guessed at. The script is read, never run.
+func handedTo(path string) string {
+	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() { // opening a pipe would wait for its writer
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, handOverMax+1))
+	if err != nil || len(b) > handOverMax || !bytes.HasPrefix(b, []byte("#!")) {
+		return ""
+	}
+	last := ""
+	for l := range strings.Lines(string(b)) {
+		if l = strings.TrimSpace(l); l != "" && l[0] != '#' {
+			last = l
+		}
+	}
+	m := handOver.FindStringSubmatch(last)
+	if m == nil {
+		return ""
+	}
+	return m[1] + m[2] + m[3] // one of them
+}
+
+// handOverMax bounds the script that handedTo reads: one that hands over is a few lines.
+const handOverMax = 16 << 10
 
 // miseWhich is the tool mise (at bin) runs for program in dir: `mise which`, bounded by
 // claudeFindTimeout, and run once again, bounded by claudeFindRetry, when that runs out.

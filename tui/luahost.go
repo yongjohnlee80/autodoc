@@ -8,7 +8,6 @@ import (
 
 	tuicore "github.com/yongjohnlee80/golib/tui"
 	tuidecl "github.com/yongjohnlee80/golib/tui/decl"
-	"github.com/yongjohnlee80/golib/tui/widget/terminal"
 
 	"github.com/yongjohnlee80/autodoc/script"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
@@ -41,10 +40,10 @@ import (
 //	                                       (agents.SendRequest): subject one line, both required.
 //	                                       ref a codename, or { codename, instance }
 //	                                       for that exact incarnation. A stopped agent is started once
-//	                                       the user agrees. cb(true) once typed, or cb(nil, err): err
-//	                                       "cancelled", "stale" (that incarnation is gone),
-//	                                       "unavailable", "unbracketed" (its program takes no
-//	                                       bracketed paste: nothing sent), or why
+//	                                       the user agrees. cb(true) once it has it, rung or in its
+//	                                       mail, or cb(nil, err): err "cancelled", "stale" (that
+//	                                       incarnation is gone), "unavailable", "nomail" (it takes no
+//	                                       mail: nothing sent, the text on the clipboard), or why
 //
 // Every cb runs later on the loop, never inside the call, as the daemon's do: a refusal known at
 // once is a cb on the next turn too. A script reads it as cb(result, err).
@@ -436,8 +435,8 @@ func agentErr(err error) string {
 		return "unavailable"
 	case errors.Is(err, agents.ErrAgentShuttingDown):
 		return "closed"
-	case errors.Is(err, terminal.ErrTerminalPasteUnbracketed):
-		return "unbracketed"
+	case errors.Is(err, agents.ErrAgentNotSent):
+		return "nomail"
 	}
 	return err.Error()
 }

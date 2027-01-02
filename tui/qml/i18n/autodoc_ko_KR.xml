@@ -1212,16 +1212,12 @@
         <translation>에이전트 벨이 켜졌습니다. 요청이나 권한 확인이 있으면 울립니다(최대 10초에 한 번).</translation>
     </message>
     <message id="autodoc.crew.claude_prompts_unreported">
-        <source>%1's permission prompts aren't reported, so a message typed to it isn't sent with Enter: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
-        <translation>%1의 권한 확인이 보고되지 않아, 입력한 메시지는 Enter로 보내지지 않습니다: Claude Code를 읽을 수 없습니다(%2). 보고되게 하려면 프로필 명령에 Claude Code 실행 파일 자체를 지정하세요.</translation>
+        <source>%1's permission prompts aren't reported, so your inbox doesn't show them: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
+        <translation>%1의 권한 확인이 보고되지 않아, 받은편지함에 나타나지 않습니다: Claude Code를 읽을 수 없습니다(%2). 보고되게 하려면 프로필 명령에 Claude Code 실행 파일 자체를 지정하세요.</translation>
     </message>
     <message id="autodoc.crew.did_not_start">
         <source>%1 did not start: %2</source>
         <translation>%1이(가) 시작되지 않았습니다: %2</translation>
-    </message>
-    <message id="autodoc.crew.not_started">
-        <source>%1 hasn't finished starting in %2: Claude Code may be asking in its tab whether to trust that folder. Nothing is typed into it until it starts, and its crew mail waits for it.</source>
-        <translation>%1이(가) %2에서 아직 시작을 마치지 않았습니다. Claude Code가 탭에서 이 폴더를 신뢰할지 묻고 있을 수 있습니다. 시작될 때까지 아무것도 입력되지 않으며, 크루 메일은 기다립니다.</translation>
     </message>
     <message id="autodoc.crew.exited_before_start">
         <source>%1 exited (code %2) before Claude Code started in %3: it may have declined its folder-trust question. Start it again and choose to trust the folder.</source>
@@ -1248,8 +1244,8 @@
         <translation>호스트를 기다리던 %1의 메일이 전달되었습니다</translation>
     </message>
     <message id="autodoc.crew.fallback_typed">
-        <source>%1's mail that waited for its host is typed into its prompt: press Enter there to send it</source>
-        <translation>호스트를 기다리던 %1의 메일이 프롬프트에 입력되었습니다: 그곳에서 Enter를 눌러 보내세요</translation>
+        <source>%1's mail that waited for its host was typed into its input, and not sent</source>
+        <translation>호스트를 기다리던 %1의 메일이 입력란에 입력되었으며, 보내지는 않았습니다</translation>
     </message>
     <message id="autodoc.crew.fallback_unknown_ended">
         <source>%1's mail that waited for its host may not have arrived: its text is in a notice</source>
@@ -4352,10 +4348,6 @@ WHAT A KEY NEEDS
         <source>%1 is tiled: Layout › Float lets it be arranged</source>
         <translation>%1은(는) 타일로 배치되어 있습니다. 레이아웃 › 플로팅으로 바꾸면 배치할 수 있습니다</translation>
     </message>
-    <message id="autodoc.notice.candidate.its_program_takes_no_bracketed_paste">
-        <source>its program takes no bracketed paste</source>
-        <translation>해당 프로그램이 브래킷 붙여넣기를 받지 않습니다</translation>
-    </message>
     <message id="autodoc.notice.candidate.audit_of_not_delivered">
         <source>audit of %1 not delivered: %2</source>
         <translation>%1 감사를 전달하지 못했습니다: %2</translation>
@@ -5875,10 +5867,6 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.todos.todos_the_store_is_now_in">
         <source>todos: the store is now in %1</source>
         <translation>할 일: 저장소가 이제 %1에 있습니다</translation>
-    </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_its_program_takes_no_bracketed_paste">
-        <source>todos: assigned to %1, but not handed over: its program takes no bracketed paste; open its panel and paste the task</source>
-        <translation>할 일: %1에게 할당했지만 넘기지 않았습니다: 해당 프로그램이 브래킷 붙여넣기를 받지 않습니다. 패널을 열고 작업을 붙여넣으세요</translation>
     </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_but_not_delivered_it_runs_in">
         <source>todos: assigned to %1, but not delivered: it runs in workspace %2, and its crew mail didn't reach it (%3); switch to %2, then A on the task to deliver it again</source>
@@ -8512,13 +8500,21 @@ H J K L, Shift+화살표   크기 조절</translation>
         <source>A setup that was still running changed the workspaces: Check again before Use.</source>
         <translation>아직 실행 중이던 설정이 워크스페이스를 바꿨습니다. 사용하기 전에 다시 확인하세요.</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.doorbell_not_fired_typed">
-        <source>%1's doorbell didn't ring (%2): the message goes to its input instead</source>
-        <translation>%1의 초인종이 울리지 않았습니다(%2): 대신 메시지를 입력란으로 보냅니다</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent, so send it there yourself: %2</source>
+        <translation>AutoDoc은 크루 메일로 %1에게 전달할 수 없고, 에이전트에는 아무것도 입력하지 않으니 직접 보내세요: %2</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_it_waits_on_a_prompt">
-        <source>%1 is waiting on a prompt: the message is typed but not sent; answer the prompt, then press Enter there</source>
-        <translation>%1이(가) 프롬프트에서 대기 중입니다: 메시지는 입력했지만 보내지 않았습니다. 프롬프트에 답한 뒤 그곳에서 Enter를 누르세요</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent_copied">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent: the text is on the clipboard, so paste it there yourself</source>
+        <translation>AutoDoc은 크루 메일로 %1에게 전달할 수 없고, 에이전트에는 아무것도 입력하지 않습니다: 텍스트를 클립보드에 넣었으니 직접 붙여넣으세요</translation>
+    </message>
+    <message id="autodoc.notice.agentmessaging.waits_in_its_mail">
+        <source>%1 has it in its mail, and reads it when it is free</source>
+        <translation>%1의 메일에 들어 있으며, 여유가 생기면 읽습니다</translation>
+    </message>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_takes_no_mail">
+        <source>todos: assigned to %1, but not handed over: it takes no mail from AutoDoc</source>
+        <translation>할 일: %1에게 할당했지만 전달하지 못했습니다: AutoDoc의 메일을 받지 않습니다</translation>
     </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_sent">
         <source>todos: assigned to %1, and sent to it</source>
@@ -8556,25 +8552,13 @@ H J K L, Shift+화살표   크기 조절</translation>
         <source>audit of %1 sent to %2; click to install or cancel</source>
         <translation>%1 감사를 %2에게 보냈습니다. 클릭하여 설치하거나 취소하세요</translation>
     </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_typed_into_its_input">
-        <source>todos: assigned to %1, and typed into its input: press Enter there to send it</source>
-        <translation>할 일: %1에게 할당하고 입력란에 입력했습니다: 그곳에서 Enter를 눌러 보내세요</translation>
-    </message>
-    <message id="autodoc.notice.candidate.audit_of_typed_into_input_click_to_install_or_cancel">
-        <source>audit of %1 typed into %2's input: press Enter there to send it; click to install or cancel</source>
-        <translation>%1 감사를 %2의 입력란에 입력했습니다: 그곳에서 Enter를 눌러 보내세요. 클릭하여 설치하거나 취소하세요</translation>
-    </message>
-    <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
-        <translation>%1을(를) 깨울 수 없어 %2의 메일이 왔다고 AutoDoc이 프롬프트에 입력했습니다</translation>
-    </message>
     <message id="autodoc.notice.crewfallback.unknown">
-        <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>
-        <translation>AutoDoc은 %1이(가) 크루의 이 메시지를 받았는지 알 수 없으니 직접 보내세요: %2</translation>
+        <source>%1 may not have this message from the crew, so send it there yourself: %2</source>
+        <translation>%1이(가) 크루의 이 메시지를 받지 못했을 수 있으니 직접 보내세요: %2</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_no_prompt_reporting">
-        <source>AutoDoc can't see %1's permission prompts now, so the message is typed but not sent: press Enter there</source>
-        <translation>AutoDoc이 지금 %1의 권한 프롬프트를 볼 수 없어 메시지는 입력했지만 보내지 않았습니다: 그곳에서 Enter를 누르세요</translation>
+    <message id="autodoc.notice.crewfallback.waits">
+        <source>%1 hasn't read the mail from %2 yet. It may be showing a question; it reads its mail once that is answered</source>
+        <translation>%1이(가) %2의 메일을 아직 읽지 않았습니다. 질문을 띄우고 있을 수 있으며, 답하면 메일을 읽습니다</translation>
     </message>
     <message id="autodoc.main.crew_bridges">
         <source>Cr&amp;ew bridges…</source>

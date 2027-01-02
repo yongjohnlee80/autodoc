@@ -2,8 +2,6 @@ package sessionhost
 
 import (
 	"context"
-	"errors"
-	"strings"
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/core/crew"
@@ -16,9 +14,6 @@ type Alone struct {
 	h   *Host
 	run *aloneRun
 }
-
-// ErrNoPaste is a program that takes no bracketed paste: text that nobody typed would reach it as keys.
-var ErrNoPaste = errors.New("its program takes no paste")
 
 // Scope is the session's crew scope, "" before it has one.
 func (a Alone) Scope() string { return a.h.crew.is().Scope }
@@ -83,49 +78,6 @@ func CrewCallAs(verb string, params []any, is func() Crew, ask func(verb string,
 	}
 	v, err = ask(verb, tail)
 	return v, err, true
-}
-
-// agent is codename's terminal: the one labelled so whose program runs as a crew agent.
-func (a Alone) agent(codename string) (*held, error) {
-	a.h.mu.Lock()
-	defer a.h.mu.Unlock()
-	for _, t := range a.h.terminals {
-		if t.crewed && t.label == codename && t.over.Load() == nil {
-			return t, nil
-		}
-	}
-	return nil, errors.New("no agent " + codename + " runs in this session")
-}
-
-// Paste types text into codename's terminal as one bracketed paste, or nothing (ErrNoPaste).
-func (a Alone) Paste(codename, text string) error {
-	t, err := a.agent(codename)
-	if err != nil {
-		return err
-	}
-	t.mu.Lock()
-	takes := t.scr.Modes().BracketedPaste
-	t.mu.Unlock()
-	if !takes {
-		return ErrNoPaste
-	}
-	text = strings.Map(func(r rune) rune { // nothing in it ends the paste, or is a key
-		if r < ' ' && r != '\n' && r != '\t' || r == 0x7f || r >= 0x80 && r < 0xa0 {
-			return -1
-		}
-		return r
-	}, text)
-	t.in.add([]byte("\x1b[200~" + strings.ReplaceAll(text, "\n", "\r") + "\x1b[201~"))
-	return nil
-}
-
-// Enter presses Enter in codename's terminal.
-func (a Alone) Enter(codename string) error {
-	t, err := a.agent(codename)
-	if err == nil {
-		t.in.add([]byte("\r"))
-	}
-	return err
 }
 
 // aloneAfter is how long the session has no window before its agents are served without one: a window

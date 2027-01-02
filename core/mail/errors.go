@@ -26,10 +26,11 @@ var (
 	// was stored, or its delivery was withdrawn (or handed over: ErrHandedOver).
 	ErrUnreachable = errs.Sentinel(errs.ErrPrecondition, "mail: the recipient's doorbell didn't ring")
 
-	// ErrHandedOver is a send to fire whose doorbell didn't ring, handed to its recipient's host as a
-	// fallback job (docs/decisions/crew.md#the-fallback-exactly-once): the host delivers it, so the
-	// caller must not send it any other way. It is an ErrUnreachable too.
-	ErrHandedOver = errs.Sentinel(ErrUnreachable, "it waits for the recipient, or its host carries it")
+	// ErrHandedOver is a send to fire whose doorbell didn't ring, and whose message reaches its recipient all
+	// the same, or the user (docs/decisions/crew.md#the-fallback-exactly-once): it waits in the mailbox of an
+	// agent that reads its own mail, or has fallen back. The caller must not send it any other way. It is an
+	// ErrUnreachable too.
+	ErrHandedOver = errs.Sentinel(ErrUnreachable, "it waits for the recipient, or the user has it")
 
 	// ErrKeyReused is a send or reply whose key a different message already holds.
 	ErrKeyReused = errs.Sentinel(errs.ErrPrecondition, "mail: the key names another message")
