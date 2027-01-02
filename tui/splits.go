@@ -2,6 +2,8 @@ package tui
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -66,12 +68,46 @@ func (h *Host) attachPanes() error {
 	if panes == h.panes {
 		return nil
 	}
+	again := h.panes != nil
 	h.panes = panes
 	panes.SetOnResized(func(a widgetcore.Arrangement) { h.arrangement = a })
 	if h.arrangement == nil {
 		h.arrangement = panes.Arrangement()
 	}
-	return panes.Arrange(h.arrangement)
+	if err := panes.Arrange(h.arrangement); err != nil || !again {
+		return err
+	}
+	return h.rebindSplits()
+}
+
+// rebindSplits gives each split the editor that a reload built for it, with what it showed, and the keyboard's split
+// the page again.
+func (h *Host) rebindSplits() error {
+	var anew []*pageSplit
+	for _, s := range h.splits {
+		ed, ok := tuidecl.FindAs[editorWidget](h.p, s.id)
+		if !ok {
+			return fmt.Errorf("main.qml declares no Editor with id: %s", s.id)
+		}
+		if ed != s.editor {
+			s.editor, s.core = ed, ed.Core()
+			clear(s.tables) // of the editor before
+			anew = append(anew, s)
+		}
+	}
+	for _, s := range slices.Backward(anew) { // the first last, as at the start
+		h.attachSplit(s)
+	}
+	page := h.split
+	for _, s := range append(slices.DeleteFunc(h.shownSplits(), func(s *pageSplit) bool { return s == page }), page) { // the page last
+		if slices.Contains(anew, s) && s.buf != nil {
+			h.becomePage(s)
+			h.putOnPage(s.buf)
+		}
+	}
+	h.becomePage(page)
+	h.closeButtons()
+	return nil
 }
 
 // shownSplits are the splits of the arrangement, column by column; the page alone in a program without.
@@ -146,17 +182,18 @@ func (h *Host) splitFocused(id string, active bool) {
 	}
 }
 
-// arrangeSplits shows a.
-func (h *Host) arrangeSplits(a widgetcore.Arrangement) {
+// arrangeSplits shows a. false is one that was refused: what was shown still is.
+func (h *Host) arrangeSplits(a widgetcore.Arrangement) bool {
 	if err := h.panes.Arrange(a); err != nil {
 		h.keep(err)
-		return
+		return false
 	}
 	h.arrangement = a.Clone()
 	h.set("App.splitMany", h.splitMany())
 	h.closeButtons()
 	h.syncPageWidth()
 	h.syncBufferTabs()
+	return true
 }
 
 // closeButtons puts an × on each split's frame while there are several: it closes that split.
@@ -236,14 +273,19 @@ const (
 // all its looks, and there still is no room. before is how wide the page was.
 func (h *Host) closeWithoutRoom(s *pageSplit, before, looks int) {
 	h.after(roomPause, func() {
-		if h.split != s || !h.panes.Alone() {
+		if s.buf == nil || !h.panes.Alone() {
 			return
 		}
 		if w, _ := h.pageCanWiden(); w == before && looks > 1 {
 			h.closeWithoutRoom(s, before, looks-1)
 			return
 		}
+		page := h.split // the keyboard may be in another by now
+		h.useSplit(s)
 		h.closeSplit()
+		if page != s {
+			h.goSplit(page)
+		}
 		h.say(h.tr("autodoc.notice.splits.no_room"))
 	})
 }
@@ -445,9 +487,10 @@ func (h *Host) openSplits(cols []layoutColumn, files []*openBuffer, shown *openB
 	}
 	var a widgetcore.Arrangement
 	var page *pageSplit
-	first := h.split
+	var filled []*pageSplit
+	before, first := h.split, h.split
 	for _, c := range cols[:min(len(cols), mostColumns)] {
-		col := widgetcore.PaneColumn{Share: c.Share}
+		col := widgetcore.PaneColumn{Share: shareOf(c.Share)}
 		for _, r := range c.Rows[:min(len(c.Rows), mostRows)] {
 			if r.File < 0 || r.File >= len(files) || files[r.File] == nil {
 				continue
@@ -458,13 +501,14 @@ func (h *Host) openSplits(cols []layoutColumn, files []*openBuffer, shown *openB
 				first = nil
 			} else if s = h.freeSplit(); s != nil {
 				h.fillSplit(s, b)
+				filled = append(filled, s)
 			} else {
 				continue
 			}
 			if b == shown && (page == nil || r.Page) {
 				page = s
 			}
-			col.Rows = append(col.Rows, widgetcore.PaneRow{Key: s.pane(), Share: r.Share})
+			col.Rows = append(col.Rows, widgetcore.PaneRow{Key: s.pane(), Share: shareOf(r.Share)})
 		}
 		if len(col.Rows) > 0 {
 			a = append(a, col)
@@ -473,7 +517,22 @@ func (h *Host) openSplits(cols []layoutColumn, files []*openBuffer, shown *openB
 	if len(a.Keys()) == 0 {
 		return
 	}
-	if h.arrangeSplits(a); page != nil {
+	if !h.arrangeSplits(a) { // none of them is shown: the keyboard isn't left in one
+		h.goSplit(before)
+		for _, s := range filled {
+			h.emptySplit(s)
+		}
+		return
+	}
+	if page != nil {
 		h.goSplit(page)
 	}
+}
+
+// shareOf is a share as a session's file has it; 1 for what is none: nought, less, or no number.
+func shareOf(share float64) float64 {
+	if !(share > 0) || math.IsInf(share, 0) { // not above 0, no number among it
+		return 1
+	}
+	return share
 }

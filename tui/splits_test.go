@@ -1,12 +1,17 @@
 package tui
 
 import (
+	"bytes"
+	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tuicore "github.com/yongjohnlee80/golib/tui"
+	tuidecl "github.com/yongjohnlee80/golib/tui/decl"
+	widgetcore "github.com/yongjohnlee80/golib/tui/widget/core"
 	"github.com/yongjohnlee80/golib/tui/widget/editor"
 	widgettable "github.com/yongjohnlee80/golib/tui/widget/table"
 
@@ -277,11 +282,78 @@ func TestASessionKeepsItsSplits(t *testing.T) {
 		t.Errorf("the splits brought back: %q", got)
 	}
 	r.split(t, "only")
+	bad := []layoutColumn{{Share: 0, Rows: []layoutRow{{Share: 1, File: k.cols[0].Rows[0].File}}}, {Share: math.NaN(), Rows: []layoutRow{{Share: -1, File: k.cols[1].Rows[0].File}, {File: k.cols[1].Rows[1].File}}}}
+	onLoop(r, func() bool { r.h.openSplits(bad, k.files, b); return true })
+	if got := shownFiles(r); got != "a.md b.md*/b.md" {
+		t.Errorf("with shares that are none: %q", got)
+	}
+	r.split(t, "only")
 	gone := slices.Clone(k.files)
 	gone[slices.Index(gone, a)] = nil
 	onLoop(r, func() bool { r.h.openSplits(k.cols, gone, b); return true })
-	if got := shownFiles(r); got != "b.md*/b.md" {
+	if got := shownFiles(r); got != "b.md/b.md*" {
 		t.Errorf("without a.md: %q", got)
+	}
+}
+
+// TestARearrangementThatIsRefused leaves what was shown, with the keyboard in it.
+func TestARearrangementThatIsRefused(t *testing.T) {
+	t.Parallel()
+	r := splitRunning(t)
+	got := onLoop(r, func() bool { return r.h.arrangeSplits(widgetcore.Arrangement{{Share: -1}}) })
+	if files := shownFiles(r); got || files != "a.md*" {
+		t.Errorf("taken: %v, and %q is shown", got, files)
+	}
+}
+
+// TestSplitsThatAReloadBuildsAnew: each has its file and its place, the keyboard's split the page; what is typed
+// is in both splits that show the file.
+func TestSplitsThatAReloadBuildsAnew(t *testing.T) {
+	t.Parallel()
+	r := splitRunning(t)
+	r.split(t, "vs")
+	onLoop(r, func() bool { r.h.showBuffer(r.h.bufferOf(feature.FileRef{WS: "kb", Path: "b.md"})); return true })
+	r.split(t, "sp")
+	files := shownFiles(r)
+	type was struct {
+		panes   *widgetcore.Panes
+		editors []editorWidget
+	}
+	now := func() was {
+		return onLoop(r, func() was {
+			w := was{panes: r.h.panes}
+			for _, s := range r.h.splits {
+				w.editors = append(w.editors, s.editor)
+			}
+			return w
+		})
+	}
+	before := now()
+	if err := onLoop(r, func() error {
+		min := fmt.Sprintf("minimumWidth: %d", splitMinWidth)
+		next := bytes.Replace(r.h.layoutSrc, []byte(min), []byte(fmt.Sprintf("minimumWidth: %d", splitMinWidth-1)), 1)
+		_, err := r.h.p.Reload(next)
+		r.h.reloaded(next)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	after := now()
+	t.Logf("the panes anew: %v; the editors: %v", before.panes != after.panes, !slices.Equal(before.editors, after.editors))
+	if got := shownFiles(r); got != files {
+		t.Errorf("after the reload %q is shown, and %q was", got, files)
+	}
+	r.typeInEditor(t, "anew ")
+	if texts := onLoop(r, func() [2]string { return [2]string{r.h.splits[1].core.Value(), r.h.splits[2].core.Value()} }); texts[0] != texts[1] || !strings.Contains(texts[0], "anew") {
+		t.Errorf("what was typed is in the two splits as %q", texts)
+	}
+	for i := range 3 {
+		if ok := onLoop(r, func() bool {
+			ed, found := tuidecl.FindAs[editorWidget](r.h.p, r.h.splits[i].id)
+			return found && ed == r.h.splits[i].editor && r.h.panes.Current() == r.h.split.pane()
+		}); !ok {
+			t.Errorf("split %d isn't bound to what is on the screen", i+1)
+		}
 	}
 }
 
