@@ -69,9 +69,9 @@ func TestAnAgentRunsALineOnlyAfterTheUserSaysRun(t *testing.T) {
 		re  *golibrpc.Error
 	}
 	run := func(line string) chan answer {
-		ch := make(chan answer, 1)
+		ch, tok := make(chan answer, 1), token
 		go func() {
-			res, err := cli.Call(ctx, "editor.terminal_run", token, line)
+			res, err := cli.Call(ctx, "editor.terminal_run", tok, line)
 			var re *golibrpc.Error
 			errors.As(err, &re)
 			m, _ := res.(map[string]any)
@@ -153,6 +153,22 @@ func TestAnAgentRunsALineOnlyAfterTheUserSaysRun(t *testing.T) {
 	onLoop(r, func() bool { r.h.asker.Accepted(); r.h.asker.Closed(); return true })
 	if a := wait("a second line", ch); a.re != nil || a.res["tab"] != "zen: run 2" {
 		t.Fatalf("a second run: %v %v, want tab zen: run 2", a.res, a.re)
+	}
+
+	// the agent is started again while its card is open: the Run is for one that is there no more
+	had, old := len(tabs()), token
+	ch = run("echo for-nobody")
+	r.s.WaitForText(t, "echo for-nobody")
+	token = onLoop(r, func() string {
+		r.h.agents.AgentEnv(feature.Workspace{Name: "kb"}, t.TempDir(), agents.AgentProfile{Codename: "zen"})
+		return r.h.agents.EditorToken("zen")
+	})
+	onLoop(r, func() bool { r.h.asker.Accepted(); r.h.asker.Closed(); return true })
+	if a := wait("a Run for an agent that has ended", ch); a.re == nil || a.re.Code != codeEditorNotAgent || token == old {
+		t.Fatalf("Run for an agent that has ended: %v %v, want refused", a.res, a.re)
+	}
+	if got := len(tabs()); got != had {
+		t.Fatalf("Run for an agent that has ended started a tab: %d, want %d", got, had)
 	}
 
 	// two at once: the second's card waits behind the first's, never in its place

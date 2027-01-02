@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yongjohnlee80/golib/server/rpc"
 	"github.com/yongjohnlee80/golib/server/rpc/msgpackrpc"
@@ -231,6 +232,79 @@ func TestACallThatWaitsEndsWithItsWindow(t *testing.T) {
 		if err := <-answered; !refusedAs(err, CodeNoWindow, "the window changed") {
 			t.Errorf("%s: %v", how, err)
 		}
+	}
+}
+
+// TestACallThatWaitsEndsWithItsAgent: a call can outlive the agent that made it. From the moment the
+// agent's program is over the window may do nothing for it, and the caller hears why; another agent's call
+// waits on, one of the same name started since among them.
+func TestACallThatWaitsEndsWithItsAgent(t *testing.T) {
+	s := newEditorStage(t)
+	begun, over := make(chan string, 3), make(chan string, 3)
+	w := s.attach(false, func(ctx context.Context, _, _ string, params []any) (any, error) {
+		begun <- params[0].(string)
+		<-ctx.Done()
+		over <- params[0].(string)
+		return "too late", nil
+	})
+	_, first := s.agent(w, "scribe", "secret-1")
+	s.agent(w, "critic", "secret-2")
+	s.agent(w, "scribe", "secret-3")
+	answers := map[string]chan error{}
+	for token, line := range map[string]string{"secret-1": "first", "secret-2": "critic's", "secret-3": "second"} {
+		ch := make(chan error, 1)
+		answers[line] = ch
+		go func() { _, err := s.call(t.Context(), token, "editor.terminal_run", line); ch <- err }()
+		if got := <-begun; got != line {
+			t.Fatalf("the window was asked %q, want %q", got, line)
+		}
+	}
+	first.exit(0)
+	if got := <-over; got != "first" {
+		t.Fatalf("the call that ended is %q, want the first agent's", got)
+	}
+	if err := <-answers["first"]; !refusedAs(err, rpc.CodeAccessDenied, "has ended") {
+		t.Fatalf("the caller heard %v", err)
+	}
+	select {
+	case got := <-over:
+		t.Fatalf("%q ended with another agent", got)
+	case err := <-answers["second"]:
+		t.Fatalf("the second agent's call was answered: %v", err)
+	case err := <-answers["critic's"]:
+		t.Fatalf("the critic's call was answered: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	w.Leave()
+	<-answers["second"]
+	<-answers["critic's"]
+}
+
+// TestACallThatWaitsEndsWithAFailedStart: a server that a start runs first may ask before the agent's
+// program is there. When that never comes, the call is over, at the window and for its caller.
+func TestACallThatWaitsEndsWithAFailedStart(t *testing.T) {
+	begun, over, answered := make(chan struct{}, 1), make(chan struct{}, 1), make(chan error, 1)
+	var s editorStage
+	s = newEditorStageOf(t, Options{start: func(pty.Cmd) (program, error) {
+		go func() {
+			_, err := s.call(context.Background(), "secret-1", "editor.terminal_run", "true")
+			answered <- err
+		}()
+		s.wait("the window is asked", begun)
+		return nil, errors.New("no such program")
+	}})
+	w := s.attach(false, func(ctx context.Context, _, _ string, _ []any) (any, error) {
+		begun <- struct{}{}
+		<-ctx.Done()
+		over <- struct{}{}
+		return "too late", nil
+	})
+	if _, err := w.Open(Plan{Label: "scribe", Path: "fails", Rows: 6, Cols: 30, Editor: "secret-1"}); err == nil {
+		t.Fatal("a start that failed opened")
+	}
+	s.wait("the window's call is over", over)
+	if err := <-answered; !refusedAs(err, rpc.CodeAccessDenied, "has ended") {
+		t.Errorf("the caller heard %v", err)
 	}
 }
 

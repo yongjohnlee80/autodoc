@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -788,5 +789,110 @@ func TestAStartOvertakenByARestartSetsNothingOfTheNewOne(t *testing.T) {
 		if tab.ID == second.tab && second.generation != tab.Generation {
 			t.Fatalf("the new instance's generation %d, its tab's %d", second.generation, tab.Generation)
 		}
+	}
+}
+
+// TestEachStartHasAnEditorTokenOfItsOwn: the editor socket knows an agent by the token its process was
+// started with, and by no other: not once the process has ended, its start has failed or been refused, or
+// its tab was closed. What its tab then starts again with the launch it has, on Enter, has a token that
+// was never another's; a crew agent's tab starts nothing, and is given none.
+func TestEachStartHasAnEditorTokenOfItsOwn(t *testing.T) {
+	a, c := modelAgents(t)
+	a.EditorPath = func() string { return "/run/the-editor.sock" }
+	one, _ := a.Profile("one")
+	// told is the token that the tab's next process gets: what its start reads off the loop
+	told := func(in *AgentInstance) string {
+		t.Helper()
+		n := 0
+		for _, kv := range in.launch.Load().environ {
+			if strings.HasPrefix(kv, envEditorToken) {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Fatalf("the launch holds %d tokens, want one", n)
+		}
+		return procenv.Env(in.launch.Load().environ).Get("AUTODOC_EDITOR_TOKEN")
+	}
+	seen := map[string]bool{}
+	// fresh is that the socket knows tok as the agent's, and that no start had it before
+	fresh := func(what, tok string) {
+		t.Helper()
+		if tok == "" || seen[tok] || a.AgentOfToken(tok) != "one" {
+			t.Fatalf("%s: token used before %v, known as %q", what, seen[tok], a.AgentOfToken(tok))
+		}
+		seen[tok] = true
+	}
+	gone := func(what, tok string) {
+		t.Helper()
+		if by := a.AgentOfToken(tok); by != "" {
+			t.Fatalf("%s: its token is still %q's", what, by)
+		}
+	}
+	in, err := a.StartInstance(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := told(in)
+	fresh("its first start", first)
+	before := in.launch.Load()
+	a.instanceExited(in, 0)
+	gone("its process ended", first)
+	second := told(in)
+	fresh("Enter in its tab", second)
+	if got := procenv.Env(before.environ).Get("AUTODOC_EDITOR_TOKEN"); got != first {
+		t.Fatal("the launch published before was written over")
+	}
+	a.instanceExited(in, 1) // the one that Enter started
+	gone("the one started again ended", second)
+	fresh("Enter once more", told(in))
+
+	c.panel.exit(in.tab, 0)
+	if in, err = a.StartInstance(one); err != nil {
+		t.Fatal(err)
+	}
+	third := told(in)
+	fresh("the agents panel's start", third)
+	if err := a.RemoveInstance("one"); err != nil {
+		t.Fatal(err)
+	}
+	gone("its tab was closed", third)
+
+	// a start that fails, and one that is refused
+	c.panel.startErr, c.panel.hold = errors.New("no such program"), true
+	if in, err = a.StartInstance(one); err != nil {
+		t.Fatal(err)
+	}
+	tried := told(in)
+	fresh("as it starts", tried)
+	c.panel.release(len(c.panel.held) - 1)
+	c.panel.hold = false
+	gone("its start failed", tried)
+	if len(a.editorTokens) != 1 {
+		t.Fatalf("after a failed start %d tokens are known, want the next one's alone", len(a.editorTokens))
+	}
+	failed := told(in)
+	fresh("Enter after a failed start", failed)
+	a.refuse(c.panel, in, errors.New("its setup was refused"))
+	gone("its start was refused", failed)
+	c.panel.startErr = nil
+
+	// a crew agent's: its tab starts nothing
+	in.refusal, in.crewed = nil, true
+	in.env = []string{envEditorToken + a.newEditorToken("one")}
+	a.republishLaunch(in)
+	crews := told(in)
+	a.instanceExited(in, 0)
+	gone("a crew agent ended", crews)
+	if len(a.editorTokens) != 0 {
+		t.Fatalf("%d tokens are known with no agent there, want none", len(a.editorTokens))
+	}
+
+	// an instance that ends late takes nothing from the one that runs under its codename now
+	late := &AgentInstance{profile: one, env: []string{envEditorToken + crews}}
+	now := a.newEditorToken("one")
+	a.instanceExited(late, 0)
+	if a.AgentOfToken(now) != "one" {
+		t.Fatal("an instance that ended late took the token of the one that runs")
 	}
 }

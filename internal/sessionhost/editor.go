@@ -39,6 +39,8 @@ var (
 		Message: "the AutoDoc window that has this session is an older version, which agents reach only from the window they were started in: ask the user to update it"}
 	errTooMany = &rpc.Error{Code: rpc.CodeInvalidParams,
 		Message: fmt.Sprintf("%d of your calls wait for the window already: wait for their answers first", maxEdits)}
+	errAgentEnded = &rpc.Error{Code: rpc.CodeAccessDenied,
+		Message: "the agent that asked has ended, so its call is over: what the window had begun may have been done"}
 	errWindowWent = &rpc.Error{Code: CodeNoWindow,
 		Message: "the window changed before it answered: what it had begun may have been done, so look first, then ask again"}
 )
@@ -64,8 +66,8 @@ const (
 
 // waitingEdit is a call that the window has not answered.
 type waitingEdit struct {
-	agent  string
-	answer chan editAnswer
+	agent, token string
+	answer       chan editAnswer
 }
 
 // editAnswer is its answer, and with No alone the host's word that nobody waits for one any more.
@@ -115,8 +117,27 @@ type startingAgent struct {
 // notStarted forgets a start that came to nothing.
 func (h *Host) notStarted(id uint32) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	token := h.starting[id].token
 	delete(h.starting, id)
+	h.mu.Unlock()
+	h.agentEnded(token)
+}
+
+// agentEnded ends the calls that wait at the window for the agent known by token, whose program is over:
+// a card that asks the user for it can't say yes any more. A call may outlive its agent, as the process
+// that made it needn't end with the agent.
+func (h *Host) agentEnded(token string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if token == "" || h.at == nil {
+		return
+	}
+	for no, e := range h.at.edits {
+		if e.token == token {
+			h.at.out.send(told(kindEditOver, 0, editAnswer{No: no}))
+			h.at.edited(editAnswer{No: no, Code: errAgentEnded.Code, Err: errAgentEnded.Message})
+		}
+	}
 }
 
 // agentOf is the agent that runs with token, or is being started with it for the window that has the
@@ -240,7 +261,7 @@ func (h *Host) askWindow(token, verb string, params json.RawMessage) (a *attachm
 	}
 	a.lastEdit++
 	answer = make(chan editAnswer, 1)
-	a.edits[a.lastEdit] = waitingEdit{agent, answer}
+	a.edits[a.lastEdit] = waitingEdit{agent, token, answer}
 	a.out.send(told(kindEdit, 0, editAsk{No: a.lastEdit, Agent: agent, Verb: verb, Params: params}))
 	return a, a.lastEdit, answer, nil
 }
