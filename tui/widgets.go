@@ -52,13 +52,25 @@ func (h *Host) widgets() []widgetTarget {
 		}
 		if tabs, ok := h.tabsOf(s.View); ok { // the terminal's and the agent's
 			for _, tab := range tabs.Tabs() {
-				out = append(out, widgetTarget{name: name + "/" + tab.Label, title: tab.Label + " (" + name + ")",
+				goName := tab.Label
+				if code := h.agentTabCodename(s.ID, tab.ID); code != "" {
+					goName = code // an agent's tab says its name; a script goes by its codename
+				}
+				out = append(out, widgetTarget{name: name + "/" + goName, title: tab.Label + " (" + name + ")",
 					panel: s.ID, tab: tab.ID, open: h.panelOpen[s.ID],
 					focused: h.within(s.View) && tabs.Active() == tab.ID})
 			}
 		}
 	}
 	return out
+}
+
+// agentTabCodename is the codename of the agent whose tab id is on panel, "" for any other panel's.
+func (h *Host) agentTabCodename(panel string, id terminal.TerminalTabID) string {
+	if panel != "agent" || h.agents == nil {
+		return ""
+	}
+	return h.agents.TabCodename(id)
 }
 
 // widgetName is panel id's :go name: a card plugin's its plugin's, unless a built-in target has that

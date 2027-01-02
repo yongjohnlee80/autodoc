@@ -133,7 +133,7 @@ func TestAgentProfilesAreAddedEditedAndRemoved(t *testing.T) {
 		r.h.agents.SaveAgent("codex", "codex --other")
 		return true
 	})
-	r.s.WaitForText(t, "not saved: codename taken by codex")
+	r.s.WaitForText(t, "codex is the name of another agent")
 	onLoop(r, func() bool {
 		r.h.agents.StartAddAgent()
 		r.h.closeDialog("agentEdit")
