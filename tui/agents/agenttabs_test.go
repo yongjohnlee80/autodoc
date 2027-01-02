@@ -86,6 +86,20 @@ func TestAgentTabsSayTheAgentsNamesAndPlusOffersTheProfiles(t *testing.T) {
 	}
 }
 
+// TestAnAgentIsNamedAsItsTabWouldSay: running or not, by its name; one that no profile has any more, by its codename.
+func TestAnAgentIsNamedAsItsTabWouldSay(t *testing.T) {
+	a, _ := modelAgents(t)
+	one, _ := a.Profile("one")
+	if _, err := a.StartInstance(one); err != nil {
+		t.Fatal(err)
+	}
+	for codename, want := range map[string]string{"one": "One", "two": "Two", "gone-by-now": "gone-by-now"} {
+		if got := a.NameOf(codename); got != want {
+			t.Errorf("%s is called %q, want %q", codename, got, want)
+		}
+	}
+}
+
 func TestAgentTabMenuClosesAndRestartsAskingWhileItRuns(t *testing.T) {
 	a, c := modelAgents(t)
 	one, _ := a.Profile("one")
