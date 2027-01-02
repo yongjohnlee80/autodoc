@@ -73,6 +73,12 @@ func TwoStringsAndBool(what string, fn func(string, string, bool)) Command {
 		Run: func(a []qml.SpecValue) error { fn(a[0].Raw, a[1].Raw, a[2].Raw == "true"); return nil }}
 }
 
+// StringAndBool takes a string and true or false.
+func StringAndBool(what string, fn func(string, bool)) Command {
+	return Command{Args: []qml.SpecValueKind{ArgStr, qml.SpecValueBool}, What: what,
+		Run: func(a []qml.SpecValue) error { fn(a[0].Raw, a[1].Raw == "true"); return nil }}
+}
+
 // oneBool takes true or false: an Editor signal's.
 func OneBool(fn func(bool)) Command {
 	return Command{Args: []qml.SpecValueKind{qml.SpecValueBool}, What: "true or false",

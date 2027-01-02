@@ -591,3 +591,29 @@ In the code: `internal/tuiaudit/tui_coupling_test.go`, `internal/tuiaudit/testda
 AutoDoc writes LF line breaks on every platform, Windows included: the editor holds a file's text with LF whatever the file has, as golib's text model reads CRLF and a lone CR as LF. The one exception is a file that already uses CRLF, where most of its line breaks are CRLF. It's written back with CRLF, so editing a Windows user's file changes the lines edited, not every line of it; Save As carries it to the new name too. A file with as many LF as CRLF breaks is LF's, the default. A batch file (`.bat`, `.cmd`), which `cmd.exe` reads reliably only with CRLF, keeps its CRLF this way too. A file changed on disk while open is reloaded as the editor holds it, LF, with its line breaks noted again, so only its changed lines are replaced and the cursor stays on an unchanged one.
 
 In the code: `tui/lineendings.go`, `tui/files.go`, `tui/diskwatch.go`
+
+## Splits
+
+Decided 2027-01-02. A program that [runs AutoDoc's UI](contract.md#another-program-runs-the-ui) may have its page
+split into several editors side by side (`tui.Product.Splits`). AutoDoc's own window has one editor.
+
+- **At most** three columns, with two splits in each, and each split at least 40 cells by 8.
+- **The page is the split with the keyboard.** The title's breadcrumb, the outline, the links, the preview pane,
+  Find and the status line are the page's, and follow it. A file chosen opens there, also when another split
+  shows it.
+- **A file is open once**, however many splits show it: one text, one undo, one tab. The cursor, the scroll and
+  Raw or Rendered are each split's. The registers are the window's.
+- **Closing a split closes no file.** `:q` closes the split while there are several, and quits from the last, as
+  Vim's does; `:qa` always quits. `:q!` throws nothing away with a split: the file stays open, its changes unsaved.
+  Closing a file leaves the splits that showed it, each on the file that was
+  used last before it.
+- **With Vim's keys `Ctrl+W` is the splits'**, and opens their card, wherever a widget leaves it. With a text
+  editor's keys it picks the workspace, as it does in AutoDoc, and the splits' card is `SPC c`.
+- **Without room** no split opens, and it says so. A window that becomes too small shows the page's split alone,
+  and the others when there is room again.
+- **A session keeps them**: each split by its file, and the sizes. A program without splits opens the same
+  session with the page's file.
+
+Every editor is in the layout from the start, hidden until a split shows it. So a split that opens between two
+others moves no widget, and no editor loses its place. What stands in one editor alone (a CSV file's table, the
+frontmatter's check and its line, an HTML file's page) is the split's own.

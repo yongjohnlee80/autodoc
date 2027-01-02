@@ -95,6 +95,18 @@
         <source>SPC — commands</source>
         <translation>SPC — 명령</translation>
     </message>
+    <message id="autodoc.card.splitCard.help">
+        <source>THE SPLITS' CARD (SPC c; Ctrl+W with Vim's keys)</source>
+        <translation>분할 카드(SPC c, Vim 키에서는 Ctrl+W)</translation>
+    </message>
+    <message id="autodoc.card.splitCard.keyhelp">
+        <source>a key runs its command · Backspace goes back · Esc closes</source>
+        <translation>키는 명령을 실행 · Backspace는 뒤로 · Esc는 닫기</translation>
+    </message>
+    <message id="autodoc.card.splitCard.title">
+        <source>SPC c — splits</source>
+        <translation>SPC c — 분할</translation>
+    </message>
     <message id="autodoc.card.todoKeys.help">
         <source>THE TODOS PANEL'S KEYS (? in the todos panel)</source>
         <translation>할 일 패널의 키 (할 일 패널에서 ?)</translation>
@@ -927,6 +939,14 @@
         <source>profile the window</source>
         <translation>창 프로파일링</translation>
     </message>
+    <message id="autodoc.cmd.quit.all">
+        <source>quit, whatever the splits</source>
+        <translation>분할과 상관없이 종료</translation>
+    </message>
+    <message id="autodoc.cmd.quit.all.help">
+        <source>quit, however many splits there are</source>
+        <translation>분할이 몇 개든 종료</translation>
+    </message>
     <message id="autodoc.cmd.results.copy">
         <source>results: copy selection (the selected cells, or the cursor's, as TSV)</source>
         <translation>결과: 선택 복사 (선택한 셀, 또는 커서의 셀을 TSV로)</translation>
@@ -1054,6 +1074,46 @@
     <message id="autodoc.cmd.search.open.help">
         <source>search the workspace</source>
         <translation>워크스페이스 검색</translation>
+    </message>
+    <message id="autodoc.cmd.split.close">
+        <source>close the split</source>
+        <translation>분할 닫기</translation>
+    </message>
+    <message id="autodoc.cmd.split.close.help">
+        <source>close this split; its file stays open</source>
+        <translation>이 분할을 닫음. 파일은 열린 채로 있음</translation>
+    </message>
+    <message id="autodoc.cmd.split.down">
+        <source>split down</source>
+        <translation>아래로 분할</translation>
+    </message>
+    <message id="autodoc.cmd.split.down.help">
+        <source>the same file in a split below</source>
+        <translation>같은 파일을 아래 분할에 표시</translation>
+    </message>
+    <message id="autodoc.cmd.split.equal">
+        <source>splits of one size</source>
+        <translation>분할을 같은 크기로</translation>
+    </message>
+    <message id="autodoc.cmd.split.next">
+        <source>the next split</source>
+        <translation>다음 분할</translation>
+    </message>
+    <message id="autodoc.cmd.split.only">
+        <source>close the other splits</source>
+        <translation>다른 분할 닫기</translation>
+    </message>
+    <message id="autodoc.cmd.split.only.help">
+        <source>close the other splits; their files stay open</source>
+        <translation>다른 분할을 닫음. 파일은 열린 채로 있음</translation>
+    </message>
+    <message id="autodoc.cmd.split.right">
+        <source>split right</source>
+        <translation>오른쪽으로 분할</translation>
+    </message>
+    <message id="autodoc.cmd.split.right.help">
+        <source>the same file in a split to the right</source>
+        <translation>같은 파일을 오른쪽 분할에 표시</translation>
     </message>
     <message id="autodoc.cmd.terminal.open">
         <source>open the terminal</source>
@@ -3580,6 +3640,14 @@ WHAT A KEY NEEDS
         <source>close the buffers to the right</source>
         <translation>오른쪽 버퍼 닫기</translation>
     </message>
+    <message id="autodoc.key.close_the_other_splits">
+        <source>close the other splits</source>
+        <translation>다른 분할 닫기</translation>
+    </message>
+    <message id="autodoc.key.close_the_split">
+        <source>close the split</source>
+        <translation>분할 닫기</translation>
+    </message>
     <message id="autodoc.key.editor_preferences">
         <source>editor preferences</source>
         <translation>편집기 환경설정</translation>
@@ -3756,6 +3824,22 @@ WHAT A KEY NEEDS
         <source>show the 9th buffer</source>
         <translation>9번째 버퍼 표시</translation>
     </message>
+    <message id="autodoc.key.split_down">
+        <source>split down</source>
+        <translation>아래로 분할</translation>
+    </message>
+    <message id="autodoc.key.split_right">
+        <source>split right</source>
+        <translation>오른쪽으로 분할</translation>
+    </message>
+    <message id="autodoc.key.splits">
+        <source>splits…</source>
+        <translation>분할…</translation>
+    </message>
+    <message id="autodoc.key.splits_of_one_size">
+        <source>splits of one size</source>
+        <translation>분할을 같은 크기로</translation>
+    </message>
     <message id="autodoc.key.status_move_the_task">
         <source>status…: move the task</source>
         <translation>상태…: 작업 이동</translation>
@@ -3800,9 +3884,17 @@ WHAT A KEY NEEDS
         <source>the months (Archived)</source>
         <translation>월 목록 (보관됨)</translation>
     </message>
+    <message id="autodoc.key.the_next_split">
+        <source>the next split</source>
+        <translation>다음 분할</translation>
+    </message>
     <message id="autodoc.key.the_right_click_menu">
         <source>the right-click menu</source>
         <translation>오른쪽 클릭 메뉴</translation>
+    </message>
+    <message id="autodoc.key.the_split_that_way">
+        <source>the split that way</source>
+        <translation>그쪽 분할</translation>
     </message>
     <message id="autodoc.key.the_status_line">
         <source>the status line</source>
@@ -4199,6 +4291,26 @@ WHAT A KEY NEEDS
     <message id="autodoc.main.set_up_an_agent">
         <source>Set up an &amp;agent…</source>
         <translation>에이전트 설정(&amp;a)…</translation>
+    </message>
+    <message id="autodoc.main.split_close">
+        <source>&amp;Close split</source>
+        <translation>분할 닫기(&amp;c)</translation>
+    </message>
+    <message id="autodoc.main.split_down">
+        <source>Split &amp;down</source>
+        <translation>아래로 분할(&amp;d)</translation>
+    </message>
+    <message id="autodoc.main.split_equal">
+        <source>&amp;Equal splits</source>
+        <translation>분할을 같은 크기로(&amp;e)</translation>
+    </message>
+    <message id="autodoc.main.split_only">
+        <source>Close the &amp;others</source>
+        <translation>다른 분할 닫기(&amp;o)</translation>
+    </message>
+    <message id="autodoc.main.split_right">
+        <source>Split &amp;right</source>
+        <translation>오른쪽으로 분할(&amp;r)</translation>
     </message>
     <message id="autodoc.main.status">
         <source>&amp;Status…</source>
@@ -5735,6 +5847,18 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.settings.workspace_settings">
         <source>workspace settings</source>
         <translation>워크스페이스 설정</translation>
+    </message>
+    <message id="autodoc.notice.splits.no_more">
+        <source>At most %1 columns, with %2 splits in each</source>
+        <translation>열은 최대 %1개, 열마다 분할은 %2개까지입니다</translation>
+    </message>
+    <message id="autodoc.notice.splits.no_room">
+        <source>No room for another split here. Close one first, or hide a panel.</source>
+        <translation>여기에는 더 나눌 공간이 없습니다. 먼저 하나를 닫거나 패널을 숨기세요.</translation>
+    </message>
+    <message id="autodoc.notice.splits.the_last">
+        <source>the last split stays: SPC b d closes its file</source>
+        <translation>마지막 분할은 닫히지 않습니다: SPC b d로 파일을 닫습니다</translation>
     </message>
     <message id="autodoc.notice.stages.search_needs_lexical_or_semantic_one_stays_check">
         <source>search needs Lexical or Semantic: one stays checked</source>

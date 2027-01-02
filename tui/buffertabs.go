@@ -39,8 +39,12 @@ const terminalTabWidth = 20
 // frame's first row (golib's Editor.Tabs, in either).
 type tabStripper interface{ Tabs() *widgetcore.TabStrip }
 
-// bufferStrip is the editor's strip for the buffers, nil for an editor with none.
+// bufferStrip is the strip for the buffers: the page's editor's, nil for an editor with none, or the row over
+// the splits while there are several (splits.go).
 func (h *Host) bufferStrip() *widgetcore.TabStrip {
+	if h.splitMany() {
+		return h.splitStrip
+	}
 	if t, ok := h.editor.(tabStripper); ok {
 		return t.Tabs()
 	}
@@ -67,8 +71,20 @@ func (h *Host) syncBufferTabs() {
 // the page's row of tabs is always where it is. The window's editor has its tabs on its title bar
 // always, and isn't one.
 func (h *Host) showTerminalTabs() {
-	if e, ok := h.editor.(*editor.Editor); ok {
+	if e, ok := h.editor.(*editor.Editor); ok && h.panes == nil {
 		e.SetTabsInFrame(len(h.buffers) > 0)
+	}
+	if h.panes == nil {
+		return
+	}
+	for _, s := range h.splits { // with several splits the tabs are in the row over them
+		on := s == h.split && !h.splitMany()
+		switch e := s.editor.(type) {
+		case *editor.Editor:
+			e.SetTabsInFrame(on && len(h.buffers) > 0)
+		case interface{ SetTabsShown(bool) }:
+			e.SetTabsShown(on)
+		}
 	}
 }
 

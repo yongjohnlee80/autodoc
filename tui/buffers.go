@@ -132,7 +132,23 @@ func (h *Host) activate(b *openBuffer) {
 		h.emitLua("leave", h.bufferInfo(h.active))
 	}
 	h.active, h.file, h.split.buf = b, &b.file, b
+	h.putOnPage(b)
+	h.emitLua("enter", h.bufferInfo(b))
+}
+
+// shownFirst makes b the buffer shown last, of those open: one that is being closed is none of them, though
+// another split still shows it for a moment (dropBuffer).
+func (h *Host) shownFirst(b *openBuffer) {
+	if !slices.Contains(h.buffers, b) {
+		return
+	}
 	h.bufRecent = append([]*openBuffer{b}, slices.DeleteFunc(h.bufRecent, func(o *openBuffer) bool { return o == b })...)
+}
+
+// putOnPage puts b, which is the page's buffer now, in its editor, with the view and the syntax that it has, and
+// tells everything that reads the page.
+func (h *Host) putOnPage(b *openBuffer) {
+	h.shownFirst(b)
 	h.tellNoteFile(b.file.ws, b.file.path, b.file.raw) // before SetBuffer, which lays b's visible blocks
 	h.core.SetBuffer(b.buf)
 	if b.ed != nil {
@@ -145,7 +161,6 @@ func (h *Host) activate(b *openBuffer) {
 	h.showPage()
 	h.htmlPaneNoteChanged()
 	h.syncBuffers()
-	h.emitLua("enter", h.bufferInfo(b))
 }
 
 // bufferTicket guards an answer for b: it holds while the session lasts, b is open, and b has not
@@ -203,6 +218,7 @@ func (h *Host) heardEdit(b *openBuffer) {
 	}
 	h.compareSaw(b) // an open Compare of b hears the edit (compare.go)
 	h.changeSoonFor(b)
+	h.followText(b)
 }
 
 // closeBuffer asks about b's unsaved edits, then drops it and shows the most recently active other
@@ -227,13 +243,18 @@ func (h *Host) dropBuffer(b *openBuffer) {
 	for _, s := range h.splits {
 		delete(s.tables, b)
 	}
-	if h.active != b {
-		h.syncBuffers()
-		return
-	}
 	next := h.newDraftIfNone()
 	if len(h.bufRecent) > 0 {
 		next = h.bufRecent[0]
+	}
+	for _, s := range h.shownSplits() { // each split that showed it shows the file that was used last before it
+		if s.buf == b && s != h.split {
+			h.inSplit(s, func() { h.activate(next) })
+		}
+	}
+	if h.active != b {
+		h.syncBuffers()
+		return
 	}
 	h.activate(next)
 }

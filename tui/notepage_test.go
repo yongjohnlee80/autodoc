@@ -90,7 +90,8 @@ func TestATerminalNoteOpensRenderedByTheEditor(t *testing.T) {
 // switch's relayout says it in the new language).
 func TestTheTerminalPagesDiagramNoticeIsTheCatalogs(t *testing.T) {
 	t.Parallel()
-	p := newCellNotePage(newHost(NewSession("unused", nil), Options{}))
+	h := newHost(NewSession("unused", nil), Options{})
+	p := newNotePages(h).at(h.editor)
 	if got := p.notice("flowchart"); got != "flowchart diagram: not drawn in the terminal (Raw shows its source)" {
 		t.Errorf("the English notice: %q", got)
 	}
@@ -125,7 +126,8 @@ func TestCtrlTKeepsTheCursorBetweenRenderedAndRaw(t *testing.T) {
 // told again at the next change.
 func TestTheHTMLPageTakesALanguageBeforeItIsMade(t *testing.T) {
 	t.Parallel()
-	p := newCellNotePage(newHost(NewSession("unused", nil), Options{}))
+	h := newHost(NewSession("unused", nil), Options{})
+	p := newNotePages(h).at(h.editor)
 	p.LanguageChanged() // no page yet: it failed here, stopping the preferences' read
 	if p.view != nil {
 		t.Fatal("a language change made the page")

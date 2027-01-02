@@ -38,6 +38,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -325,6 +326,10 @@ type Host struct {
 	// the layout's editors, and the one that is the page (pagesplit.go)
 	splits []*pageSplit
 	split  *pageSplit
+	// the widgets that show several of them, and which (splits.go); nil in a layout with one
+	panes       *widgetcore.Panes
+	splitStrip  *widgetcore.TabStrip
+	arrangement widgetcore.Arrangement
 	// awaitExit waits for a stopped daemon's process to go (waitGone); a test's daemon shares the
 	// test's process, so its test waits on the daemon instead
 	awaitExit  func(ctx context.Context, pid int64) bool
@@ -625,6 +630,11 @@ func newHost(session *Session, opt Options) *Host {
 	h.active, h.file, h.bufRecent = first, &first.file, []*openBuffer{first}
 	h.split = newPageSplit(firstSplit, first)
 	h.splits = []*pageSplit{h.split}
+	if h.product != nil && h.product.Splits {
+		for i := 1; i < mostSplits; i++ {
+			h.splits = append(h.splits, newPageSplit(splitID(i), nil))
+		}
+	}
 	h.noticeLog = feature.NewNotices(core{h})
 	h.recent = explorer.NewRecent(core{h})
 	h.tiles = newTiles(core{h})
@@ -705,8 +715,11 @@ func (h *Host) attach(p *tuidecl.Program) error {
 	h.p = p
 	h.minimized.Observe(h.panelsHiddenChanged) // the dock dims a hidden panel (dock.go)
 	var ok bool
-	if h.editor, ok = tuidecl.FindAs[editorWidget](p, h.split.id); !ok {
-		return fmt.Errorf("main.qml declares no Editor with id: %s", h.split.id)
+	for _, s := range h.splits {
+		if s.editor, ok = tuidecl.FindAs[editorWidget](p, s.id); !ok {
+			return fmt.Errorf("main.qml declares no Editor with id: %s", s.id)
+		}
+		s.core = s.editor.Core()
 	}
 	if h.product != nil {
 		for _, id := range productDialogs {
@@ -715,27 +728,22 @@ func (h *Host) attach(p *tuidecl.Program) error {
 			}
 		}
 	}
-	h.core = h.editor.Core()
-	h.split.editor, h.split.core = h.editor, h.core
-	h.showMarks()
-	h.active.buf = h.core.Buffer()     // buffer 1 is what the editor shows already
-	h.core.SetJumps(h.jumps, h.jumpTo) // Ctrl+O and Ctrl+I walk the one list (navigation.go)
-	h.core.SetFindHost(h.starFind)     // * and # are the page's find (find.go)
-	h.core.SetJumpView(h.jumpView)
-	startRendered(h.editor) // the page opens in its Rendered view (rendered_gui.go, rendered_term.go)
-	h.core.SetHighlightOverlay(func(line string, semantic []highlight.Span) []highlight.Span {
-		return markedSpans(&h.findMarks, line, semantic)
-	})
+	h.editor, h.core = h.split.editor, h.split.core
+	h.active.buf = h.core.Buffer() // buffer 1 is what the editor shows already
 	if h.cat != nil {
 		h.cat.Changed = h.commandsChanged // F1 lists the commands as they come and go (help.go)
 	}
-	h.cat.Attach(h.core)             // the catalog's verbs on the command line: find is the page's (feature/catalog.go)
-	h.core.SetOnEscape(h.escapeFind) // Esc in the page ends its find (find.go)
+	for _, s := range slices.Backward(h.splits) { // the first last: the catalog's runs outside ':' are the page's
+		h.attachSplit(s)
+	}
+	if len(h.splits) > 1 {
+		if err := h.attachPanes(); err != nil {
+			return err
+		}
+	}
 	h.loadScripts()                  // the Lua commands: AutoDoc's own, then the user's (scripts.go)
 	h.startEditorSocket(h.editorDir) // the page as the agents' tools (editorsocket.go)
 	h.core.SetTableEditing(true)     // the untitled draft is Markdown; readPage decides for a file
-	h.installEditorMenu()            // the stock rows, then related documents and back
-	h.linkPage()                     // a raw HTML file's page opens its links as the preview pane does
 	p.Post(h.attachToasts)
 	p.Post(h.attachVimKeys)
 	p.Post(h.attachFindChip)

@@ -240,6 +240,7 @@ the code ever disagree, the code is right and the page is fixed.
 - [Charts drawn as SVG](editor.md#charts-drawn-as-svg)
 - [The tui package's feature map](editor.md#the-tui-packages-feature-map)
 - [Line endings](editor.md#line-endings)
+- [Splits](editor.md#splits)
 
 ## [Neovim](neovim.md)
 

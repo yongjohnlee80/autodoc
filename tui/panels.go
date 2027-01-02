@@ -190,6 +190,12 @@ func (h *Host) movePane(dir string) {
 	if from < 0 || shown[from].panel == "" && h.core.Mode() != editor.ModeNormal {
 		return
 	}
+	if shown[from].panel == "" {
+		if s := h.splitToward(step.X, step.Y); s != nil { // the next split that way, then the panel beyond
+			h.goSplit(s)
+			return
+		}
+	}
 	if to, ok := nextWindow(shown, from, step); ok {
 		h.focusWindow(to.panel)
 		h.typeIn(to.panel) // a move arrives ready to type; a click, SPC or reopening keeps the tab's mode

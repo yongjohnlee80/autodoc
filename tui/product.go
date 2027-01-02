@@ -60,6 +60,8 @@ type Product struct {
 	// SignColumn shows the column of signs left of the page's text, for a program whose features set them
 	// (feature.GutterMark).
 	SignColumn bool
+	// Splits is whether the page can be split into several editors side by side (splits.go).
+	Splits bool
 	// Translations holds the program's own text, one <Name>_<language>.xml for each language, as
 	// AutoDoc's qml/i18n holds its. It is read once. nil is a program with none.
 	Translations fs.FS

@@ -57,7 +57,8 @@ func TestACodeFenceInTheRenderedViewIsDrawnInItsLanguage(t *testing.T) {
 // program attaches is given no highlighting, and a theme or language change then gives it none
 // either, without failing: giveSyntax reads the Program only once there is one.
 func TestAnHTMLPageMadeBeforeTheProgramTakesNoHighlightingYet(t *testing.T) {
-	p := newCellNotePage(newHost(NewSession("unused", nil), Options{}))
+	h := newHost(NewSession("unused", nil), Options{})
+	p := newNotePages(h).at(h.editor)
 	if p.view != nil {
 		t.Fatal("a page was made before its first use")
 	}

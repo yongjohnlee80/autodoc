@@ -18,7 +18,7 @@ Each command is a catalog entry, `lua.<name>` (or the `id` it gives, under `lua.
 
 - **Replacing Built-In Commands**: Every command in AutoDoc has both a catalog ID (such as `terminal.open` or `lua.table`) and one or more `:` names. A command of yours named like one of AutoDoc's takes that name, and only it: `:term` of yours leaves `:terminal` opening the terminal, and AutoDoc's command stays runnable by its id.
 - **Instant Reloading (`:lua-reload`)**: Running `:lua-reload`—or simply saving any file inside `~/.config/autodoc/lua/` from within AutoDoc's editor—discards the current Lua state, drops old event handlers and keybindings, and reloads all scripts cleanly from disk. Any in-flight daemon callback belonging to the discarded generation is safely ignored when its reply arrives.
-- **The Screen's QML (`--dev`)**: The screen is QML, under `tui/qml/`. `autodoc --ui --dev tui/qml` reads it from disk and follows edits to it.
+- **The Screen's QML (`--dev`)**: The screen is QML, under `tui/qml/`. `autodoc --ui --dev tui/qml` reads it from disk and follows edits to it. A copy made before v0.3.24 has to give the page's Editor's signals its id: `App.edited("editor")`, `App.syncMode("editor")` and `App.cursorMoved("editor")`.
 
 ---
 

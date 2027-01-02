@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/sessionhost"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -40,12 +43,25 @@ type productFiles struct {
 	fs.FS
 	title    string
 	projects bool
+	// made answers the files that the program makes itself, in place of AutoDoc's or beside them, by their names;
+	// nil for none
+	made func() map[string]string
 }
 
 const sessionsQML = "dialogs/Sessions.qml"
 
 func (f productFiles) Open(name string) (fs.File, error) {
+	var made map[string]string
+	if f.made != nil {
+		made = f.made()
+	}
+	if src, ok := made[name]; ok {
+		return &readFile{Reader: bytes.NewReader([]byte(src)), info: madeInfo{path.Base(name), int64(len(src))}}, nil
+	}
 	file, err := f.FS.Open(name)
+	if d, ok := file.(fs.ReadDirFile); ok && err == nil && slices.ContainsFunc(slices.Collect(maps.Keys(made)), func(m string) bool { return path.Dir(m) == name }) {
+		return madeDir{d, name, made}, nil
+	}
 	texts := strings.HasPrefix(name, "i18n/") && strings.HasSuffix(name, ".xml")
 	if err != nil || !texts && (!f.projects || name != sessionsQML) {
 		return file, err
@@ -66,6 +82,38 @@ func (f productFiles) Open(name string) (fs.File, error) {
 	}
 	return &readFile{Reader: bytes.NewReader(b), info: info}, nil
 }
+
+// madeDir is a folder with the files that the program makes beside AutoDoc's. It is listed whole, whatever n is.
+type madeDir struct {
+	fs.ReadDirFile
+	name string
+	made map[string]string
+}
+
+func (d madeDir) ReadDir(int) ([]fs.DirEntry, error) {
+	out, err := d.ReadDirFile.ReadDir(-1)
+	for file, src := range d.made {
+		base := path.Base(file)
+		if err == nil && path.Dir(file) == d.name && !slices.ContainsFunc(out, func(e fs.DirEntry) bool { return e.Name() == base }) {
+			out = append(out, fs.FileInfoToDirEntry(madeInfo{base, int64(len(src))}))
+		}
+	}
+	slices.SortFunc(out, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return out, err
+}
+
+// madeInfo is a made file's.
+type madeInfo struct {
+	name string
+	size int64
+}
+
+func (i madeInfo) Name() string     { return i.name }
+func (i madeInfo) Size() int64      { return i.size }
+func (madeInfo) Mode() fs.FileMode  { return 0o444 }
+func (madeInfo) ModTime() time.Time { return time.Time{} }
+func (madeInfo) IsDir() bool        { return false }
+func (madeInfo) Sys() any           { return nil }
 
 var (
 	catalogMessage = regexp.MustCompile(`(?s)<message id="([^"]+)">.*?</message>`)

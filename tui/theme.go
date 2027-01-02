@@ -164,7 +164,10 @@ func (h *Host) reloaded(applied []byte) {
 	h.applyTerminalKeymap(h.prefs)              // and their keymap's normal mode
 	h.attachTabViewMenus()                      // and the explorer's and the todos' tabs their menu
 	h.attachFindChip()                          // and the page's rebuilt window the find's card
-	h.syncBufferTabs()                          // and a rebuilt editor's strip its tabs, ≡ and +
+	if h.panes != nil {
+		h.keep(h.attachPanes()) // and rebuilt splits their arrangement
+	}
+	h.syncBufferTabs() // and a rebuilt editor's strip its tabs, ≡ and +
 	h.themesReloaded()
 	h.themeApplied(applied) // the theme on screen, after themesReloaded's check: it never starts a switch
 }

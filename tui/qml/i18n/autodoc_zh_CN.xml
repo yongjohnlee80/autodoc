@@ -95,6 +95,18 @@
         <source>SPC — commands</source>
         <translation>SPC — 命令</translation>
     </message>
+    <message id="autodoc.card.splitCard.help">
+        <source>THE SPLITS' CARD (SPC c; Ctrl+W with Vim's keys)</source>
+        <translation>分屏卡片（SPC c；Vim 键位下为 Ctrl+W）</translation>
+    </message>
+    <message id="autodoc.card.splitCard.keyhelp">
+        <source>a key runs its command · Backspace goes back · Esc closes</source>
+        <translation>按键执行命令 · Backspace 返回 · Esc 关闭</translation>
+    </message>
+    <message id="autodoc.card.splitCard.title">
+        <source>SPC c — splits</source>
+        <translation>SPC c — 分屏</translation>
+    </message>
     <message id="autodoc.card.todoKeys.help">
         <source>THE TODOS PANEL'S KEYS (? in the todos panel)</source>
         <translation>待办面板的按键(在待办面板中按 ?)</translation>
@@ -927,6 +939,14 @@
         <source>profile the window</source>
         <translation>分析窗口性能</translation>
     </message>
+    <message id="autodoc.cmd.quit.all">
+        <source>quit, whatever the splits</source>
+        <translation>无论分屏都退出</translation>
+    </message>
+    <message id="autodoc.cmd.quit.all.help">
+        <source>quit, however many splits there are</source>
+        <translation>无论有多少分屏都退出</translation>
+    </message>
     <message id="autodoc.cmd.results.copy">
         <source>results: copy selection (the selected cells, or the cursor's, as TSV)</source>
         <translation>结果：复制所选内容(所选单元格或光标所在单元格，TSV 格式)</translation>
@@ -1054,6 +1074,46 @@
     <message id="autodoc.cmd.search.open.help">
         <source>search the workspace</source>
         <translation>搜索工作区</translation>
+    </message>
+    <message id="autodoc.cmd.split.close">
+        <source>close the split</source>
+        <translation>关闭分屏</translation>
+    </message>
+    <message id="autodoc.cmd.split.close.help">
+        <source>close this split; its file stays open</source>
+        <translation>关闭此分屏，其文件仍打开</translation>
+    </message>
+    <message id="autodoc.cmd.split.down">
+        <source>split down</source>
+        <translation>向下分屏</translation>
+    </message>
+    <message id="autodoc.cmd.split.down.help">
+        <source>the same file in a split below</source>
+        <translation>在下方分屏显示同一文件</translation>
+    </message>
+    <message id="autodoc.cmd.split.equal">
+        <source>splits of one size</source>
+        <translation>分屏等大</translation>
+    </message>
+    <message id="autodoc.cmd.split.next">
+        <source>the next split</source>
+        <translation>下一个分屏</translation>
+    </message>
+    <message id="autodoc.cmd.split.only">
+        <source>close the other splits</source>
+        <translation>关闭其他分屏</translation>
+    </message>
+    <message id="autodoc.cmd.split.only.help">
+        <source>close the other splits; their files stay open</source>
+        <translation>关闭其他分屏，其文件仍打开</translation>
+    </message>
+    <message id="autodoc.cmd.split.right">
+        <source>split right</source>
+        <translation>向右分屏</translation>
+    </message>
+    <message id="autodoc.cmd.split.right.help">
+        <source>the same file in a split to the right</source>
+        <translation>在右侧分屏显示同一文件</translation>
     </message>
     <message id="autodoc.cmd.terminal.open">
         <source>open the terminal</source>
@@ -3573,6 +3633,14 @@ WHAT A KEY NEEDS
         <source>close the buffers to the right</source>
         <translation>关闭右侧的缓冲区</translation>
     </message>
+    <message id="autodoc.key.close_the_other_splits">
+        <source>close the other splits</source>
+        <translation>关闭其他分屏</translation>
+    </message>
+    <message id="autodoc.key.close_the_split">
+        <source>close the split</source>
+        <translation>关闭分屏</translation>
+    </message>
     <message id="autodoc.key.editor_preferences">
         <source>editor preferences</source>
         <translation>编辑器首选项</translation>
@@ -3749,6 +3817,22 @@ WHAT A KEY NEEDS
         <source>show the 9th buffer</source>
         <translation>显示第 9 个缓冲区</translation>
     </message>
+    <message id="autodoc.key.split_down">
+        <source>split down</source>
+        <translation>向下分屏</translation>
+    </message>
+    <message id="autodoc.key.split_right">
+        <source>split right</source>
+        <translation>向右分屏</translation>
+    </message>
+    <message id="autodoc.key.splits">
+        <source>splits…</source>
+        <translation>分屏…</translation>
+    </message>
+    <message id="autodoc.key.splits_of_one_size">
+        <source>splits of one size</source>
+        <translation>分屏等大</translation>
+    </message>
     <message id="autodoc.key.status_move_the_task">
         <source>status…: move the task</source>
         <translation>状态…：移动任务</translation>
@@ -3793,9 +3877,17 @@ WHAT A KEY NEEDS
         <source>the months (Archived)</source>
         <translation>月份(已归档)</translation>
     </message>
+    <message id="autodoc.key.the_next_split">
+        <source>the next split</source>
+        <translation>下一个分屏</translation>
+    </message>
     <message id="autodoc.key.the_right_click_menu">
         <source>the right-click menu</source>
         <translation>右键菜单</translation>
+    </message>
+    <message id="autodoc.key.the_split_that_way">
+        <source>the split that way</source>
+        <translation>那一侧的分屏</translation>
     </message>
     <message id="autodoc.key.the_status_line">
         <source>the status line</source>
@@ -4192,6 +4284,26 @@ WHAT A KEY NEEDS
     <message id="autodoc.main.set_up_an_agent">
         <source>Set up an &amp;agent…</source>
         <translation>设置智能体(&amp;A)…</translation>
+    </message>
+    <message id="autodoc.main.split_close">
+        <source>&amp;Close split</source>
+        <translation>关闭分屏(&amp;c)</translation>
+    </message>
+    <message id="autodoc.main.split_down">
+        <source>Split &amp;down</source>
+        <translation>向下分屏(&amp;d)</translation>
+    </message>
+    <message id="autodoc.main.split_equal">
+        <source>&amp;Equal splits</source>
+        <translation>分屏等大(&amp;e)</translation>
+    </message>
+    <message id="autodoc.main.split_only">
+        <source>Close the &amp;others</source>
+        <translation>关闭其他(&amp;o)</translation>
+    </message>
+    <message id="autodoc.main.split_right">
+        <source>Split &amp;right</source>
+        <translation>向右分屏(&amp;r)</translation>
     </message>
     <message id="autodoc.main.status">
         <source>&amp;Status…</source>
@@ -5728,6 +5840,18 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.settings.workspace_settings">
         <source>workspace settings</source>
         <translation>工作区设置</translation>
+    </message>
+    <message id="autodoc.notice.splits.no_more">
+        <source>At most %1 columns, with %2 splits in each</source>
+        <translation>最多 %1 列，每列 %2 个分屏</translation>
+    </message>
+    <message id="autodoc.notice.splits.no_room">
+        <source>No room for another split here. Close one first, or hide a panel.</source>
+        <translation>这里没有空间再分屏。请先关闭一个，或隐藏一个面板。</translation>
+    </message>
+    <message id="autodoc.notice.splits.the_last">
+        <source>the last split stays: SPC b d closes its file</source>
+        <translation>最后一个分屏不会关闭：SPC b d 关闭其文件</translation>
     </message>
     <message id="autodoc.notice.stages.search_needs_lexical_or_semantic_one_stays_check">
         <source>search needs Lexical or Semantic: one stays checked</source>

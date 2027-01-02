@@ -621,6 +621,10 @@ func (h *Host) adopt(b *openBuffer, ws, p, version string, raw bool, content *st
 	h.watchFile(b)
 	b.buf.SetName(docKey(feature.FileRef{WS: ws, Path: p}))
 	if b != h.active {
+		if s := h.splitOf(b); s != nil { // another split shows it: it is set up as the page is, in that split
+			h.inSplit(s, func() { h.adoptOnPage(b, ws, p, raw, content) })
+			return
+		}
 		ed := h.editorFor(b) // read-only now for a derived document
 		if content != nil {
 			ed.SetValue(*content) // a headless editor's: no widget, no textChanged
@@ -630,6 +634,11 @@ func (h *Host) adopt(b *openBuffer, ws, p, version string, raw bool, content *st
 		h.applyPendingRestore(b, ws, p)
 		return
 	}
+	h.adoptOnPage(b, ws, p, raw, content)
+}
+
+// adoptOnPage is adopt's rest for the page's buffer: its text, and the page that shows it.
+func (h *Host) adoptOnPage(b *openBuffer, ws, p string, raw bool, content *string) {
 	h.documentFor(ws, p, raw) // before the text: a page shown for the last file must not get this one's
 	if content != nil {
 		h.endMarkdownView()
@@ -880,6 +889,7 @@ func (h *Host) edited() {
 	h.syncPageWidth()         // a line count with another number of digits widens the gutter
 	h.compareSaw(h.active)    // an open Compare of the buffer hears the edit (compare.go)
 	h.changeSoonFor(h.active) // a script's change handlers, after the pause (luaevents.go)
+	h.followText(h.active)    // in another split too (splits.go)
 }
 
 func (h *Host) setDirty(v bool) {

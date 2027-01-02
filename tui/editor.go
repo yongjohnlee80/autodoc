@@ -19,8 +19,8 @@ type editorWidget interface {
 
 // gutterWidth is the columns the editor's line numbers take, 0 for an editor that draws none in
 // cells.
-func (h *Host) gutterWidth() int {
-	if g, ok := h.editor.(interface{ GutterWidth() int }); ok {
+func (h *Host) gutterWidth(ed editorWidget) int {
+	if g, ok := ed.(interface{ GutterWidth() int }); ok {
 		return g.GutterWidth()
 	}
 	return 0
@@ -28,8 +28,8 @@ func (h *Host) gutterWidth() int {
 
 // installEditorMenu gives the editor its right-click rows (editorMenu): the stock rows, then the
 // related documents and back. Each editor widget takes rows its own way.
-func (h *Host) installEditorMenu() {
-	switch e := h.editor.(type) {
+func (h *Host) installEditorMenu(ed editorWidget) {
+	switch e := ed.(type) {
 	case *editor.Editor:
 		editor.WithContextMenu(func(e *editor.Editor) []widgetcore.MenuItemModel { return h.editorMenu(e.Core()) })(e)
 	case interface {

@@ -328,6 +328,7 @@ Window {
             TileManager.tiled: App.editorTiled
             TileManager.minimumWidth: 40; TileManager.minimumHeight: 8 // the page's least: narrower or shorter, the panel tiled last floats
             TileManager.maximumWidth: App.pageWidth // its most, tiled: the strips beside it take the rest, and alone it is centred
+            // ---- the page's frame, written once for each split (tui/splitlayout.go) ----
             Frame {
                 title: App.fileTitle
                 // a title too long for the row loses its start, so a badge after the path stays whole
@@ -392,6 +393,7 @@ Window {
                 }
                 }
             }
+            // ---- end of the page's frame ----
         }
 
         // the explorer: the workspaces' files and the page's links, a tab each (explorer.go, relations.go),

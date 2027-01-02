@@ -95,6 +95,18 @@
         <source>SPC — commands</source>
         <translation>SPC — comandos</translation>
     </message>
+    <message id="autodoc.card.splitCard.help">
+        <source>THE SPLITS' CARD (SPC c; Ctrl+W with Vim's keys)</source>
+        <translation>LA TARJETA DE LAS DIVISIONES (SPC c; Ctrl+W con las teclas de Vim)</translation>
+    </message>
+    <message id="autodoc.card.splitCard.keyhelp">
+        <source>a key runs its command · Backspace goes back · Esc closes</source>
+        <translation>una tecla ejecuta su comando · Backspace vuelve · Esc cierra</translation>
+    </message>
+    <message id="autodoc.card.splitCard.title">
+        <source>SPC c — splits</source>
+        <translation>SPC c — divisiones</translation>
+    </message>
     <message id="autodoc.card.todoKeys.help">
         <source>THE TODOS PANEL'S KEYS (? in the todos panel)</source>
         <translation>TECLAS DEL PANEL DE TAREAS (? en el panel de tareas)</translation>
@@ -927,6 +939,14 @@
         <source>profile the window</source>
         <translation>perfilar la ventana</translation>
     </message>
+    <message id="autodoc.cmd.quit.all">
+        <source>quit, whatever the splits</source>
+        <translation>salir, haya las divisiones que haya</translation>
+    </message>
+    <message id="autodoc.cmd.quit.all.help">
+        <source>quit, however many splits there are</source>
+        <translation>salir, haya las divisiones que haya</translation>
+    </message>
     <message id="autodoc.cmd.results.copy">
         <source>results: copy selection (the selected cells, or the cursor's, as TSV)</source>
         <translation>resultados: copiar selección (las celdas seleccionadas, o la del cursor, como TSV)</translation>
@@ -1054,6 +1074,46 @@
     <message id="autodoc.cmd.search.open.help">
         <source>search the workspace</source>
         <translation>buscar en el espacio de trabajo</translation>
+    </message>
+    <message id="autodoc.cmd.split.close">
+        <source>close the split</source>
+        <translation>cerrar la división</translation>
+    </message>
+    <message id="autodoc.cmd.split.close.help">
+        <source>close this split; its file stays open</source>
+        <translation>cierra esta división; su archivo sigue abierto</translation>
+    </message>
+    <message id="autodoc.cmd.split.down">
+        <source>split down</source>
+        <translation>dividir abajo</translation>
+    </message>
+    <message id="autodoc.cmd.split.down.help">
+        <source>the same file in a split below</source>
+        <translation>el mismo archivo en una división debajo</translation>
+    </message>
+    <message id="autodoc.cmd.split.equal">
+        <source>splits of one size</source>
+        <translation>divisiones del mismo tamaño</translation>
+    </message>
+    <message id="autodoc.cmd.split.next">
+        <source>the next split</source>
+        <translation>la división siguiente</translation>
+    </message>
+    <message id="autodoc.cmd.split.only">
+        <source>close the other splits</source>
+        <translation>cerrar las otras divisiones</translation>
+    </message>
+    <message id="autodoc.cmd.split.only.help">
+        <source>close the other splits; their files stay open</source>
+        <translation>cierra las otras divisiones; sus archivos siguen abiertos</translation>
+    </message>
+    <message id="autodoc.cmd.split.right">
+        <source>split right</source>
+        <translation>dividir a la derecha</translation>
+    </message>
+    <message id="autodoc.cmd.split.right.help">
+        <source>the same file in a split to the right</source>
+        <translation>el mismo archivo en una división a la derecha</translation>
     </message>
     <message id="autodoc.cmd.terminal.open">
         <source>open the terminal</source>
@@ -3589,6 +3649,14 @@ LO QUE NECESITA UNA TECLA
         <source>close the buffers to the right</source>
         <translation>cerrar los búferes a la derecha</translation>
     </message>
+    <message id="autodoc.key.close_the_other_splits">
+        <source>close the other splits</source>
+        <translation>cerrar las otras divisiones</translation>
+    </message>
+    <message id="autodoc.key.close_the_split">
+        <source>close the split</source>
+        <translation>cerrar la división</translation>
+    </message>
     <message id="autodoc.key.editor_preferences">
         <source>editor preferences</source>
         <translation>preferencias del editor</translation>
@@ -3765,6 +3833,22 @@ LO QUE NECESITA UNA TECLA
         <source>show the 9th buffer</source>
         <translation>mostrar el 9.º búfer</translation>
     </message>
+    <message id="autodoc.key.split_down">
+        <source>split down</source>
+        <translation>dividir abajo</translation>
+    </message>
+    <message id="autodoc.key.split_right">
+        <source>split right</source>
+        <translation>dividir a la derecha</translation>
+    </message>
+    <message id="autodoc.key.splits">
+        <source>splits…</source>
+        <translation>divisiones…</translation>
+    </message>
+    <message id="autodoc.key.splits_of_one_size">
+        <source>splits of one size</source>
+        <translation>divisiones del mismo tamaño</translation>
+    </message>
     <message id="autodoc.key.status_move_the_task">
         <source>status…: move the task</source>
         <translation>estado…: mover la tarea</translation>
@@ -3809,9 +3893,17 @@ LO QUE NECESITA UNA TECLA
         <source>the months (Archived)</source>
         <translation>los meses (Archivadas)</translation>
     </message>
+    <message id="autodoc.key.the_next_split">
+        <source>the next split</source>
+        <translation>la división siguiente</translation>
+    </message>
     <message id="autodoc.key.the_right_click_menu">
         <source>the right-click menu</source>
         <translation>el menú contextual</translation>
+    </message>
+    <message id="autodoc.key.the_split_that_way">
+        <source>the split that way</source>
+        <translation>la división de ese lado</translation>
     </message>
     <message id="autodoc.key.the_status_line">
         <source>the status line</source>
@@ -4208,6 +4300,26 @@ LO QUE NECESITA UNA TECLA
     <message id="autodoc.main.set_up_an_agent">
         <source>Set up an &amp;agent…</source>
         <translation>Configurar un &amp;agente…</translation>
+    </message>
+    <message id="autodoc.main.split_close">
+        <source>&amp;Close split</source>
+        <translation>Cerrar división (&amp;c)</translation>
+    </message>
+    <message id="autodoc.main.split_down">
+        <source>Split &amp;down</source>
+        <translation>Dividir abajo (&amp;d)</translation>
+    </message>
+    <message id="autodoc.main.split_equal">
+        <source>&amp;Equal splits</source>
+        <translation>Divisiones iguales (&amp;e)</translation>
+    </message>
+    <message id="autodoc.main.split_only">
+        <source>Close the &amp;others</source>
+        <translation>Cerrar las otras (&amp;o)</translation>
+    </message>
+    <message id="autodoc.main.split_right">
+        <source>Split &amp;right</source>
+        <translation>Dividir a la derecha (&amp;r)</translation>
     </message>
     <message id="autodoc.main.status">
         <source>&amp;Status…</source>
@@ -5744,6 +5856,18 @@ LO QUE NECESITA UNA TECLA
     <message id="autodoc.notice.settings.workspace_settings">
         <source>workspace settings</source>
         <translation>ajustes del espacio de trabajo</translation>
+    </message>
+    <message id="autodoc.notice.splits.no_more">
+        <source>At most %1 columns, with %2 splits in each</source>
+        <translation>Como máximo %1 columnas, con %2 divisiones en cada una</translation>
+    </message>
+    <message id="autodoc.notice.splits.no_room">
+        <source>No room for another split here. Close one first, or hide a panel.</source>
+        <translation>No hay sitio para otra división aquí. Cierra una primero u oculta un panel.</translation>
+    </message>
+    <message id="autodoc.notice.splits.the_last">
+        <source>the last split stays: SPC b d closes its file</source>
+        <translation>la última división se queda: SPC b d cierra su archivo</translation>
     </message>
     <message id="autodoc.notice.stages.search_needs_lexical_or_semantic_one_stays_check">
         <source>search needs Lexical or Semantic: one stays checked</source>
