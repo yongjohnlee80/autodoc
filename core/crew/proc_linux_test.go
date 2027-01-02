@@ -3,10 +3,13 @@
 package crew
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -192,5 +195,27 @@ func TestProcGoneTellsAnEndedProcessFromALiveOne(t *testing.T) {
 	_ = sleep.Wait()
 	if !ProcGone(ref) {
 		t.Fatalf("an ended process, %s, answered live", ref)
+	}
+}
+
+// TestAProcessIsReadFromProc: its parent and its words are what /proc says. One that has ended is an error, and not
+// a process without a parent: what an agent runs under can't be told then.
+func TestAProcessIsReadFromProc(t *testing.T) {
+	if parent, _, err := procParent(os.Getpid()); err != nil || parent != os.Getppid() {
+		t.Errorf("this process's parent: %d, %v; want %d", parent, err, os.Getppid())
+	}
+	if argv, err := procArgv(os.Getpid()); err != nil || !slices.Equal(argv, os.Args) {
+		t.Errorf("this process's words: %q, %v; want %q", argv, err, os.Args)
+	}
+	cmd := exec.Command("true")
+	if err := cmd.Run(); err != nil {
+		t.Skipf("no true: %v", err)
+	}
+	gone := cmd.Process.Pid // ended, and waited for
+	if parent, comm, err := procParent(gone); !errors.Is(err, fs.ErrNotExist) || parent != 0 || comm != "" {
+		t.Errorf("an ended process's parent: %d, %q, %v; want fs.ErrNotExist", parent, comm, err)
+	}
+	if argv, err := procArgv(gone); !errors.Is(err, fs.ErrNotExist) || argv != nil {
+		t.Errorf("an ended process's words: %q, %v; want fs.ErrNotExist", argv, err)
 	}
 }
