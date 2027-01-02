@@ -415,16 +415,42 @@ func TestTheSplitsKeys(t *testing.T) {
 	})
 }
 
-// TestAutoDocHasNoSplits: AutoDoc's own program has none of the splits' commands, keys or rows.
+// TestAutoDocHasNoSplits: AutoDoc's own program has none of the splits' commands, keys, menu rows or words, and Ctrl+W
+// picks the workspace.
 func TestAutoDocHasNoSplits(t *testing.T) {
 	h := newHost(NewSession("unused", nil), Options{})
 	t.Cleanup(h.cancel)
 	_ = h.options(Options{})
-	if len(h.splits) != 1 || h.cat.Lookup("split.right") != nil || strings.Contains(string(h.layoutSrc), "pagePanes") {
-		t.Errorf("AutoDoc has %d splits, the command %v", len(h.splits), h.cat.Lookup("split.right"))
+	if len(h.splits) != 1 {
+		t.Errorf("AutoDoc has %d splits", len(h.splits))
 	}
 	if _, ok := h.keys.Card(splitCard); ok {
 		t.Error("AutoDoc has the splits' card")
+	}
+	own := (splitKeys{h}).Catalog()
+	for _, e := range own {
+		if h.cat.Lookup(e.ID) != nil {
+			t.Errorf("AutoDoc has the command %s", e.ID)
+		}
+	}
+	layout, help := string(h.layoutSrc), helpText(h.keys, h.cat, h.plugins.pluginLetters)
+	for name := range (splitKeys{h}).Commands() {
+		if strings.Contains(layout, name+"(") {
+			t.Errorf("AutoDoc's layout calls %s", name)
+		}
+	}
+	for _, word := range []string{"pagePanes", splitCard, "onActivated: App.splitKey()"} {
+		if strings.Contains(layout, word) {
+			t.Errorf("AutoDoc's layout has %q", word)
+		}
+	}
+	if !strings.Contains(layout, "onActivated: App.pickWorkspace()") || !strings.Contains(help, "Ctrl+W      switch workspace") {
+		t.Error("Ctrl+W doesn't pick the workspace, by the layout or by F1")
+	}
+	for _, word := range []string{own[0].Title, own[1].Title, "THE SPLITS' CARD"} {
+		if strings.Contains(help, word) {
+			t.Errorf("F1 in AutoDoc speaks of %q", word)
+		}
 	}
 }
 
