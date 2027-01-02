@@ -357,6 +357,13 @@ func TestTheCardFitsTheSmallestScreen(t *testing.T) {
 				t.Errorf("%s: %s, %q, is not on the card", lang, id, x)
 			}
 		}
+		tree, own := strings.Split(at, "\n"), keys[slices.IndexFunc(keys, func(k feature.Key) bool { return k.Show == "E" })].Does
+		first := slices.IndexFunc(tree, func(l string) bool {
+			return strings.Contains(l, "E  "+own) || strings.Contains(l, "E  "+said["autodoc.key."+feature.SlugOf(own)])
+		})
+		if first < 1 || !strings.Contains(tree[first-1], said["autodoc.card.group.agents"]) {
+			t.Errorf("%s: no heading %q over the project's keys:\n%s", lang, said["autodoc.card.group.agents"], at)
+		}
 		if w, h := cardSize(t, at, row); w > feature.CardBodyWidth || h > rows {
 			t.Errorf("%s: the card is %d cells by %d rows, and %d by %d is what it has:\n%s", lang, w, h, feature.CardBodyWidth, rows, at)
 		}

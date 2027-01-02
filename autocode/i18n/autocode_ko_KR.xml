@@ -307,6 +307,14 @@
         <source>maximize or restore the terminal or a card that offers it</source>
         <translation>터미널 또는 최대화를 제공하는 카드 최대화/복원</translation>
     </message>
+    <message id="autodoc.cmd.panel.resume">
+        <source>resume the terminal's tab (SIGCONT)</source>
+        <translation>터미널 탭 재개 (SIGCONT)</translation>
+    </message>
+    <message id="autodoc.cmd.panel.resume.help">
+        <source>resume the terminal's tab (SIGCONT)</source>
+        <translation>터미널 탭 재개 (SIGCONT)</translation>
+    </message>
     <message id="autodoc.help.keys">
         <source>KEYS
   Space       the leader card, in Normal mode: a key runs its command (its list is the
