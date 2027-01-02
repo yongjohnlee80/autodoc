@@ -142,8 +142,8 @@ type editorCaller func() (agent string, err error)
 
 // stillThere is why the call that a card was opened for is over by the user's yes: its agent stopped
 // waiting, or has ended, as a card can stay open longer than the agent runs; nil when it goes on. An
-// agent of a session is known by the session's process, which ends ctx (sessionhost.EditFunc). On the
-// loop only.
+// agent of a session is known by the session's process, which ends ctx once its word has come here
+// (sessionhost.EditFunc): a yes that crosses it still goes on. On the loop only.
 func stillThere(ctx context.Context, caller editorCaller) error {
 	if err := ctx.Err(); err != nil {
 		return err

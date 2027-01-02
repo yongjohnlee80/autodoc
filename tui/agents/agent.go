@@ -734,7 +734,8 @@ func (h *Agents) retireEditorToken(instance *AgentInstance) {
 
 // renewEditorToken is retireEditorToken for an agent that its tab may start again with the launch it
 // had (golib's retry, on Enter or i): that start has a token of its own, which no process holds until
-// then. The launch is the caller's to publish. On the loop.
+// one starts. A retry that fails tells nobody here, so its token stays for the next. The launch is the
+// caller's to publish. On the loop.
 func (h *Agents) renewEditorToken(instance *AgentInstance) {
 	h.retireEditorToken(instance)
 	for i, kv := range instance.env { // a launch holds a copy (agentEnviron)
