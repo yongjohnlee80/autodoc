@@ -606,8 +606,14 @@ func (m *Workspaces) checkVars() {
 }
 
 // varsDiffer says how held, the index's variables, differ from want, the todo system's: each name
-// whose values differ, in order. "" when they agree.
-func varsDiffer(held, want map[string]string) string {
+// whose values differ, in order. "" when they agree. Two spellings of one absolute path agree: a root
+// given as C:/kb is C:\kb to the disk, and a ref starts at the same folder by either (core/todo's osAbs).
+func varsDiffer(held, want map[string]string) string { return varsDifferFor(held, want, paths.Windows) }
+
+func varsDifferFor(held, want map[string]string, windows bool) string {
+	same := func(a, b string) bool {
+		return a == b || paths.IsAbsFor(a, windows) && paths.IsAbsFor(b, windows) && paths.SlashFor(a, windows) == paths.SlashFor(b, windows)
+	}
 	names := map[string]bool{}
 	for n := range held {
 		names[n] = true
@@ -617,7 +623,7 @@ func varsDiffer(held, want map[string]string) string {
 	}
 	var out []string
 	for _, n := range slices.Sorted(maps.Keys(names)) {
-		if held[n] != want[n] {
+		if !same(held[n], want[n]) {
 			out = append(out, fmt.Sprintf("%s: the index resolves %q, workspace.vars answers %q", n, held[n], want[n]))
 		}
 	}
