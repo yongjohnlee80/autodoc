@@ -680,7 +680,9 @@ A card or dialog can draw pixels instead of cells: a picture of its own, a canva
 ([pixel surfaces](decisions/plugins.md#pixel-surfaces)). In AutoDoc's GUI the surface fills the card's area. In a terminal
 that confirmed kitty's graphics protocol, with image previews and Preferences › Plugin pixels on (the default), each frame is
 shown as a picture over the card's cells, at most 15 frames and about 4 MiB a second, the newest winning
-([pixel surfaces in a terminal](decisions/plugins.md#pixel-surfaces-in-a-terminal)). In any other terminal the plugin
+([pixel surfaces in a terminal](decisions/plugins.md#pixel-surfaces-in-a-terminal)). Menus, dialogs and notices lie over the
+picture where the terminal draws it by its cells (Ghostty and kitty do, inside tmux too with its `allow-passthrough` on); in
+another the picture goes while one covers it, and the plugin's cells show. In any other terminal the plugin
 draws cells, as any plugin does.
 
 ```text
@@ -722,9 +724,11 @@ text_input   = true      # the surface takes keys and IME text, and reports a ca
     presented.
 - **Input.** The pointer comes as `plugin.surface.pointer {kind, button, x, y, dx, dy, count,
   ctrl, alt, shift, super, t}`, in frame-local dp: move, press and release of left, middle and
-  right, scroll and leave. A scroll's `dx` and `dy` are its precise distance in dp, the part a
-  touchpad scrolls between wheel steps included. The Go SDK hands a busy handler consecutive
-  moves coalesced to the latest, and scrolls summed. Keys are `plugin.key`, as ever.
+  right, scroll and leave. In a terminal a place is the middle of the cell the pointer is in, as a
+  terminal tells no more than the cell; it was the cell's corner up to AutoDoc v0.3.25. A scroll's
+  `dx` and `dy` are its precise distance in dp, the part a touchpad scrolls between wheel steps
+  included. The Go SDK hands a busy handler consecutive moves coalesced to the latest, and scrolls
+  summed. Keys are `plugin.key`, as ever.
 - **IME.** The host keeps the composition: it draws the preedit at the caret the plugin reports
   (`host.surface.caret {x, y, w, h, baseline}`, or `{}` for none) and sends the committed text as
   `plugin.key`. With `text_input = false`, keys still come, but there is no caret and no IME text.

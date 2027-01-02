@@ -115,6 +115,9 @@ func (v *pluginView) surfacePointer(m tuicore.MouseEvent) (plugin.SurfacePointer
 		return plugin.SurfacePointer{}, false
 	}
 	cp := surfaceCellPixels(ctx)
+	if ctx.CellPixels() == (tuicore.CellPixels{}) && m.SubX == 0 && m.SubY == 0 {
+		m.SubX, m.SubY = .5, .5 // a terminal tells the cell alone: its middle is the nearest to where the pointer is
+	}
 	p := plugin.SurfacePointer{
 		X: (float32(m.X) + m.SubX) * cp.W, Y: (float32(m.Y) + m.SubY) * cp.H, Count: m.Count,
 		Ctrl: m.Mods&tuicore.ModCtrl != 0, Alt: m.Mods&tuicore.ModAlt != 0, Shift: m.Mods&tuicore.ModShift != 0,
