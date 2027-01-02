@@ -190,6 +190,14 @@ func noWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
 }
 
+// noTerminal gives cmd a console of its own that isn't shown, where it would share this process's.
+func noTerminal(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
+}
+
 // consoleFiles are the files that were the console's. They are kept for good: one that is collected closes
 // its handle, by a number that is another object's by then.
 var consoleFiles []*os.File

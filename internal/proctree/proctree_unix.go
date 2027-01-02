@@ -17,6 +17,8 @@ func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr.Setsid = true
 }
 
+func noTerminal(cmd *exec.Cmd) { detach(cmd) }
+
 // alive is whether pid exists: signal 0 checks without sending.
 func alive(pid int) bool {
 	p, err := os.FindProcess(pid)
@@ -51,7 +53,7 @@ func startTree(cmd *exec.Cmd) (*Tree, error) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.Setpgid = true
+	cmd.SysProcAttr.Setpgid = !cmd.SysProcAttr.Setsid // the leader of a session leads a group too, and may make no other
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
