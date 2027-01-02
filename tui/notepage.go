@@ -355,10 +355,13 @@ func (p *cellNotePage) embedsChanged() {
 }
 
 // Edited lays an HTML file's page out again once typing rests (pagePaused), keeping the
-// reader's place.
+// reader's place. A window's editor gives its page the text as it shows it, and on no edit: an
+// agent's or a script's would leave the old page there.
 func (p *cellNotePage) Edited(pg feature.Page) {
 	if pg.Ref == p.shown && p.shown.Path != "" && p.isShown() {
 		p.render(pg.Text)
+	} else if v, ok := p.h.pageView(); ok && p.h.native() && p.h.file.raw && v.Visible() {
+		v.SetHTML(append([]byte(nil), pg.Text...))
 	}
 }
 
