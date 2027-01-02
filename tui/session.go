@@ -31,10 +31,12 @@ func (h *Host) start() {
 			// the status line has room for the reason; About has room for the paths
 			var ce *ConnectError
 			var me *MismatchError
+			dialog := errors.As(err, &me) // one says why and what to do
 			switch {
 			case h.product != nil && h.product.Needs != "" && errors.Is(err, errNotInstalled):
 				h.notifyOngoing(toastConnection, h.trf("autodoc.notice.product.not_connected", h.product.Title))
 				h.showNoAutodoc()
+				dialog = true
 			case errors.As(err, &me) && me.Server < me.Client && h.product != nil:
 				h.showWhere("older backend")
 				h.notifyOngoing(toastConnection, h.trf("autodoc.notice.product.not_connected", h.product.Title)) // the dialog says why, and what to do
@@ -58,6 +60,10 @@ func (h *Host) start() {
 			}
 			h.connectErr = err
 			h.aboutAfterConnect()
+			if !h.started && !h.noDaemon && !dialog {
+				h.noDaemon = true
+				h.reg.Unconnected()
+			}
 			if h.mismatchRecovery && !errors.As(err, &me) {
 				// the older backend stopped, and the installed one did not come up: the recovery stays
 				// in its dialog, with the reason, and Restart Now tries the start again

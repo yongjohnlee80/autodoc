@@ -36,6 +36,9 @@ type (
 	// Starter hears once that the program has started: the store's preferences are in and applied
 	// (startOnce), never the defaults a preference set before them was applied to.
 	Starter interface{ Started() }
+	// Unconnected hears once, before the program has started, that no daemon answers: what needs none can be
+	// shown then. It is not told where a dialog says what to do (no AutoDoc, or one that is too old). Starter still hears the start, when a later connection brings it.
+	Unconnected interface{ Unconnected() }
 	// Stopping completes pending UI work synchronously before the program unmounts.
 	// It runs in the loop's Update phase; it must not block or post and wait.
 	Stopping interface{ Stopping() }
@@ -285,6 +288,18 @@ func (r *Registry) Connected() {
 	}
 }
 
+// Unconnected tells the features that hear of a first connection that failed.
+func (r *Registry) Unconnected() {
+	if r == nil {
+		return
+	}
+	for _, f := range r.Features {
+		if u, ok := f.(Unconnected); ok {
+			u.Unconnected()
+		}
+	}
+}
+
 // started tells the features that hear the start.
 func (r *Registry) Started() {
 	if r == nil {
@@ -404,6 +419,10 @@ type Core interface {
 	// project yet and none is live in folder. still, asked on the loop whenever it has waited, is whether the
 	// user wants to go there yet: once it says no, nothing more happens.
 	ProjectSession(folder string, still func() bool, here func())
+	// BeforeNewProject runs then, which makes the folder of a new project and goes there by ProjectSession.
+	// When the program would start again for that, it asks over unsaved changes first: a user who stays has
+	// nothing made, and then never runs. What was answered here isn't asked again on the way out.
+	BeforeNewProject(then func())
 	// BeneathSession runs open, which opens a dialog that the program opens by itself as the window starts,
 	// and keeps the question of which session to open over it, when that is asked: its answer may make the
 	// dialog needless.
