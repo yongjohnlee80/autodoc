@@ -112,7 +112,7 @@
         <translation>新しいプロジェクト(&amp;n)…</translation>
     </message>
     <message id="autocode.start.folder_how">
-        <source>Enter goes into a folder, Select takes the one you are in</source>
+        <source>Enter goes into a folder, “Select” takes the one you are in</source>
         <translation>Enterで中へ入り、「選択」で今いるフォルダーを選びます</translation>
     </message>
     <message id="autodoc.text.files.unsaved_quit">

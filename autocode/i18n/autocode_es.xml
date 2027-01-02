@@ -112,7 +112,7 @@
         <translation>&amp;Nuevo proyecto…</translation>
     </message>
     <message id="autocode.start.folder_how">
-        <source>Enter goes into a folder, Select takes the one you are in</source>
+        <source>Enter goes into a folder, “Select” takes the one you are in</source>
         <translation>Intro entra en una carpeta, «Seleccionar» toma la abierta</translation>
     </message>
     <message id="autodoc.text.files.unsaved_quit">

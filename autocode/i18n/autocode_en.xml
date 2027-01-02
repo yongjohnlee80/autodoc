@@ -112,8 +112,8 @@
         <translation>&amp;New project…</translation>
     </message>
     <message id="autocode.start.folder_how">
-        <source>Enter goes into a folder, Select takes the one you are in</source>
-        <translation>Enter goes into a folder, Select takes the one you are in</translation>
+        <source>Enter goes into a folder, “Select” takes the one you are in</source>
+        <translation>Enter goes into a folder, “Select” takes the one you are in</translation>
     </message>
     <message id="autodoc.text.files.unsaved_quit">
         <source>%1 has unsaved changes. Save them first?</source>

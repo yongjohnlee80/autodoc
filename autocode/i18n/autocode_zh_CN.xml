@@ -112,7 +112,7 @@
         <translation>新建项目(&amp;N)…</translation>
     </message>
     <message id="autocode.start.folder_how">
-        <source>Enter goes into a folder, Select takes the one you are in</source>
+        <source>Enter goes into a folder, “Select” takes the one you are in</source>
         <translation>按 Enter 进入文件夹，“选择”选中当前所在的文件夹</translation>
     </message>
     <message id="autodoc.text.files.unsaved_quit">
