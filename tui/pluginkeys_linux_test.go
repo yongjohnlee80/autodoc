@@ -301,7 +301,7 @@ func TestAPasteThatTooManyKeysFollowIsDropped(t *testing.T) {
 		r.keys(t, down('a', 0), up('a', 0))
 		want = append(want, "a press", "a release")
 	}
-	if got := saidLines(t, logs, "card", "k "); len(got) != 1 {
+	if got := keysSaid(t, logs, 1); len(got) != 1 { // its first line may still be on its way
 		t.Fatalf("before one key too many the plugin was sent %q", got)
 	}
 	r.keys(t, up(tuicore.KeyLeftControl, 0), up('v', 0), down('b', 0), up('b', 0))
