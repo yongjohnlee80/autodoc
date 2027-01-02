@@ -476,6 +476,12 @@ its root, never by its name alone.
   when the view or its settings open.
 - **An edit of them is not saved.** Saved, the whole list would take the place of the new root's
   groups. The settings read and show the new root's in their place, and the next edit is theirs.
+- **What is made of a file goes back into that file.** First groups, and those that Add missing adds,
+  are written into the graph file that was read for them, whatever root the name has by then.
+- **A graph file that can't be read is never written.** Somebody edited it by hand and left a mistake in
+  it, say. The views show the groups they would make for a workspace without a file; the settings take
+  no edit and say why. The file is read again at the next map in a terminal or a window's GlobeMap, and
+  whenever the settings open.
 
 In the code: `tui/relations/graphstore.go` (`wsRoot`), `tui/relations/groupeditor.go` (`moved`)
 

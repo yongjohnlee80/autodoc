@@ -24,3 +24,8 @@ func windowGraphView(f feature.Feature) (graphView, bool) {
 func TestAWindowViewsGroupsAreItsWorkspacesRoots(t *testing.T) {
 	viewsGroupsFollowTheRoot(t, true, windowGraphView)
 }
+
+// TestAWindowLeavesAGraphFileThatDoesNotReadAsItIs: unreadFilesAreKept, in a window.
+func TestAWindowLeavesAGraphFileThatDoesNotReadAsItIs(t *testing.T) {
+	unreadFilesAreKept(t, true, windowGraphView)
+}

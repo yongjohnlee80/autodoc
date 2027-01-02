@@ -6690,6 +6690,10 @@ Windows may sign in to that computer with your account to read it. Open it only 
         <source>a group's colour is #rrggbb</source>
         <translation>그룹 색상은 #rrggbb 형식입니다</translation>
     </message>
+    <message id="autodoc.text.groupeditor_gui.the_graph_file_can_t_be_read">
+        <source>%1's .autodoc/graph.toml can't be read, so its groups can't be changed here and nothing is written to it until it is mended: %2</source>
+        <translation>%1의 .autodoc/graph.toml을 읽을 수 없습니다. 고칠 때까지 여기서 그룹을 바꿀 수 없고, 파일에는 아무것도 쓰지 않습니다: %2</translation>
+    </message>
     <message id="autodoc.text.help.log">
         <source>(log: %1)</source>
         <translation>(로그: %1)</translation>

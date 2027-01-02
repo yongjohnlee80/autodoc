@@ -6683,6 +6683,10 @@ Windows may sign in to that computer with your account to read it. Open it only 
         <source>a group's colour is #rrggbb</source>
         <translation>分组颜色格式为 #rrggbb</translation>
     </message>
+    <message id="autodoc.text.groupeditor_gui.the_graph_file_can_t_be_read">
+        <source>%1's .autodoc/graph.toml can't be read, so its groups can't be changed here and nothing is written to it until it is mended: %2</source>
+        <translation>无法读取 %1 的 .autodoc/graph.toml。在修正之前，无法在此更改分组，也不会向该文件写入任何内容：%2</translation>
+    </message>
     <message id="autodoc.text.help.log">
         <source>(log: %1)</source>
         <translation>（日志：%1）</translation>

@@ -6698,6 +6698,10 @@ Para lê-lo, o Windows pode entrar nesse computador com a sua conta. Abra soment
         <source>a group's colour is #rrggbb</source>
         <translation>a cor de um grupo é #rrggbb</translation>
     </message>
+    <message id="autodoc.text.groupeditor_gui.the_graph_file_can_t_be_read">
+        <source>%1's .autodoc/graph.toml can't be read, so its groups can't be changed here and nothing is written to it until it is mended: %2</source>
+        <translation>o .autodoc/graph.toml de %1 não pode ser lido, então os grupos não podem ser alterados aqui e nada é gravado nele até ser corrigido: %2</translation>
+    </message>
     <message id="autodoc.text.help.log">
         <source>(log: %1)</source>
         <translation>(log: %1)</translation>

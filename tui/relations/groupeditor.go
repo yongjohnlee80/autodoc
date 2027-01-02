@@ -45,8 +45,11 @@ func (e *GroupEditor) loadingFor(at wsRoot) {
 	e.show(e.c.Trf("autodoc.text.mindmap_gui.reading", at.name))
 }
 
-// lists reports whether the editor holds at's groups, read already.
-func (e *GroupEditor) lists(at wsRoot) bool { return e.at == at && !e.loading }
+// lists reports whether the editor holds at's groups, read already: not those shown in place of a file
+// that can't be read, which are asked for again until it can.
+func (e *GroupEditor) lists(at wsRoot) bool {
+	return e.at == at && !e.loading && e.store.unread(at) == nil
+}
 
 // moved reports whether the editor's workspace has another root than its groups were read at: it was
 // removed, and its name added again elsewhere. They are another graph file's then, and saved they
@@ -97,6 +100,9 @@ func (e *GroupEditor) show(note string) {
 			}
 		}
 	}
+	if err := e.store.unread(e.at); err != nil && !e.loading {
+		note = e.c.Trf("autodoc.text.groupeditor_gui.the_graph_file_can_t_be_read", e.at.name, feature.WireMessage(err))
+	}
 	if note == "" {
 		note = e.c.Trf("autodoc.text.groupeditor_gui.a_document_wears_the_first_group_its_query_match", e.at.name)
 	}
@@ -108,15 +114,25 @@ func (e *GroupEditor) show(note string) {
 	e.c.Set(e.source("GroupsNote"), note)
 }
 
-// edit puts list as the groups: saved, shown, and handed to the view.
+// edit puts list as the groups: saved, shown, and handed to the view. None is taken while the file
+// can't be read, for it would not be saved: the note says so.
 func (e *GroupEditor) edit(list []Group) {
 	if e.loading || e.moved() {
+		return
+	}
+	if e.store.unread(e.at) != nil {
+		e.show("")
 		return
 	}
 	e.edits++
 	e.list = list
 	if e.store != nil && e.at.name != "" {
-		e.store.save(e.at.name, e.view, list)
+		at := e.at
+		e.store.save(at.name, e.view, list, func() {
+			if e.at == at && e.store.unread(at) != nil { // read again for this save, and it can't be
+				e.show("")
+			}
+		})
 	}
 	e.show("")
 	if e.changed != nil {
@@ -214,7 +230,11 @@ func (e *GroupEditor) AddMissing() {
 	}
 	at := e.at
 	e.store.AddMissing(at.name, e.view, e.list, e.types, e.ground(), func(list []Group) {
-		if !e.lists(at) { // bound to another workspace meanwhile: its own groups stand
+		if e.at != at || e.loading { // bound to another workspace meanwhile: its own groups stand
+			return
+		}
+		if e.store.unread(at) != nil {
+			e.show("") // nothing was added: the note says why
 			return
 		}
 		e.list = list

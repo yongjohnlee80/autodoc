@@ -110,6 +110,72 @@ func TestAViewsGroupsAreItsWorkspacesRoots(t *testing.T) {
 	viewsGroupsFollowTheRoot(t, false, cellGraphView)
 }
 
+// TestAGraphFileThatDoesNotReadIsLeftAsItIs: unreadFilesAreKept, in a terminal.
+func TestAGraphFileThatDoesNotReadIsLeftAsItIs(t *testing.T) {
+	unreadFilesAreKept(t, false, cellGraphView)
+}
+
+// unreadFilesAreKept: a graph file with a mistake in it stays byte for byte as it is, in the GlobeMap and
+// in the Mindmap: as the view opens and makes groups to show, and at every way to edit them, which the
+// settings refuse and say why. Once it is mended, its groups are listed as the settings open, and take
+// an edit. The mutant, named here: a file that doesn't parse is taken for one without groups.
+func unreadFilesAreKept(t *testing.T, window bool, as func(feature.Feature) (graphView, bool)) {
+	for _, view := range []string{"globemap", "mindmap"} {
+		t.Run(view, func(t *testing.T) {
+			good := "# mine, by hand\n" + graphGroup(view, "path:notes/", "#edc948") + graphGroup(view, "tag:#mine", "#e15759")
+			bad := strings.Replace(good, `"tag:#mine"`, `"tag:#mine`, 1)
+			kb := groupsKB(t, bad)
+			d := startManaged(t, map[string]string{"kb": kb})
+			r := runTUISized(t, NewSession(d.sock, nil), Options{GUI: window}, 120, 36)
+			r.waitAttached(t, "kb")
+			r.waitListed(t, 2)
+			v := graphViewOf(t, r, view, as)
+			onLoop(r, func() bool { r.h.openPath("a.md"); return true })
+			r.waitFile(t, "a.md")
+			onLoop(r, func() bool { v.Toggle(); return true })
+			r.waitWithin(t, "groups made in its place", daemonWait, func() bool {
+				return onLoop(r, func() bool { s := v.Snapshot(); return s.Open && len(s.Groups) > 0 })
+			})
+			onLoop(r, func() bool { v.OpenSettings(); return true })
+			name := map[string]string{"globemap": "App.globeGroupsNote", "mindmap": "App.mindGroupsNote"}[view]
+			note := func() string {
+				return onLoop(r, func() string { v, _ := r.h.p.Tree().Source(name); return v.Raw })
+			}
+			says := func() bool { return strings.Contains(note(), "graph.toml can't be read") }
+			r.waitWithin(t, "the settings say that it can't be read", daemonWait, says)
+			before := onLoop(r, func() []relations.Group { return v.Snapshot().Editor.Groups })
+			onLoop(r, func() bool {
+				e := v.EditGroups()
+				e.SetColour("#123456")
+				e.SetQuery("tag:#other")
+				e.Add()
+				e.AddMissing()
+				return true
+			})
+			if got := onLoop(r, func() []relations.Group { return v.Snapshot().Editor.Groups }); !slices.Equal(got, before) || !says() {
+				t.Errorf("an edit was taken: %v, where there were %v; the note: %q", got, before, note())
+			}
+			// a write would be under way by now: the settings opened again read the file after it
+			onLoop(r, func() bool { v.OpenSettings(); return true })
+			r.waitWithin(t, "read again, and said again", daemonWait, says)
+			if f := graphFileOf(kb); f != bad {
+				t.Fatalf("the graph file with a mistake in it was written over:\n%s", f)
+			}
+
+			if err := os.WriteFile(relations.GraphFile(kb), []byte(good), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			onLoop(r, func() bool { v.OpenSettings(); return true })
+			r.waitWithin(t, "its own groups, once it is mended", daemonWait, v.listsGroup(r, 2, 0xedc948))
+			onLoop(r, func() bool { v.EditGroups().SetColour("#123456"); return true })
+			r.waitWithin(t, "an edit written again", daemonWait, func() bool {
+				f := graphFileOf(kb)
+				return strings.Contains(f, `colour = "#123456"`) && strings.Contains(f, `"tag:#mine"`)
+			})
+		})
+	}
+}
+
 // viewsGroupsFollowTheRoot: a workspace removed and added again under its name at another root has
 // the groups of that root's graph file, in the GlobeMap and in the Mindmap: the view's as it opens,
 // listed in its settings, and an edit there changes them alone. What the old root had is never

@@ -48,6 +48,9 @@ type graphWS struct {
 	version string // as last read or written; "" while there is no file
 	user    graphConf
 	read    bool
+	// unread is why the file there could not be read, a mistake in it say: nothing is written over it,
+	// conf is what the views go on with, and it is read again whenever it is asked for
+	unread  error
 	waiting []func(*graphWS) // asked while the files are read
 	writing bool             // a write is under way: one write at a time, each from the last version
 	again   bool             // changed while it was: written once more after it
@@ -66,7 +69,8 @@ func NewGraphStore(c feature.Core, files AbsoluteFiles, userFile string) *GraphS
 }
 
 // with runs fn with ws's graph file once it is read: at once when it has been. Nothing for a
-// workspace the daemon does not list. The file is the one at ws's root as last listed.
+// workspace the daemon does not list. The file is the one at ws's root as last listed. One that
+// can't be read is handed on too, with the groups it had when it last could (graphWS.unread).
 func (s *GraphStore) with(ws string, fn func(*graphWS)) {
 	key := wsRootNow(s.c, ws)
 	if key.root == "" {
@@ -88,7 +92,8 @@ func (s *GraphStore) with(ws string, fn func(*graphWS)) {
 	type readBack struct {
 		conf, user graphConf
 		version    string
-		err        error
+		err        error // the workspace's file's
+		userErr    error
 	}
 	file, userFile := g.file, s.userFile
 	s.c.Go(func(ctx context.Context) any {
@@ -105,24 +110,38 @@ func (s *GraphStore) with(ws string, fn func(*graphWS)) {
 			if b, err := os.ReadFile(userFile); err == nil {
 				if u, err := parseGraphConf(b); err == nil {
 					r.user = u
-				} else if r.err == nil {
-					r.err = err
+				} else {
+					r.userErr = err
 				}
 			}
 		}
 		return r
 	}, func(v any) {
 		r := v.(readBack)
-		if r.err != nil {
-			s.c.Failed(s.c.Trf("autodoc.notice.graphstore_gui.the_graph_groups", file), r.err) // the views go on with what read
+		if r.userErr != nil {
+			s.c.Failed(s.c.Trf("autodoc.notice.graphstore_gui.the_graph_groups", userFile), r.userErr) // the views go on with what read
 		}
-		g.conf, g.user, g.version, g.read = r.conf, r.user, r.version, true
+		if r.err == nil {
+			g.conf, g.version, g.read = r.conf, r.version, true
+		} else if g.unread == nil || g.unread.Error() != r.err.Error() { // told once, and not at every map
+			s.c.Failed(s.c.Trf("autodoc.notice.graphstore_gui.the_graph_groups", file), r.err)
+		}
+		g.unread, g.user = r.err, r.user
 		waiting := g.waiting
 		g.waiting = nil
 		for _, fn := range waiting {
 			fn(g)
 		}
 	})
+}
+
+// unread is why at's graph file could not be read when it was last asked for; nil when it was, or
+// was not asked for yet. Until it reads, nothing is written over it.
+func (s *GraphStore) unread(at wsRoot) error {
+	if s == nil || s.byWS[at] == nil {
+		return nil
+	}
+	return s.byWS[at].unread
 }
 
 // pathsOf is ws's files as the host lists them, taken as a request is made: the workspace in use's,
@@ -160,6 +179,10 @@ func (s *GraphStore) Groups(ws, view string, types []string, ground color.NRGBA,
 func (s *GraphStore) AddMissing(ws, view string, current []Group, types []string, ground color.NRGBA, done func([]Group)) {
 	paths := s.pathsOf(ws)
 	s.with(ws, func(g *graphWS) {
+		if g.unread != nil {
+			done(current)
+			return
+		}
 		have := map[string]bool{}
 		for _, x := range current {
 			have[x.Query] = true
@@ -180,9 +203,13 @@ func (s *GraphStore) AddMissing(ws, view string, current []Group, types []string
 	})
 }
 
-// save writes list as view's groups in the file of ws as it is now.
-func (s *GraphStore) save(ws, view string, list []Group) {
-	s.with(ws, func(g *graphWS) { s.saveTo(g, view, list) })
+// save writes list as view's groups in the file of ws as it is now, and runs then once the file is
+// read and the write begun, or refused (unread).
+func (s *GraphStore) save(ws, view string, list []Group, then func()) {
+	s.with(ws, func(g *graphWS) {
+		s.saveTo(g, view, list)
+		then()
+	})
 }
 
 // saveTo writes list as view's groups in g's file, the palette in with them when the file names
@@ -202,8 +229,12 @@ func (s *GraphStore) saveTo(g *graphWS, view string, list []Group) {
 }
 
 // write puts g's groups in its file: after the write under way, when there is one, so each write
-// carries the version the one before it left.
+// carries the version the one before it left. A file that couldn't be read is left as it is: what it
+// holds isn't known, and would be lost.
 func (s *GraphStore) write(g *graphWS) {
+	if g.unread != nil {
+		return
+	}
 	if g.writing {
 		g.again = true
 		return
