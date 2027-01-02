@@ -195,7 +195,7 @@ func TestTheSplitsTitles(t *testing.T) {
 		return true
 	})
 	r.split(t, "vs")
-	draft := onLoop(r, func() string { return r.h.file.title(r.h.tr, false) })
+	draft := onLoop(r, func() string { return r.h.fileTitle(*r.h.file) })
 	titles(draft, draft)
 	r.openByPicker(t, "a.md")
 	r.waitFile(t, "a.md")
