@@ -16,6 +16,7 @@ import (
 	tuidecl "github.com/yongjohnlee80/golib/tui/decl"
 	widgetcore "github.com/yongjohnlee80/golib/tui/widget/core"
 	"github.com/yongjohnlee80/golib/tui/widget/editor"
+	"github.com/yongjohnlee80/golib/tui/widget/htmlview"
 	widgettable "github.com/yongjohnlee80/golib/tui/widget/table"
 
 	"github.com/yongjohnlee80/autodoc/tui/feature"
@@ -380,6 +381,31 @@ func TestAWrittenSplitCloses(t *testing.T) {
 	b := bufferOn(r, "b.md")
 	if b == nil || onLoop(r, func() bool { return b.file.dirty || !strings.Contains(b.buf.Value(), "new ") }) {
 		t.Errorf("b.md after :wq: %v", b)
+	}
+}
+
+// TestASplitsPageSaysOnceWhatItRefuses: each split's HTML page is its own, and what it doesn't load is said once for
+// each split's file; an empty split says nothing.
+func TestASplitsPageSaysOnceWhatItRefuses(t *testing.T) {
+	t.Parallel()
+	r := splitRunning(t)
+	beside(t, r, "b.md")
+	onLoop(r, func() bool {
+		for i, src := range []string{"https://one.example/a.png", "https://two.example/b.png", "https://none.example/c.png"} {
+			r.h.refusedIn(r.h.splits[i], src)
+			r.h.refusedIn(r.h.splits[i], src+"?again")
+		}
+		return true
+	})
+	r.s.WaitFor(t, "a word from each split with a file", func(string) bool { return r.said("one.example") > 0 && r.said("two.example") > 0 })
+	if r.said("none.example") > 0 || r.said("?again") > 0 {
+		t.Error("a split without a file spoke, or one said it twice")
+	}
+	page := htmlview.NewHTMLView()
+	s := &pageSplit{editor: pageEditor{page: page}}
+	onLoop(r, func() bool { r.h.linkPage(s); return true })
+	if got, ok := s.pageView(s.editor); !ok || got != page {
+		t.Errorf("the split's page is %v", got)
 	}
 }
 
