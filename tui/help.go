@@ -2,10 +2,12 @@ package tui
 
 import (
 	"fmt"
-	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
 // HELP — the keys, the commands, and what each needs (a key that silently needs something reads as
@@ -244,7 +246,7 @@ THE PANELS
   Preferences sets another edge or the centre: the default of System › Agent profiles… (SPC G),
   each profile a name and the command that starts it (claude, codex…).
   It starts in AutoDoc's own folder for the workspace, told about the workspace in AGENTS.md and
-  CLAUDE.md there, and keeps running while hidden. Each agent has a tab, named by its codename:
+  CLAUDE.md there, and keeps running while hidden. Each agent has a tab with its name:
   + on the strip offers the profiles (a running one goes to its tab, a stopped one starts), and
   a tab's menu (≡, a right click anywhere on the strip or on an empty panel, or Enter on the
   strip) has Go to ›, Restart, Close (asked first while the agent runs), Profiles…, Resume, Theme and
@@ -431,12 +433,48 @@ func (h *Host) aboutLog() string {
 	return h.trf("autodoc.text.help.log", h.aboutInfo.Log)
 }
 
-// aboutTextNow is About's plain text, with the last connect's failure when there is one.
+// aboutTextNow is About's plain text, with the last connect's failure when there is one, and then what
+// aboutCutOffs says.
 func (h *Host) aboutTextNow() string {
+	text := h.aboutText()
 	if h.connectErr != nil {
-		return h.trf("autodoc.text.session.the_last_connect_failed", h.aboutText(), h.connectErr.Error())
+		text = h.trf("autodoc.text.session.the_last_connect_failed", text, h.connectErr.Error())
 	}
-	return h.aboutText()
+	if cut := h.aboutCutOffs(); cut != "" {
+		text += "\n\n" + cut
+	}
+	return text
+}
+
+// aboutErrorNow is About.qml's last lines: the last connect's failure, and what aboutCutOffs says.
+func (h *Host) aboutErrorNow() string {
+	var lines []string
+	if h.connectErr != nil {
+		lines = append(lines, h.trf("autodoc.text.session.the_last_connect_failed_2", h.connectErr.Error()))
+	}
+	if cut := h.aboutCutOffs(); cut != "" {
+		lines = append(lines, cut)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// aboutCutOffs says how often another program's window ran the installed autodoc once more, since it had
+// ended without a word; "" when it never did.
+func (h *Host) aboutCutOffs() string {
+	if h.product == nil {
+		return ""
+	}
+	n, last := h.product.cutOffs.so()
+	if n == 0 {
+		return ""
+	}
+	return h.trf("autodoc.text.product.autodoc_ended_without_a_word", n, last.Format(time.TimeOnly))
+}
+
+// aboutAfterConnect is About's text after a connect, which may have failed or found the daemon at a second run.
+func (h *Host) aboutAfterConnect() {
+	h.set("App.aboutText", h.aboutTextNow())
+	h.set("App.aboutError", h.aboutErrorNow())
 }
 
 // aboutState is About's sources, line by line, for About.qml's labels: the plain text too, which a
@@ -453,7 +491,7 @@ func (h *Host) aboutState() map[string]any {
 		"App.aboutSocket":    h.session.Address(),
 		"App.aboutAuthor":    author,
 		"App.aboutLicence":   licence,
-		"App.aboutError":     "",
+		"App.aboutError":     h.aboutErrorNow(),
 		"App.aboutCanUpdate": h.canUpdate(),
 	}
 }

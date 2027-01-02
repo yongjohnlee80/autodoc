@@ -3321,7 +3321,7 @@ THE PANELS
   Preferences sets another edge or the centre: the default of System › Agent profiles… (SPC G),
   each profile a name and the command that starts it (claude, codex…).
   It starts in AutoDoc's own folder for the workspace, told about the workspace in AGENTS.md and
-  CLAUDE.md there, and keeps running while hidden. Each agent has a tab, named by its codename:
+  CLAUDE.md there, and keeps running while hidden. Each agent has a tab with its name:
   + on the strip offers the profiles (a running one goes to its tab, a stopped one starts), and
   a tab's menu (≡, a right click anywhere on the strip or on an empty panel, or Enter on the
   strip) has Go to ›, Restart, Close (asked first while the agent runs), Profiles…, Resume, Theme and
@@ -3449,7 +3449,7 @@ WHAT A KEY NEEDS
   設定で別の端や中央にできます: システム › エージェントプロファイル… (SPC G) の既定が使われ、
   各プロファイルは名前と起動コマンド (claude、codex…) です。
   ワークスペース用の AutoDoc 専用フォルダーで起動し、そこの AGENTS.md と CLAUDE.md でワークスペースについて
-  知らされ、非表示の間も動き続けます。各エージェントにはコードネーム付きのタブがあります:
+  知らされ、非表示の間も動き続けます。各エージェントには名前の付いたタブがあります:
   タブ列の + でプロファイルを選択 (実行中のものはそのタブへ、停止中のものは起動)。
   タブのメニュー (≡、タブ列や空のパネル上の右クリック、またはタブ列上で
   Enter) には 移動先 ›、再起動、閉じる (エージェント実行中は先に確認)、プロファイル…、再開、テーマと
@@ -5044,6 +5044,10 @@ WHAT A KEY NEEDS
         <source>%1: nothing was pasted: %2</source>
         <translation>%1: 何も貼り付けられませんでした: %2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_overtaken">
+        <source>%1: nothing was pasted: too many keys were pressed before the clipboard answered</source>
+        <translation>%1: 何も貼り付けられませんでした: クリップボードが応答する前に押されたキーが多すぎます</translation>
+    </message>
     <message id="autodoc.notice.pluginkeys.paste_too_long">
         <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
         <translation>%1: 何も貼り付けられませんでした: テキストが 1 MiB を超えています</translation>
@@ -6076,6 +6080,38 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <source>&amp;Run</source>
         <translation>実行(&amp;r)</translation>
     </message>
+    <message id="autodoc.question.link.another_program_gets_the_address">
+        <source>%1
+
+Your system decides which program opens an address of this kind, and that program does what the address says. Open it only if you trust the page it is on.</source>
+        <translation>%1
+
+この種類のアドレスをどのプログラムで開くかはシステムが決め、そのプログラムはアドレスの内容どおりに動作します。このリンクがあるページを信頼できる場合にだけ開いてください。</translation>
+    </message>
+    <message id="autodoc.question.link.dont_open">
+        <source>&amp;Don't open</source>
+        <translation>開かない(&amp;D)</translation>
+    </message>
+    <message id="autodoc.question.link.open">
+        <source>&amp;Open</source>
+        <translation>開く(&amp;O)</translation>
+    </message>
+    <message id="autodoc.question.link.open_from_another_computer">
+        <source>Open a file on another computer?</source>
+        <translation>別のコンピューターにあるファイルを開きますか?</translation>
+    </message>
+    <message id="autodoc.question.link.open_with_another_program">
+        <source>Open this link with another program?</source>
+        <translation>このリンクを別のプログラムで開きますか?</translation>
+    </message>
+    <message id="autodoc.question.link.signs_in_to_the_other_computer">
+        <source>%1
+
+Windows may sign in to that computer with your account to read it. Open it only if you know that computer.</source>
+        <translation>%1
+
+読み取るために、Windows があなたのアカウントでそのコンピューターにサインインすることがあります。知っているコンピューターの場合にだけ開いてください。</translation>
+    </message>
     <message id="autodoc.question.luagate.a_capability_autodoc_does_not_know">
         <source>a capability AutoDoc does not know</source>
         <translation>AutoDoc が認識していない権限</translation>
@@ -6377,6 +6413,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.agentprofiles.codename_taken_by">
         <source>codename taken by %1</source>
         <translation>コードネームは %1 が使用しています</translation>
+    </message>
+    <message id="autodoc.text.agentprofiles.name_taken_by">
+        <source>%1 is the name of another agent (%2)</source>
+        <translation>%1 は別のエージェント（%2）の名前です</translation>
     </message>
     <message id="autodoc.text.agentprofiles.edit">
         <source>edit %1</source>
@@ -6745,6 +6785,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.mindmap_gui.is_not_indexed_yet">
         <source>%1 is not indexed yet</source>
         <translation>%1 はまだインデックスされていません</translation>
+    </message>
+    <message id="autodoc.text.product.autodoc_ended_without_a_word">
+        <source>AutoDoc ended without a word and was run again (times: %1, the last at %2)</source>
+        <translation>AutoDoc が何も出力せずに終了したため、もう一度実行しました (回数: %1、最後: %2)</translation>
     </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>

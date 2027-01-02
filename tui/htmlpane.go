@@ -2,12 +2,8 @@ package tui
 
 import (
 	"context"
-	"fmt"
-	"net/url"
 	"path/filepath"
-	"strings"
 
-	"github.com/yongjohnlee80/golib/paths"
 	tuidecl "github.com/yongjohnlee80/golib/tui/decl"
 	"github.com/yongjohnlee80/golib/tui/widget/htmlview"
 
@@ -165,65 +161,4 @@ func (h *Host) followCursorInPane() {
 	if v, ok := h.htmlView(); ok {
 		v.ScrollToSource(h.cursorBytes())
 	}
-}
-
-// htmlLink is a link clicked in the pane: a web or mail address goes to the system browser; a
-// file: URL, or a path relative to the note (a wikilink's page, a Markdown link), opens in the
-// editor, a workspace's file as that workspace's.
-func (h *Host) htmlLink(href string) { h.htmlLinkAs(h.authorityNow(), href) }
-
-// htmlLinkAs is htmlLink as a acts. A gated script's link goes to the browser only as a web or mail
-// address: any other scheme the desktop's opener would launch (an app, a script) is the user's to
-// follow, as file.open_default_app is; a file opens within its bounds
-// (docs/decisions/contract.md#path-commands-run-within-the-workspace).
-func (h *Host) htmlLinkAs(a authority, href string) {
-	u, err := url.Parse(strings.TrimSpace(href))
-	if err != nil || href == "" {
-		return
-	}
-	scheme := strings.ToLower(u.Scheme)
-	if a.gated() && scheme != "" && scheme != "file" && scheme != "http" && scheme != "https" && scheme != "mailto" {
-		h.notify(fmt.Sprintf("%s is the user's to follow: a script may not", href))
-		return
-	}
-	switch scheme {
-	case "file":
-		// golib's reader names the OS path: a drive's file:///C:/x and a share's file://server/x on
-		// Windows, where the URL's path alone is /C:/x. A fragment or query names a place in the file.
-		file := strings.TrimSpace(href)
-		if i := strings.IndexAny(file, "?#"); i >= 0 {
-			file = file[:i]
-		}
-		p, err := paths.FromURL(file)
-		if err != nil {
-			h.notify(fmt.Sprintf("%s names no file on this computer", href))
-			return
-		}
-		h.openAbsoluteAs(a, string(p))
-		return
-	case "":
-	default:
-		do(h, func(ctx context.Context) error { return h.browser(ctx, href) }, func(err error) {
-			if err != nil {
-				h.failed(h.trf("autodoc.notice.htmlpane.open", href), err)
-			}
-		})
-		return
-	}
-	if u.Path == "" {
-		return // a fragment of this note
-	}
-	full := h.diskPath()
-	if full == "" {
-		h.notify(h.tr("autodoc.notice.htmlpane.the_note_is_not_on_disk_yet_save_it_then_its_lin"))
-		return
-	}
-	p := filepath.Join(filepath.Dir(full), filepath.FromSlash(u.Path))
-	if filepath.IsAbs(filepath.FromSlash(u.Path)) {
-		p = filepath.FromSlash(u.Path)
-	}
-	if filepath.Ext(p) == "" {
-		p += ".md" // a wikilink names its page without the extension
-	}
-	h.openAbsoluteAs(a, p)
 }

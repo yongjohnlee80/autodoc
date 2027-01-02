@@ -43,7 +43,7 @@ func TestThePluginWakesWithTheFixedNoticeAlone(t *testing.T) {
 		"the MCP notice is WakeNoticeMCP":        "const NOTICE_MCP = " + string(noticeMCP) + ";",
 		"the mail mode picks it":                 "const notice = process.env." + EnvMailVia + ` === "mcp" ? NOTICE_MCP : NOTICE;`,
 		"it wakes with that notice":              "return host.prompt(id, notice);",
-		"where, its own session decides":         "choose(session)\n          .then((id) => {",
+		"where, its own session decides":         "choose(asked)\n          .then((id) => {",
 		"the request is bounded":                 "if (s.data.buf.length > MAX_REQUEST) {",
 		"only a whole line is acted on":          `if (nl < 0) return;`,
 		"another session is refused":             `if (!session || req?.session !== session) return reply(s, { ok: false, refused:`,

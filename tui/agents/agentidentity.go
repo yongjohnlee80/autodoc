@@ -86,6 +86,11 @@ func uniqueAgentCodenames(profiles []AgentProfile) []AgentProfile {
 	return profiles
 }
 
+// sameName is whether two profiles' names read the same: their case and the space around them aside.
+func sameName(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
+}
+
 // profileProblem protects direct start requests and live reservations. Stored
 // profiles already project validated, unique codenames through migration.
 func (a *Agents) profileProblem(p AgentProfile) string {

@@ -77,6 +77,10 @@ func crewBridgeMain(ctx context.Context, args []string, stdout, stderr io.Writer
 	}
 	dir := bridgeDir(envFile, cwd)
 	if !*foreground {
+		if err := b.reaches(ctx); err != nil {
+			fmt.Fprintln(stderr, "autodoc:", err)
+			return 1
+		}
 		exe, err := os.Executable()
 		if err != nil {
 			fmt.Fprintln(stderr, "autodoc:", err)
@@ -87,6 +91,10 @@ func crewBridgeMain(ctx context.Context, args []string, stdout, stderr io.Writer
 			env = append(env, agyProcEnv+"="+ref)
 		}
 		pid, logPath, err := detachBridge(dir, "agy", c.Session, argv, env)
+		if errors.Is(err, errBridgeRunning) {
+			fmt.Fprintln(stdout, "this session's agy bridge is already running")
+			return 0
+		}
 		if err != nil {
 			fmt.Fprintln(stderr, "autodoc:", err)
 			return 1
@@ -96,6 +104,7 @@ func crewBridgeMain(ctx context.Context, args []string, stdout, stderr io.Writer
 	}
 	unlock, err := lockBridge(dir, "agy", c.Session)
 	if errors.Is(err, errBridgeRunning) {
+		bridgeUp(bridgeIsRunning)
 		fmt.Fprintln(stderr, "autodoc: this session's agy bridge is already running")
 		return 0
 	}
@@ -104,6 +113,7 @@ func crewBridgeMain(ctx context.Context, args []string, stdout, stderr io.Writer
 		return 1
 	}
 	defer unlock()
+	bridgeUp(bridgeRuns)
 	// NOTE: a look every bridgeEvery is how a daemon restart (which forgets the token) and the
 	// language server's end are seen: neither tells the bridge.
 	tick := time.NewTicker(bridgeEvery)
@@ -269,6 +279,22 @@ func newAgyBridge(c sessionContext, getenv func(string) string) (*agyBridge, err
 		return err
 	}
 	return b, nil
+}
+
+// bridgeReach bounds the look whether the language server can be reached from this shell (reaches).
+const bridgeReach = 5 * time.Second
+
+// reaches looks, before a bridge is started, whether this shell reaches the language server that started
+// it. agy may run a command in a sandbox with a loopback and processes of its own (1.6.7): the daemon
+// isn't there either, and a bridge started there ends with the command, whatever it said.
+func (b *agyBridge) reaches(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, bridgeReach)
+	defer cancel()
+	if err := b.dial(ctx); err != nil {
+		return fmt.Errorf("the crew bridge was not started: this shell can't reach agy's own language server (%w), so it is a sandbox, and the bridge would end with it. "+
+			"Run this same command again outside the sandbox", err)
+	}
+	return nil
 }
 
 // loopbackAddress is addr ("host:port", as agy gives it) with its host a loopback IP: localhost is

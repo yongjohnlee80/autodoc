@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -299,7 +300,7 @@ func (r *running) clickInPane(t *testing.T, text string) {
 }
 
 // TestThePanesLinks: a page's link opens the note it names (a wikilink's page), a file: URL opens
-// that file (localhost's too, and with a fragment, the file it is in), a file: URL that names no
+// that file (localhost's too, and with a fragment, the file it is in), as its full path does, a file: URL that names no
 // file here is said so, and a web address goes to the browser.
 func TestThePanesLinks(t *testing.T) {
 	t.Parallel()
@@ -328,8 +329,60 @@ func TestThePanesLinks(t *testing.T) {
 	r.waitOpen(t, "kb", "b.md")
 	r.h.p.Post(func() { r.h.htmlLink(strings.Replace(a, "file://", "file://localhost", 1)) })
 	r.waitOpen(t, "kb", "a.md")
+	r.h.p.Post(func() { r.h.htmlLink(filepath.ToSlash(filepath.Join(kb, "b.md")) + "#b") }) // on Windows C:/…, no address
+	r.waitOpen(t, "kb", "b.md")
 	r.h.p.Post(func() { r.h.htmlLink("file:a.md") })
 	r.s.WaitFor(t, "the notice", func(string) bool { return r.noticed("file:a.md names no file on this computer") })
+}
+
+// TestALinkOfAnotherKindAsksFirst: an address that is neither a web nor a mail address reaches the desktop's
+// opener only by a Yes to the question that shows it whole. On Windows a file in another computer's share is
+// asked about too, however the link names it, and nothing looks for it before.
+func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
+	t.Parallel()
+	r, _ := runPane(t)
+	browsed := make(chan string, 4)
+	onLoop(r, func() bool {
+		r.h.browser = func(_ context.Context, p string) error { browsed <- p; return nil }
+		return true
+	})
+	click := func(href, title string) {
+		t.Helper()
+		onLoop(r, func() bool { r.h.htmlLink(href); return true })
+		r.s.WaitForText(t, title)
+	}
+	gone := func(title string) {
+		t.Helper()
+		r.s.WaitFor(t, "the question gone", func(sc string) bool { return !strings.Contains(sc, title) })
+	}
+	const other, asks = "some-app://do/this?with=that", "Open this link with another program?"
+	click(other, asks)
+	if !strings.Contains(askText(r), other) {
+		t.Errorf("the question is %q, without the address", askText(r))
+	}
+	r.keys(t, enter()) // the No is first, so Enter out of habit opens nothing
+	gone(asks)
+	click(other, asks)
+	r.keys(t, key('o'))
+	gone(asks)
+	if got := <-browsed; got != other || len(browsed) != 0 {
+		t.Errorf("the opener was given %q and %d more, want the address once, for the Yes", got, len(browsed))
+	}
+	if runtime.GOOS != "windows" {
+		return
+	}
+	open := onLoop(r, func() string { return r.h.file.path })
+	for _, href := range []string{`\\no-such-host.invalid\share\a.md`, "//no-such-host.invalid/share/a.md", "file://no-such-host.invalid/share/a.md"} {
+		click(href, "Open a file on another computer?")
+		if !strings.Contains(askText(r), `\\no-such-host.invalid\share\a.md`) {
+			t.Errorf("for %s the question is %q, without the file", href, askText(r))
+		}
+		r.keys(t, key('d'))
+		gone("another computer?")
+	}
+	if now := onLoop(r, func() string { return r.h.file.path }); now != open || len(browsed) != 0 {
+		t.Errorf("after the refusals %q is open and %d went to the opener", now, len(browsed))
+	}
 }
 
 // TestThePaneFollowsTheOpenNote: with the pane open, another note opened shows its page at once

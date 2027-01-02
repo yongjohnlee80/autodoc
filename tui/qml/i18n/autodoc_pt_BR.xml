@@ -3322,7 +3322,7 @@ THE PANELS
   Preferences sets another edge or the centre: the default of System › Agent profiles… (SPC G),
   each profile a name and the command that starts it (claude, codex…).
   It starts in AutoDoc's own folder for the workspace, told about the workspace in AGENTS.md and
-  CLAUDE.md there, and keeps running while hidden. Each agent has a tab, named by its codename:
+  CLAUDE.md there, and keeps running while hidden. Each agent has a tab with its name:
   + on the strip offers the profiles (a running one goes to its tab, a stopped one starts), and
   a tab's menu (≡, a right click anywhere on the strip or on an empty panel, or Enter on the
   strip) has Go to ›, Restart, Close (asked first while the agent runs), Profiles…, Resume, Theme and
@@ -3452,7 +3452,7 @@ OS PAINÉIS
   Preferências defina outra borda ou o centro: o padrão de Sistema › Perfis de agente… (SPC G),
   cada perfil um nome e o comando que o inicia (claude, codex…).
   Ele começa na pasta própria do AutoDoc para o espaço de trabalho, informado sobre ele em AGENTS.md e
-  CLAUDE.md ali, e continua rodando enquanto oculto. Cada agente tem uma aba, com o nome do seu codinome:
+  CLAUDE.md ali, e continua rodando enquanto oculto. Cada agente tem uma aba com o seu nome:
   + na faixa oferece os perfis (um em execução vai para sua aba, um parado inicia), e
   o menu de uma aba (≡, um clique direito em qualquer ponto da faixa ou num painel vazio, ou Enter na
   faixa) tem Ir para ›, Reiniciar, Fechar (pergunta antes enquanto o agente roda), Perfis…, Continuar, Tema e
@@ -5048,6 +5048,10 @@ O QUE UMA TECLA PRECISA
         <source>%1: nothing was pasted: %2</source>
         <translation>%1: nada foi colado: %2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_overtaken">
+        <source>%1: nothing was pasted: too many keys were pressed before the clipboard answered</source>
+        <translation>%1: nada foi colado: muitas teclas foram pressionadas antes de a área de transferência responder</translation>
+    </message>
     <message id="autodoc.notice.pluginkeys.paste_too_long">
         <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
         <translation>%1: nada foi colado: o texto passa de 1 MiB</translation>
@@ -6080,6 +6084,38 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
         <source>&amp;Run</source>
         <translation>Executa&amp;r</translation>
     </message>
+    <message id="autodoc.question.link.another_program_gets_the_address">
+        <source>%1
+
+Your system decides which program opens an address of this kind, and that program does what the address says. Open it only if you trust the page it is on.</source>
+        <translation>%1
+
+O sistema decide qual programa abre um endereço deste tipo, e esse programa faz o que o endereço diz. Abra somente se você confia na página em que ele está.</translation>
+    </message>
+    <message id="autodoc.question.link.dont_open">
+        <source>&amp;Don't open</source>
+        <translation>Não abrir(&amp;d)</translation>
+    </message>
+    <message id="autodoc.question.link.open">
+        <source>&amp;Open</source>
+        <translation>Abrir(&amp;o)</translation>
+    </message>
+    <message id="autodoc.question.link.open_from_another_computer">
+        <source>Open a file on another computer?</source>
+        <translation>Abrir um arquivo de outro computador?</translation>
+    </message>
+    <message id="autodoc.question.link.open_with_another_program">
+        <source>Open this link with another program?</source>
+        <translation>Abrir este link com outro programa?</translation>
+    </message>
+    <message id="autodoc.question.link.signs_in_to_the_other_computer">
+        <source>%1
+
+Windows may sign in to that computer with your account to read it. Open it only if you know that computer.</source>
+        <translation>%1
+
+Para lê-lo, o Windows pode entrar nesse computador com a sua conta. Abra somente se você conhece esse computador.</translation>
+    </message>
     <message id="autodoc.question.luagate.a_capability_autodoc_does_not_know">
         <source>a capability AutoDoc does not know</source>
         <translation>uma capacidade que o AutoDoc não conhece</translation>
@@ -6381,6 +6417,10 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
     <message id="autodoc.text.agentprofiles.codename_taken_by">
         <source>codename taken by %1</source>
         <translation>codinome já usado por %1</translation>
+    </message>
+    <message id="autodoc.text.agentprofiles.name_taken_by">
+        <source>%1 is the name of another agent (%2)</source>
+        <translation>%1 é o nome de outro agente (%2)</translation>
     </message>
     <message id="autodoc.text.agentprofiles.edit">
         <source>edit %1</source>
@@ -6749,6 +6789,10 @@ Em uma nova aba do terminal, em %2. Digite ali qualquer senha: o agente não vê
     <message id="autodoc.text.mindmap_gui.is_not_indexed_yet">
         <source>%1 is not indexed yet</source>
         <translation>%1 ainda não foi indexado</translation>
+    </message>
+    <message id="autodoc.text.product.autodoc_ended_without_a_word">
+        <source>AutoDoc ended without a word and was run again (times: %1, the last at %2)</source>
+        <translation>O AutoDoc terminou sem dizer nada e foi executado de novo (vezes: %1, a última às %2)</translation>
     </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>

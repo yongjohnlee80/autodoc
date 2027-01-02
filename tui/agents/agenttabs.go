@@ -6,7 +6,7 @@ import (
 	"github.com/yongjohnlee80/golib/tui/widget/terminal"
 )
 
-// THE AGENTS' STRIP (feature/tabmenus.go): each agent's tab is named by its codename. + offers the
+// THE AGENTS' STRIP (feature/tabmenus.go): each agent's tab says its name. + offers the
 // profiles: a running one goes to its tab, a stopped one starts in one. A tab's menu goes to
 // another tab, restarts or closes its agent (asking first while it runs), or opens the profiles.
 // Closing the last tab leaves the panel open on its empty text.

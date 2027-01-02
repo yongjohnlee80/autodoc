@@ -9,6 +9,12 @@ import (
 	"github.com/yongjohnlee80/autodoc/internal/filelock"
 )
 
+// A detached bridge's word to its launcher (bridgeUp): it runs, or another of its session does.
+const (
+	bridgeRuns      = 1
+	bridgeIsRunning = 2
+)
+
 // lockBridge takes the session's bridge lock, or answers errBridgeRunning. It is the OS's own file
 // lock (internal/filelock), which ends with its holder however it ends, so a crashed bridge never
 // blocks the next. The lock file is in the agent's folder, so a link put there is refused, never

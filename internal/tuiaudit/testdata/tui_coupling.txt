@@ -10,7 +10,6 @@
 #
 # Regenerate one build's rows: AUTODOC_TUI_COUPLING_UPDATE=1 go test [-tags gui] ./internal/tuiaudit/
 gui	page	host	Host	type
-gui	page	host	Host.authorityNow	method
 gui	page	host	Host.browser	field
 gui	page	host	Host.browserFound	method
 gui	page	host	Host.chart	field
@@ -24,12 +23,12 @@ gui	page	host	Host.failed	method
 gui	page	host	Host.file	field
 gui	page	host	Host.findRecount	method
 gui	page	host	Host.followDir	method
+gui	page	host	Host.htmlLink	method
 gui	page	host	Host.htmlPane	field
 gui	page	host	Host.keep	method
 gui	page	host	Host.mermaidNative	method
 gui	page	host	Host.nativeViews	field
 gui	page	host	Host.notify	method
-gui	page	host	Host.openAbsoluteAs	method
 gui	page	host	Host.p	field
 gui	page	host	Host.pageNow	method
 gui	page	host	Host.paneMermaid	field
@@ -45,8 +44,6 @@ gui	page	host	Host.showDiagram	method
 gui	page	host	Host.ticket	method
 gui	page	host	Host.tr	method
 gui	page	host	Host.trf	method
-gui	page	host	authority	type
-gui	page	host	authority.gated	method
 gui	page	host	diagramMaxHeight	const
 gui	page	host	do	func
 gui	page	host	editorWidget	type
@@ -257,7 +254,6 @@ gui	terminals	host	prefs.termPanelKeys	field
 gui	terminals	host	prefs.termTheme	field
 gui	terminals	host	themeNames	var
 term	page	host	Host	type
-term	page	host	Host.authorityNow	method
 term	page	host	Host.browser	field
 term	page	host	Host.chart	field
 term	page	host	Host.core	field
@@ -269,11 +265,11 @@ term	page	host	Host.failed	method
 term	page	host	Host.file	field
 term	page	host	Host.findRecount	method
 term	page	host	Host.followDir	method
+term	page	host	Host.htmlLink	method
 term	page	host	Host.htmlPane	field
 term	page	host	Host.keep	method
 term	page	host	Host.nativeViews	field
 term	page	host	Host.notify	method
-term	page	host	Host.openAbsoluteAs	method
 term	page	host	Host.p	field
 term	page	host	Host.pageNow	method
 term	page	host	Host.panelOpen	field
@@ -287,8 +283,6 @@ term	page	host	Host.showDiagram	method
 term	page	host	Host.ticket	method
 term	page	host	Host.tr	method
 term	page	host	Host.trf	method
-term	page	host	authority	type
-term	page	host	authority.gated	method
 term	page	host	do	func
 term	page	host	editorWidget	type
 term	page	host	htmlPreviewFile	func
