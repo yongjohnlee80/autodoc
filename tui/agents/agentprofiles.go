@@ -106,6 +106,7 @@ func (h *Agents) fillAgentForm(title string, a AgentProfile) {
 	h.c.SetFormText("App.agentCommand", a.Command)
 	h.c.SetFormText("App.agentEnv", formatProfileEnv(a.Env))
 	h.formKind = a.Kind
+	h.setFormWrites(!a.NoWorkspaceWrites)
 	h.kindList().Reset(h.kindChoices())
 	h.c.Set("App.agentKindIndex", -1) // moved away first, so the same row twice still moves it
 	h.c.Set("App.agentKindIndex", max(slices.Index(agentKinds, a.Kind), 0))
@@ -146,6 +147,14 @@ func (h *Agents) agentKindPicked(i int) {
 	}
 }
 
+// toggleAgentWrites is the form's tick "may write in the workspace", which its Save keeps.
+func (h *Agents) toggleAgentWrites() { h.setFormWrites(h.formNoWrites) }
+
+func (h *Agents) setFormWrites(writes bool) {
+	h.formNoWrites = !writes
+	h.c.Set("App.agentWrites", writes)
+}
+
 // agentKindChosen is the form's dropdown at row i (App.agentKindPicked), with the name and command
 // its fields hold: choosing a kind is enough to add an agent. A kind's CLI is its command (claude,
 // codex, agy, opencode), so an empty command, or the one the last choice filled in, becomes the
@@ -181,6 +190,7 @@ func (h *Agents) SaveAgentProfile(name, command, codename string) {
 	env, kind := "", ""
 	if p, ok := h.Profile(h.editingAgent); ok && h.editingAgent != "" {
 		env, kind = formatProfileEnv(p.Env), p.Kind
+		h.formNoWrites = p.NoWorkspaceWrites
 	}
 	h.StoreAgentProfile(name, command, codename, env, kind)
 }
@@ -254,21 +264,22 @@ func (h *Agents) StoreAgentProfile(name, command, codename, envText, kind string
 		return refuse(h.c.Tr("autodoc.text.agentprofiles.codename_held_by_a_running_agent"))
 	}
 	def := h.DefaultProfile()
+	stored := AgentProfile{Name: name, Command: command, Codename: codename, Kind: kind, Env: env, NoWorkspaceWrites: h.formNoWrites}
 	if at >= 0 {
 		if def == agents[at].Codename {
 			def = codename
 		}
-		agents[at] = AgentProfile{Name: name, Command: command, Codename: codename, Kind: kind, Env: env}
+		agents[at] = stored
 	} else {
-		agents = append(agents, AgentProfile{Name: name, Command: command, Codename: codename, Kind: kind, Env: env})
+		agents = append(agents, stored)
 		if def == "" {
 			def = codename
 		}
 	}
 	h.keepAgents(agents, def)
-	h.editingAgent, h.editingAgentProfile, h.formKind = "", nil, ""
+	h.editingAgent, h.editingAgentProfile, h.formKind, h.formNoWrites = "", nil, "", false
 	h.c.Say(h.c.Trf("autodoc.text.agentprofiles.saved_the_agent_profile", name))
-	return AgentProfile{Name: name, Command: command, Codename: codename, Kind: kind, Env: env}, true
+	return stored, true
 }
 
 // nameTaken is the agent other than codename that has name: one of the profiles, or one that runs and

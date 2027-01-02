@@ -16,7 +16,7 @@ import (
 // build as AUTODOC_BIN.
 func TestTheCommandsAutoDocWritesNameTheBuildByItsPath(t *testing.T) {
 	build := fakeBuild(t, filepath.Join(t.TempDir(), "o'brien build"))
-	args, err := agents.CrewSetupArgs("", crew.KindClaude, t.TempDir(), build, nil)
+	args, err := agents.CrewSetupArgs("", crew.KindClaude, t.TempDir(), "", build, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

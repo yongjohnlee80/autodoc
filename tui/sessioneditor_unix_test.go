@@ -72,7 +72,7 @@ func TestAnAgentReachesThePageOfTheNextWindow(t *testing.T) {
 	session, _ := heldSession(t, sock)
 	options := func() Options {
 		s := seamsWithEnv(t, nil, "PATH="+programsPath())
-		s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+		s.agentSetupRun = func(string, string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
 		s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
 		s.terminalCardArm = 0
 		return Options{seams: s, work: session(), EditorDir: shortDir(t)} // each window's own: these windows are one process

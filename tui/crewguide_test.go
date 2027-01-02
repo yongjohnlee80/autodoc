@@ -91,7 +91,7 @@ func TestACrewOpenCodeAgentLoadsTheAutoDocPlugin(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, c, _ := crewAgents(t, crewKinds)
-			seamsOf(a).agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return tc.setup, tc.err }
+			seamsOf(a).agentSetupRun = func(string, string, string, []string, []string) (crew.Setup, error) { return tc.setup, tc.err }
 			p, _ := a.Profile("opencode-one")
 			instance, err := a.StartInstance(p)
 			if err != nil {
@@ -123,7 +123,7 @@ func TestTheWindowAsksTheAgentsOwnCrewSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := agents.CrewSetupOf(bin, "/c/autodoc.toml", crew.KindClaude, agentDir, nil, []string{"PATH=/usr/bin:/bin", "ANTHROPIC_API_KEY=s3cr3t-value", setupRecorderEnv + "=" + rec})
+	s, err := agents.CrewSetupOf(bin, "/c/autodoc.toml", crew.KindClaude, agentDir, "", nil, []string{"PATH=/usr/bin:/bin", "ANTHROPIC_API_KEY=s3cr3t-value", setupRecorderEnv + "=" + rec})
 	if err != nil || s.MailVia != crew.MailViaMCP {
 		t.Fatalf("crewSetupOf: %+v %v, want its answer, mail via MCP", s, err)
 	}
@@ -149,7 +149,7 @@ func TestTheWindowAsksTheAgentsOwnCrewSetup(t *testing.T) {
 	if got := strings.TrimSpace(read("pwd")); got != agentDir {
 		t.Errorf("it ran in %q, want the agent's folder %q", got, agentDir)
 	}
-	if _, err := agents.CrewSetupOf(bin, "", crew.KindClaude, agentDir, nil, []string{setupRecorderEnv + "=" + rec, setupAnswerEnv + "=other"}); err == nil {
+	if _, err := agents.CrewSetupOf(bin, "", crew.KindClaude, agentDir, "", nil, []string{setupRecorderEnv + "=" + rec, setupAnswerEnv + "=other"}); err == nil {
 		t.Error("output that is no setup was taken")
 	}
 }
@@ -160,7 +160,7 @@ func TestTheWindowAsksTheAgentsOwnCrewSetup(t *testing.T) {
 func TestTwoAgentsOfOneKindAskTheirOwnSetup(t *testing.T) {
 	a, c, _ := crewAgents(t, `[{"name":"One","command":"opencode","codename":"oc-one"},{"name":"Two","command":"opencode","codename":"oc-two"}]`)
 	var dirs []string
-	seamsOf(a).agentSetupRun = func(kind, dir string, command, environ []string) (crew.Setup, error) {
+	seamsOf(a).agentSetupRun = func(kind, dir, workspace string, command, environ []string) (crew.Setup, error) {
 		dirs = append(dirs, dir)
 		return crew.Setup{Env: map[string]string{"OPENCODE_CONFIG_CONTENT": `{"for":"` + filepath.Base(dir) + `"}`}}, nil
 	}
@@ -192,7 +192,7 @@ func TestTwoAgentsOfOneKindAskTheirOwnSetup(t *testing.T) {
 func TestACrewClaudeAgentOnMCPMailStartsWithItsServer(t *testing.T) {
 	a, c, w := crewAgents(t, crewKinds)
 	data := t.TempDir()
-	seamsOf(a).agentSetupRun = func(kind, dir string, command, environ []string) (crew.Setup, error) {
+	seamsOf(a).agentSetupRun = func(kind, dir, workspace string, command, environ []string) (crew.Setup, error) {
 		// an earlier run's file, readable by others: the start replaces it whole, private
 		if err := os.WriteFile(filepath.Join(dir, crew.ClaudeMCPConfig), []byte(`{"stale": true}`), 0o644); err != nil {
 			return crew.Setup{}, err

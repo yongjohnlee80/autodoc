@@ -1735,6 +1735,10 @@
         <source>kind: what AutoDoc sets it up as</source>
         <translation>kind: what AutoDoc sets it up as</translation>
     </message>
+    <message id="autodoc.dialog.agentEdit.may_write_in_the_workspace">
+        <source>Codex: may write in the workspace, without asking</source>
+        <translation>Codex: may write in the workspace, without asking</translation>
+    </message>
     <message id="autodoc.dialog.agentEdit.name">
         <source>name</source>
         <translation>name</translation>

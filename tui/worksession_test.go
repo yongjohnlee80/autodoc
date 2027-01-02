@@ -83,7 +83,7 @@ func TestAgentsOutliveTheirWindow(t *testing.T) {
 	session, over := heldSession(t, sock)
 	options := func() Options {
 		s := seamsWithEnv(t, nil, "PATH="+programsPath())
-		s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+		s.agentSetupRun = func(string, string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
 		s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
 		return Options{seams: s, work: session()}
 	}
@@ -212,7 +212,7 @@ func TestAnotherWindowTakesTheSession(t *testing.T) {
 	session, _ := heldSession(t, sock)
 	options := func() Options {
 		s := seamsWithEnv(t, nil, "PATH="+programsPath())
-		s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+		s.agentSetupRun = func(string, string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
 		s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
 		return Options{seams: s, work: session()}
 	}
@@ -274,7 +274,7 @@ func TestAgentsOfACrewThatWasLetGo(t *testing.T) {
 	session, _ := heldSession(t, sock)
 	options := func() Options {
 		s := seamsWithEnv(t, nil, "PATH="+programsPath())
-		s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+		s.agentSetupRun = func(string, string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
 		s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
 		return Options{seams: s, work: session()}
 	}
@@ -337,7 +337,7 @@ func TestQuittingASession(t *testing.T) {
 			sock := make(chan string, 1)
 			session, over := heldSession(t, sock)
 			s := seamsWithEnv(t, nil, "PATH="+programsPath())
-			s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+			s.agentSetupRun = func(string, string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
 			s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
 			d, r, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, Options{seams: s, work: session()}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
 			sock <- d.sock
@@ -566,7 +566,7 @@ func TestQuittingWhileAnAgentStarts(t *testing.T) {
 	agentDir := agentsFolder(t)
 	hold := make(chan struct{})
 	s := seamsWithEnv(t, nil, "PATH="+programsPath())
-	s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { <-hold; return crew.Setup{}, nil }
+	s.agentSetupRun = func(string, string, string, []string, []string) (crew.Setup, error) { <-hold; return crew.Setup{}, nil }
 	s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
 	profiles := []agents.AgentProfile{{Name: "The Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, t.TempDir()), "scribe")}}
 	d, r, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, Options{seams: s, work: session()}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
@@ -648,7 +648,7 @@ func TestARunThatEndsWithNoWordKeepsTheSession(t *testing.T) {
 	sock := make(chan string, 1)
 	session, over := heldSession(t, sock)
 	s := seamsWithEnv(t, nil, "PATH="+programsPath())
-	s.agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
+	s.agentSetupRun = func(string, string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, nil }
 	s.agentCommandCheck = func(usershell.Shell, string, []string) error { return nil }
 	profiles := []agents.AgentProfile{{Name: "Scribe", Codename: "scribe", Command: agentCall(hearingAgent(t, t.TempDir()), "scribe")}}
 	d, r, _ := runSetupTUIOn(t, agentDir, profiles, "", nil, Options{seams: s, work: session()}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{crew: m, ids: true})
