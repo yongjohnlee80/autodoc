@@ -6065,6 +6065,38 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
         <source>&amp;Run</source>
         <translation>运行(&amp;R)</translation>
     </message>
+    <message id="autodoc.question.link.another_program_gets_the_address">
+        <source>%1
+
+Your system decides which program opens an address of this kind, and that program does what the address says. Open it only if you trust the page it is on.</source>
+        <translation>%1
+
+由系统决定用哪个程序打开这类地址，该程序会按地址的内容执行。请仅在信任该链接所在页面时打开。</translation>
+    </message>
+    <message id="autodoc.question.link.dont_open">
+        <source>&amp;Don't open</source>
+        <translation>不打开(&amp;D)</translation>
+    </message>
+    <message id="autodoc.question.link.open">
+        <source>&amp;Open</source>
+        <translation>打开(&amp;O)</translation>
+    </message>
+    <message id="autodoc.question.link.open_from_another_computer">
+        <source>Open a file on another computer?</source>
+        <translation>打开另一台计算机上的文件?</translation>
+    </message>
+    <message id="autodoc.question.link.open_with_another_program">
+        <source>Open this link with another program?</source>
+        <translation>用其他程序打开此链接?</translation>
+    </message>
+    <message id="autodoc.question.link.signs_in_to_the_other_computer">
+        <source>%1
+
+Windows may sign in to that computer with your account to read it. Open it only if you know that computer.</source>
+        <translation>%1
+
+为了读取它，Windows 可能会用您的帐户登录到那台计算机。请仅在您了解那台计算机时打开。</translation>
+    </message>
     <message id="autodoc.question.luagate.a_capability_autodoc_does_not_know">
         <source>a capability AutoDoc does not know</source>
         <translation>AutoDoc 不认识的权限</translation>
@@ -6738,6 +6770,10 @@ In a new terminal tab, in %2. Type any passphrase there: the agent sees nothing 
     <message id="autodoc.text.mindmap_gui.is_not_indexed_yet">
         <source>%1 is not indexed yet</source>
         <translation>%1 尚未索引</translation>
+    </message>
+    <message id="autodoc.text.product.autodoc_ended_without_a_word">
+        <source>AutoDoc ended without a word and was run again (times: %1, the last at %2)</source>
+        <translation>AutoDoc 未给出任何信息就结束了，已重新运行(次数：%1，最近一次：%2)</translation>
     </message>
     <message id="autodoc.text.product.every_program_reconnects">
         <source>Every program on this backend is disconnected, and reconnects by itself. An AutoDoc window started from an older binary has to be closed and started again. Save your work first.</source>

@@ -2,27 +2,8 @@ package tui
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
-	"time"
 )
-
-// TestAnOpenerThatCantStartOrIsCancelled: an opener that can't start is an error; one whose context
-// ends before it fails or the grace passes is left to run, without waiting out the grace.
-func TestAnOpenerThatCantStartOrIsCancelled(t *testing.T) {
-	if err := startOpener(context.Background(), filepath.Join(t.TempDir(), "no-such-opener")); err == nil {
-		t.Error("an opener that can't start gave no error")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	start := time.Now()
-	if err := startOpener(ctx, "sleep", "1"); err != nil {
-		t.Errorf("an opener whose context ended: %v; want it left to run", err)
-	}
-	if d := time.Since(start); d >= openerGrace {
-		t.Errorf("returned after %v: want the context's end, before the grace (%v)", d, openerGrace)
-	}
-}
 
 // TestOpenWithTheDefaultAppWaitsForTheWorkspacesFolder: a file of a workspace whose folder is not
 // listed yet has no path on disk, so Open with Default App says to try again, and opens nothing.

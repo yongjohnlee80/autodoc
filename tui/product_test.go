@@ -101,6 +101,29 @@ func restartRun(instance string) []string {
 	return []string{"--print-daemon", "--restart", "--instance", instance, "--serves", strconv.FormatInt(rpc.Protocol, 10)}
 }
 
+// TestAboutTellsOfARunMadeAgain: a connect whose run of the installed autodoc was cut off and made once
+// more goes well, and About, in either of its two forms, says that it was; of any other it says nothing.
+func TestAboutTellsOfARunMadeAgain(t *testing.T) {
+	t.Parallel()
+	d := startDaemon(t, map[string][]string{"kb": {"a.md", "a\n"}})
+	for _, cut := range []bool{false, true} {
+		g := newProductRig(t, "v2")
+		g.finds(t, d.sock)
+		want := ""
+		if cut {
+			g.says(t, "cutoff", "")
+			want = "AutoDoc ended without a word and was run again (times: 1, the last at "
+		}
+		r := g.run(t)
+		r.waitConnected(t)
+		for _, source := range []string{"App.aboutText", "App.aboutError"} {
+			if got := r.source(source); strings.Contains(got, "without a word") != cut || !strings.Contains(got, want) {
+				t.Errorf("with a run cut off %v, %s is %q", cut, source, got)
+			}
+		}
+	}
+}
+
 // TestAProductsRestartIsTheInstalledAutodocs: a daemon older than the program's protocol refuses it.
 // The dialog names what is needed, what runs and what is installed. Not Now leaves the daemon
 // running and the window open. System › Restart backend… asks again, and Yes has the installed
