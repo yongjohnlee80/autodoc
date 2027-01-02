@@ -127,7 +127,7 @@ func (h *Host) closeDrawer(name string) {
 
 // focusEditor gives the editor the keyboard: where a closed panel's keyboard goes by default.
 func (h *Host) focusEditor() {
-	h.keep(h.p.Call("editor", "forceActiveFocus"))
+	h.keep(h.focusPage())
 }
 
 // panelOpened and panelClosed follow the drawers, however they were opened or closed (Escape
@@ -252,7 +252,7 @@ func (h *Host) shownWindow(panel, node string) (placedWindow, bool) {
 // panel's focus view.
 func (h *Host) windowView(panel string) string {
 	if panel == "" {
-		return "editor"
+		return h.split.id
 	}
 	return h.panelSpec(panel).FocusView()
 }
@@ -269,7 +269,7 @@ func (h *Host) hasKeyboard(w placedWindow) bool {
 func (h *Host) keyboardHome() string {
 	host, ok := h.p.Overlay()
 	if !ok {
-		return "editor"
+		return h.split.id
 	}
 	var layers []tuicore.Component
 	for _, l := range host.Stack.All() {
@@ -291,7 +291,7 @@ func (h *Host) keyboardHome() string {
 			}
 		}
 	}
-	return "editor"
+	return h.split.id
 }
 
 // focusWindow gives the keyboard to a panel, or to the page (""). An id that names no panel now (a

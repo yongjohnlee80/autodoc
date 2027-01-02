@@ -63,7 +63,7 @@ func TestARetryAfterAFailedCrewStartSpawnsNothing(t *testing.T) {
 func TestASetupThatFailsIsSaidInItsTab(t *testing.T) {
 	a, c, w := startingCrewAgents(t, oneTwo)
 	setup, why := seamsOf(a).agentSetupRun, errors.New("crew setup: exit status 1")
-	seamsOf(a).agentSetupRun = func(string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, why }
+	seamsOf(a).agentSetupRun = func(string, string, string, []string, []string) (crew.Setup, error) { return crew.Setup{}, why }
 	p, _ := a.Profile("one")
 	instance, err := a.StartInstance(p)
 	if err != nil {

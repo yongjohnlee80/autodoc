@@ -36,9 +36,12 @@ type widgetTarget struct {
 // widgetNames are the panel ids whose :go name is not the id.
 var widgetNames = map[string]string{"htmlPane": "preview", luaCardPanel: "card"}
 
+// goPage is the page in :go.
+const goPage = "editor"
+
 // widgets are the targets now.
 func (h *Host) widgets() []widgetTarget {
-	out := []widgetTarget{{name: "editor", title: inEnglish{}.Trf("autodoc.text.widgets.the_editor"), open: true, focused: h.within("editor")}}
+	out := []widgetTarget{{name: goPage, title: inEnglish{}.Trf("autodoc.text.widgets.the_editor"), open: true, focused: h.within(h.split.id)}}
 	for _, s := range h.panelSpecs() {
 		name := h.widgetName(s.ID)
 		out = append(out, widgetTarget{name: name, title: h.panelTitleIn(inEnglish{}.Trf, s.ID), panel: s.ID,
@@ -94,7 +97,7 @@ func (h *Host) widgetName(id string) string {
 
 // builtinWidgetName reports whether name is the :go name of the editor or of a panel no plugin made.
 func (h *Host) builtinWidgetName(name string) bool {
-	if name == "editor" {
+	if name == goPage {
 		return true
 	}
 	for _, s := range h.panelSpecs() {

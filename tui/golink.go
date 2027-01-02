@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/yongjohnlee80/golib/parse/markdown"
 	"github.com/yongjohnlee80/golib/paths"
@@ -209,7 +210,7 @@ func (h *Host) htmlLinkAs(a authority, href string) {
 	default: // whichever program this system has for it, with what the address tells it: a note may be from anywhere
 		h.ask(feature.Question{
 			Title: h.tr("autodoc.question.link.open_with_another_program"),
-			Text:  h.trf("autodoc.question.link.another_program_gets_the_address", href),
+			Text:  h.trf("autodoc.question.link.another_program_gets_the_address", askedLink(u, href)),
 			Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
 			OnYes: func() { h.openAddress(href) },
 		})
@@ -233,6 +234,67 @@ func (h *Host) htmlLinkAs(a authority, href string) {
 	h.openLinked(a, p)
 }
 
+// askedLink is the address href, which net/url reads as u, as the question about a link of its kind shows it: at
+// most about 300 characters, so that the answers stay on the screen. Its scheme and its host are whole, up to the
+// 253 that a host can have. What is before the host (a user's name, which can read as another host) and what
+// comes after it are shortened in their middle. In an address without a host nothing is singled out as one.
+func askedLink(u *url.URL, href string) string {
+	scheme, rest, _ := strings.Cut(strings.TrimSpace(href), ":")
+	to := cutMiddle(plainLine(scheme), 20) + ":"
+	if u.Host != "" {
+		_, rest, _ = strings.Cut(rest, "//")
+		user := ""
+		if u.User != nil {
+			user = cutMiddle(plainLine(u.User.Username()), 16) + "@"
+		}
+		to += "//" + user + cutMiddle(asciiOrNumber(u.Host), 253)
+		if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+			rest = rest[i:]
+		} else {
+			rest = ""
+		}
+	}
+	return to + cutMiddle(plainLine(rest), max(300-len([]rune(to)), 20))
+}
+
+// askedFile is a file in another computer's share as the question about it shows it: the computer and the share
+// whole, what is in it shortened.
+func askedFile(file string) string {
+	share := filepath.VolumeName(file)
+	computer, name, _ := strings.Cut(strings.TrimLeft(share, `\/`), string(filepath.Separator))
+	to := `\\` + cutMiddle(asciiOrNumber(computer), 253) + `\` + cutMiddle(plainLine(name), 80)
+	return to + cutMiddle(plainLine(file[len(share):]), max(300-len([]rune(to)), 20))
+}
+
+// asciiOrNumber is s with each character that isn't ASCII's as its number, <U+3164>: where a link goes is
+// not to be taken for another place that looks the same, nor to hide a part of itself.
+func asciiOrNumber(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r > ' ' && r < unicode.MaxASCII {
+			b.WriteRune(r)
+		} else {
+			fmt.Fprintf(&b, "<U+%04X>", r)
+		}
+	}
+	return b.String()
+}
+
+// plainLine is s on one line, with a "·" for each character that breaks a line, turns it round, draws over its
+// neighbour or shows nothing.
+func plainLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '\u115F', '\u1160', '\u3164', '\uFFA0', '\u2800': // the Hangul fillers and the empty Braille cell
+			return '·'
+		}
+		if !unicode.IsPrint(r) || overlay(r) {
+			return '·'
+		}
+		return r
+	}, s)
+}
+
 // openAddress hands a link's address to the desktop's opener.
 func (h *Host) openAddress(href string) {
 	do(h, func(ctx context.Context) error { return h.browser(ctx, href) }, func(err error) {
@@ -252,7 +314,7 @@ func (h *Host) openLinked(a authority, file string) {
 	}
 	h.ask(feature.Question{
 		Title: h.tr("autodoc.question.link.open_from_another_computer"),
-		Text:  h.trf("autodoc.question.link.signs_in_to_the_other_computer", file),
+		Text:  h.trf("autodoc.question.link.signs_in_to_the_other_computer", askedFile(file)),
 		Yes:   h.tr("autodoc.question.link.open"), No: h.tr("autodoc.question.link.dont_open"),
 		OnYes: func() { h.openAbsoluteAs(a, file) },
 	})

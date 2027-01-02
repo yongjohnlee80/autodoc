@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yongjohnlee80/autodoc/core/config"
 	"github.com/yongjohnlee80/autodoc/core/crew"
+	"github.com/yongjohnlee80/autodoc/internal/endpoint"
+	"github.com/yongjohnlee80/autodoc/internal/procenv"
 )
 
 // crewSetupMain runs `autodoc crew setup --kind K [--host window|nvim] [--program P]
@@ -30,6 +33,7 @@ func crewSetupMain(configPath string, args []string, environ []string, stdout, s
 	program := fs.String("program", "", "the CLI the agent's command runs (default the kind's own name)")
 	autodoc := fs.String("autodoc", "autodoc", "the command the agent's hooks run AutoDoc with, as a shell reads it")
 	agentDir := fs.String("agent-dir", "", "the folder the host owns for the agent, where a kind's folder files go (never the user's project)")
+	workspace := fs.String("workspace", "", "the folder of the workspace the agent is started for, when it may write there: a Codex agent's sandbox is told of it, the .git of each repository in it kept closed; absent, the sandbox stays as the user has it")
 	noAgentServer := fs.Bool("no-agent-server", false, "the host can't run an agent's own server (a Codex agent's app-server): the agent starts as one with no folder of its own for it does")
 	commandWords := fs.String("command-words", "", "the words of the command the host starts the agent with, as a JSON list of strings, the kind's own CLI first: given, a kind whose own flag may stand in a command once only (OpenCode's --standalone) adds it where the command lacks it; absent, or for a command that runs a wrapper of another name, it adds none")
 	mailVia := fs.String("mail-via", "", "mcp: the host registers the session with the mail_via this setup answers (crew.register's), so a kind that can read its mail through the crew MCP server is given it; absent or cli: the CLI's setup. agy, whose mail is MCP alone, is given the server either way")
@@ -37,7 +41,7 @@ func crewSetupMain(configPath string, args []string, environ []string, stdout, s
 		return 2
 	}
 	if *kind == "" || fs.NArg() != 0 || (*host != crew.HostNvim && *host != crew.HostWindow) || (*mailVia != "" && *mailVia != "cli" && *mailVia != "mcp") {
-		fmt.Fprintln(stderr, "usage: autodoc crew setup --kind K [--host window|nvim] [--program P] [--autodoc CMD] [--agent-dir DIR] [--no-agent-server] [--command-words JSON] [--mail-via mcp|cli]")
+		fmt.Fprintln(stderr, "usage: autodoc crew setup --kind K [--host window|nvim] [--program P] [--autodoc CMD] [--agent-dir DIR] [--workspace DIR] [--no-agent-server] [--command-words JSON] [--mail-via mcp|cli]")
 		return 2
 	}
 	// the command's words, when the host says them: a list with its program first, or it is no command
@@ -72,13 +76,18 @@ func crewSetupMain(configPath string, args []string, environ []string, stdout, s
 		fmt.Fprintln(stderr, "autodoc:", err)
 		return 1
 	}
+	own, configDir, err := autodocsFolders(configPath)
+	if err != nil {
+		fmt.Fprintln(stderr, "autodoc:", err)
+		return 1
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(stderr, "autodoc:", err)
 		return 1
 	}
 	s, err := crew.SetupFor(crew.SetupInput{Kind: *kind, Program: *program, Command: command, Host: *host, Autodoc: *autodoc, Env: env,
-		DataDir: data, Dir: dir, AgentDir: *agentDir, Servers: servers, NoAgentServer: *noAgentServer}, filepath.Join(data, "claude-hooks.json"))
+		DataDir: data, Dir: dir, AgentDir: *agentDir, Workspace: *workspace, System: procenv.System, Own: own, ConfigDir: configDir, Servers: servers, NoAgentServer: *noAgentServer}, filepath.Join(data, "claude-hooks.json"))
 	if err != nil {
 		fmt.Fprintln(stderr, "autodoc:", err)
 		return 1
@@ -93,6 +102,37 @@ func crewSetupMain(configPath string, args []string, environ []string, stdout, s
 	}
 	fmt.Fprintln(stdout, string(b))
 	return 0
+}
+
+// autodocsFolders are AutoDoc's own folders, none of which a Codex agent may write in as its workspace:
+// its state, where the agents' folders are, the folder of its config where that is the default one, and
+// beside the config at configPath the commands and the plugins, which it runs, and the themes. configDir
+// is that config's folder.
+func autodocsFolders(configPath string) (own []string, configDir string, err error) {
+	e, err := endpoint.Load(configPath)
+	if err != nil {
+		return nil, "", err
+	}
+	state, err := e.StateDir()
+	if err != nil {
+		return nil, "", err
+	}
+	usual, err := config.DefaultPath()
+	if err != nil {
+		return nil, "", err
+	}
+	if configPath == "" {
+		configPath = usual
+	}
+	if configPath, err = filepath.Abs(configPath); err != nil {
+		return nil, "", err
+	}
+	configDir = filepath.Dir(configPath)
+	own = []string{state, filepath.Dir(usual)}
+	for _, n := range []string{"lua", "plugins", "themes"} {
+		own = append(own, filepath.Join(configDir, n))
+	}
+	return own, configDir, nil
 }
 
 // crewMCPServer is the crew's own MCP server for a session (autodoc crew mcp), as SetupFor's kinds

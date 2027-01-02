@@ -20,7 +20,7 @@ func TestAnOldFrontmatterAnswerKeepsTheNewerDiagnostics(t *testing.T) {
 	r.waitFile(t, "memo.md")
 	checked := make(chan struct{})
 	onLoop(r, func() bool {
-		r.h.fmGen++
+		r.h.split.fmGen++
 		r.h.showDiagnostics([]fmDiagnostic{{field: "type", line: 2, message: "newer text"}})
 		r.h.validateNow(feature.NewTicket(func() bool { close(checked); return false }))
 		return true
@@ -30,7 +30,7 @@ func TestAnOldFrontmatterAnswerKeepsTheNewerDiagnostics(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("the old validation answer did not reach its ticket check")
 	}
-	if diagnostics := onLoop(r, func() []fmDiagnostic { return r.h.fmDiagnostics }); len(diagnostics) != 1 || diagnostics[0].message != "newer text" {
+	if diagnostics := onLoop(r, func() []fmDiagnostic { return r.h.split.fmDiagnostics }); len(diagnostics) != 1 || diagnostics[0].message != "newer text" {
 		t.Fatalf("an old answer replaced newer diagnostics: %v", diagnostics)
 	}
 }

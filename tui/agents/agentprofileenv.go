@@ -159,7 +159,7 @@ func (p AgentProfile) Same(q AgentProfile) bool {
 }
 
 // sameLaunch is whether p and q start the same process: its command, its kind (which its setup
-// follows) and its env.
+// follows), its env and whether it may write in the workspace.
 func (p AgentProfile) sameLaunch(q AgentProfile) bool {
-	return p.Command == q.Command && p.Kind == q.Kind && maps.Equal(p.Env, q.Env)
+	return p.Command == q.Command && p.Kind == q.Kind && maps.Equal(p.Env, q.Env) && p.NoWorkspaceWrites == q.NoWorkspaceWrites
 }

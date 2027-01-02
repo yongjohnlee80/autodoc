@@ -419,7 +419,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		// reads its mail is what the setup delivered, so the guide, the folder's settings and files,
 		// and the registration all follow it
 		instance.shown = a.selectInstance(instance) == nil // its tab, starting: a failure is said when it lands
-		a.askSetup(crewKind, dir, command, p.environ(a.seams.Env()), func(setup crew.Setup, err error) {
+		a.askSetup(crewKind, dir, p.writesIn(crewKind, ws), command, p.environ(a.seams.Env()), func(setup crew.Setup, err error) {
 			if stale() {
 				instance.starting = false
 				a.listAgents()
@@ -469,6 +469,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 // (showLanded): its setup may have taken long, and the user gone to another. Nothing runs.
 func (a *Agents) refuse(panel feature.TerminalPanel, instance *AgentInstance, why error) {
 	instance.refusal, instance.starting = why, false
+	a.retireEditorToken(instance)
 	a.republishLaunch(instance)
 	_ = panel.Start(instance.tab) // the terminal shows the refusal, and the tab stays stopped
 	a.c.Keep(a.showLanded(instance))
@@ -759,6 +760,7 @@ func (a *Agents) start(panel feature.TerminalPanel, instance *AgentInstance, the
 		}
 		instance.starting = false
 		if err != nil {
+			a.ended(instance)
 			then(err)
 			return
 		}
@@ -770,6 +772,19 @@ func (a *Agents) start(panel feature.TerminalPanel, instance *AgentInstance, the
 		}
 		then(nil)
 	})
+}
+
+// ended is instance's process gone, or its start failed: its editor token is known no more. Its tab may
+// start one without a crew session again, off the loop and with the launch published here, so that one
+// has the next start's token; a crew agent's tab starts nothing (ErrCrewStartHere), and one that another
+// instance of the codename has replaced is not started again.
+func (a *Agents) ended(instance *AgentInstance) {
+	if instance.crewed || a.instances[instance.profile.Codename] != instance {
+		a.retireEditorToken(instance)
+	} else {
+		a.renewEditorToken(instance)
+	}
+	a.republishLaunch(instance)
 }
 
 // showStarted shows a started instance running and selected; failing to select it stops nothing.
@@ -830,7 +845,9 @@ func (a *Agents) tellNotStarted(instance *AgentInstance) {
 func (a *Agents) instanceExited(instance *AgentInstance, code int) {
 	goesOn := a.GoOn != nil && a.GoOn() // it didn't exit: another window has it now, which is said once for all
 	instance.context = ""               // its session ends with it: a next start registers a new one
-	a.republishLaunch(instance)
+	// golib calls this on the loop as the tab stops, and lets Enter start it again only after: the
+	// token that goes is never the next process's
+	a.ended(instance)
 	if goesOn {
 		instance.session = CrewSession{}
 	}
@@ -915,6 +932,7 @@ func (a *Agents) RemoveInstance(code string) error {
 func (a *Agents) awaitInstanceRetirement(instance *AgentInstance, result feature.TerminalCompletion) {
 	instance.running, instance.closing, instance.retirement = false, true, result
 	code := instance.profile.Codename
+	a.retireEditorToken(instance) // a removed tab never reports its process's exit
 	ended := a.endSession(instance)
 	a.listAgents()
 	c := a.c.(AgentRuntimeHost)

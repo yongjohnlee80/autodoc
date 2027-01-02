@@ -80,7 +80,7 @@ type AgentSeams interface {
 	// of the agent's autodoc (runAfterSteps); PromptsReported replaces the crew's answer of whether
 	// the window sees the agent's permission prompts (promptsSeen); AgentBin is the autodoc build
 	// an agent calls in place of this one.
-	SetupRun() func(kind, dir string, command, environ []string) (crew.Setup, error)
+	SetupRun() func(kind, dir, workspace string, command, environ []string) (crew.Setup, error)
 	Spawn() func(pty.Cmd) (terminal.TerminalProcess, error)
 	CommandCheck() func(shell usershell.Shell, command string, env []string) error
 	CodexHere() func(environ []string, args ...string) error
@@ -109,12 +109,15 @@ type Agents struct {
 	claudeWarned  map[string]bool
 	EditorPath    func() string // the TUI's editor socket, "" without one (editorsocket.go)
 	// editorTokens are the agents' secrets on the editor socket, by codename: made at each start of an
-	// agent, and what the socket knows an agent by (editorsocket.go)
+	// agent, known no more once it has ended (retireEditorToken), and what the socket knows an agent by
+	// (editorsocket.go). The loop's alone.
 	editorTokens        map[string]string
 	editingAgent        string
 	editingAgentProfile *AgentProfile // exact record shown in the form; stale edits are refused
 	formKind            string        // the kind the form's dropdown is at (agentKinds)
-	kindRows            *tuidecl.ListModel
+	// formNoWrites is the form's tick "may write in the workspace", off
+	formNoWrites bool
+	kindRows     *tuidecl.ListModel
 	// the setup card (agentsetup.go): the CLIs it lists
 	setupFound     []agentCLI
 	setupCLIs      *tuidecl.ListModel
@@ -159,6 +162,7 @@ func (a *Agents) State() map[string]any {
 		"App.agentEnv":            "",
 		"App.agentKinds":          a.kindList(),
 		"App.agentKindIndex":      0,
+		"App.agentWrites":         true,
 		"App.agentSwitchQuestion": "",
 	}
 	return st
@@ -212,6 +216,7 @@ func (a *Agents) Commands() map[string]feature.Command {
 		"App.stopAllAgents":           feature.None(a.StopAllAgents),
 		"App.closeAgentTab":           feature.OneString("a tab", a.CloseAgentTab),
 		"App.openAgentProfiles":       feature.None(a.OpenAgentProfiles),
+		"App.toggleAgentWrites":       feature.None(a.toggleAgentWrites),
 		"App.startAddAgent":           feature.None(a.StartAddAgent),
 		"App.startEditAgent":          feature.OneNumber("a row", a.StartEditAgent),
 		"App.saveAgent":               feature.TwoStrings("a name and a command", a.SaveAgent),
@@ -273,6 +278,18 @@ type AgentProfile struct {
 	// Env is set on the agent's process over AutoDoc's environment (agentprofileenv.go): plain text
 	// in the preferences, never for secrets.
 	Env map[string]string `json:"env,omitempty"`
+	// NoWorkspaceWrites keeps a Codex agent from writing in the folder of the workspace it is started
+	// for: its sandbox is told of that folder otherwise (writesIn).
+	NoWorkspaceWrites bool `json:"no_workspace_writes,omitempty"`
+}
+
+// writesIn is the folder of ws for a Codex agent that may write there, told to its setup, "" for
+// another: AutoDoc sandboxes no other kind.
+func (p AgentProfile) writesIn(kind string, ws feature.Workspace) string {
+	if kind != crew.KindCodex || p.NoWorkspaceWrites {
+		return ""
+	}
+	return ws.Root
 }
 
 // agentProfilesOf reads the profiles preference; one without a name or a command is dropped.
@@ -616,7 +633,7 @@ func (h *Agents) AgentEnv(ws feature.Workspace, dir string, p AgentProfile) []st
 	if h.EditorPath != nil {
 		if path := h.EditorPath(); path != "" {
 			token := h.newEditorToken(codename)
-			env = append(env, "AUTODOC_EDITOR="+path, "AUTODOC_AGENT="+codename, "AUTODOC_EDITOR_TOKEN="+token)
+			env = append(env, "AUTODOC_EDITOR="+path, "AUTODOC_AGENT="+codename, envEditorToken+token)
 			// Codex's tool shells drop every variable named *TOKEN* (its shell environment policy), so a
 			// Codex agent's token is a file of its own folder too, which a name Codex keeps points to. It is
 			// written once the start goes ahead (WriteEditorCredential)
@@ -627,6 +644,9 @@ func (h *Agents) AgentEnv(ws feature.Workspace, dir string, p AgentProfile) []st
 	}
 	return env
 }
+
+// envEditorToken is an environment's entry for an agent's editor token, up to its value.
+const envEditorToken = "AUTODOC_EDITOR_TOKEN="
 
 // EnvEditorCredentialFile names the file holding an agent's editor token (its AUTODOC_EDITOR_TOKEN),
 // for `autodoc --editor` where that variable doesn't reach: a Codex agent's tool shells, which drop
@@ -717,6 +737,28 @@ func (h *Agents) newEditorToken(codename string) string {
 	t := hex.EncodeToString(b)
 	h.editorTokens[codename] = t
 	return t
+}
+
+// retireEditorToken has the editor socket know instance's agent no more: its process has ended, or
+// never started. A token that a newer start of the codename made stays. On the loop.
+func (h *Agents) retireEditorToken(instance *AgentInstance) {
+	code := instance.profile.Codename
+	if t := procenv.Env(instance.env).Get(strings.TrimSuffix(envEditorToken, "=")); t != "" && h.editorTokens[code] == t {
+		delete(h.editorTokens, code)
+	}
+}
+
+// renewEditorToken is retireEditorToken for an agent that its tab may start again with the launch it
+// had (golib's retry, on Enter or i): that start has a token of its own, which no process holds until
+// one starts. A retry that fails tells nobody here, so its token stays for the next. The launch is the
+// caller's to publish. On the loop.
+func (h *Agents) renewEditorToken(instance *AgentInstance) {
+	h.retireEditorToken(instance)
+	for i, kv := range instance.env { // a launch holds a copy (agentEnviron)
+		if strings.HasPrefix(kv, envEditorToken) {
+			instance.env[i] = envEditorToken + h.newEditorToken(instance.profile.Codename)
+		}
+	}
 }
 
 // agentOfToken is the codename whose editor token t is; "" for none.

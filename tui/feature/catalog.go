@@ -101,6 +101,9 @@ var commandID = manifests.CommandID
 
 // takenOver are golib's verbs AutoDoc's own entries replace: find and nohl are the page's find
 // (tui/find.go), so ':' and / share one.
+// SourceEditor is the source of a command that is golib's editor's own, as the lists of commands say it.
+const SourceEditor = "editor"
+
 var TakenOver = map[string]bool{"find": true, "nohl": true}
 
 // golibVerbs are the names of golib's own verbs an entry may not take (a Lua command excepted).

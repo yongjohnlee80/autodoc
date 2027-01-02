@@ -275,14 +275,14 @@ func (p pageFind) FindPane() feature.FindPane         { return p.h.pageFindPane(
 // pageFindPane is the page's pane, the host's own: a hit puts the cursor on it, highlights it and
 // gives the page the keyboard.
 func (h *Host) pageFindPane() feature.FindPane {
-	return feature.FindPane{Name: findPage, View: "editor", Scope: "page", Rows: func() ([]string, int, func(int, int) error) {
+	return feature.FindPane{Name: findPage, View: h.split.id, Scope: "page", Rows: func() ([]string, int, func(int, int) error) {
 		cur, _ := h.core.Line()
 		return h.core.Lines(), cur, func(row, col int) error {
 			h.core.SetLine(row, col)
 			// the match the find is on, highlighted whatever the mode, so it is plain which it is
 			n := len(slices.Collect(tuicore.Graphemes(h.find.query)))
 			h.core.SetCurrentMatch(editor.TextRange{From: editor.TextPos{Line: row, Col: col}, To: editor.TextPos{Line: row, Col: col + n}})
-			return h.p.Call("editor", "forceActiveFocus")
+			return h.focusPage()
 		}
 	}}
 }
@@ -410,7 +410,7 @@ func (h *Host) notePageFind(dir int, includeCurrent bool, count int) bool {
 	f.at, f.total = sel+1, n
 	h.showFind()
 	h.say(h.trf("autodoc.notice.find.match_of", strconv.Quote(f.query), sel+1, n, f.target))
-	h.keep(h.p.Call("editor", "forceActiveFocus")) // the page's hit gives the page the keyboard, as the text's
+	h.keep(h.focusPage()) // the page's hit gives the page the keyboard, as the text's
 	return true
 }
 

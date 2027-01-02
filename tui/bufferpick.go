@@ -37,7 +37,7 @@ func (h *Host) newBufferPick() *feature.Pick[string] {
 		Choose: func(label string) {
 			if b := h.bufferOfLabel(label); b != nil {
 				h.activate(b)
-				h.keep(h.p.Call("editor", "forceActiveFocus"))
+				h.keep(h.focusPage())
 				h.askDiskOnEnter(b)
 			}
 		}}

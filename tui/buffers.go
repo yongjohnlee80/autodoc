@@ -7,7 +7,6 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/golib/tui/widget/editor"
-	"github.com/yongjohnlee80/golib/tui/widget/table"
 )
 
 // BUFFERS — the open files, one shown in the editor (docs/decisions/editor.md#multiple-buffers).
@@ -32,8 +31,6 @@ type openBuffer struct {
 	buf  *editor.Buffer // its text, history, marks and revision (golib)
 	// ed is the buffer's own headless editor, made on first use (editorFor); nil until then
 	ed *editor.EditorCore
-	// table is a CSV or TSV buffer's Rendered view, made when it is first shown (tabledoc.go)
-	table *table.TableDocument
 	// luaRev and luaGen are the Lua change event's baseline and debounce generation, per buffer
 	luaRev, luaGen uint64
 	// restored is the kept copy this buffer's text came from (recovery.go); pendingRestore, a copy
@@ -101,7 +98,7 @@ func (h *Host) newBufferWith(name, text string) error {
 		}
 		h.core.SetLine(0, 0)
 	}
-	h.keep(h.p.Call("editor", "forceActiveFocus"))
+	h.keep(h.focusPage())
 	return nil
 }
 
@@ -134,7 +131,7 @@ func (h *Host) activate(b *openBuffer) {
 	if h.active != nil {
 		h.emitLua("leave", h.bufferInfo(h.active))
 	}
-	h.active, h.file = b, &b.file
+	h.active, h.file, h.split.buf = b, &b.file, b
 	h.bufRecent = append([]*openBuffer{b}, slices.DeleteFunc(h.bufRecent, func(o *openBuffer) bool { return o == b })...)
 	h.tellNoteFile(b.file.ws, b.file.path, b.file.raw) // before SetBuffer, which lays b's visible blocks
 	h.core.SetBuffer(b.buf)
@@ -166,11 +163,14 @@ func (h *Host) bufferTicket(b *openBuffer, load bool) feature.Ticket {
 	})
 }
 
-// editorFor is b's editor: the widget's when b is active, else b's headless one, made once with the
-// widget's command registry and jump list, read-only for a derived document.
+// editorFor is b's editor: that of the split that shows it, the page's first, else b's headless one, made
+// once with the page's command registry and jump list, read-only for a derived document.
 func (h *Host) editorFor(b *openBuffer) *editor.EditorCore {
 	if b == h.active {
 		return h.core
+	}
+	if s := h.splitOf(b); s != nil {
+		return s.core
 	}
 	if b.ed == nil {
 		b.ed = editor.NewEditorCore(editor.CoreBuffer(b.buf), editor.CoreCommands(h.core.Commands()))
@@ -180,10 +180,18 @@ func (h *Host) editorFor(b *openBuffer) *editor.EditorCore {
 	return b.ed
 }
 
-// bufferEdited is what an edit is to b, shown or not: unsaved, the buffer list's [+], and the
-// debounced Lua change with b's own baseline. A headless edit calls it after its Batch: no
-// textChanged reaches the host from a headless editor.
+// bufferEdited is called after an edit made through editorFor's editor, by an agent, a script or a recovery:
+// no textChanged reaches the host from a headless editor. The editor of a split that shows b tells of it
+// itself (splitEdited).
 func (h *Host) bufferEdited(b *openBuffer) {
+	if h.splitOf(b) == nil {
+		h.heardEdit(b)
+	}
+}
+
+// heardEdit is what an edit is to b, shown or not: unsaved, the buffer list's [+], and the debounced Lua
+// change with b's own baseline.
+func (h *Host) heardEdit(b *openBuffer) {
 	h.pauseFor(b)      // before syncBuffers, which tells the watchers of a change with no pause
 	if !b.file.dirty { // [+] comes on: the buffer list's surfaces show it; a later edit changes none
 		if b == h.active {
@@ -216,6 +224,9 @@ func (h *Host) dropBuffer(b *openBuffer) {
 	b.file.gen++ // an answer still coming for b finds it gone
 	h.buffers = slices.DeleteFunc(h.buffers, func(o *openBuffer) bool { return o == b })
 	h.bufRecent = slices.DeleteFunc(h.bufRecent, func(o *openBuffer) bool { return o == b })
+	for _, s := range h.splits {
+		delete(s.tables, b)
+	}
 	if h.active != b {
 		h.syncBuffers()
 		return

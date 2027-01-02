@@ -141,6 +141,18 @@ type editorCall func(ctx context.Context, caller editorCaller, a editorArgs) (an
 
 type editorCaller func() (agent string, err error)
 
+// stillThere is why the call that a card was opened for is over by the user's yes: its agent stopped
+// waiting, or has ended, as a card can stay open longer than the agent runs; nil when it goes on. An
+// agent of a session is known by the session's process, which ends ctx once its word has come here
+// (sessionhost.EditFunc): a yes that crosses it still goes on. On the loop only.
+func stillThere(ctx context.Context, caller editorCaller) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := caller()
+	return err
+}
+
 // editorArgs are a request's params after the agent's token.
 type editorArgs []any
 
@@ -419,9 +431,7 @@ func (h *Host) edit(agent string, a editorArgs, rev int, b *openBuffer, ed *edit
 	if ed.ReadOnly() {
 		return nil, &golibrpc.Error{Code: codeEditorReadOnly, Message: "the page is read-only"}
 	}
-	if b != h.active {
-		defer h.bufferEdited(b)
-	}
+	defer h.bufferEdited(b)
 	var end editor.TextPos
 	err := ed.Batch(func() error {
 		var err error
@@ -511,7 +521,7 @@ func (h *Host) editorRun(_ string, a editorArgs) (any, error) {
 	// catalog's commands take the core they are run on (CommandContext.Core)
 	before := ed.Revision()
 	err = ed.RunCommand(line)
-	if b != h.active && ed.Revision() != before {
+	if ed.Revision() != before {
 		h.bufferEdited(b)
 	}
 	if err != nil {
@@ -564,9 +574,9 @@ func (h *Host) editorAddCommand(ctx context.Context, caller editorCaller, a edit
 			Text:  src,
 			Yes:   h.tr("autodoc.question.editorsocket.add_it"), No: h.tr("autodoc.question.editorsocket.no"),
 			OnYes: func() {
-				if ctx.Err() != nil { // the agent stopped waiting: nothing is written for no one
+				if err := stillThere(ctx, caller); err != nil { // nothing is written for no one
 					h.notify(h.trf("autodoc.notice.editorsocket.not_added_the_agent_stopped_waiting", agent))
-					answered <- ctx.Err()
+					answered <- err
 					return
 				}
 				answered <- h.writeAgentScript(path, src)
