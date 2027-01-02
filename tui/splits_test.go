@@ -306,7 +306,7 @@ func TestARearrangementThatIsRefused(t *testing.T) {
 	}
 }
 
-// TestSplitsThatAReloadBuildsAnew: each has its file and its place, the keyboard's split the page; what is typed
+// TestSplitsThatAReloadBuildsAnew: each has its file and its place; what is typed in one
 // is in both splits that show the file.
 func TestSplitsThatAReloadBuildsAnew(t *testing.T) {
 	t.Parallel()
@@ -330,19 +330,26 @@ func TestSplitsThatAReloadBuildsAnew(t *testing.T) {
 	}
 	before := now()
 	if err := onLoop(r, func() error {
-		min := fmt.Sprintf("minimumWidth: %d", splitMinWidth)
-		next := bytes.Replace(r.h.layoutSrc, []byte(min), []byte(fmt.Sprintf("minimumWidth: %d", splitMinWidth-1)), 1)
-		_, err := r.h.p.Reload(next)
+		first := fmt.Sprintf("minimumHeight: %d\n", splitMinHeight) // with one child more the panes are made anew
+		next := bytes.Replace(r.h.layoutSrc, []byte(first), []byte(first+"            Text { id: onePane; text: \"\" }\n"), 1)
+		if _, err := r.h.p.Reload(next); err != nil {
+			return err
+		}
 		r.h.reloaded(next)
-		return err
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	after := now()
-	t.Logf("the panes anew: %v; the editors: %v", before.panes != after.panes, !slices.Equal(before.editors, after.editors))
-	if got := shownFiles(r); got != files {
+	if before.panes == after.panes {
+		t.Fatal("the reload left the panes as they were: this holds nothing")
+	}
+	t.Logf("the editors made anew: %v", !slices.Equal(before.editors, after.editors))
+	// the keyboard is in the first, where golib puts it when what had it is gone
+	if got := shownFiles(r); got != "a.md* b.md/b.md" || files != "a.md b.md/b.md*" {
 		t.Errorf("after the reload %q is shown, and %q was", got, files)
 	}
+	onLoop(r, func() bool { r.h.goSplit(r.h.splits[2]); return true })
 	r.typeInEditor(t, "anew ")
 	if texts := onLoop(r, func() [2]string { return [2]string{r.h.splits[1].core.Value(), r.h.splits[2].core.Value()} }); texts[0] != texts[1] || !strings.Contains(texts[0], "anew") {
 		t.Errorf("what was typed is in the two splits as %q", texts)

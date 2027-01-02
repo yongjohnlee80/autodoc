@@ -189,6 +189,7 @@ func (h *Host) arrangeSplits(a widgetcore.Arrangement) bool {
 		return false
 	}
 	h.arrangement = a.Clone()
+	h.panes.SetCurrent(h.split.pane()) // it may be new in the arrangement, which alone may have a current one
 	h.set("App.splitMany", h.splitMany())
 	h.closeButtons()
 	h.syncPageWidth()
