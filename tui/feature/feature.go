@@ -340,7 +340,7 @@ func (r *Registry) Event(kind, workspace, detail string) bool {
 }
 
 // Core is what a feature may use of the host: all of it, so a feature never reaches for a Host
-// field. Every method runs on the loop, as the feature's own handlers do.
+// field. Every method but Post runs on the loop, as the feature's own handlers do.
 type Core interface {
 	// AgentEntries and HandTask are AutoDoc's own agent capability, not an
 	// AutoVim mailbox. Snapshots carry exact incarnation tokens for delivery.
@@ -460,7 +460,8 @@ type Core interface {
 	// the search.
 	SearchModelsChanged(ranker bool)
 	// Post runs fn on the loop once the event being handled is done: a view still changing (a tab)
-	// must not have what it shows changed under it.
+	// must not have what it shows changed under it. It alone may be called from any goroutine: it is how
+	// work that isn't Go's (a program's output, read as it comes) changes what is shown.
 	Post(fn func())
 	// Page is the page as it is now (tui/page.go: pageNow): it can take a fresh snapshot, when typed since
 	// the last one (on the loop, a copy of the editor's text), so a reader that cannot wait for the

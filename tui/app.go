@@ -46,6 +46,7 @@ import (
 	"github.com/yongjohnlee80/golib/highlight"
 	tuicore "github.com/yongjohnlee80/golib/tui"
 	tuidecl "github.com/yongjohnlee80/golib/tui/decl"
+	"github.com/yongjohnlee80/golib/tui/i18n"
 	widgetcore "github.com/yongjohnlee80/golib/tui/widget/core"
 	"github.com/yongjohnlee80/golib/tui/widget/editor"
 	"github.com/yongjohnlee80/golib/tui/widget/htmlview"
@@ -103,7 +104,8 @@ type Host struct {
 	reloadCards  func(src []byte, sources map[string]any) (decl.Result, error)
 	dev          string
 	theme        string
-	language     string // the UI's language, golib's tag (language.go); "" until the preferences apply
+	language     string    // the UI's language, golib's tag (language.go); "" until the preferences apply
+	productText  *i18n.Set // the product's own texts (productCatalog); nil until the first is asked for
 	themeCatalog *usertheme.Catalog
 
 	// the models the document binds

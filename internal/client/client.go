@@ -301,7 +301,8 @@ func (s *Session) heldBack(since time.Time) bool {
 // handoff stands (heldBack), it only dials, the probe window suspended, and connects as soon as
 // that restart's daemon answers; once the handoff ends, dies, lapses or reaches this Connect's
 // cap, a full window starts, with the spawn allowed. ctx ends it at any point, and so does a socket
-// another user's process listens on (ipc.ErrOtherUser), at once.
+// another user's process listens on (ipc.ErrOtherUser), and a process that may open no connection
+// (ipc.ErrNotAllowed), at once.
 func (s *Session) Connect(ctx context.Context) error {
 	s.mu.Lock()
 	old, oldPoll := s.client, s.takePoll()
@@ -333,6 +334,9 @@ func (s *Session) Connect(ctx context.Context) error {
 		}
 		if errors.Is(err, ipc.ErrOtherUser) {
 			return err // another user's process holds the socket: no wait or spawn makes it this user's
+		}
+		if errors.Is(err, ipc.ErrNotAllowed) {
+			return err // a daemon may well run: this process can't reach it, and none it starts either
 		}
 		switch {
 		case s.heldBack(heldSince):
@@ -445,6 +449,8 @@ func (s *Session) connectFound(parent context.Context) error {
 		switch {
 		case errors.Is(err, ipc.ErrOtherUser):
 			return err // another user's process holds the socket: no wait makes it this user's
+		case errors.Is(err, ipc.ErrNotAllowed):
+			return err // this process may connect to none: no wait changes that
 		case err != nil:
 			note(err)
 		default:

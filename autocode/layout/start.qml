@@ -25,7 +25,7 @@
     }
     FolderDialog {
         id: projectFolder
-        title: qsTrId("autocode.start.folder")
+        title: qsTrId("autocode.start.folder_how")
         currentFolder: App.projectFolder
         dim: false
         onAccepted: App.projectFolderChosen(selectedFolder)
@@ -61,7 +61,7 @@
     }
     FolderDialog {
         id: projectPlace
-        title: qsTrId("autocode.new.place")
+        title: qsTrId("autocode.start.folder_how")
         currentFolder: App.projectFolder
         dim: false
         onAccepted: App.projectPlaceChosen(selectedFolder)
