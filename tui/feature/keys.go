@@ -195,8 +195,8 @@ var Cards = []Card{{ID: Leader, View: "Leader", Title: "SPC — commands",
 	{ID: BufferCard, View: "BufferCard", Title: "SPC b — buffers", Back: Leader, Help: "THE BUFFER CARD (SPC b)"}}
 
 // leaderGroups are SPC's card's columns. The card is to fit the smallest screen, main.qml's 80 × 20:
-// its frame leaves the body 76 cells by 16 rows. MANAGE and WINDOW, the widest groups, share a
-// column, and the narrowest has room for the agents' key and a feature's under MORE.
+// its frame leaves the body 76 cells by 16 rows, which PANELS, the agents' three keys and HELP fill.
+// MANAGE and WINDOW, the widest groups, share a column, with room below them for a feature's under MORE.
 // cardBodyWidth is a card's body at its widest, in cells: main.qml's smallest screen, 80 × 20, less
 // the card's frame.
 const CardBodyWidth = 76
@@ -266,6 +266,7 @@ var LeaderKeys = OnCard(Leader, slices.Concat(
 		{Seq: "r", Show: "r", Does: "recent files", Run: "App.openRecent()"},
 		{Seq: "j", Show: "j", Does: "go to link", Run: "App.followLink()"},
 		{Seq: "b", Show: "b", Does: "buffers…", Opens: BufferCard},
+		{Seq: "x", Show: "x", Does: "todos", Run: "App.openTodos()"},
 	}),
 	InGroup(groupFile, []Key{
 		{Seq: "n", Show: "n", Does: "new file", Run: "App.newFile()"},
@@ -278,15 +279,10 @@ var LeaderKeys = OnCard(Leader, slices.Concat(
 		{Seq: "e", Show: "e", Does: "the explorer", Run: "App.toggleExplorer()"},
 		{Seq: "l", Show: "l", Does: "the links", Run: "App.toggleRelations()"},
 		{Seq: "`", Show: "`", Does: "the terminal", Run: "App.toggleTerminal()"},
-		{Seq: "x", Show: "x", Does: "todos", Run: "App.openTodos()"},
 		{Seq: "z", Show: "z", Does: "maximize panel", Run: "App.maximizePanel()"},
 		{Seq: "h", Show: "h", Does: "notifications", Run: "App.openNotices()"},
 	}),
-	// a opens the agents' card, which their feature brings (tui/agenttabs.go)
-	InGroup(GroupAgents, []Key{
-		{Seq: "g", Show: "g", Does: "AI agent", Run: "App.toggleAgent()"},
-		{Seq: "Shift+G", Show: "G", Does: "agent profiles", Run: "App.openAgentProfiles()"},
-	}),
+	// the agents' are their feature's (tui/agents/agenttabs.go): a program without agents shows none
 	InGroup(groupHelp, []Key{
 		{Seq: "?", Show: "?", Does: "help", Run: "help.open()"},
 		{Seq: "Shift+A", Show: "A", Does: "about", Run: "about.open()"},

@@ -18,6 +18,7 @@ Dialog {
     Shortcut { sequence: keyId("autodoc.leader.openRecent"); onActivated: { leader.close(); App.openRecent() } }
     Shortcut { sequence: keyId("autodoc.leader.followLink"); onActivated: { leader.close(); App.followLink() } }
     Shortcut { sequence: keyId("autodoc.leader.open.buffer"); onActivated: { leader.close(); buffer.open() } }
+    Shortcut { sequence: keyId("autodoc.leader.openTodos"); onActivated: { leader.close(); App.openTodos() } }
     Shortcut { sequence: keyId("autodoc.leader.newFile"); onActivated: { leader.close(); App.newFile() } }
     Shortcut { sequence: keyId("autodoc.leader.openOutline"); onActivated: { leader.close(); App.openOutline() } }
     Shortcut { sequence: keyId("autodoc.leader.previewDiagram"); onActivated: { leader.close(); App.previewDiagram() } }
@@ -26,11 +27,8 @@ Dialog {
     Shortcut { sequence: keyId("autodoc.leader.toggleExplorer"); onActivated: { leader.close(); App.toggleExplorer() } }
     Shortcut { sequence: keyId("autodoc.leader.toggleRelations"); onActivated: { leader.close(); App.toggleRelations() } }
     Shortcut { sequence: keyId("autodoc.leader.toggleTerminal"); onActivated: { leader.close(); App.toggleTerminal() } }
-    Shortcut { sequence: keyId("autodoc.leader.openTodos"); onActivated: { leader.close(); App.openTodos() } }
     Shortcut { sequence: keyId("autodoc.leader.maximizePanel"); onActivated: { leader.close(); App.maximizePanel() } }
     Shortcut { sequence: keyId("autodoc.leader.openNotices"); onActivated: { leader.close(); App.openNotices() } }
-    Shortcut { sequence: keyId("autodoc.leader.toggleAgent"); onActivated: { leader.close(); App.toggleAgent() } }
-    Shortcut { sequence: keyId("autodoc.leader.openAgentProfiles"); onActivated: { leader.close(); App.openAgentProfiles() } }
     Shortcut { sequence: keyId("autodoc.leader.help.open"); onActivated: { leader.close(); help.open() } }
     Shortcut { sequence: keyId("autodoc.leader.about.open"); onActivated: { leader.close(); about.open() } }
     Shortcut { sequence: keyId("autodoc.leader.quit"); onActivated: { leader.close(); App.quit() } }
@@ -45,6 +43,8 @@ Dialog {
     Shortcut { sequence: keyId("autodoc.leader.openContextMenu"); onActivated: { leader.close(); App.openContextMenu() } }
     Shortcut { sequence: keyId("autodoc.leader.toggleStatusLine"); onActivated: { leader.close(); App.toggleStatusLine() } }
     Shortcut { sequence: keyId("autodoc.leader.arrangePanel"); onActivated: { leader.close(); App.arrangePanel() } }
+    Shortcut { sequence: keyId("autodoc.leader.toggleAgent"); onActivated: { leader.close(); App.toggleAgent() } }
+    Shortcut { sequence: keyId("autodoc.leader.openAgentProfiles"); onActivated: { leader.close(); App.openAgentProfiles() } }
     Shortcut { sequence: keyId("autodoc.leader.open.agentsCard"); onActivated: { leader.close(); agentsCard.open() } }
     Shortcut { sequence: keyId("autodoc.leader.openPluginChooser"); onActivated: { leader.close(); App.openPluginChooser() } }
     Shortcut { sequence: keyId("autodoc.leader.luaKeys.open"); onActivated: { leader.close(); luaKeys.open() } }

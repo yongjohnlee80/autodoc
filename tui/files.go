@@ -1480,6 +1480,11 @@ func (h *Host) quit() { h.guardAll(h.askBefore("quit"), h.quitSession) }
 // listFiles reads every file of the workspace in use, in path order.
 func (h *Host) listFiles() {
 	tk, ws := h.ticket(&h.listSeq, feature.TicketWorkspace), h.ws
+	if ws == "" { // none in use, as in a project with no KB: nothing to ask for, and nothing to try again
+		h.listRetry = 0
+		h.resetFiles()
+		return
+	}
 	held := h.wsHeld(ws)
 	do(h, func(ctx context.Context) feature.AnswerOf[[]string] {
 		paths, err := explorer.ListAll(ctx, h.call, ws)
