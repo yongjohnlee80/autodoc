@@ -215,5 +215,259 @@
         <source>embedding provider (added in Workspace › Search models)</source>
         <translation>provedor de embedding (adicionado em Espaço de trabalho › Modelos de busca)</translation>
     </message>
+    <message id="autodoc.card.group.agents">
+        <source>PROJECT</source>
+        <translation>PROJETO</translation>
+    </message>
+    <message id="autodoc.key.open_a_project">
+        <source>open a project</source>
+        <translation>abrir outro</translation>
+    </message>
+    <message id="autodoc.key.a_new_project">
+        <source>a new project</source>
+        <translation>criar um</translation>
+    </message>
+    <message id="autodoc.key.its_tree">
+        <source>its tree</source>
+        <translation>a sua árvore</translation>
+    </message>
+    <message id="autodoc.key.the_explorer">
+        <source>notes tree</source>
+        <translation>árvore de notas</translation>
+    </message>
+    <message id="autodoc.key.open_a_document">
+        <source>open a note</source>
+        <translation>abrir uma nota</translation>
+    </message>
+    <message id="autodoc.key.search_or_spc_again">
+        <source>search notes (or SPC)</source>
+        <translation>buscar notas (ou SPC)</translation>
+    </message>
+    <message id="autodoc.key.switch_workspace">
+        <source>choose the KB</source>
+        <translation>escolher a KB</translation>
+    </message>
+    <message id="autodoc.key.manage_workspaces">
+        <source>manage the KBs</source>
+        <translation>gerenciar as KB</translation>
+    </message>
+    <message id="autodoc.help.group.autodoc_s">
+        <source>built in</source>
+        <translation>incluídos</translation>
+    </message>
+    <message id="autodoc.cmd.file.open">
+        <source>open a note</source>
+        <translation>abrir uma nota</translation>
+    </message>
+    <message id="autodoc.cmd.file.open.help">
+        <source>open a note</source>
+        <translation>abrir uma nota</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle">
+        <source>the notes' tree</source>
+        <translation>a árvore de notas</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle.help">
+        <source>the notes' tree</source>
+        <translation>a árvore de notas</translation>
+    </message>
+    <message id="autodoc.cmd.search.open">
+        <source>search the KB's notes</source>
+        <translation>buscar nas notas da KB</translation>
+    </message>
+    <message id="autodoc.cmd.search.open.help">
+        <source>search the KB's notes</source>
+        <translation>buscar nas notas da KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch">
+        <source>choose the KB</source>
+        <translation>escolher a KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch.help">
+        <source>choose the KB</source>
+        <translation>escolher a KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage">
+        <source>manage the KBs</source>
+        <translation>gerenciar as KB</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage.help">
+        <source>manage the KBs</source>
+        <translation>gerenciar as KB</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>maximizar ou restaurar o terminal ou um cartão que o ofereça</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize.help">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>maximizar ou restaurar o terminal ou um cartão que o ofereça</translation>
+    </message>
+    <message id="autodoc.help.keys">
+        <source>KEYS
+  Space       the leader card, in Normal mode: a key runs its command (its list is the
+              card); Ctrl+Space opens it in every editor mode
+  SPC P       open a project (File › Open project…); SPC N makes a new one
+  SPC E       the project's tree (View › Project tree); Enter on a file opens it
+  Ctrl+S      save the file; a new page asks for its name, in the project's folder
+  Ctrl+N      new file (File › New file…; SPC n)
+  SPC f       open a file anywhere on the disk (File › Open file…); SPC r the recent
+              files
+  SPC b       the buffer card: 1 to 9 show that buffer, d closes the one shown, s
+              switches with a preview. H and L, in Normal mode, go to the one before
+              and after
+  SPC O       the file's outline (Go › Outline…)
+  /           find in the page (Search › Find in page…); n and N go on. In the Text
+              mode / types a slash. * and # find the word under the cursor
+  Ctrl+O Ctrl+I  back and forward along the jumps, in Normal mode
+  Ctrl+;      the command line, in every editor mode (:, in Normal mode): :w, :e,
+              :find …
+  SPC `       the terminal (Terminal › Terminal); SPC S the sessions
+  Ctrl+h/j/k/l  to the panel on that side and back to the page, from the terminal too
+              (Terminal turns that off there). F6 and Shift+F6 go through the open
+              ones
+  F11, SPC z  maximize or restore the terminal. Ctrl+Tab and Ctrl+Shift+Tab change its
+              tab
+  Ctrl+G      search the KB's notes, by words, and by meaning once a model is set up
+              (SPC s)
+  Ctrl+W      choose the KB (SPC w; SPC W manages them). SPC e the notes' tree, SPC o
+              open a note, SPC l a note's links, SPC x the todos
+  F10, Alt+letter  the menu bar; SPC m shows or hides it
+  SPC k       the editor mode: Vim (modal) or Text (an ordinary text editor's keys)
+  ?           the Vim keys' card, in Normal mode; ? again closes it
+  SPC h       the notifications' history (Go › Notifications…)
+  Shift+F10, the Menu key, SPC .  the page's right-click menu
+  Ctrl+= Ctrl+- Ctrl+0  in a window: zoom in, out, and back (View). Fonts: Options ›
+              Fonts and zoom…
+  F1          this help; Ctrl+Q quit</source>
+        <translation>TECLAS
+  Space       o cartão líder, no modo Normal: uma tecla executa seu comando;
+              Ctrl+Space o abre em todos os modos do editor
+  SPC P       abrir um projeto (Arquivo › Abrir projeto…); SPC N cria um novo
+  SPC E       a árvore do projeto; Enter em um arquivo o abre
+  Ctrl+S      salvar o arquivo; uma página nova pede o nome, na pasta do projeto
+  Ctrl+N      novo arquivo (SPC n)
+  SPC f       abrir um arquivo de qualquer lugar do disco; SPC r, os arquivos recentes
+  SPC b       o cartão de buffers: 1 a 9 mostram aquele buffer, d fecha o atual, s
+              troca com prévia. H e L, no modo Normal, vão ao anterior e ao próximo
+  SPC O       a estrutura do arquivo
+  /           localizar na página; n e N continuam. No modo Texto, / digita uma barra:
+              use o menu de busca. * e # localizam a palavra sob o cursor
+  Ctrl+O Ctrl+I  para trás e para frente pelos saltos, no modo Normal
+  Ctrl+;      a linha de comando, em todos os modos (:, no modo Normal): :w, :e, :find
+              …
+  SPC `       o terminal; SPC S, as sessões
+  Ctrl+h/j/k/l  ao painel daquele lado e de volta à página, também a partir do
+              terminal (o menu Terminal desliga isso). F6 e Shift+F6 percorrem os
+              abertos
+  F11, SPC z  maximizar ou restaurar o terminal. Ctrl+Tab e Ctrl+Shift+Tab trocam de
+              aba
+  Ctrl+G      procurar nas notas da KB, por palavras e, com um modelo, por significado
+              (SPC s)
+  Ctrl+W      escolher a KB (SPC w; SPC W as gerencia). SPC e a árvore de notas, SPC o
+              abrir uma nota, SPC l os links de uma nota, SPC x as tarefas
+  F10, Alt+letra  a barra de menus; SPC m a mostra ou oculta
+  SPC k       o modo do editor: Vim ou Texto (as teclas de um editor de texto comum)
+  ?           o cartão de teclas do Vim, no modo Normal; ? de novo o fecha
+  SPC h       o histórico de notificações
+  Shift+F10, a tecla Menu, SPC .  o menu de contexto da página
+  Ctrl+= Ctrl+- Ctrl+0  em uma janela: ampliar, reduzir e tamanho real
+  F1          esta ajuda; Ctrl+Q sair</translation>
+    </message>
+    <message id="autodoc.help.rest">
+        <source>THE PROJECT
+  A project is a folder. Any folder becomes one when you open it, and nothing is
+  written into it. AutoCode remembers its KB, and comes back to the last project when
+  it starts. The tree follows the disk, and leaves .git out.
+
+THE PAGE
+  In the Vim mode, i types and Esc goes back to Normal; in the Text mode, typing
+  types. [+] is a file with unsaved changes. Quitting, or changing the project, asks
+  about them first. Ctrl+S writes only over the version you opened. If the file
+  changed on disk since, it asks. A file changed elsewhere reloads in place when you
+  have no unsaved changes, as one undo step. Ctrl+T shows a page Rendered (Markdown as
+  a document) or Raw.
+
+TERMINALS AND SESSIONS
+  A shell starts in the project's folder. Its tab has +, for one more, and a menu (≡).
+  Every key goes to the shell but Ctrl+h/j/k/l, Ctrl+Tab and F11; Ctrl+\ first sends
+  one of these to it. Ctrl+T leaves for Normal mode, where / searches the history and
+  y copies; i goes back. Each project has a session: its terminals and its open files.
+  Closing the window can leave it live, and its terminals go on. Terminal › Sessions…
+  lists, renames and ends them, and "autocode session list" does without a window.
+
+THE KB
+  A project can have a knowledge base: a folder of notes, which AutoDoc keeps and
+  searches. Workspace has all of it: choosing one, its tree, search, links, maps and
+  todos. Workspace › Manage KBs… makes one from a folder. Without one, everything else
+  here works.
+
+WHAT A KEY NEEDS
+  AutoCode runs on the installed AutoDoc, and starts its backend when none answers.
+  Help › Restart backend… starts it anew; Help › About says why it could not be
+  reached. A few keys reach a program in a terminal only with kitty's keyboard
+  protocol: Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
+        <translation>O PROJETO
+  Um projeto é uma pasta. Qualquer pasta vira um ao ser aberta, e nada é escrito nela.
+  O AutoCode lembra a KB dele e, ao iniciar, volta ao último projeto. A árvore
+  acompanha o disco e não mostra .git.
+
+A PÁGINA
+  No modo Vim, i digita e Esc volta ao Normal; no modo Texto, basta digitar. [+] é um
+  arquivo com alterações não salvas. Ao sair ou trocar de projeto, pergunta-se antes
+  sobre elas. Ctrl+S só grava sobre a versão que você abriu. Se o arquivo mudou no
+  disco, pergunta. Um arquivo alterado em outro lugar é recarregado se não há
+  alterações não salvas, em um só passo que pode ser desfeito.
+  Ctrl+T mostra a página Rendered (Markdown como documento) ou Raw.
+
+TERMINAIS E SESSÕES
+  Um shell começa na pasta do projeto. Sua aba tem +, para mais um, e um menu (≡).
+  Todas as teclas vão para o shell, menos Ctrl+h/j/k/l, Ctrl+Tab e F11; Ctrl+\ antes
+  as envia também. Ctrl+T passa ao modo Normal, onde / procura no histórico e y copia;
+  i volta. Cada projeto tem uma sessão: seus terminais e seus arquivos abertos. Ao
+  fechar a janela você pode mantê-la viva, e os terminais continuam. O menu Terminal
+  tem a lista, para renomear ou encerrar, e "autocode session list" faz isso sem
+  janela.
+
+A KB
+  Um projeto pode ter uma base de conhecimento: uma pasta de notas que o AutoDoc
+  mantém e pesquisa. O menu Espaço de trabalho tem tudo: escolher, a árvore, a busca,
+  os links, os mapas e as tarefas. Gerenciar as KB… cria uma a partir de uma pasta.
+  Sem ela, todo o resto funciona.
+
+O QUE UMA TECLA PRECISA
+  O AutoCode funciona sobre o AutoDoc instalado e inicia o backend se nenhum responde.
+  O menu Ajuda o reinicia, e a tela Sobre diz por que não foi possível chegar a ele.
+  Em um terminal, Ctrl+;, Ctrl+Tab e Ctrl+Space só chegam ao programa com o protocolo
+  de teclado do kitty. Uma janela tem todas.</translation>
+    </message>
+    <message id="autodoc.help.layout">
+        <source>THE LAYOUT
+  The page is a window of its own, with the panels around it: the project's tree, the
+  notes' tree, the terminal and the todos.
+  The project's tree is always tiled beside the page. Each of the others is tiled
+  beside it or floats over it, as its Layout says.
+  Layout › Tiled or Float is in each one's menu, right above Go to ›: on the page's
+  tabs, on the terminal's tabs, and on the ≡ of the notes' tree and of the todos.
+  :layout [window] opens it from the command line, the page's alone. Tab lists the
+  windows.
+  Under Tiled › you choose the edge that a panel sits at. Alt and a right drag move
+  the border between two.
+  When there is no room for all of them, the panel tiled last floats until there is.
+  Ctrl+h/j/k/l go to the panel on that side. SPC L moves one that floats.</source>
+        <translation>O LAYOUT
+  A página é uma janela própria, com os painéis ao redor: a árvore do projeto, a de
+  notas, o terminal e as tarefas.
+  A árvore do projeto fica sempre lado a lado com a página. Os outros ficam lado a
+  lado com ela ou flutuam sobre ela, conforme o seu Layout.
+  Layout › Lado a lado ou Flutuante está no menu de cada um, logo acima de Ir para ›:
+  nas abas da página, nas do terminal, e no ≡ da árvore de notas e das tarefas.
+  :layout [janela] o abre pela linha de comando; sozinho, o da página. Tab lista as
+  janelas.
+  Em Lado a lado › você escolhe a borda que um painel ocupa. Alt e um arrasto com o
+  botão direito movem a borda entre dois.
+  Quando não há espaço para todos, o último posto lado a lado flutua até haver.
+  Ctrl+h/j/k/l vão para o painel daquele lado. SPC L move um que flutua.</translation>
+    </message>
 </context>
 </TS>
