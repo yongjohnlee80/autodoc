@@ -115,6 +115,53 @@ func TestATerminalShowsASurfaceCardsPixels(t *testing.T) {
 	waitImages(t, r, "the card closed", 0)
 }
 
+// TestASurfacesPictureHasTheCellsShape: a terminal that says the shape of its cells gets a picture of
+// that shape, so that one drawn by its cells fills the card, and a click is told in the same pixels.
+// The shape alone changing (another font), the surface is made anew.
+func TestASurfacesPictureHasTheCellsShape(t *testing.T) {
+	r, logs, run := surfaceTerminal(t, tuicore.TriYes, nil)
+	waitSaid(t, logs, "card", "frame.done drawn")
+	waitImages(t, r, "the first frame", 1)
+	r.s.Backend.SetCellAspect(2.5)
+	r.s.Backend.InjectResize(100, 30) // as many cells as before
+	waitSaid(t, logs, "card", "surface gen 2")
+	waitSaidN(t, logs, "card", "frame.done drawn", 2)
+	cols, rows := onLoop(r, func() int { return run.view.laidW }), onLoop(r, func() int { return run.view.laidH })
+	for _, p := range waitImages(t, r, "the frame in the new shape", 1) {
+		if cfg, err := png.DecodeConfig(bytes.NewReader(p.PNG)); err != nil || cfg.Width != cols*10 || cfg.Height != rows*25 {
+			t.Errorf("the picture is %dx%d px (%v); want %dx%d, 10×25 a cell", cfg.Width, cfg.Height, err, cols*10, rows*25)
+		}
+	}
+	onLoop(r, func() bool {
+		p, ok := run.view.surfacePointer(tuicore.MouseEvent{Kind: tuicore.MousePress, Button: tuicore.MouseLeft, X: 3, Y: 4, Count: 1})
+		if !ok || p.X != 30 || p.Y != 100 {
+			t.Errorf("a press on cell 3, 4 is told at %v, %v (%v); want 30, 100", p.X, p.Y, ok)
+		}
+		return ok
+	})
+}
+
+// TestASurfaceShowsWhereOnlyItsCellsDrawIt: inside tmux, where no picture can be placed over its cells.
+func TestASurfaceShowsWhereOnlyItsCellsDrawIt(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		caps tuicore.Capabilities
+		want tuicore.Tri
+	}{
+		{"tmux", tuicore.Capabilities{PictureCells: true}, tuicore.TriYes},
+		{"a terminal that places", tuicore.Capabilities{KittyGraphics: tuicore.TriYes}, tuicore.TriYes},
+		{"one that said nothing", tuicore.Capabilities{}, tuicore.TriUnknown},
+	} {
+		r := noteImageTUI(t, c.caps)
+		if got := onLoop(r, r.h.graphics); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+		if got := onLoop(r, r.h.scrolledGraphics); got != c.caps.KittyGraphics {
+			t.Errorf("%s: a preview, which is scrolled, is told %v", c.name, got)
+		}
+	}
+}
+
 // TestATerminalSurfaceIsCellsWhereItCantShowPictures: an unconfirmed terminal, image previews off,
 // or Preferences › Plugin pixels off: the card gets no surface and draws cells, and no picture is
 // placed.

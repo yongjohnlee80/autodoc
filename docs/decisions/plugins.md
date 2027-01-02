@@ -498,13 +498,18 @@ the card closes or hides.
 
   A card-sized frame encodes well inside 15 frames a second; a large photo-like one shows at a
   lower rate.
-- **Geometry.** The card's cells at 10 × 20 pixels a cell (the scale a diagram preview is drawn at,
-  since a terminal reports no cell size of its own), scale 1, memory RGBA and BGRA frames. The
-  picture is placed by the card's columns and rows, and the terminal scales it to them, so it fills
-  the card at any real cell size; 10 × 20 sets only its resolution. The pointer arrives in the same
-  pixels; IME composition does not apply. To follow: golib's terminal backend reads no cell size in
-  pixels (`CSI 16 t`, or the window size's pixel fields); once it does, a picture can be drawn at the
-  terminal's own resolution.
+- **What is painted later covers it.** Where the terminal knows kitty's Unicode placeholders (golib
+  asks), each cell of the picture that nothing covers is one, and a menu, a dialog or another panel
+  takes the cells it is painted on. Elsewhere the picture is taken away while anything covers it, and
+  the plugin's own cells show. Cutting the picture into the parts left over was tried: it needs a
+  bound for many parts, shows small differences at the cuts, and is wrong inside tmux, where only a
+  picture drawn by its cells is in its place.
+- **Geometry.** The card's cells at 10 pixels a cell's width and as high as the terminal's cells are for
+  that, 20 where it doesn't say their shape (the scale a diagram preview is drawn at), scale 1, memory
+  RGBA and BGRA frames. The picture has the shape of the card's cells because a terminal that draws it
+  by them keeps its proportions: one of another shape would have a margin, and a click land beside
+  what it was meant for. The pointer arrives in the same pixels; IME composition does not apply. To
+  follow: a picture at the terminal's own resolution, which the same answer gives.
 
 In the code: `tui/pluginsurface_cells.go`, `tui/pluginview.go`
 

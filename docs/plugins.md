@@ -680,7 +680,9 @@ A card or dialog can draw pixels instead of cells: a picture of its own, a canva
 ([pixel surfaces](decisions/plugins.md#pixel-surfaces)). In AutoDoc's GUI the surface fills the card's area. In a terminal
 that confirmed kitty's graphics protocol, with image previews and Preferences › Plugin pixels on (the default), each frame is
 shown as a picture over the card's cells, at most 15 frames and about 4 MiB a second, the newest winning
-([pixel surfaces in a terminal](decisions/plugins.md#pixel-surfaces-in-a-terminal)). In any other terminal the plugin
+([pixel surfaces in a terminal](decisions/plugins.md#pixel-surfaces-in-a-terminal)). Menus, dialogs and notices lie over the
+picture where the terminal draws it by its cells (Ghostty and kitty do, inside tmux too with its `allow-passthrough` on); in
+another the picture goes while one covers it, and the plugin's cells show. In any other terminal the plugin
 draws cells, as any plugin does.
 
 ```text

@@ -3385,8 +3385,8 @@ WHAT A KEY NEEDS
   words, and the hits say "semantic off". The status line's mark names the model searching, and
   a change of model clears the search, its words and hits, to start afresh.
   File › Preview Mermaid diagram shows an image in the terminal only with all of: View › Image
-  previews on; a terminal that confirmed kitty graphics (inside tmux, set -g allow-passthrough
-  on); and a headless Chromium or Chrome. The image scrolls (arrows, j k h l, PgUp/PgDn, [ ],
+  previews on; a terminal that confirmed kitty graphics (inside tmux
+  none does); and a headless Chromium or Chrome. The image scrolls (arrows, j k h l, PgUp/PgDn, [ ],
   Home/End, the wheel) and Zoom in / Zoom out redraw it. Otherwise the diagram shows its source,
   and the preview says which was missing. View › Image previews off compares the two.
   File › Preview HTML opens a pane beside the editor: the note's page, live as you type,
@@ -3506,8 +3506,8 @@ WHAT A KEY NEEDS
   単語のみで、ヒットに "semantic off" と表示されます。ステータスラインのマークは検索中のモデル名を示し、
   モデルを変えると検索 (語句とヒット) がクリアされ、最初からやり直します。
   ファイル › Mermaid 図をプレビュー がターミナルに画像を表示するには、次のすべてが必要です: 表示 ›
-  画像プレビュー がオン、kitty グラフィックスを確認済みのターミナル (tmux 内では set -g
-  allow-passthrough on)、ヘッドレスの Chromium または Chrome。画像はスクロールでき (矢印キー、j k h l、
+  画像プレビュー がオン、kitty グラフィックスを確認済みのターミナル (tmux 内では
+  確認されません)、ヘッドレスの Chromium または Chrome。画像はスクロールでき (矢印キー、j k h l、
   PgUp/PgDn、[ ]、Home/End、ホイール)、拡大 / 縮小 で再描画します。それ以外の場合、図は
   ソースを表示し、何が不足しているかをプレビューに表示します。表示 › 画像プレビュー をオフにすると両者を比較できます。
   ファイル › HTML をプレビュー はエディターの横にペインを開きます: ノートのページを、入力に合わせてライブ更新し、
@@ -7223,8 +7223,8 @@ Windows may sign in to that computer with your account to read it. Open it only 
         <translation>画面上の画像領域が %1×%2 セルしかなく、小さすぎて読めません</translation>
     </message>
     <message id="autodoc.text.preview.the_terminal_did_not_confirm_kitty_graphics_insi">
-        <source>the terminal did not confirm kitty graphics (inside tmux: set -g allow-passthrough on)</source>
-        <translation>ターミナルが kitty グラフィックスを確認しませんでした (tmux 内では: set -g allow-passthrough on)</translation>
+        <source>the terminal did not confirm kitty graphics (inside tmux none does)</source>
+        <translation>ターミナルが kitty グラフィックスを確認しませんでした (tmux 内では確認されません)</translation>
     </message>
     <message id="autodoc.text.preview.this_terminal_does_not_draw_images_no_kitty_grap">
         <source>this terminal does not draw images (no kitty graphics)</source>

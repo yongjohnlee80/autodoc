@@ -196,8 +196,10 @@ gives, so an agent can't use another agent's grants by naming it. Once the agent
 from the agents panel has failed, the token is known no more. Enter in the stopped tab of an agent without
 a crew session starts it again with a token of its own. That one is made as the one before it ends, so it
 is known while the tab stands stopped, and after an Enter that failed; no process holds it until a start
-succeeds. The token is looked at once more when you answer a card that runs or writes something for an
-agent, as a card can stay open longer than its agent runs.
+succeeds. An agent of the window's own, one without a session, has its token looked at once more when you
+answer a card that runs or writes something for it, as a card can stay open longer than its agent runs. For
+an agent of a session, the window is told when it has ended
+([an agent's way to the page](sessions.md#an-agents-way-to-the-page)).
 
 Codex's tool shells read the token from a file of the agent's folder, one path for all its starts. So a
 shell that outlives its Codex reads the next start's token there, once there is one.

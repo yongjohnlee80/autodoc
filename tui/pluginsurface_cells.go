@@ -362,7 +362,8 @@ func (v *pluginView) paintCellSurface(sz tuicore.Size) {
 const prefPluginPixels = "tui.plugins.terminalPixels"
 
 // terminalPictures reports whether a plugin's pixel surface shows in this terminal: not a window
-// (which draws streams), kitty's graphics confirmed, image previews on, and the preference on.
+// (which draws streams), kitty's graphics confirmed, image previews on, and the preference on. Inside
+// tmux it is enough that a picture is drawn by its cells, as a surface's is.
 func (h *Host) terminalPictures() bool {
 	return h.p != nil && !h.native() && h.graphics() == tuicore.TriYes && h.prefs.images &&
 		h.prefs.Value(prefPluginPixels) != "false"

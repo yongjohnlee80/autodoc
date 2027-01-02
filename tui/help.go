@@ -306,8 +306,8 @@ WHAT A KEY NEEDS
   words, and the hits say "semantic off". The status line's mark names the model searching, and
   a change of model clears the search, its words and hits, to start afresh.
   File › Preview Mermaid diagram shows an image in the terminal only with all of: View › Image
-  previews on; a terminal that confirmed kitty graphics (inside tmux, set -g allow-passthrough
-  on); and a headless Chromium or Chrome. The image scrolls (arrows, j k h l, PgUp/PgDn, [ ],
+  previews on; a terminal that confirmed kitty graphics (inside tmux
+  none does); and a headless Chromium or Chrome. The image scrolls (arrows, j k h l, PgUp/PgDn, [ ],
   Home/End, the wheel) and Zoom in / Zoom out redraw it. Otherwise the diagram shows its source,
   and the preview says which was missing. View › Image previews off compares the two.
   File › Preview HTML opens a pane beside the editor: the note's page, live as you type,
