@@ -150,13 +150,13 @@ func gitInit(ctx context.Context, dir string) error {
 		return fmt.Errorf("git rev-parse --local-env-vars: %w", err)
 	}
 	theirs := strings.Fields(string(names))
-	cmd := exec.CommandContext(ctx, "git", "init", "--quiet")
+	cmd := proctree.NoWindow(exec.CommandContext(ctx, "git", "init", "--quiet"))
 	cmd.Dir = dir
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
 		return slices.Contains(theirs, name)
 	})
-	if out, err := proctree.NoWindow(cmd).CombinedOutput(); err != nil {
+	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
