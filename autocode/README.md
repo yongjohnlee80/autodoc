@@ -92,7 +92,7 @@ back: `mise unuse -g github:yongjohnlee80/autodoc`, then `mise use -g github:yon
 ```sh
 autocode ~/work/greeter        # open a folder in a window
 autocode --tui ~/work/greeter  # the same, in this terminal
-autocode                       # the project you had open last
+autocode                       # the project you had open last, or a page to choose one
 ```
 
 The terminal version, which Homebrew installs on Linux, has no window: it needs no `--tui`.
@@ -107,8 +107,8 @@ The first start asks whether you use Vim's keys. Either answer is fine, and **Op
 changes it later.
 
 - **Open a file:** click it in the tree on the left and press Enter. **Ctrl+S** saves it.
-- **Make a file:** **Ctrl+S** in a new page asks for its name, `hello.go` for example, and puts it in the
-  project's folder.
+- **Make a file:** **File › New file…** (Ctrl+N) opens a new page. **Ctrl+S** in it asks for its name,
+  `hello.go` for example, and puts it in the project's folder.
 - **Open a terminal** with **Terminal › Terminal**. It starts in the project's folder.
 - **Go to another project** with **File › Open project…**: choose one you had open before, type a folder, or look
   for one with **Browse…**. Any folder is a project. One that doesn't exist yet is created, if you say so.
@@ -116,7 +116,8 @@ changes it later.
   repository in it.
 - **Choose the project's knowledge base** with **Workspace › Choose KB…**. AutoCode remembers it for the project.
   If the list is empty, **Manage…** there makes one from a folder of notes; then choose it. **Ctrl+G**
-  searches it by words, and by meaning too once you set up a model for that in the same dialog.
+  searches it by words. To search by meaning too, add a model under **Workspace › Search models…** and choose
+  it for the KB in **Manage…**.
 - **Every key** is under **Help › Keys** (F1). With Vim's keys, Space shows a card of commands;
   **Ctrl+Space** shows it in every mode. On it, **P** opens a project, **N** makes a new one, and **E** is the
   project's tree.
