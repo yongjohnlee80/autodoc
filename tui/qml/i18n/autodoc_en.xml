@@ -5323,6 +5323,10 @@ WHAT A KEY NEEDS
         <source>%1: nothing was pasted: %2</source>
         <translation>%1: nothing was pasted: %2</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.paste_overtaken">
+        <source>%1: nothing was pasted: too many keys were pressed before the clipboard answered</source>
+        <translation>%1: nothing was pasted: too many keys were pressed before the clipboard answered</translation>
+    </message>
     <message id="autodoc.notice.pluginkeys.paste_too_long">
         <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
         <translation>%1: nothing was pasted: the text is longer than 1 MiB</translation>
@@ -6797,10 +6801,6 @@ Windows may sign in to that computer with your account to read it. Open it only 
         <source>codename taken by %1</source>
         <translation>codename taken by %1</translation>
     </message>
-    <message id="autodoc.text.agentprofiles.name_taken_by">
-        <source>%1 is the name of another agent (%2)</source>
-        <translation>%1 is the name of another agent (%2)</translation>
-    </message>
     <message id="autodoc.text.agentprofiles.edit">
         <source>edit %1</source>
         <translation>edit %1</translation>
@@ -6824,6 +6824,10 @@ Windows may sign in to that computer with your account to read it. Open it only 
     <message id="autodoc.text.agentprofiles.make_default_marks_the_one_spc_g_opens">
         <source>Make default marks the one SPC g opens</source>
         <translation>Make default marks the one SPC g opens</translation>
+    </message>
+    <message id="autodoc.text.agentprofiles.name_taken_by">
+        <source>%1 is the name of another agent (%2)</source>
+        <translation>%1 is the name of another agent (%2)</translation>
     </message>
     <message id="autodoc.text.agentprofiles.no_profiles_yet_add_one_a_name_and_the_command_t">
         <source>no profiles yet: Add… one, a name and the command that starts the agent</source>

@@ -31,7 +31,8 @@ const EnvEditorCredentialFile = agents.EnvEditorCredentialFile
 // agent's codename; positions are 1-based, as Lua's. A verb needs a capability of the agent,
 // agent:<codename> in the Lua grants (luagate.go), editor.workspace none: without it the call is
 // refused at once and the user asked, and an Allow works for the next call. Every edit is one undo
-// step; an edit given the revision it read is refused when the text has moved on.
+// step; an edit given the revision it read is refused when the text has moved on, and, when it names no
+// buffer, when the page is another one than that revision's.
 // editor.add_command writes a Lua command into lua/ only after the user's yes.
 //
 //	editor.document                         {path, workspace, kind, modified, revision, cursor, selection?,
@@ -324,6 +325,9 @@ func (h *Host) editorBuffers(agent string, _ editorArgs) (any, error) {
 		}
 		out = append(out, row)
 	}
+	if _, read := h.revisionOf[agent]; !read { // the page's is in the list; one that was read stays what it was
+		h.revisionOf[agent] = h.active.n
+	}
 	return out, nil
 }
 
@@ -337,6 +341,7 @@ func (h *Host) editorDocument(agent string, a editorArgs) (any, error) {
 		"buffer": b.n, "kind": kind.Markdown.String(), "modified": c.Modified(), "revision": c.Revision(),
 		"cursor": []any{cur.Line + 1, cur.Col + 1}, "read_only": c.ReadOnly(),
 	}
+	h.revisionOf[agent] = b.n
 	if b.file.open {
 		doc["path"], doc["kind"] = b.file.path, h.resolver().Of(b.file.path).String()
 		if b.file.ws != "" {
@@ -356,8 +361,8 @@ func (h *Host) editorDocument(agent string, a editorArgs) (any, error) {
 	return doc, nil
 }
 
-func (h *Host) editorRead(_ string, a editorArgs) (any, error) {
-	_, ed, err := h.socketBuffer(a, 2)
+func (h *Host) editorRead(agent string, a editorArgs) (any, error) {
+	b, ed, err := h.socketBuffer(a, 2)
 	if err != nil {
 		return nil, err
 	}
@@ -381,6 +386,7 @@ func (h *Host) editorRead(_ string, a editorArgs) (any, error) {
 	if from <= to {
 		text = strings.Join(lines[from-1:to], "\n")
 	}
+	h.revisionOf[agent] = b.n
 	return map[string]any{"text": text, "revision": ed.Revision()}, nil
 }
 
@@ -408,14 +414,19 @@ func (h *Host) editorFind(_ string, a editorArgs) (any, error) {
 }
 
 // edit runs fn on buffer b's editor ed as one undo step, refused on a read-only buffer or one whose
-// text is not at the revision param rev gives (absent: whatever it is). A buffer not shown is told of
-// the edit as the shown one is by its textChanged (bufferEdited).
-func (h *Host) edit(a editorArgs, rev int, b *openBuffer, ed *editor.EditorCore, fn func(ed *editor.EditorCore) (editor.TextPos, error)) (any, error) {
+// text is not at the revision param rev gives (absent: whatever it is). Revisions are a buffer's own, so two
+// may be at one: without a buffer's number, the param after rev, the page must be the buffer that agent was
+// last given a revision of. A buffer not shown is told of the edit as the shown one is by its textChanged
+// (bufferEdited).
+func (h *Host) edit(agent string, a editorArgs, rev int, b *openBuffer, ed *editor.EditorCore, fn func(ed *editor.EditorCore) (editor.TextPos, error)) (any, error) {
 	if want, given, err := a.num(rev, "the revision read", true); err != nil {
 		return nil, err
 	} else if given && uint64(want) != ed.Revision() {
 		return nil, &golibrpc.Error{Code: codeEditorStale,
 			Message: fmt.Sprintf("the text is at revision %d, not %d: read it again", ed.Revision(), want)}
+	} else if read, ok := h.revisionOf[agent]; given && ok && read != b.n && (len(a) <= rev+1 || a[rev+1] == nil) {
+		return nil, &golibrpc.Error{Code: codeEditorStale,
+			Message: fmt.Sprintf("the page is buffer %d now, and the revision was read of buffer %d: read it again, or give the buffer's number after the revision", b.n, read)}
 	}
 	if ed.ReadOnly() {
 		return nil, &golibrpc.Error{Code: codeEditorReadOnly, Message: "the page is read-only"}
@@ -435,10 +446,11 @@ func (h *Host) edit(a editorArgs, rev int, b *openBuffer, ed *editor.EditorCore,
 	if err != nil {
 		return nil, err
 	}
+	h.revisionOf[agent] = b.n
 	return map[string]any{"line": end.Line + 1, "col": end.Col + 1, "revision": ed.Revision()}, nil
 }
 
-func (h *Host) editorInsert(_ string, a editorArgs) (any, error) {
+func (h *Host) editorInsert(agent string, a editorArgs) (any, error) {
 	p, err := a.pos(0)
 	if err != nil {
 		return nil, err
@@ -451,10 +463,10 @@ func (h *Host) editorInsert(_ string, a editorArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return h.edit(a, 3, b, ed, func(ed *editor.EditorCore) (editor.TextPos, error) { return ed.Insert(p, text) })
+	return h.edit(agent, a, 3, b, ed, func(ed *editor.EditorCore) (editor.TextPos, error) { return ed.Insert(p, text) })
 }
 
-func (h *Host) editorReplace(_ string, a editorArgs) (any, error) {
+func (h *Host) editorReplace(agent string, a editorArgs) (any, error) {
 	from, err := a.pos(0)
 	if err != nil {
 		return nil, err
@@ -471,12 +483,12 @@ func (h *Host) editorReplace(_ string, a editorArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return h.edit(a, 5, b, ed, func(ed *editor.EditorCore) (editor.TextPos, error) {
+	return h.edit(agent, a, 5, b, ed, func(ed *editor.EditorCore) (editor.TextPos, error) {
 		return ed.Replace(editor.TextRange{From: from, To: to}, text)
 	})
 }
 
-func (h *Host) editorDelete(_ string, a editorArgs) (any, error) {
+func (h *Host) editorDelete(agent string, a editorArgs) (any, error) {
 	from, err := a.pos(0)
 	if err != nil {
 		return nil, err
@@ -489,7 +501,7 @@ func (h *Host) editorDelete(_ string, a editorArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.edit(a, 4, b, ed, func(ed *editor.EditorCore) (editor.TextPos, error) {
+	res, err := h.edit(agent, a, 4, b, ed, func(ed *editor.EditorCore) (editor.TextPos, error) {
 		return from, ed.Delete(editor.TextRange{From: from, To: to})
 	})
 	if m, ok := res.(map[string]any); ok {

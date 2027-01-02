@@ -102,7 +102,8 @@ session is given the session's address instead, which outlives the TUI
   tools can see.
 - The verbs read, find, insert, replace and delete text, list buffers and commands, open a file, and
   run a command line. Each runs on the UI loop, each edit is one undo step, and an edit given the
-  revision it read is refused when the text has changed since.
+  revision it read is refused when the text has changed since. Revisions are a buffer's own, so an edit that
+  gives one and no buffer is refused too when the page is no longer the buffer the agent read last.
 - Each agent is held to grants as a Lua package is (`editor.read`, `editor.write`, `commands`). An
   ungranted call is refused at once, never held open, with a code of its own (-32098, not golib's
   -32001, whose remedy is another socket), and the user is asked; an Allow works for the
@@ -631,6 +632,14 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
   loopback, is refused at registration. The daemon never connects to an arbitrary host.
 - Antigravity's token lives only in memory, so its bridge stays detached and registers again
   whenever the daemon restarts. The other locators are stored, and need nothing after a restart.
+- agy may run an agent's command in a sandbox with a loopback and processes of its own (seen with 1.6.7).
+  No bridge can work there: it reaches neither agy's language server nor the daemon, and ends with the
+  command. So the command looks first whether it reaches the language server that started its shell, and
+  where it doesn't it starts nothing, fails, and says to run it outside the sandbox.
+- The command that starts a bridge (agy's, Codex's) answers once the bridge has said, on a pipe, that it
+  is up: a program can end while it is still being loaded. One that could not be loaded is started again, three
+  starts in all; one that ends before its word fails the command, with what it wrote to its log. Until
+  2027-01-02 the command said that the bridge ran, whatever had become of it.
 - An agy agent's launch turn runs its bridge, and agy gives the agent its workspace's MCP tools only
   from the next turn on. So the bridge's first registration waits until the launch turn has ended
   (its language server's conversation summary says idle), and the first wake starts a turn of its
