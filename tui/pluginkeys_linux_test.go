@@ -293,23 +293,39 @@ func TestAPasteTheClipboardFailsIsDropped(t *testing.T) {
 // down over there.
 func TestAPasteThatTooManyKeysFollowIsDropped(t *testing.T) {
 	t.Parallel()
-	r, _, logs, _ := keyedCard(t, &fakeRawKeys{})
-	r.keys(t, down(tuicore.KeyLeftControl, tuicore.ModCtrl), down('v', tuicore.ModCtrl))
-	waitReads(t, r, 1)
+	r, run, logs, _ := keyedCard(t, &fakeRawKeys{})
 	want := []string{"C-Ctrl press"}
-	for range maxHeldKeys / 2 {
-		r.keys(t, down('a', 0), up('a', 0))
-		want = append(want, "a press", "a release")
+	// all in one turn of the loop, as the clipboard's own time would run out between them on a busy machine
+	waiting, given := 0, false
+	onLoop(r, func() bool {
+		v := run.view
+		press := func(es ...tuicore.Event) {
+			for _, e := range es {
+				v.takeKey(e.(tuicore.KeyEvent))
+			}
+		}
+		press(down(tuicore.KeyLeftControl, tuicore.ModCtrl), down('v', tuicore.ModCtrl))
+		for range maxHeldKeys / 2 {
+			press(down('a', 0), up('a', 0))
+			want = append(want, "a press", "a release")
+		}
+		if p := v.keys.paste; p != nil {
+			waiting = len(p.held)
+		}
+		press(up(tuicore.KeyLeftControl, 0))
+		given = v.keys.paste == nil
+		press(up('v', 0), down('b', 0), up('b', 0))
+		return true
+	})
+	if waiting != maxHeldKeys || !given {
+		t.Fatalf("%d keys waited behind the paste, and one more gave it up: %v; want %d, true", waiting, given, maxHeldKeys)
 	}
-	if got := saidLines(t, logs, "card", "k "); len(got) != 1 {
-		t.Fatalf("before one key too many the plugin was sent %q", got)
-	}
-	r.keys(t, up(tuicore.KeyLeftControl, 0), up('v', 0), down('b', 0), up('b', 0))
-	wantKeys(t, logs, append(want, "C-Ctrl release", "b press", "b release")...)
-	r.waitShown(t, "nothing was pasted")
+	want = append(want, "C-Ctrl release", "b press", "b release")
+	wantKeys(t, logs, want...)
+	r.waitNotice(t, "too many keys were pressed before the clipboard answered")
 	r.s.Backend.AnswerClipboard("too late", nil)
 	r.keys(t, down('c', 0), up('c', 0))
-	wantKeys(t, logs, append(want, "C-Ctrl release", "b press", "b release", "c press", "c release")...)
+	wantKeys(t, logs, append(want, "c press", "c release")...)
 }
 
 // Text longer than one message to a plugin is not pasted, and the user is told: sent, it would end the plugin.

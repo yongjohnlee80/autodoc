@@ -94,3 +94,15 @@ func TestShowingTheCellsNeedsASurfaceAtProtocol13(t *testing.T) {
 		t.Error("host.surface.shown without shown was taken")
 	}
 }
+
+// A message without its map, from a host or a plugin that is another program, is refused and not read as empty.
+func TestAProtocol13MessageWithoutItsMapIsRefused(t *testing.T) {
+	for _, params := range [][]any{nil, {}, {"text"}, {true}} {
+		if shown, err := ReadSurfaceShown(params); !errors.Is(err, ErrParams) || shown {
+			t.Errorf("host.surface.shown %v: %v, %v", params, shown, err)
+		}
+		if text, key, err := ReadPasteKey(params); !errors.Is(err, ErrParams) || text != "" || key != nil {
+			t.Errorf("plugin.paste %v: %q, %v, %v", params, text, key, err)
+		}
+	}
+}
