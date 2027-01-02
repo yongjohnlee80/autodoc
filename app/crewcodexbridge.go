@@ -273,6 +273,10 @@ func crewCodexBridgeMain(ctx context.Context, c sessionContext, envFile, cwd str
 		argv, env := bridgeChild(exe, contextFile(envFile, cwd, c), c.Session,
 			[]string{"--codex", "--since", strconv.FormatInt(since, 10)}, os.Environ())
 		pid, logPath, err := detachBridge(dir, "codex", c.Session, argv, env)
+		if errors.Is(err, errBridgeRunning) {
+			fmt.Fprintln(stdout, "this session's Codex bridge is already running")
+			return 0
+		}
 		if err != nil {
 			fmt.Fprintln(stderr, "autodoc:", err)
 			return 1
@@ -282,7 +286,7 @@ func crewCodexBridgeMain(ctx context.Context, c sessionContext, envFile, cwd str
 	}
 	unlock, err := lockBridge(dir, "codex", c.Session)
 	if errors.Is(err, errBridgeRunning) {
-		bridgeUp()
+		bridgeUp(bridgeIsRunning)
 		fmt.Fprintln(stderr, "autodoc: this session's Codex bridge is already running")
 		return 0
 	}
@@ -291,7 +295,7 @@ func crewCodexBridgeMain(ctx context.Context, c sessionContext, envFile, cwd str
 		return 1
 	}
 	defer unlock()
-	bridgeUp()
+	bridgeUp(bridgeRuns)
 	thread, err := codexBridgeThread(ctx, since, codexThreadOfThisFolder)
 	if err != nil {
 		fmt.Fprintln(stderr, "autodoc: the Codex bridge found no thread:", err)

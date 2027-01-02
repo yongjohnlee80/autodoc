@@ -87,6 +87,10 @@ func crewBridgeMain(ctx context.Context, args []string, stdout, stderr io.Writer
 			env = append(env, agyProcEnv+"="+ref)
 		}
 		pid, logPath, err := detachBridge(dir, "agy", c.Session, argv, env)
+		if errors.Is(err, errBridgeRunning) {
+			fmt.Fprintln(stdout, "this session's agy bridge is already running")
+			return 0
+		}
 		if err != nil {
 			fmt.Fprintln(stderr, "autodoc:", err)
 			return 1
@@ -96,7 +100,7 @@ func crewBridgeMain(ctx context.Context, args []string, stdout, stderr io.Writer
 	}
 	unlock, err := lockBridge(dir, "agy", c.Session)
 	if errors.Is(err, errBridgeRunning) {
-		bridgeUp()
+		bridgeUp(bridgeIsRunning)
 		fmt.Fprintln(stderr, "autodoc: this session's agy bridge is already running")
 		return 0
 	}
@@ -105,7 +109,7 @@ func crewBridgeMain(ctx context.Context, args []string, stdout, stderr io.Writer
 		return 1
 	}
 	defer unlock()
-	bridgeUp()
+	bridgeUp(bridgeRuns)
 	// NOTE: a look every bridgeEvery is how a daemon restart (which forgets the token) and the
 	// language server's end are seen: neither tells the bridge.
 	tick := time.NewTicker(bridgeEvery)

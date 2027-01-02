@@ -110,6 +110,23 @@ func TestABridgeThatEndsAtOnceIsAnError(t *testing.T) {
 	endBridge(t, pid)
 }
 
+// TestABridgeNobodyWaitsForSaysNothing: with no launcher's pipe as descriptor 3, whatever 3 is stays as it is.
+func TestABridgeNobodyWaitsForSaysNothing(t *testing.T) {
+	t.Setenv(bridgeUpEnv, "1")
+	var before, after syscall.Stat_t
+	errBefore := syscall.Fstat(bridgeUpFD, &before)
+	if errBefore == nil && before.Mode&syscall.S_IFMT == syscall.S_IFIFO {
+		t.Skip("descriptor 3 is a pipe of the test's own")
+	}
+	bridgeUp(bridgeRuns)
+	if err := syscall.Fstat(bridgeUpFD, &after); (err == nil) != (errBefore == nil) || before.Ino != after.Ino {
+		t.Errorf("descriptor 3 was %v, and is %v", errBefore, err)
+	}
+	if _, set := os.LookupEnv(bridgeUpEnv); set {
+		t.Error("the launcher's variable is set still")
+	}
+}
+
 // TestTheRealBridgeSaysItIsUp: autodoc itself, as the launcher starts it, holds the session's lock once the
 // launcher has answered; a second one finds it running, and is no failure.
 func TestTheRealBridgeSaysItIsUp(t *testing.T) {
@@ -142,6 +159,8 @@ func TestTheRealBridgeSaysItIsUp(t *testing.T) {
 				unlock()
 				t.Error("the launcher answered, and the bridge does not hold its lock")
 			}
+		} else if out.String() != "this session's agy bridge is already running\n" {
+			t.Errorf("a second start says %q", out.String())
 		}
 	}
 }
