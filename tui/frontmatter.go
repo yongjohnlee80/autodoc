@@ -62,7 +62,7 @@ func (s schemaInfo) state(t feature.Wording) string {
 // validateSoon checks the page's text after wait; a later call supersedes it. A typing pause waits
 // the rest of validateDelay, so the check comes validateDelay after the last keystroke.
 func (h *Host) validateSoon(wait time.Duration) {
-	tk := h.ticket(&h.fmGen, feature.TicketFile)
+	tk := h.ticket(&h.split.fmGen, feature.TicketFile)
 	h.after(wait, func() {
 		if tk.Current() {
 			h.validateNow(tk)
@@ -131,23 +131,23 @@ type fmDiagnostic struct {
 
 // showDiagnostics puts the first diagnostic over the page, with how many follow; none hides it.
 func (h *Host) showDiagnostics(ds []fmDiagnostic) {
-	h.fmDiagnostics = ds
+	h.split.fmDiagnostics = ds
 	if len(ds) == 0 {
-		h.set("App.diagnosticsShown", false)
-		h.set("App.diagnosticsLine", "")
+		h.set(h.split.source("diagnosticsShown"), false)
+		h.set(h.split.source("diagnosticsLine"), "")
 		return
 	}
 	line := h.trf("autodoc.text.frontmatter.frontmatter_line", ds[0].line, ds[0].message)
 	if len(ds) > 1 {
 		line = h.trf("autodoc.text.frontmatter.frontmatter_line_more", ds[0].line, ds[0].message, len(ds)-1)
 	}
-	h.set("App.diagnosticsLine", line)
-	h.set("App.diagnosticsShown", true)
+	h.set(h.split.source("diagnosticsLine"), line)
+	h.set(h.split.source("diagnosticsShown"), true)
 }
 
 // clearDiagnostics forgets the file's diagnostics and any check still under way.
 func (h *Host) clearDiagnostics() {
-	h.fmGen++
+	h.split.fmGen++
 	h.showDiagnostics(nil)
 }
 

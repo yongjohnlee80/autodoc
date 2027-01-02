@@ -265,9 +265,11 @@ func (c core) Page() feature.Page { return c.h.pageNow() }
 
 func (c core) Crumbs(parts []string) { c.h.crumbs = parts; c.h.showTitle() }
 
+func (c core) FocusPage() error { return c.h.focusPage() }
+
 func (c core) GoToLine(line int) {
 	c.h.core.SetLine(line, 0)
-	c.h.keep(c.h.p.Call("editor", "forceActiveFocus"))
+	c.h.keep(c.h.focusPage())
 }
 
 func (c core) SetPref(name, value string) {

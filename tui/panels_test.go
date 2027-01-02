@@ -68,13 +68,13 @@ func TestPaneMoveToSharedEdgeUsesRegistryOrder(t *testing.T) {
 // TestKeyboardPanesAreThePageAndTheTreePanels: the terminal hands the keyboard back to the page or
 // to a panel that takes it.
 func TestKeyboardPanesAreThePageAndTheTreePanels(t *testing.T) {
-	if got, want := keyboardPanes(defaultPanelSpecs()), []string{"editor", "explorerTree"}; !slices.Equal(got, want) {
+	if got, want := keyboardPanes(firstSplit, defaultPanelSpecs()), []string{"editor", "explorerTree"}; !slices.Equal(got, want) {
 		t.Errorf("keyboard panes %v, want %v", got, want)
 	}
 	// the explorer on its Links tab: the tab's list takes the keyboard back too
 	specs := defaultPanelSpecs()
 	specs[0].Focus = func() string { return feature.RelationsView }
-	if got, want := keyboardPanes(specs), []string{"editor", "explorerTree", "relationsList"}; !slices.Equal(got, want) {
+	if got, want := keyboardPanes(firstSplit, specs), []string{"editor", "explorerTree", "relationsList"}; !slices.Equal(got, want) {
 		t.Errorf("keyboard panes on the Links tab %v, want %v", got, want)
 	}
 	if (&Host{}).panelView("nope") != "" {

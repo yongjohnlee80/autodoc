@@ -158,7 +158,7 @@ func (s *scripting) luaMenuFn(L *lua.LState) int {
 		}
 	})
 	where := lua.LVAsString(spec.RawGetString("where"))
-	if where != "editor" && where != "plugins" {
+	if where != feature.InEditorMenu && where != feature.InPluginsMenu {
 		L.ArgError(1, fmt.Sprintf("menu's where is editor or plugins, not %q", where))
 	}
 	r := &feature.AddedRow{Source: feature.FromLua, Where: where, ID: lua.LVAsString(spec.RawGetString("id")), Menu: lua.LVAsString(spec.RawGetString("menu"))}
@@ -195,7 +195,7 @@ func (s *scripting) luaMenuFn(L *lua.LState) int {
 	default:
 		L.ArgError(1, "menu's files is a list of globs")
 	}
-	if where == "plugins" && (r.Files != nil || r.When != nil || r.TitleFn != nil) {
+	if where == feature.InPluginsMenu && (r.Files != nil || r.When != nil || r.TitleFn != nil) {
 		L.ArgError(1, "a Plugins-menu row takes no files, when or title function: that menu isn't built as it opens")
 	}
 	by := s.binder()
@@ -274,7 +274,7 @@ func (s *scripting) luaKey(letter string) {
 // luaMenu is a Plugins-menu row of a script's, chosen: target is its serial.
 func (s *scripting) luaMenu(target string) {
 	if n, err := strconv.Atoi(target); err == nil {
-		if r := s.rows.BySerial(n); r != nil && r.Where == "plugins" {
+		if r := s.rows.BySerial(n); r != nil && r.Where == feature.InPluginsMenu {
 			r.Run()
 		}
 	}

@@ -474,7 +474,9 @@ func (h *Host) reloadFromDisk(b *openBuffer, content, version string) {
 		h.setDirty(false)
 	} else {
 		b.file.dirty = false
-		h.changeSoonFor(b) // no textChanged reaches the host from a headless editor
+		if h.splitOf(b) == nil {
+			h.changeSoonFor(b) // no textChanged reaches the host from a headless editor
+		}
 	}
 	own, ok := b.ownRecovery()
 	h.settleRecovery(b, own, ok)

@@ -46,7 +46,7 @@ func labNote(t *testing.T, note string, files map[string][]byte) *NoteEmbeds {
 		}
 	}
 	n := &NoteEmbeds{}
-	n.SetNote(filepath.Join(dir, note))
+	n.SetNote(firstSplit, filepath.Join(dir, note))
 	return n
 }
 
@@ -105,7 +105,7 @@ func TestARunsOutputsAreDrawnOnceTheViewIsLaidOutAgain(t *testing.T) {
 			t.Fatalf("before the run the cell is laid out %v, drawn as a picture %v; want its fence alone", laid, drawn)
 		}
 	})
-	out := filepath.Join(filepath.Dir(notes.file()), "plan.lab", "out", lab.CellKey("python", "print(1)"))
+	out := filepath.Join(filepath.Dir(notes.file(firstSplit)), "plan.lab", "out", lab.CellKey("python", "print(1)"))
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}

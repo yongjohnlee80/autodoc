@@ -28,11 +28,17 @@ const (
 	FromManifest                  // a plugin manifest's [[menu]]: the plugin's manifest reload drops it
 )
 
+// The menus a row is added to, as a script and a manifest name them.
+const (
+	InEditorMenu  = "editor" // the editor's right-click menu
+	InPluginsMenu = "plugins"
+)
+
 // addedRow is one row of the editor's right-click menu or the Plugins menu.
 type AddedRow struct {
 	Owner, ID string    // the key: the script that added it ("" for the user's own) or "plugin:<name>"; its id
 	Source    rowSource // which reload drops it
-	Where     string    // "editor" or "plugins"
+	Where     string    // InEditorMenu or InPluginsMenu
 	Serial    int       // its place: its item id, and its order across a replace
 	Menu      string    // the submenu it shows under; "" for the menu itself
 	Files     []string  // globs over the open file's base name; none matches every file

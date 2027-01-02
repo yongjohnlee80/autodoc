@@ -38,11 +38,14 @@ type tileWindow struct {
 	size  int    // its tile's size by default, a percent of the base across its edge
 }
 
+// pageWindow is the page's window, which all its splits are in.
+const pageWindow = "editor"
+
 // staticTileWindows are the base's windows main.qml declares: the page, then the tileable panels.
 // A card's panel is a window too, one per card plugin (cardTileWindows); tileHost's tileWindows are
 // both.
 var staticTileWindows = []tileWindow{
-	{id: "editor", node: "editorWindow", tiled: true},
+	{id: pageWindow, node: "editorWindow", tiled: true},
 	{id: "explorer", node: "explorer", edge: "left", size: 35},
 	{id: "terminal", node: "terminal", edge: "bottom", size: 30},
 	{id: "agent", node: "agent", edge: "right", size: 35},
@@ -316,7 +319,7 @@ func (h *Host) layoutEntries() []feature.Entry {
 		Run: func(x feature.Invocation) error {
 			id := strings.TrimSpace(x.Line)
 			if id == "" {
-				id = "editor"
+				id = pageWindow
 			}
 			if ids := h.tileWindowIDs(); !slices.Contains(ids, id) {
 				h.notify(h.trf("autodoc.notice.layout.no_window_s_the_windows_are_s", id, strings.Join(ids, ", ")))

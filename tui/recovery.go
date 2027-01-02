@@ -310,7 +310,7 @@ func (h *Host) applyRecovered(b *openBuffer, r recovered) {
 	if b == h.active {
 		h.setDirty(true)
 	} else {
-		h.bufferEdited(b) // no textChanged reaches the host from a headless editor
+		h.bufferEdited(b)
 	}
 	b.restored = &recoveryKey{r.WS, r.Path, r.Draft}
 	name := r.Path

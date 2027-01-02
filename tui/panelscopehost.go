@@ -200,7 +200,7 @@ func (s *scopedPanelHost) RestoreKeyboardPane(id string) error {
 	if err := s.ready(); err != nil {
 		return err
 	}
-	if !slices.Contains(keyboardPanes(s.core.h.panelSpecs()), id) {
+	if !slices.Contains(keyboardPanes(s.core.h.split.id, s.core.h.panelSpecs()), id) {
 		return fmt.Errorf("restore keyboard pane %q: %w", id, errs.ErrInvalidArgument)
 	}
 	return s.core.View(id, "forceActiveFocus")

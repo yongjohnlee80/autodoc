@@ -60,7 +60,7 @@ func embedNote(t *testing.T, more map[string]string) (*NoteEmbeds, string) {
 		}
 	}
 	n := &NoteEmbeds{}
-	n.SetNote(filepath.Join(dir, "note.md"))
+	n.SetNote(firstSplit, filepath.Join(dir, "note.md"))
 	return n, dir
 }
 
@@ -191,7 +191,7 @@ func TestAnEmbedAloneInItsParagraphIsDrawn(t *testing.T) {
 			t.Errorf("%q was drawn as a file", lines)
 		}
 	}
-	notes.SetNote("")
+	notes.SetNote(firstSplit, "")
 	if _, bl := layOut(r, []string{"![The flow](flow.mmd)"}, 0, false, nil); bl.Picture != nil {
 		t.Error("with no note open an embed was drawn")
 	}
@@ -720,5 +720,30 @@ func TestASubtitledShapedChartEmbedIsDrawn(t *testing.T) {
 	bl.Picture.Paint(rc)
 	if !slices.Contains(rc.Ops(), "DrawText") || !slices.Contains(rc.Ops(), "FillPath") {
 		t.Errorf("the chart painted %v: want its symbols and labels", rc.Ops())
+	}
+}
+
+// TestEachSplitDrawsItsOwnNotesEmbeds: two splits with a note each, of two folders: each renderer reads its own
+// note's files, whichever was told last.
+func TestEachSplitDrawsItsOwnNotesEmbeds(t *testing.T) {
+	notes, _ := embedNote(t, nil)
+	_, dir := embedNote(t, map[string]string{"note/data.csv": "fruit\npear\n"})
+	notes.SetNote("editor2", filepath.Join(dir, "note.md"))
+	lines := []string{"![Data](data.csv)", ""}
+	first, second := notes.Renderer(nil)(feature.NoteRendererSpec{}), notes.Renderer(nil)(feature.NoteRendererSpec{Split: "editor2"})
+	for range 2 {
+		for _, c := range []struct {
+			r             guiwidget.Renderer
+			want, another string
+		}{{first, "claims", "pear"}, {second, "pear", "claims"}} {
+			_, bl := layOut(c.r, lines, 0, false, nil)
+			table, ok := bl.Picture.(laidBlock)
+			if !ok {
+				t.Fatalf("no table: %#v", bl)
+			}
+			if got := visible(table.bl); !strings.Contains(got, c.want) || strings.Contains(got, c.another) {
+				t.Errorf("a split's table is %q, want one with %q", got, c.want)
+			}
+		}
 	}
 }
