@@ -41,14 +41,7 @@ func codexRoots(workspace string, env map[string]string, own, holding []string) 
 	if err != nil {
 		return nil, "the folder can't be read"
 	}
-	home := env["HOME"]
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
-	codexHome := env["CODEX_HOME"]
-	if codexHome == "" {
-		codexHome = filepath.Join(home, ".codex")
-	}
+	home, codexHome := codexHomes(env)
 	if holds(workspace, home) {
 		return nil, "it is your home folder, or holds it"
 	}
@@ -76,6 +69,78 @@ func codexRoots(workspace string, env map[string]string, own, holding []string) 
 		}
 	}
 	return roots, ""
+}
+
+// codexHomes are the user's home folder and Codex's, for an agent started with env.
+func codexHomes(env map[string]string) (home, codexHome string) {
+	if home = env["HOME"]; home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	if codexHome = env["CODEX_HOME"]; codexHome == "" {
+		codexHome = filepath.Join(home, ".codex")
+	}
+	return home, codexHome
+}
+
+// codexSystemConfig is the config.toml that Codex reads before the user's, where a system has one.
+const codexSystemConfig = "/etc/codex/config.toml"
+
+// codexReadOnly is what the user is told of the agent of in where it runs its commands read-only, and the
+// folders it is told count for nothing: the user's config.toml says so, or sets no mode, and that is Codex's default in a
+// folder it isn't told to trust (codex-cli 0.178.0). "" where it isn't, and where AutoDoc can't tell:
+// with an option of the command (command, nil when the host can't say it) or a setting beside the mode
+// that may decide, and with the system's own config (system) there.
+func codexReadOnly(in SetupInput, command []string, system string) string {
+	if command == nil {
+		return ""
+	}
+	for _, w := range command[min(1, len(command)):] {
+		for _, option := range []string{"-s", "-p", "--sandbox", "--profile", "--full-auto", "--approve-for-me", "--yolo", "--dangerously-bypass-approvals-and-sandbox"} {
+			if strings.HasPrefix(w, option) {
+				return ""
+			}
+		}
+		for _, setting := range []string{"sandbox_mode", "permissions", "profile", "trust_level"} {
+			if strings.Contains(w, setting) {
+				return ""
+			}
+		}
+	}
+	if _, err := os.Stat(system); err == nil {
+		return ""
+	}
+	home, codexHome := codexHomes(in.Env)
+	var c struct {
+		Mode        string `toml:"sandbox_mode"`
+		Profile     string `toml:"profile"`
+		Permissions any    `toml:"default_permissions"`
+		Projects    map[string]struct {
+			Trust string `toml:"trust_level"`
+		} `toml:"projects"`
+	}
+	path := filepath.Join(codexHome, "config.toml")
+	shown := path
+	if rel, err := filepath.Rel(home, path); err == nil && filepath.IsLocal(rel) {
+		shown = "~/" + filepath.ToSlash(rel)
+	}
+	if _, err := toml.DecodeFile(path, &c); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	if c.Profile != "" || c.Permissions != nil {
+		return ""
+	}
+	switch c.Mode {
+	case "read-only":
+		return fmt.Sprintf("Codex is read-only, as %s says: this agent can write nowhere, its workspace included", shown)
+	case "":
+		for p, project := range c.Projects {
+			if project.Trust == "trusted" && holds(p, in.AgentDir) {
+				return ""
+			}
+		}
+		return fmt.Sprintf("Codex is read-only: this agent can write nowhere, its workspace included. To let it, put sandbox_mode = \"workspace-write\" at the top of %s and start it again", shown)
+	}
+	return ""
 }
 
 // holds is whether folder is inner or one above it, links followed; false for one of "".
@@ -210,7 +275,8 @@ func gitFolderOf(path string) string {
 }
 
 // codexWrites is the argument that lets the agent of in write in its workspace (in.Workspace), none for
-// one that isn't to; when AutoDoc doesn't tell Codex of that folder, s says why to the user.
+// one that isn't to; when AutoDoc doesn't tell Codex of that folder, or Codex is read-only all the same,
+// s says why to the user.
 func codexWrites(in SetupInput, s *Setup) []string {
 	if in.Workspace == "" {
 		return nil
@@ -222,6 +288,9 @@ func codexWrites(in SetupInput, s *Setup) []string {
 	if why != "" {
 		s.Notices = append(s.Notices, fmt.Sprintf("AutoDoc doesn't let this Codex agent write in its workspace's folder %s: %s", in.Workspace, why))
 		return nil
+	}
+	if said := codexReadOnly(in, in.Command, codexSystemConfig); said != "" {
+		s.Notices = append(s.Notices, said)
 	}
 	return []string{"-c", codexRootsKey + "=" + tomlValue(roots)}
 }

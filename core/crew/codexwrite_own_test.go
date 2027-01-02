@@ -249,6 +249,16 @@ func TestACodexIsToldItsWorkspaceWhereItsSandboxIs(t *testing.T) {
 	if s := setup(); !slices.Contains(s.Server, want) || slices.Contains(s.Argv, want) || len(s.Notices) != 0 {
 		t.Errorf("its server %q, its own command line %q, notices %q", s.Server, s.Argv, s.Notices)
 	}
+	in.Command = []string{"codex"} // with no config.toml, and so read-only
+	if _, err := os.Stat(codexSystemConfig); err != nil {
+		if s := setup(); !slices.Contains(s.Server, want) || len(s.Notices) != 1 || !strings.Contains(s.Notices[0], "can write nowhere, its workspace included") {
+			t.Errorf("read-only: %q, %q", s.Server, s.Notices)
+		}
+	}
+	write(t, filepath.Join(home, ".codex", "config.toml"), "sandbox_mode = \"workspace-write\"\n")
+	if s := setup(); !slices.Contains(s.Server, want) || len(s.Notices) != 0 {
+		t.Errorf("workspace-write: %q, %q", s.Server, s.Notices)
+	}
 	in.Workspace = ""
 	if s := setup(); strings.Contains(strings.Join(s.Server, " "), codexRootsKey) || len(s.Notices) != 0 {
 		t.Errorf("one that may not write there: %q, %q", s.Server, s.Notices)
@@ -279,5 +289,65 @@ func TestACodexIsToldItsWorkspaceWhereItsSandboxIs(t *testing.T) {
 	in.Kind, in.Workspace = KindClaude, ws
 	if s := setup(); strings.Contains(strings.Join(s.Argv, " "), codexRootsKey) {
 		t.Errorf("another kind: %q", s.Argv)
+	}
+}
+
+// TestACodexThatIsReadOnlyIsSaid: the folders count only in Codex's workspace-write mode. Said is what is
+// sure: the user's own read-only, and no mode at all, Codex's default. Where anything else may set the
+// mode, nothing is.
+func TestACodexThatIsReadOnlyIsSaid(t *testing.T) {
+	home := realTemp(t)
+	ws, agent, config := filepath.Join(home, "notes"), filepath.Join(home, "state", "cody"), filepath.Join(home, ".codex", "config.toml")
+	for _, d := range []string{ws, agent} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	system := filepath.Join(home, "etc", "config.toml")
+	in := SetupInput{Kind: KindCodex, Host: HostWindow, System: "linux", AgentDir: agent, Workspace: ws, Env: map[string]string{"HOME": home}}
+	trusts := func(dir string) string { return "[projects.'" + dir + "']\ntrust_level = \"trusted\"\n" }
+	plain := []string{"codex"}
+	for _, c := range []struct {
+		name, config string // "-": no file
+		command      []string
+		want         string
+	}{
+		{"no config", "-", plain, `put sandbox_mode = "workspace-write" at the top of ~/.codex/config.toml`},
+		{"no mode", "model = \"x\"\n", plain, `put sandbox_mode = "workspace-write" at the top of ~/.codex/config.toml`},
+		{"read-only", "sandbox_mode = \"read-only\"\n", plain, "read-only, as ~/.codex/config.toml says"},
+		{"read-only, its folder trusted", "sandbox_mode = \"read-only\"\n" + trusts(agent), plain, "read-only, as ~/.codex/config.toml says"},
+		{"the workspace trusted, which is not where it starts", trusts(ws), plain, `put sandbox_mode = "workspace-write" at the top of ~/.codex/config.toml`},
+		{"its folder not trusted", "[projects.'" + agent + "']\ntrust_level = \"untrusted\"\n", plain, `put sandbox_mode = "workspace-write" at the top of ~/.codex/config.toml`},
+		{"another option", "-", []string{"codex", "--model", "x", "-c", "model_reasoning_effort=high"}, `put sandbox_mode = "workspace-write" at the top of ~/.codex/config.toml`},
+		{"workspace-write", "sandbox_mode = \"workspace-write\"\n", plain, ""},
+		{"its folder trusted", trusts(agent), plain, ""},
+		{"one above it trusted", trusts(home), plain, ""},
+		{"a profile", "profile = \"mine\"\n", plain, ""},
+		{"permissions of its own", "default_permissions = \"mine\"\n", plain, ""},
+		{"a config that can't be read", "sandbox_mode = [", plain, ""},
+		{"a command the host can't say", "-", nil, ""},
+		{"its command's mode", "-", []string{"codex", "-s", "workspace-write"}, ""},
+		{"its command's mode, in one word", "-", []string{"codex", "--sandbox=workspace-write"}, ""},
+		{"its command's profile", "-", []string{"codex", "--profile", "mine"}, ""},
+		{"its command's setting", "-", []string{"codex", "-c", "sandbox_mode=workspace-write"}, ""},
+	} {
+		if c.config == "-" {
+			_ = os.RemoveAll(filepath.Dir(config))
+		} else {
+			write(t, config, c.config)
+		}
+		if got := codexReadOnly(in, c.command, system); (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	in.Env["CODEX_HOME"] = realTemp(t)
+	if got, want := codexReadOnly(in, plain, system), filepath.Join(in.Env["CODEX_HOME"], "config.toml"); !strings.Contains(got, want) {
+		t.Errorf("another home of Codex: %q, want %q", got, want)
+	}
+	delete(in.Env, "CODEX_HOME")
+	_ = os.RemoveAll(filepath.Dir(config))
+	write(t, system, "")
+	if got := codexReadOnly(in, plain, system); got != "" {
+		t.Errorf("the system has a config of its own: %q", got)
 	}
 }
