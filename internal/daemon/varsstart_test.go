@@ -324,6 +324,31 @@ func TestTheIndexsVariablesAreComparedWithTheWorkspaces(t *testing.T) {
 	}
 }
 
+// TestTwoSpellingsOfOnePathAgree: a root added as C:/kb is C:\kb where the disk says it, and a ref
+// starts at the same folder by either, so no disagreement is said of it. Another folder, another
+// case, and a value that is no path still differ.
+func TestTwoSpellingsOfOnePathAgree(t *testing.T) {
+	for _, c := range []struct {
+		a, b            string
+		windows, differ bool
+	}{
+		{`C:\Users\u\kb`, "C:/Users/u/kb", true, false},
+		{`\\server\share\kb`, "//server/share/kb", true, false},
+		{`C:\Users\u\kb`, "C:/Users/u/other", true, true},
+		{`C:\Users\u\kb`, "c:/Users/u/kb", true, true},
+		{`a\b`, "a/b", true, true},
+		{"C:/kb", "", true, true},
+		{"/srv/kb", "/srv/kb", false, false},
+		{"/srv/kb", "/srv/other", false, true},
+		{`/srv/a\b`, "/srv/a/b", false, true}, // a backslash is a name's own character on Unix
+	} {
+		got := varsDifferFor(map[string]string{"KB_ROOT": c.a}, map[string]string{"KB_ROOT": c.b}, c.windows)
+		if (got != "") != c.differ {
+			t.Errorf("%q and %q, Windows' rule %v: said %q, want a difference %v", c.a, c.b, c.windows, got, c.differ)
+		}
+	}
+}
+
 // disagreeEvents counts the workspace.vars_disagree events logged for workspace name naming KB_ROOT.
 func disagreeEvents(t *testing.T, db *store.Store, name string) int {
 	t.Helper()

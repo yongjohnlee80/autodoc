@@ -129,8 +129,8 @@ func generated(id string) bool {
 }
 
 // The English catalog holds what the Go tables say, each id once and as they say it, and nothing
-// they no longer say; in the GUI build, whose tables are all of them, the file is what -update
-// writes, byte for byte, so a regeneration moves no line it didn't change.
+// they no longer say, which only the GUI build can tell, as its tables are all of them. That the file is
+// what -update writes, byte for byte, is TestTheEnglishCatalogIsInOrder's.
 func TestTheEnglishCatalogHoldsTheGoTables(t *testing.T) {
 	want := goTableText(t)
 	have := readEnglish(t)
@@ -158,11 +158,27 @@ func TestTheEnglishCatalogHoldsTheGoTables(t *testing.T) {
 			t.Errorf("%s is in the catalog, and no table says it (go test -tags gui ./tui -run %s -update)", id, t.Name())
 		}
 	}
+}
+
+// The English catalog is written as its generator writes it, whatever the tables of this build say: its messages in
+// order, each once, its English as source and translation. So a message put in the wrong place by hand is found
+// without the GUI build.
+func TestTheEnglishCatalogIsInOrder(t *testing.T) {
 	file, err := os.ReadFile(enCatalog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(file) != englishCatalogText(written) {
-		t.Errorf("%s is not what its generator writes (its order or its escaping): go test -tags gui ./tui -run %s -update", enCatalog, t.Name())
+	is, want := strings.Split(string(file), "\n"), strings.Split(englishCatalogText(readEnglish(t)), "\n")
+	for i, line := range is {
+		if i == len(want) || line != want[i] {
+			wants := "nothing more"
+			if i < len(want) {
+				wants = want[i]
+			}
+			t.Fatalf("%s:%d is %q, and its generator writes %q there (the order of the ids, one twice, or the escaping): go test -tags gui ./tui -run TestTheEnglishCatalogHoldsTheGoTables -update", enCatalog, i+1, line, wants)
+		}
+	}
+	if len(is) != len(want) {
+		t.Errorf("%s ends after %d lines, and its generator writes %d", enCatalog, len(is), len(want))
 	}
 }

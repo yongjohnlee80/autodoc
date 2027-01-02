@@ -78,6 +78,7 @@ type Host struct {
 	asker    *feature.Asker     // the one yes-or-no question (feature/ask.go)
 	prefRows []feature.PrefSpec // every preference declared, the host's and the features' (feature/prefspec.go)
 	keys     feature.Keyset     // the keys and their cards, the host's and the features' (feature/keys.go)
+	noDaemon bool               // the features were told that no daemon answers (feature.Unconnected)
 	started  bool               // the first preferences were applied: the program has started (applyPrefs)
 	saidSeq  uint64             // each say's count: a late answer speaks only if nothing was said since its own words
 	editor   editorWidget       // main.qml's Editor, terminal or native (editor.go)

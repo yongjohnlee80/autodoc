@@ -242,6 +242,17 @@ func (c core) ProjectSession(folder string, still func() bool, here func()) {
 	})
 }
 
+// BeforeNewProject asks over unsaved changes before a new project is made, when its session will be another
+// one: no session is live in a folder that isn't there yet, so a window whose session has a project leaves it.
+func (c core) BeforeNewProject(then func()) {
+	h := c.h
+	if h.work == nil || h.sessionFolder() == "" {
+		then() // the window goes on, and its files with it
+		return
+	}
+	h.guardAll(h.askBefore("quit"), then)
+}
+
 // BeneathSession puts the question away while open runs: closed from under another dialog, it would take that
 // one with it.
 func (c core) BeneathSession(open func()) {
