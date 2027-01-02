@@ -28,7 +28,6 @@ import (
 // cardKeys is what such a card holds: its view's (pluginView.keys).
 type cardKeys struct {
 	taking bool // the card is sent every key now (syncKeys)
-	away   bool // the whole window, or terminal, lost the keyboard while the card had it
 	// down are the keys whose press the plugin was sent, by golib's code; at are its pointer's buttons, each
 	// with where the pointer was last. Both are released when the card stops taking
 	down map[rune]plugin.Key
@@ -67,11 +66,22 @@ func (v *pluginView) takesKeys() bool {
 	return r.pixels() && r.e.m.Surface.AllKeys() && r.focused && !r.hidden && !r.closing && v.surfaceMode()
 }
 
-// mayWriteClipboard is whether r, which was shown here when it asked, may write the clipboard now. For a card with
-// every key the text comes from the other machine, which could put a command there just before the user pastes into
-// a terminal here: it may only while the user is at its picture, and not at that of a run that took its place.
+// mayWriteClipboard is whether r, which was shown here when it asked, may write the clipboard now: not once another
+// run has its place. For a card with every key the text comes from the other machine, which could put a command
+// there just before the user pastes into a terminal here: it may only while the user is at the picture.
 func (v *pluginView) mayWriteClipboard(r *pluginRun) bool {
-	return !r.e.m.Surface.AllKeys() || v.run == r && v.takesKeys() && !v.keys.away
+	return v.run == r && (!r.e.m.Surface.AllKeys() || v.takesKeys() && !v.pl.away)
+}
+
+// Init has the view hear when the whole window, or terminal, loses the keyboard and has it again, wherever the keys
+// are in it: a card that gets them while the user is in another program doesn't have the user.
+func (v *pluginView) Init(ctx *tuicore.Context) {
+	v.Base.Init(ctx)
+	tuicore.SubscribeScoped(ctx, func(e tuicore.FocusEvent) {
+		if e.Terminal {
+			v.pl.away = !e.Gained
+		}
+	})
 }
 
 // syncKeys makes the keyboard what takesKeys says: at each event, and after each change of what it reads. In a
@@ -254,7 +264,11 @@ func (v *pluginView) clipboardRead(p *cardPaste, text string, err error) {
 	k, _ := cardKey(p.key)
 	if err != nil {
 		v.drop(p.key.Code)
-		v.pl.c.Notify(v.pl.c.Trf("autodoc.notice.pluginkeys.paste_failed", v.pl.pluginTitle(v.run.e.m.Name), err.Error()))
+		why := v.pl.c.Trf("autodoc.notice.pluginkeys.paste_failed", v.pl.pluginTitle(v.run.e.m.Name), err.Error())
+		if errors.Is(err, errPasteOvertaken) {
+			why = v.pl.c.Trf("autodoc.notice.pluginkeys.paste_overtaken", v.pl.pluginTitle(v.run.e.m.Name))
+		}
+		v.pl.c.Notify(why)
 	} else {
 		k.Kind = "press"
 		if v.sendPaste(plugin.PasteKeyParams(text, k)) {
