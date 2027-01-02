@@ -63,8 +63,8 @@ github.com/yongjohnlee80/autodoc v0.3.22 h1:ZzqrCYtme9kl7YH5P9+giluPym+1pADYxN+e
 github.com/yongjohnlee80/autodoc v0.3.22/go.mod h1:yHR/2vIe2k4IsWlOdMsS8KoxDRB2rhR6B6JR+T1JySM=
 github.com/yongjohnlee80/gio v0.1.10 h1:9XKS47yn7rGPAmDdyJwTyRGK8L5VSdE8PpwUSHRKYjk=
 github.com/yongjohnlee80/gio v0.1.10/go.mod h1:himb4nWuUd5kcSBbUlqEGbKCjigFZvr5CWagYGnRpvg=
-github.com/yongjohnlee80/golib v0.8.75 h1:J+YeyFFE6qod78V+lbhJXrtNJsEUksubflQhOHBn07A=
-github.com/yongjohnlee80/golib v0.8.75/go.mod h1:jZbN5IrgAT4Qu+re9FnAZw5jLO6Ru5OtiveBt7eH5kQ=
+github.com/yongjohnlee80/golib v0.8.76 h1:AJRB4n3C9sD5jCEPh0fa3Z/bJHZECZ5FWGdzf22/VUQ=
+github.com/yongjohnlee80/golib v0.8.76/go.mod h1:jZbN5IrgAT4Qu+re9FnAZw5jLO6Ru5OtiveBt7eH5kQ=
 github.com/yongjohnlee80/golib/gui v0.3.26 h1:o/t85Q2bn+h6/hUhH+uAJSVRVzrwURJgqGwsJe+pe54=
 github.com/yongjohnlee80/golib/gui v0.3.26/go.mod h1:qjSWKUWeXX92fpprM+RRkXnPcLRnvCyxJNgx6pXGN7Y=
 github.com/yuin/gopher-lua v1.1.2 h1:yF/FjE3hD65tBbt0VXLE13HWS9h34fdzJmrWRXwobGA=
