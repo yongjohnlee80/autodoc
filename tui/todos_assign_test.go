@@ -40,16 +40,6 @@ func heardRaw(dir, name string) string {
 	return string(b)
 }
 
-// heard is what agent name has been pasted, line by line, paste after paste.
-func heard(dir, name string) []string {
-	var lines []string
-	for _, p := range strings.Split(heardRaw(dir, name), "\x1b[200~")[1:] {
-		p, _, _ = strings.Cut(p, "\x1b[201~")
-		lines = append(lines, strings.Split(p, "\n")...)
-	}
-	return lines
-}
-
 // taskIn is the task titled title in bucket of kb's store, if it is there.
 func taskIn(t *testing.T, d *daemon, bucket, title string) (todo.Task, bool) {
 	t.Helper()
@@ -131,10 +121,11 @@ func TestTodosAssignCarriesTheWindowsCrewScope(t *testing.T) {
 func TestTodosAssignHandsTheTaskToAnAutoDocAgent(t *testing.T) {
 	heardDir := t.TempDir()
 	agent := hearingAgent(t, heardDir)
-	d, r, _ := runSetupTUI(t, agentsFolder(t), []agents.AgentProfile{
-		{Name: "Scribe", Codename: "scribe", Command: agentCall(agent, "scribe")},
-		{Name: "Critic", Codename: "critic", Command: agentCall(agent, "critic")},
-	}, "", nil, Options{})
+	d, r, _ := runSetupTUIOn(t, agentsFolder(t), []agents.AgentProfile{
+		{Name: "Scribe", Codename: "scribe", Kind: crew.KindCodex, Command: agentCall(agent, "scribe")},
+		{Name: "Critic", Codename: "critic", Kind: crew.KindCodex, Command: agentCall(agent, "critic")},
+	}, "", nil, Options{}, map[string][]string{"kb": {"a.md", "a\n"}}, daemonOpts{ids: true})
+	post := givePostbox(r)
 	tasks := seedTodos(t, d, true, todo.Spec{Title: "Draft the guide"}, todo.Spec{Title: "Edit the links"},
 		todo.Spec{Title: "Fix the typos"})
 	openTodos(t, r, "kb", '1')
@@ -179,12 +170,12 @@ func TestTodosAssignHandsTheTaskToAnAutoDocAgent(t *testing.T) {
 	r.keys(t, key('y'))
 	// Yes starts Scribe, then hands it the task: an agent's start (its programs started), on
 	// agentStartWait, not a frame's clock, which a loaded runner's start outran
-	r.waitWithin(t, "Scribe told", agentStartWait, func() bool { return len(heard(heardDir, "scribe")) >= 4 })
+	r.waitWithin(t, "Scribe told", agentStartWait, func() bool { return len(post.lines("scribe")) >= 4 })
 	x, ok := taskIn(t, d, "in-progress", "Draft the guide")
 	if !ok || x.Assignee != "autodoc:scribe" {
 		t.Fatalf("after A the task is %+v (in progress %v), want in progress for autodoc:scribe", x, ok)
 	}
-	got := heard(heardDir, "scribe")
+	got := post.lines("scribe")
 	file := strings.TrimPrefix(got[1], "File: ")
 	if got[0] != "Task: Draft the guide" || got[2] != "ID: "+tasks[0].ID || got[3] != "Instruction: "+todos.AssignDefault {
 		t.Fatalf("Scribe heard %q", got)
@@ -200,12 +191,11 @@ func TestTodosAssignHandsTheTaskToAnAutoDocAgent(t *testing.T) {
 		return r.noticed("assigned to Scribe, and sent to it")
 	})
 	// sent, with no key pressed (docs/decisions/todos.md#a-message-to-an-agent-is-sent-never-left-for-enter):
-	// Scribe has no doorbell here (no crew session), so the base typed the task as one paste and
-	// pressed Enter after it, its panel open and the keyboard in it; on this small screen it covers
-	// the todos' detail: SPC g's toggle hides it, Scribe running on
-	r.s.WaitFor(t, "the task's Enter", func(string) bool { return strings.HasSuffix(heardRaw(heardDir, "scribe"), "\x1b[201~\r") })
-	if raw := heardRaw(heardDir, "scribe"); strings.Count(raw, "\x1b[200~") != 1 || strings.Count(raw, "\r") != 1 {
-		t.Fatalf("Scribe was sent %q, want one paste and one Enter after it", raw)
+	// Scribe, just started, has the task in its mail, once, and nothing typed into it; its panel is open and
+	// the keyboard in it. On this small screen it covers the todos' detail: SPC g's toggle hides it, Scribe
+	// running on
+	if n, raw := len(post.of("scribe")), heardRaw(heardDir, "scribe"); n != 1 || raw != "" {
+		t.Fatalf("Scribe was sent %d messages, and typed %q; want one, and nothing typed", n, raw)
 	}
 	agentShown := func() bool { return onLoop(r, func() bool { return r.h.panelOpen["agent"] }) }
 	r.s.WaitFor(t, "the agent's panel open", func(string) bool { return agentShown() })
@@ -233,7 +223,7 @@ func TestTodosAssignHandsTheTaskToAnAutoDocAgent(t *testing.T) {
 	if x, ok := taskIn(t, d, "in-progress", "Edit the links"); !ok || x.Assignee != "autodoc:critic" {
 		t.Fatalf("a declined start rolled the assignment back: %+v (in progress %v)", x, ok)
 	}
-	if _, err := os.Stat(filepath.Join(heardDir, "heard-critic")); err == nil {
+	if len(post.of("critic")) != 0 {
 		t.Fatal("Critic was told the task though it was not started")
 	}
 
@@ -249,15 +239,14 @@ func TestTodosAssignHandsTheTaskToAnAutoDocAgent(t *testing.T) {
 	r.s.WaitForText(t, "assign to Scribe")
 	r.keys(t, decltest.Type("Read the ADR first")...)
 	r.keys(t, enter())
-	r.s.WaitFor(t, "Scribe told again", func(string) bool { return len(heard(heardDir, "scribe")) >= 8 })
-	if got := heard(heardDir, "scribe"); got[4] != "Task: Fix the typos" || got[7] != "Instruction: Read the ADR first" {
+	r.s.WaitFor(t, "Scribe told again", func(string) bool { return len(post.lines("scribe")) >= 8 })
+	if got := post.lines("scribe"); got[4] != "Task: Fix the typos" || got[7] != "Instruction: Read the ADR first" {
 		t.Fatalf("Scribe heard %q", got)
 	}
-	// its hidden panel brought forward, and the task sent: one Enter after each of the two pastes
+	// its hidden panel brought forward, and the task sent once
 	r.s.WaitFor(t, "the agent's panel open again", func(string) bool { return agentShown() && r.focused("agentView") })
-	r.s.WaitFor(t, "the second task's Enter", func(string) bool { return strings.Count(heardRaw(heardDir, "scribe"), "\x1b[201~\r") == 2 })
-	if raw := heardRaw(heardDir, "scribe"); strings.Count(raw, "\r") != 2 {
-		t.Fatalf("Scribe was sent %q, want an Enter after each task and no other", raw)
+	if n, raw := len(post.of("scribe")), heardRaw(heardDir, "scribe"); n != 2 || raw != "" {
+		t.Fatalf("Scribe was sent %d messages, and typed %q; want two, and nothing typed", n, raw)
 	}
 	if strings.Contains(r.s.String(), "start the agent?") {
 		t.Fatal("a running agent was asked about")

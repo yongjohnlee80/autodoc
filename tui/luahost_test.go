@@ -5,12 +5,10 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/yongjohnlee80/autodoc/tui/agents"
-	"github.com/yongjohnlee80/autodoc/tui/feature"
 	tuicore "github.com/yongjohnlee80/golib/tui"
 	"github.com/yongjohnlee80/golib/tui/decl/decltest"
 	"github.com/yongjohnlee80/golib/tui/widget/editor"
@@ -216,15 +214,16 @@ autodoc.command{ name = "pk", run = function() autodoc.ui.pick({ items = { "afte
 	r.s.WaitFor(t, "the new pick answered", func(string) bool { return r.noticed("after pick after-heron nil") })
 }
 
-// autodoc.agents lists the agents and sends one text as a bracketed paste, typed and not submitted;
+// autodoc.agents lists the agents and sends one text, mailed to it;
 // agents.lua's :agent-buffer sends the page to the one running, and :agent-forward the selection.
 func TestScriptsSendTextToAnAgent(t *testing.T) {
 	t.Parallel()
-	agent, report := recordingAgent(t, true)
+	agent, _ := recordingAgent(t, true)
 	_, r, _ := runAgentTUI(t, t.TempDir(), []agents.AgentProfile{{Name: "heron", Command: agents.ShellQuote(agent), Codename: "heron"}}, "heron")
 	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
 	r.waitAgentRunning(t)
 	r.waitAgentSays(t, "ready")
+	post := givePostbox(r)
 	r.luaLoad(t, `
 autodoc.command{ name = "ag", run = function()
   local all = autodoc.agents.list()
@@ -237,9 +236,7 @@ end }`)
 	}
 	r.s.WaitFor(t, "the list", func(string) bool { return r.noticed("agents 1 heron running true closing false") })
 	r.s.WaitFor(t, "sent", func(string) bool { return r.noticed("sent true nil") })
-	// one paste, whole: its newline the text's, then the Enter that sends it (agentmessaging.go)
-	first := "\x1b[200~first-line\nsecond-line\x1b[201~\r"
-	r.s.WaitFor(t, "the paste heard", func(string) bool { return strings.HasSuffix(reported(report), first) })
+	r.s.WaitFor(t, "the text mailed", func(string) bool { return post.last("heron") == "first-line\nsecond-line" })
 	r.s.WaitFor(t, "an unknown agent refused", func(string) bool { return r.noticed("nobody unavailable") })
 
 	// :agent-buffer asks the instruction, then sends a request: the untitled draft's text goes in it
@@ -249,10 +246,10 @@ end }`)
 	}
 	r.instruct(t, "hand the page to heron", "summarise it")
 	r.s.WaitFor(t, "said", func(string) bool { return r.noticed("sent the page to heron") })
-	r.s.WaitFor(t, "the page's request pasted", func(string) bool {
-		return strings.HasSuffix(reported(report), "\x1b[200~Page: the untitled draft (unsaved)\n"+
+	r.s.WaitFor(t, "the page's request mailed", func(string) bool {
+		return (post.last("heron") == "Page: the untitled draft (unsaved)\n"+
 			"From: SPC a b (:agent-buffer), sent by the user\nInstruction: summarise it\n"+
-			"File: the untitled draft (never saved)\nText:\npage-text-for-the-agent\x1b[201~\r")
+			"File: the untitled draft (never saved)\nText:\npage-text-for-the-agent")
 	})
 
 	// :agent-forward: the selection, with its lines, in a request
@@ -265,13 +262,13 @@ end }`)
 		t.Fatal(err)
 	}
 	r.instruct(t, "hand the selection to heron", "explain this")
-	r.s.WaitFor(t, "the selection's request pasted", func(string) bool {
-		return strings.HasSuffix(reported(report), "\x1b[200~Selection: the untitled draft, lines 1 to 1\n"+
+	r.s.WaitFor(t, "the selection's request mailed", func(string) bool {
+		return (post.last("heron") == "Selection: the untitled draft, lines 1 to 1\n"+
 			"From: SPC a f (:agent-forward), sent by the user\nInstruction: explain this\n"+
-			"File: the untitled draft, lines 1 to 1\nText:\nselected-part\x1b[201~\r")
+			"File: the untitled draft, lines 1 to 1\nText:\nselected-part")
 	})
-	if got := reported(report); strings.Contains(got, "ignored") || strings.Count(got, "\r") != 3 {
-		t.Errorf("more than the selection, or other than one Enter per send, was sent: %q", got)
+	if got := post.of("heron"); len(got) != 3 || strings.Contains(got[2], "ignored") {
+		t.Errorf("more than the selection, or other than one message a send, was sent: %q", got)
 	}
 }
 
@@ -290,12 +287,13 @@ func (r *running) instruct(t *testing.T, title, text string) {
 // for a saved page; no instruction asked; no bound; an empty instruction sent).
 func TestAPageIsHandedOverByItsPathNeverItsText(t *testing.T) {
 	t.Parallel()
-	agent, report := recordingAgent(t, true)
+	agent, _ := recordingAgent(t, true)
 	_, r, _ := runSetupTUIIn(t, t.TempDir(), []agents.AgentProfile{{Name: "heron", Command: agents.ShellQuote(agent), Codename: "heron"}}, "heron",
 		nil, Options{}, map[string][]string{"kb": {"a.md", "a\n", "plan.md", "the-saved-page-text\n"}})
 	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
 	r.waitAgentRunning(t)
 	r.waitAgentSays(t, "ready")
+	post := givePostbox(r)
 	r.h.p.Post(func() { r.h.openPath("plan.md") })
 	r.s.WaitFor(t, "plan.md open", func(string) bool {
 		return onLoop(r, func() bool { return r.h.core.Value() == "the-saved-page-text\n" })
@@ -305,13 +303,13 @@ func TestAPageIsHandedOverByItsPathNeverItsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.instruct(t, "hand the page to heron", "review it")
-	r.s.WaitFor(t, "the saved page's request pasted", func(string) bool {
-		got := reported(report)
-		return strings.Contains(got, "\x1b[200~Page: plan.md in kb\nFrom: SPC a b (:agent-buffer), sent by the user\n"+
+	r.s.WaitFor(t, "the saved page's request mailed", func(string) bool {
+		got := post.last("heron")
+		return strings.HasPrefix(got, "Page: plan.md in kb\nFrom: SPC a b (:agent-buffer), sent by the user\n"+
 			"Instruction: review it\nWorkspace: kb\nFile: plan.md\nVersion: ") &&
-			strings.HasSuffix(got, "Its text is not in this message: read the file in the workspace.\x1b[201~\r")
+			strings.HasSuffix(got, "Its text is not in this message: read the file in the workspace.")
 	})
-	if got := reported(report); strings.Contains(got, "the-saved-page-text") {
+	if got := post.last("heron"); strings.Contains(got, "the-saved-page-text") {
 		t.Fatalf("a saved page's text was sent: %q", got)
 	}
 
@@ -328,12 +326,12 @@ func TestAPageIsHandedOverByItsPathNeverItsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.instruct(t, "hand the page to heron", "check the edit")
-	r.s.WaitFor(t, "the unsaved page's request pasted", func(string) bool {
-		return strings.HasSuffix(reported(report), "File: plan.md (with unsaved changes: the text below is the page now)\n"+
-			"Text:\nan-unsaved-edit the-saved-page-text\n\x1b[201~\r")
+	r.s.WaitFor(t, "the unsaved page's request mailed", func(string) bool {
+		return strings.HasSuffix(post.last("heron"), "File: plan.md (with unsaved changes: the text below is the page now)\n"+
+			"Text:\nan-unsaved-edit the-saved-page-text\n")
 	})
 
-	before := reported(report)
+	before := len(post.of("heron"))
 	// over 8 KiB, an untitled draft: refused before anything is asked
 	if err := r.newBufferRun("", strings.Repeat("x", 8*1024+1)); err != nil {
 		t.Fatal(err)
@@ -359,22 +357,23 @@ func TestAPageIsHandedOverByItsPathNeverItsText(t *testing.T) {
 	r.s.WaitForText(t, "hand the page to heron")
 	r.keys(t, esc())
 	r.s.WaitFor(t, "the line closed", func(sc string) bool { return !strings.Contains(sc, "hand the page to heron") })
-	if got := reported(report); got != before {
-		t.Errorf("a refused, empty or cancelled hand-over sent something: %q", strings.TrimPrefix(got, before))
+	if got := post.of("heron"); len(got) != before {
+		t.Errorf("a refused, empty or cancelled hand-over sent something: %q", got[before:])
 	}
 }
 
 // TestScriptsAskALineAndSendARequest: autodoc.ui.input asks one line and gives the callback the
 // text; Esc gives it "cancelled"; a second line while one is open is "busy". autodoc.agents.send
-// with {subject, body} sends a request (its subject heading the paste); a subject with a line
+// with {subject, body} sends a request (its subject first); a subject with a line
 // break, or none, is the script's error, nothing sent.
 func TestScriptsAskALineAndSendARequest(t *testing.T) {
 	t.Parallel()
-	agent, report := recordingAgent(t, true)
+	agent, _ := recordingAgent(t, true)
 	_, r, _ := runAgentTUI(t, t.TempDir(), []agents.AgentProfile{{Name: "heron", Command: agents.ShellQuote(agent), Codename: "heron"}}, "heron")
 	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
 	r.waitAgentRunning(t)
 	r.waitAgentSays(t, "ready")
+	post := givePostbox(r)
 	r.luaLoad(t, `
 autodoc.command{ name = "ask", run = function()
   autodoc.ui.input({ title = "a bird", label = "which bird?", text = "kes" }, function(v, err) autodoc.notify("answered " .. tostring(v) .. " " .. tostring(err)) end)
@@ -402,40 +401,41 @@ end }`)
 		t.Fatal(err)
 	}
 	r.s.WaitFor(t, "the request sent", func(string) bool { return r.noticed("request true nil") })
-	r.s.WaitFor(t, "its paste, the subject first", func(string) bool {
-		return strings.HasSuffix(reported(report), "\x1b[200~Task: count\ncount the birds\x1b[201~\r")
+	r.s.WaitFor(t, "it, the subject first", func(string) bool {
+		return (post.last("heron") == "Task: count\ncount the birds")
 	})
-	before := reported(report)
+	before := len(post.of("heron"))
 	for _, bad := range []string{`{ subject = "two\nlines", body = "b" }`, `{ body = "no subject" }`, `{ subject = "no body" }`} {
 		if err := r.luaRun(`:lua autodoc.agents.send("heron", ` + bad + `)`); err == nil {
 			t.Errorf("a bad request %s ran as ok", bad)
 		}
 	}
-	if got := reported(report); got != before {
-		t.Errorf("a bad request sent something: %q", strings.TrimPrefix(got, before))
+	if got := post.of("heron"); len(got) != before {
+		t.Errorf("a bad request sent something: %q", got[before:])
 	}
 }
 
 // TestScriptsSendALongRichTextThroughLua: the 2026-10-29 report's send, a ~2.5 KB brief with
 // newlines, quotes, backticks, $, ~, → and —, run as a :lua command line (the line editor.run
-// runs), arrives as one whole paste, as does 2,600 x's. A chunk that no longer parses (a JSON
+// runs), arrives whole, as does 2,600 x's. A chunk that no longer parses (a JSON
 // decoder's raw newline inside a Lua string) is the command's error, never ok; a send with no
 // callback that fails is a notice.
 func TestScriptsSendALongRichTextThroughLua(t *testing.T) {
 	t.Parallel()
-	agent, report := recordingAgent(t, true)
+	agent, _ := recordingAgent(t, true)
 	_, r, _ := runAgentTUI(t, t.TempDir(), []agents.AgentProfile{{Name: "heron", Command: agents.ShellQuote(agent), Codename: "heron"}}, "heron")
 	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
 	r.waitAgentRunning(t)
 	r.waitAgentSays(t, "ready")
+	post := givePostbox(r)
 	cb := `function(ok, err) autodoc.notify("%s " .. tostring(ok) .. " " .. tostring(err)) end`
 
 	if err := r.luaRun(`:lua autodoc.agents.send("heron", string.rep("x", 2600), ` + fmt.Sprintf(cb, "long") + `)`); err != nil {
 		t.Fatal(err)
 	}
 	r.s.WaitFor(t, "the long send", func(string) bool { return r.noticed("long true nil") })
-	r.s.WaitFor(t, "2,600 x's pasted", func(string) bool {
-		return strings.HasSuffix(reported(report), "\x1b[200~"+strings.Repeat("x", 2600)+"\x1b[201~\r")
+	r.s.WaitFor(t, "2,600 x's mailed", func(string) bool {
+		return (post.last("heron") == strings.Repeat("x", 2600))
 	})
 
 	var b strings.Builder
@@ -448,8 +448,8 @@ func TestScriptsSendALongRichTextThroughLua(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.s.WaitFor(t, "the rich send", func(string) bool { return r.noticed("rich true nil") })
-	r.s.WaitFor(t, "the rich text pasted whole", func(string) bool {
-		return strings.HasSuffix(reported(report), "\x1b[200~"+rich+"\x1b[201~\r")
+	r.s.WaitFor(t, "the rich text mailed whole", func(string) bool {
+		return (post.last("heron") == rich)
 	})
 
 	// the escapes decoded once too often: a raw newline inside a Lua string no longer parses
@@ -467,75 +467,16 @@ func TestScriptsSendALongRichTextThroughLua(t *testing.T) {
 	r.s.WaitFor(t, "a failed send without a callback noticed", func(string) bool { return r.noticed("the send to nobody failed: unavailable") })
 }
 
-// autodoc.agents.send to a program that never asked for bracketed paste sends it nothing, never
-// keys, and the script hears "unbracketed"
-// (docs/decisions/todos.md#text-reaches-an-agent-only-as-a-bracketed-paste).
-func TestScriptsSendNothingToAnUnbracketedAgent(t *testing.T) {
-	t.Parallel()
-	agent, report := recordingAgent(t, false)
-	_, r, _ := runAgentTUI(t, t.TempDir(), []agents.AgentProfile{{Name: "heron", Command: agents.ShellQuote(agent), Codename: "heron"}}, "heron")
-	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
-	r.waitAgentRunning(t)
-	r.waitAgentSays(t, "ready")
-	r.luaLoad(t, `
-autodoc.command{ name = "ag", run = function()
-  autodoc.agents.send("heron", "never-keys", function(ok, err) autodoc.notify("sent " .. tostring(ok) .. " " .. tostring(err)) end)
-end }`)
-	if err := r.luaRun("ag"); err != nil {
-		t.Fatal(err)
-	}
-	r.s.WaitFor(t, "the refusal heard", func(string) bool { return r.noticed("sent nil unbracketed") })
-	r.s.WaitFor(t, "the agent's keyboard", func(string) bool { return r.focused("agentView") })
-	r.keys(t, decltest.Type("k")...) // a key the user types still reaches it: the agent reads on
-	r.s.WaitFor(t, "the key typed", func(string) bool { return strings.Contains(reported(report), "k") })
-	if got := reported(report); strings.Contains(got, "never-keys") {
-		t.Errorf("an unbracketed agent was sent the text: %q", got)
-	}
-}
-
-// SendText goes through HandTask's delivery: a running agent gets one paste, empty text is refused,
-// and a stopped one is asked about, naming what will be sent.
-func TestSendTextSharesHandTasksDelivery(t *testing.T) {
-	t.Parallel()
-	a, c := modelAgents(t)
-	seamsOf(a).agentPromptsReported = func(string, bool) bool { return true } // its prompts reported: the base sends with its Enter
-	one, _ := a.Profile("one")
-	first, _ := a.StartInstance(one)
-	var got []error
-	if err := a.SendText(feature.AgentRef{Codename: "one"}, "", func(err error) { got = append(got, err) }); !errors.Is(err, agents.ErrAgentText) {
-		t.Fatalf("empty text: %v", err)
-	}
-	if err := a.SendText(feature.AgentRef{Codename: "one", Instance: first.State().Token}, "line one\nline two", func(err error) { got = append(got, err) }); err != nil {
-		t.Fatal(err)
-	}
-	c.drainPosts()
-	c.fireAfters() // the Enter, submitDelay after the paste, and then done
-	if len(got) != 1 || got[0] != nil || !slices.Equal(c.panel.pastes, []string{string(first.State().Tab) + ":[bracketed]line one\nline two"}) {
-		t.Fatalf("a running agent: done %v, pastes %q", got, c.panel.pastes)
-	}
-	if err := a.SendText(feature.AgentRef{Codename: "two"}, "for two", func(err error) { got = append(got, err) }); err != nil {
-		t.Fatal(err)
-	}
-	if len(c.questions) != 1 || !strings.Contains(c.questions[0].Text, "send this text") {
-		t.Fatalf("a stopped agent: questions %+v", c.questions)
-	}
-	c.questions[0].OnYes()
-	c.drainPosts()
-	c.fireAfters()
-	if len(got) != 2 || got[1] != nil || len(c.panel.pastes) != 2 || !strings.HasSuffix(c.panel.pastes[1], ":[bracketed]for two") {
-		t.Fatalf("started and sent: done %v, pastes %q", got, c.panel.pastes)
-	}
-}
-
 // SPC a opens the agents' card, its keys listed; b hands the page to the agent running, f the
 // selection, each with the instruction asked, and Backspace goes back to SPC's card.
 func TestTheAgentsCardSendsThePage(t *testing.T) {
 	t.Parallel()
-	agent, report := recordingAgent(t, true)
+	agent, _ := recordingAgent(t, true)
 	_, r, _ := runAgentTUI(t, t.TempDir(), []agents.AgentProfile{{Name: "heron", Command: agents.ShellQuote(agent), Codename: "heron"}}, "heron")
 	onLoop(r, func() bool { r.h.agents.ToggleAgent(); return true })
 	r.waitAgentRunning(t)
 	r.waitAgentSays(t, "ready")
+	post := givePostbox(r)
 	onLoop(r, func() bool {
 		r.h.core.SetValue("card-sent-page")
 		return r.h.p.Call("editor", "forceActiveFocus") == nil
@@ -550,8 +491,8 @@ func TestTheAgentsCardSendsThePage(t *testing.T) {
 	}
 	r.keys(t, key('b'))
 	r.instruct(t, "hand the page to heron", "read it")
-	r.s.WaitFor(t, "the page's request pasted", func(string) bool {
-		return strings.Contains(reported(report), "Instruction: read it\nFile: the untitled draft (never saved)\nText:\ncard-sent-page\x1b[201~")
+	r.s.WaitFor(t, "the page's request mailed", func(string) bool {
+		return strings.Contains(post.last("heron"), "Instruction: read it\nFile: the untitled draft (never saved)\nText:\ncard-sent-page")
 	})
 	r.s.WaitFor(t, "said", func(string) bool { return r.noticed("sent the page to heron") })
 
@@ -565,8 +506,8 @@ func TestTheAgentsCardSendsThePage(t *testing.T) {
 	r.s.WaitForText(t, "SPC a — agents")
 	r.keys(t, key('f'))
 	r.instruct(t, "hand the selection to heron", "use it")
-	r.s.WaitFor(t, "the selection's request pasted", func(string) bool {
-		return strings.Contains(reported(report), "Instruction: use it\nFile: the untitled draft, lines 1 to 1\nText:\ncard-selected\x1b[201~")
+	r.s.WaitFor(t, "the selection's request mailed", func(string) bool {
+		return strings.Contains(post.last("heron"), "Instruction: use it\nFile: the untitled draft, lines 1 to 1\nText:\ncard-selected")
 	})
 
 	// g: the agent panel; covered by the page that has the keyboard, it comes to the front, and
@@ -596,10 +537,10 @@ func TestTheAgentsCardSendsThePage(t *testing.T) {
 	r.s.WaitForText(t, "SPC — commands")
 }
 
-func modelAgents(t *testing.T) (*agents.Agents, *identityHost) {
-	t.Helper()
-	c := newIdentityHost(`[{"name":"One","command":"one","codename":"one"},{"name":"Two","command":"two","codename":"two"}]`)
-	c.ws = wsInfo{name: "kb", root: t.TempDir()}
-	a := testAgents(c, t.TempDir(), "")
-	return a, c
+// last is the last message of agent to's, "" before the first.
+func (b *postbox) last(to string) string {
+	if all := b.of(to); len(all) > 0 {
+		return all[len(all)-1]
+	}
+	return ""
 }

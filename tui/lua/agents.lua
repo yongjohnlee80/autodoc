@@ -80,7 +80,7 @@ local function hand(what, request)
         autodoc.agents.send(ref, { subject = subject, body = body }, function(ok, serr)
           if ok then
             autodoc.notify("sent " .. what .. " to " .. name)
-          elseif serr ~= "cancelled" then
+          elseif serr ~= "cancelled" and serr ~= "nomail" then -- nomail: AutoDoc has said where the text is
             autodoc.notify("not sent to " .. name .. ": " .. serr)
           end
         end)

@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yongjohnlee80/golib/tui/widget/terminal"
-
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/autodoc/tui/feature/featuretest"
@@ -118,11 +116,9 @@ func TestTodosAssignWritesThenHandsOverAtTheReturnedPath(t *testing.T) {
 		t.Fatalf("handed %+v", h)
 	}
 	h.done(nil)
-	h.done(agents.ErrAgentCancelled)             // as a second A's would: each says how it went
-	h.done(terminal.ErrTerminalPasteUnbracketed) // a program that takes no bracketed paste got nothing
-	if len(c.Notes) != 3 || c.Notes[0] != "todos: assigned to Scribe, and sent to it" ||
-		!strings.Contains(c.Notes[1], "assigned to autodoc:scribe, but not delivered (you didn't start it)") ||
-		c.Notes[2] != "todos: assigned to Scribe, but not handed over: its program takes no bracketed paste; open its panel and paste the task" {
+	h.done(agents.ErrAgentCancelled) // as a second A's would: each says how it went
+	if len(c.Notes) != 2 || c.Notes[0] != "todos: assigned to Scribe, and sent to it" ||
+		!strings.Contains(c.Notes[1], "assigned to autodoc:scribe, but not delivered (you didn't start it)") {
 		t.Fatalf("notes %q", c.Notes)
 	}
 

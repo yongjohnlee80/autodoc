@@ -561,15 +561,14 @@ there from the start, connected or not. As the daemon's do, each `cb` runs later
 | `autodoc.agents.list()` | at once: `{{codename, name, running, closing, instance, orphan}, …}`, the saved profiles first; a `closing` one refuses a send |
 | `autodoc.plugin.run(id, args…)` | at once, `ok, err`: from a plugin's own Lua package only (its `lua/`, loaded as `plugin:<name>`, [docs/plugins.md](../plugins.md#a-plugins-lua-package-lua)), one of its plugin's `[[commands]]` run with `args` (strings), the plugin started when it is not running. `err` `"autodoc.plugin.run: not a plugin's package"` for any other script, `"unknown: <id>"` for an id its manifest does not declare; arguments need the plugin's `protocol = 7` |
 | `autodoc.agents.resume([agent])` | at once, `ok, err`: a SIGCONT to the agent's tab, `agent` as `send`'s, none for the agents panel's tab now. An agent CLI stopped by a suspend runs again; a running one isn't disturbed. `err` `"stale"`, `"unavailable"`, or why |
-| `autodoc.agents.send(agent, text, cb)` | `text` sent to the agent as a plain message; `{subject, body}` in its place sends a request, which the agent answers (`subject` one line, both required, else the script's error), its subject heading the paste where it is typed: `agent` a codename, or `{codename, instance}` for that exact run. A stopped agent is started once the user agrees. `cb(true)` once it is typed; `err` `"cancelled"`, `"stale"` (that run is gone), `"unavailable"`, `"elsewhere"` (it runs in another workspace, and its crew mail didn't reach it), `"unbracketed"`, or why |
+| `autodoc.agents.send(agent, text, cb)` | `text` sent to the agent as a plain message; `{subject, body}` in its place sends a request, which the agent answers (`subject` one line, both required, else the script's error), `agent` a codename, or `{codename, instance}` for that exact run. A stopped agent is started once the user agrees. `cb(true)` once the agent has it, rung or in its mail; `err` `"cancelled"`, `"stale"` (that run is gone), `"unavailable"`, `"elsewhere"` (it runs in another workspace, and its crew mail didn't reach it), `"nomail"` (it takes no mail from AutoDoc: the text is on the clipboard), or why |
 
-The text goes as one bracketed paste, or not at all. An agent CLI that asked for bracketed paste
-gets it whole, held at its prompt for Enter. A program that didn't gets nothing, and `err` is
-`"unbracketed"`: text you didn't type never arrives as keys, whose newlines would be Enters. An
-agent the send started is given up to 10 seconds to ask for it.
+The text goes as crew mail from you, or not at all: nothing is typed into an agent, which may be showing
+a question. An agent outside the crew, or of a kind that reads no mail, gets nothing, and `err` is
+`"nomail"`.
 
 **Limits, and how a send fails.**
-- **Size.** `text` must be non-empty and at most 1 MiB, the terminal's input limit. Anything else
+- **Size.** `text` must be non-empty and at most 1 MiB. Anything else
   fails with that reason.
 - **Without a callback.** A send that fails shows a notice ("the send to <agent> failed: <why>"),
   so no failure is ever silent.
@@ -633,7 +632,7 @@ call answers `nil` and `needs <capability>: not granted`, and does nothing.
 | `workspace.write` | call its writing verbs: create, edit, rename and remove the files of the workspace you have open, and its tasks |
 | `settings` | change AutoDoc's settings: workspaces, models, rankers, preferences (not `lua.grants` or `tui.agent.profiles`) |
 | `clipboard` | `autodoc.clipboard.read` and `.write` |
-| `agents` | `autodoc.agents.list`, `.send` and `.resume`. An agent runs commands on your computer, so this one reaches what the agent does |
+| `agents` | `autodoc.agents.list`, `.send` and `.resume`. An agent runs commands on your computer, so this one reaches what the agent does. A text that no mail can take to its agent goes on the clipboard, in place of what was there, and a notice says so |
 | `commands` | run commands: `autodoc.run`, `ed:run`, and the keys and menu rows it binds (`autodoc.map`, `autodoc.menu`: they register either way, and say they need it when pressed) |
 
 **What a package's files can be.** Every call a package makes, and every command it runs, is held

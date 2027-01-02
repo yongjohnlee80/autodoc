@@ -126,25 +126,17 @@ In the code: `tui/terminal.go` (`rejoin`), `tui/worksession.go`
 
 ## While no window is there
 
-Decided 2026-12-31. An agent that works on without a window must still hear of its mail and its tasks.
-So the session's process takes both then: the crew's fallback jobs, a line that says mail waits, and the
-tasks assigned to its agents from outside.
-
-A fallback job is the session's until it is reported done, whoever was given it. When its holder goes, a
-window that quit or lost the session, whoever asks next is given it as it was. Nothing is typed twice: a
-record is written before the first key, and window and session read the same records. A job that was begun
-and never ended is reported as unknown, and the user is given its text. Before a kept job is handed out the
-daemon is asked whether the scope is still the session's; one that was let go gives nothing.
+Decided 2026-12-31. An agent that works on without a window must still hear of its tasks. So the session's
+process then holds its crew scope, and hands it the tasks assigned to it from outside, as mail. The crew
+wakes it for its mail as always. Nothing is typed into it
+([why](crew.md#nothing-is-typed-into-an-agent)), and mail it doesn't read in time is told to nobody while
+there is no window to tell.
 
 - **By the window's own code,** over a core that shows nothing. An agent is told the same, by the same
   rules, whoever tells it, and there is one set of rules to keep right.
-- **Text is typed as one paste,** only into an agent that has started and whose program takes a paste.
-  Nothing in it can end the paste or act as a key.
-- **Enter is pressed only when the agent's prompts are reported and none shows.** What can't be found out
-  counts as a prompt that shows. The line then stays typed, for the user's Enter.
 - **Not beside a window.** It begins three seconds after the last one went, so a restart needs none of
-  it, and takes nothing new once one comes. What it had begun, it finishes: a job is handed out once, and
-  the records of what was typed and read are the window's, so nothing is said twice.
+  it, and takes nothing new once one comes. What it had begun, it finishes: the records of what was read
+  are the window's, so nothing is said twice.
 - **The end of a session** waits two seconds at most for what was begun.
 
 In the code: `tui/crew/background.go`, `internal/sessionhost/alone.go`

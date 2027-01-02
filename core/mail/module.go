@@ -144,20 +144,8 @@ type (
 		Delivery string      `json:"delivery"`
 		State    string      `json:"state"`
 	}
-	wireJob struct {
-		ID         string      `json:"id"`
-		Lease      string      `json:"lease"`
-		LeaseUntil string      `json:"lease_until"`
-		Tries      int64       `json:"tries"` // leases of this job before this one: a retry knows it is one
-		Recipient  string      `json:"recipient"`
-		Codename   string      `json:"codename"` // the recipient's
-		Kind       string      `json:"kind"`     // the recipient's CLI kind
-		From       string      `json:"from"`     // the sender as the recipient would address an answer
-		Message    wireMessage `json:"message"`
-		Text       string      `json:"text"` // what the host types for the recipient (jobText)
-	}
 	fallbacksResult struct {
-		Jobs []wireJob `json:"jobs"`
+		Jobs []struct{} `json:"jobs"` // always empty
 	}
 	readyResult struct {
 		Ready    bool `json:"ready"`
@@ -182,16 +170,6 @@ func toWireMessage(m Message) wireMessage {
 func toWireDelivery(d Delivery) wireDelivery {
 	return wireDelivery{ID: d.ID, Recipient: d.Recipient, Session: d.Session, Seq: d.Seq, State: d.State, Lease: d.Lease,
 		LeaseUntil: stampOf(d.LeaseUntil), Attempts: d.Attempts, Why: d.Why}
-}
-
-func toWireJobs(offers []Offer) []wireJob {
-	out := make([]wireJob, 0, len(offers))
-	for _, o := range offers {
-		out = append(out, wireJob{ID: o.Job.ID, Lease: o.Job.Lease, LeaseUntil: stampOf(o.Job.LeaseUntil), Tries: o.Job.Tries,
-			Recipient: o.Job.Recipient, Codename: o.Codename, Kind: o.Kind, From: o.From, Message: toWireMessage(o.Message),
-			Text: o.Text})
-	}
-	return out
 }
 
 func toWireItems(items []Item) []wireItem {
@@ -282,7 +260,7 @@ func (m *Manager) Verbs() []module.Verb {
 				return readyResult{Ready: r.Ready, TimedOut: r.TimedOut}, err
 			}),
 		module.Handle(host("mail.fallbacks", "{jobs[]}",
-			"The host's fallback jobs, for deliveries its scope's agents did not receive in time, leased to it for 60 s, each with the text to type, its message, sender and recipient. For an agent that reads its own mail the text is a notice that mail waits, and the delivery stays queued; for any other it is the message, and the delivery is withdrawn. Type the text, never the message. Answered as soon as there is one or at timeout (at most 25 s). Calling it is what makes the host take jobs, in its current epoch; a host that never calls it keeps its agents' mail queued. A job offered again (its lease lapsed) has tries above 0: deliver it only if the host's own record says it hasn't, else report it. A connection holds at most two long-polls.",
+			"The host takes part in the fallback, in its current epoch: mail that its scope's agents don't receive in time is told to the user (inbox.fallback), and a host that never calls this keeps its agents' mail queued, told to nobody. jobs is always empty: nothing is typed into an agent for its mail. Answered at timeout (at most 25 s); call it again. A connection holds at most two long-polls.",
 			crew.CodeLongPollsBusy),
 			func(ctx context.Context, p fallbacksParams) (fallbacksResult, error) {
 				leave, err := m.polls.Enter(module.ConnFrom(ctx))
@@ -290,11 +268,10 @@ func (m *Manager) Verbs() []module.Verb {
 					return fallbacksResult{}, err
 				}
 				defer leave()
-				offers, err := m.Fallbacks(ctx, p.Scope, p.Run, p.Epoch, time.Duration(p.Timeout)*time.Millisecond)
-				return fallbacksResult{Jobs: toWireJobs(offers)}, err
+				return fallbacksResult{Jobs: []struct{}{}}, m.Fallbacks(ctx, p.Scope, p.Run, p.Epoch, time.Duration(p.Timeout)*time.Millisecond)
 			}),
 		module.Handle(host("mail.fallback_done", "{}",
-			"Report what came of a leased job: delivered, typed_not_sent (in the agent's input, waiting on the user's Enter), or unknown (the host can't tell; the user is shown the text). Once: replaying the same lease's report answers ok.",
+			"Report what came of a job that a daemon of an earlier version leased the host: delivered, typed_not_sent (in the agent's input), or unknown (the host can't tell; the user is shown the text). Once: replaying the same lease's report answers ok.",
 			CodeLeaseLost),
 			func(ctx context.Context, p fallbackDoneParams) (struct{}, error) {
 				return struct{}{}, m.FallbackDone(ctx, p.Scope, p.Run, p.Epoch, p.Job, p.Lease, FallbackOutcome(p.Outcome))

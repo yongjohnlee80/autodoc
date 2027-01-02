@@ -50,14 +50,6 @@ type TerminalPanel interface {
 	// window goes on drawing and taking keys while it spawns, which on Windows is a good part of a
 	// second. done, when not nil, runs on the loop with the outcome.
 	StartAsync(id terminal.TerminalTabID, done func(error))
-	// SendBracketedPaste is a paste only to a program that asked for bracketed paste: any other is
-	// refused, nothing sent (widget.ErrTerminalPasteUnbracketed). It is the only paste here: what
-	// AutoDoc sends a tab is text the user didn't type, never keys
-	// (docs/decisions/todos.md#text-reaches-an-agent-only-as-a-bracketed-paste).
-	SendBracketedPaste(terminal.TerminalTabID, string) error
-	// SendText sends literal keys to the tab's program: the Enter that submits a message the
-	// messaging base pasted (tui/agentmessaging.go), never text a user didn't decide to send.
-	SendText(terminal.TerminalTabID, string) error
 	// SetMode puts the tab in a mode; Input needs no program.
 	SetMode(terminal.TerminalTabID, terminal.TerminalMode) error
 	// Resume sends a SIGCONT to the tab's program (its process group): one stopped by its own Ctrl+Z
@@ -124,12 +116,6 @@ func (p terminalPanel) Activity(id terminal.TerminalTabID) terminal.TerminalActi
 func (p terminalPanel) Start(id terminal.TerminalTabID) error { return p.tabs.Start(id) }
 func (p terminalPanel) StartAsync(id terminal.TerminalTabID, done func(error)) {
 	p.tabs.StartAsync(id, done)
-}
-func (p terminalPanel) SendBracketedPaste(id terminal.TerminalTabID, text string) error {
-	return p.tabs.SendBracketedPaste(id, text)
-}
-func (p terminalPanel) SendText(id terminal.TerminalTabID, text string) error {
-	return p.tabs.SendText(id, text)
 }
 func (p terminalPanel) SetMode(id terminal.TerminalTabID, mode terminal.TerminalMode) error {
 	return p.tabs.SetMode(id, mode)

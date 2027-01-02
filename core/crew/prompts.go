@@ -24,8 +24,8 @@ const (
 func StartsWithItsEndpoint(kind string) bool { return kind == KindClaude }
 
 // ReadsItsMail is whether a session of kind can receive its own mail: a kind the crew sets up with
-// its mail tools or commands and a guide to them (noticeKinds). Its mail is never typed into its
-// terminal, only a notice of it (docs/decisions/crew.md#the-fallback-exactly-once).
+// its mail tools or commands and a guide to them (noticeKinds). Mail it doesn't receive in time waits for
+// it, and the user is told (docs/decisions/crew.md#the-fallback-exactly-once).
 func ReadsItsMail(kind string) bool { return slices.Contains(noticeKinds, kind) }
 
 // EndpointStartedKinds is every kind StartsWithItsEndpoint answers true for, for a store's query.
@@ -33,9 +33,9 @@ var EndpointStartedKinds = []string{KindClaude}
 
 // A permission prompt's report (docs/decisions/crew.md#the-human-inbox): a kind's adapter raises
 // the session's permission attention when the agent shows a prompt, and clears it once answered.
-// A window may press Enter after typing to an agent only while its prompts are reported and none
-// shows now (crew.list's prompts_reported, and its attention), since an Enter into a permission
-// prompt approves it. A report is trusted only while its reporter is known to be there.
+// crew.list's prompts_reported says whether a session's are. A report is trusted only while its reporter
+// is known to be there. Nothing is typed into an agent on the strength of it
+// (docs/decisions/crew.md#nothing-is-typed-into-an-agent).
 type promptReporter int
 
 const (

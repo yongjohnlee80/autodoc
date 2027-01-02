@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	tuidecl "github.com/yongjohnlee80/golib/tui/decl"
-	"github.com/yongjohnlee80/golib/tui/widget/terminal"
 
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/crew"
@@ -288,24 +287,20 @@ func (t *Todos) handOver(a *todoAssign, s *todoStore, task map[string]any, assig
 }
 
 // handedOver says how the hand-over went. The assignment stands either way. Delivered, the task
-// reached the agent through the window's agent messaging (agentmessaging.go): rung, or typed and
-// sent (docs/decisions/todos.md#a-message-to-an-agent-is-sent-never-left-for-enter).
+// reached the agent through the window's agent messaging (agentmessaging.go): rung, or waiting in its
+// mail (docs/decisions/todos.md#a-message-to-an-agent-is-sent-never-left-for-enter).
 func (t *Todos) handedOver(name, assignee string, err error) {
 	if err == nil {
 		t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_assigned_to_sent", name))
 		return
 	}
-	if errors.Is(err, agents.ErrAgentTypedNotSent) { // typed, left for the user's Enter (agentmessaging.go)
-		t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_assigned_to_typed_into_its_input", name))
-		return
-	}
-	if errors.Is(err, terminal.ErrTerminalPasteUnbracketed) {
-		t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_assigned_to_its_program_takes_no_bracketed_paste", name))
-		return
-	}
 	var e *agents.AgentElsewhere
 	if errors.As(err, &e) { // running, in another workspace: neither rung nor typed
 		t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_assigned_to_but_not_delivered_it_runs_in", name, e.Workspace, e.Why.Error()))
+		return
+	}
+	if errors.Is(err, agents.ErrAgentNotSent) { // it runs, and takes no mail: the messaging's own notice says where the task is
+		t.c.Notify(t.c.Trf("autodoc.notice.todos_assign.todos_assigned_to_takes_no_mail", name))
 		return
 	}
 	why := err.Error()

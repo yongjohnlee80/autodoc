@@ -1212,16 +1212,12 @@
         <translation>エージェントのベルはオンです。依頼や許可の確認で鳴ります（最大で 10 秒に 1 回）。</translation>
     </message>
     <message id="autodoc.crew.claude_prompts_unreported">
-        <source>%1's permission prompts aren't reported, so a message typed to it isn't sent with Enter: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
-        <translation>%1 の許可の確認は報告されないため、入力したメッセージは Enter で送信されません: Claude Code を読み取れませんでした (%2)。報告させるには、プロファイルのコマンドに Claude Code の実行ファイルそのものを指定してください。</translation>
+        <source>%1's permission prompts aren't reported, so your inbox doesn't show them: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
+        <translation>%1 の許可の確認は報告されないため、受信箱には表示されません: Claude Code を読み取れませんでした (%2)。報告させるには、プロファイルのコマンドに Claude Code の実行ファイルそのものを指定してください。</translation>
     </message>
     <message id="autodoc.crew.did_not_start">
         <source>%1 did not start: %2</source>
         <translation>%1 は起動しませんでした: %2</translation>
-    </message>
-    <message id="autodoc.crew.not_started">
-        <source>%1 hasn't finished starting in %2: Claude Code may be asking in its tab whether to trust that folder. Nothing is typed into it until it starts, and its crew mail waits for it.</source>
-        <translation>%1 は %2 でまだ起動を終えていません。Claude Code がタブでそのフォルダーを信頼するか尋ねている可能性があります。起動するまで何も入力されず、クルーのメールはそれを待ちます。</translation>
     </message>
     <message id="autodoc.crew.exited_before_start">
         <source>%1 exited (code %2) before Claude Code started in %3: it may have declined its folder-trust question. Start it again and choose to trust the folder.</source>
@@ -1248,8 +1244,8 @@
         <translation>ホストを待っていた %1 のメールが届けられました</translation>
     </message>
     <message id="autodoc.crew.fallback_typed">
-        <source>%1's mail that waited for its host is typed into its prompt: press Enter there to send it</source>
-        <translation>ホストを待っていた %1 のメールはプロンプトに入力されています: そこで Enter を押して送信してください</translation>
+        <source>%1's mail that waited for its host was typed into its input, and not sent</source>
+        <translation>ホストを待っていた %1 のメールは入力欄に入力されましたが、送信されていません</translation>
     </message>
     <message id="autodoc.crew.fallback_unknown_ended">
         <source>%1's mail that waited for its host may not have arrived: its text is in a notice</source>
@@ -4356,10 +4352,6 @@ WHAT A KEY NEEDS
         <source>%1 is tiled: Layout › Float lets it be arranged</source>
         <translation>%1 はタイル表示です。レイアウト › フロートにすると配置できます</translation>
     </message>
-    <message id="autodoc.notice.candidate.its_program_takes_no_bracketed_paste">
-        <source>its program takes no bracketed paste</source>
-        <translation>そのプログラムはブラケットペーストを受け付けません</translation>
-    </message>
     <message id="autodoc.notice.candidate.audit_of_not_delivered">
         <source>audit of %1 not delivered: %2</source>
         <translation>%1 の監査を送信できませんでした: %2</translation>
@@ -5879,10 +5871,6 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.todos.todos_the_store_is_now_in">
         <source>todos: the store is now in %1</source>
         <translation>ToDo: ストアは現在 %1 にあります</translation>
-    </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_its_program_takes_no_bracketed_paste">
-        <source>todos: assigned to %1, but not handed over: its program takes no bracketed paste; open its panel and paste the task</source>
-        <translation>ToDo: %1 に割り当てましたが、引き渡していません: そのプログラムはブラケットペーストを受け付けません。パネルを開いてタスクを貼り付けてください</translation>
     </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_but_not_delivered_it_runs_in">
         <source>todos: assigned to %1, but not delivered: it runs in workspace %2, and its crew mail didn't reach it (%3); switch to %2, then A on the task to deliver it again</source>
@@ -8516,13 +8504,21 @@ H J K L、Shift+矢印キー   サイズ変更</translation>
         <source>A setup that was still running changed the workspaces: Check again before Use.</source>
         <translation>実行中だった設定がワークスペースを変更しました。使用の前にもう一度確認してください。</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.doorbell_not_fired_typed">
-        <source>%1's doorbell didn't ring (%2): the message goes to its input instead</source>
-        <translation>%1 のドアベルが鳴りませんでした（%2）: 代わりにメッセージを入力欄へ送ります</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent, so send it there yourself: %2</source>
+        <translation>AutoDoc はクルーのメールで %1 に届けられず、エージェントには何も入力しません。ご自身で送ってください: %2</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_it_waits_on_a_prompt">
-        <source>%1 is waiting on a prompt: the message is typed but not sent; answer the prompt, then press Enter there</source>
-        <translation>%1 はプロンプトで待機中です: メッセージは入力済みですが未送信です。プロンプトに答えてから、そこで Enter を押してください</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent_copied">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent: the text is on the clipboard, so paste it there yourself</source>
+        <translation>AutoDoc はクルーのメールで %1 に届けられず、エージェントには何も入力しません: テキストはクリップボードにあります。ご自身で貼り付けてください</translation>
+    </message>
+    <message id="autodoc.notice.agentmessaging.waits_in_its_mail">
+        <source>%1 has it in its mail, and reads it when it is free</source>
+        <translation>%1 のメールに入っています。手が空いたら読みます</translation>
+    </message>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_takes_no_mail">
+        <source>todos: assigned to %1, but not handed over: it takes no mail from AutoDoc</source>
+        <translation>ToDo: %1 に割り当てましたが、引き渡していません: AutoDoc からのメールを受け取りません</translation>
     </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_sent">
         <source>todos: assigned to %1, and sent to it</source>
@@ -8560,25 +8556,13 @@ H J K L、Shift+矢印キー   サイズ変更</translation>
         <source>audit of %1 sent to %2; click to install or cancel</source>
         <translation>%1 の監査を %2 に送信しました。クリックしてインストールまたはキャンセル</translation>
     </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_typed_into_its_input">
-        <source>todos: assigned to %1, and typed into its input: press Enter there to send it</source>
-        <translation>ToDo: %1 に割り当て、その入力欄に入力しました: そこで Enter を押して送信してください</translation>
-    </message>
-    <message id="autodoc.notice.candidate.audit_of_typed_into_input_click_to_install_or_cancel">
-        <source>audit of %1 typed into %2's input: press Enter there to send it; click to install or cancel</source>
-        <translation>%1 の監査を %2 の入力欄に入力しました: そこで Enter を押して送信してください。クリックしてインストールまたはキャンセル</translation>
-    </message>
-    <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
-        <translation>%1 を起こせなかったため、%2 からメールが届いていることを AutoDoc がそのプロンプトに入力しました</translation>
-    </message>
     <message id="autodoc.notice.crewfallback.unknown">
-        <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>
-        <translation>AutoDoc は %1 がクルーからのこのメッセージを受け取ったか判断できません。ご自身で送ってください: %2</translation>
+        <source>%1 may not have this message from the crew, so send it there yourself: %2</source>
+        <translation>%1 はクルーからのこのメッセージを受け取っていない可能性があります。ご自身で送ってください: %2</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_no_prompt_reporting">
-        <source>AutoDoc can't see %1's permission prompts now, so the message is typed but not sent: press Enter there</source>
-        <translation>AutoDoc は今 %1 の権限プロンプトを確認できないため、メッセージは入力済みですが送信していません: そこで Enter を押してください</translation>
+    <message id="autodoc.notice.crewfallback.waits">
+        <source>%1 hasn't read the mail from %2 yet. It may be showing a question; it reads its mail once that is answered</source>
+        <translation>%1 は %2 からのメールをまだ読んでいません。質問を表示しているのかもしれません。答えるとメールを読みます</translation>
     </message>
     <message id="autodoc.main.crew_bridges">
         <source>Cr&amp;ew bridges…</source>

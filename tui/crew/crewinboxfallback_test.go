@@ -62,6 +62,43 @@ func TestAJobWhoseHostIsHereShowsNothing(t *testing.T) {
 	}
 }
 
+// TestMailThatWaitsIsToldOnce: mail that an agent hasn't received, and reads itself, is told of as the feed
+// first hears of it: whose it is, from whom, and why it may wait; not again when a later change or a claim
+// has the job read anew.
+func TestMailThatWaitsIsToldOnce(t *testing.T) {
+	w := newInboxWindow()
+	told := fbJob("done", true)
+	told["outcome"], told["text"] = "user_told", ""
+	w.jobs = map[string]map[string]any{"j1": told}
+	w.answers = []any{snapshot(5, "", nil, nil), fbChange(6, "fallback", "j1"), fbChange(7, "fallback_done", "j1")}
+	x := newCrewInbox(w, w.raise, nil)
+	x.Connected()
+	for range 5 {
+		w.step(t)
+	}
+	if len(w.shown) != 0 || len(w.notes) != 1 || w.notes[0] != "gold hasn't read the mail from jarvis yet. It may be showing a question; it reads its mail once that is answered" {
+		t.Fatalf("shown %v, notes %q; want it told once", w.shown, w.notes)
+	}
+}
+
+// TestANoticeThatNobodyCanTellOfIsTheMailsWait: an earlier daemon's notice, which this version's window
+// reports unknown, has no text for the user: another window says that the mail waits.
+func TestANoticeThatNobodyCanTellOfIsTheMailsWait(t *testing.T) {
+	w := newInboxWindow()
+	j := fbJob("unknown", true)
+	j["text"] = ""
+	w.jobs = map[string]map[string]any{"j1": j}
+	w.answers = []any{snapshot(5, "", nil, nil), fbChange(6, "fallback_unknown", "j1")}
+	x := newCrewInbox(w, w.raise, nil)
+	x.Connected()
+	for range 3 {
+		w.step(t)
+	}
+	if len(w.notes) != 1 || !strings.Contains(w.notes[0], "gold hasn't read the mail from jarvis yet") {
+		t.Fatalf("notes %q, want that the mail waits", w.notes)
+	}
+}
+
 // An unknown outcome gives the user the job's text, in every window but the one whose crew host
 // took the job (which told the user itself) (the mutant: the text dropped).
 func TestAnUnknownJobGivesTheUserItsText(t *testing.T) {
@@ -146,7 +183,7 @@ func TestAWaitEndsSayingHowItsJobEnded(t *testing.T) {
 		state, outcome, kind, want string
 	}{
 		{"done", "delivered", "fallback_done", "was delivered"},
-		{"done", "typed_not_sent", "fallback_done", "press Enter"},
+		{"done", "typed_not_sent", "fallback_done", "not sent"},
 		{"unknown", "unknown", "fallback_unknown", "may not have arrived"},
 	} {
 		w := newInboxWindow()

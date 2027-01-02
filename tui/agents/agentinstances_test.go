@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,19 +33,13 @@ type modelPanel struct {
 	tabs      []terminal.TerminalTab
 	active    terminal.TerminalTabID
 	next      int
-	pastes    []string
-	keys      []string                 // each SendText: the messaging base's Enter
 	resumed   []terminal.TerminalTabID // each Resume's tab
 	modes     []string                 // each SetMode, tab:mode
-	sendErr   error
-	startErr  error // what Start answers instead of starting, when set
-	selectErr error // what Select answers instead of selecting, when set
-	// unbracketed is how many bracketed pastes the programs refuse before they take them, a program
-	// still starting; below zero, they never do
-	unbracketed int
-	removal     *modelRemoval
-	addMenu     func() []widgetcore.MenuItemModel
-	tabMenu     func(terminal.TerminalTabID) []widgetcore.MenuItemModel
+	startErr  error                    // what Start answers instead of starting, when set
+	selectErr error                    // what Select answers instead of selecting, when set
+	removal   *modelRemoval
+	addMenu   func() []widgetcore.MenuItemModel
+	tabMenu   func(terminal.TerminalTabID) []widgetcore.MenuItemModel
 	// starts runs a tab's starter at Start, as the terminal does, and keeps what each failed one
 	// said on its screen (reported, tab: error); unset, Start only marks the tab running
 	starts   bool
@@ -67,12 +60,11 @@ type fakeSeams struct {
 	lookAgentCLI    func(string) (string, error)
 	vimPending      bool
 	// the agents' hooks (agentSeams), each nil or "" for the program's own
-	setupRun        func(kind, dir, workspace string, command, environ []string) (crew.Setup, error)
-	spawn           func(pty.Cmd) (terminal.TerminalProcess, error)
-	commandCheck    func(shell usershell.Shell, command string, env []string) error
-	codexHere       func(environ []string, args ...string) error
-	promptsReported func(kind string, reported bool) bool
-	agentBin        string
+	setupRun     func(kind, dir, workspace string, command, environ []string) (crew.Setup, error)
+	spawn        func(pty.Cmd) (terminal.TerminalProcess, error)
+	commandCheck func(shell usershell.Shell, command string, env []string) error
+	codexHere    func(environ []string, args ...string) error
+	agentBin     string
 }
 
 // newFakeSeams are the program's seams as the agents' cells start from them, as the host's test
@@ -99,7 +91,6 @@ func (*fakeSeams) Hosted() func(pty.Cmd, HostedAgent, agentserver.Plan) (termina
 	return nil
 }
 func (s *fakeSeams) CodexHere() func(environ []string, args ...string) error { return s.codexHere }
-func (s *fakeSeams) PromptsReported() func(kind string, reported bool) bool  { return s.promptsReported }
 func (s *fakeSeams) AgentBin() string                                        { return s.agentBin }
 
 // fakeSeamsOf is the fake seams a cell made a's agents with (testAgents): a cell sets its own hook
@@ -209,30 +200,6 @@ func (p *modelPanel) Start(id terminal.TerminalTabID) error {
 // Resume keeps the tab it was asked for.
 func (p *modelPanel) Resume(id terminal.TerminalTabID) error {
 	p.resumed = append(p.resumed, id)
-	return nil
-}
-
-// SendText records literal keys sent to a tab (the messaging base's Enter).
-func (p *modelPanel) SendText(id terminal.TerminalTabID, text string) error {
-	if p.sendErr != nil {
-		return p.sendErr
-	}
-	p.keys = append(p.keys, text)
-	return nil
-}
-
-// SendBracketedPaste is SendPaste, recorded as bracketed, once the programs take them (unbracketed).
-func (p *modelPanel) SendBracketedPaste(id terminal.TerminalTabID, text string) error {
-	if p.sendErr != nil {
-		return p.sendErr
-	}
-	if p.unbracketed != 0 {
-		if p.unbracketed > 0 {
-			p.unbracketed--
-		}
-		return terminal.ErrTerminalPasteUnbracketed
-	}
-	p.pastes = append(p.pastes, string(id)+":[bracketed]"+text)
 	return nil
 }
 
@@ -386,61 +353,13 @@ func TestAgentInstancesRunTogetherAndRefsDoNotFollowRestarts(t *testing.T) {
 	}
 }
 
-func TestHandTaskAcceptedDeliverySnapshotsAndCompletesOnce(t *testing.T) {
-	a, c := modelAgents(t)
-	p, _ := a.Profile("one")
-	instance, err := a.StartInstance(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.opened = nil                                                           // the start opened the panel: what the delivery opens is counted from here
-	fakeSeamsOf(a).promptsReported = func(string, bool) bool { return true } // a CLI that reports its prompts: the base sends
-	done := 0
-	task := feature.TaskRef{Title: "original", Path: taskFile("/tasks/one.md"), ID: "one"}
-	if err := a.HandTask(feature.AgentRef{Codename: "one"}, task, "inspect", func(err error) {
-		if err != nil {
-			t.Error(err)
-		}
-		done++
-	}); err != nil {
-		t.Fatal(err)
-	}
-	task.Title = "changed"
-	if done != 0 {
-		t.Fatal("running delivery completed outside its later loop turn")
-	}
-	c.drainPosts()
-	tab := string(instance.tab)
-	if done != 0 || !slices.Equal(c.panel.pastes, []string{tab + ":[bracketed]Task: original\nFile: " + taskFile("/tasks/one.md") + "\nID: one\nInstruction: inspect"}) {
-		t.Fatalf("the task goes as one bracketed paste, done waiting for its Enter: done=%d pastes=%q", done, c.panel.pastes)
-	}
-	// the Enter that sends it follows the paste after submitDelay (agentmessaging.go), never with it,
-	// and the delivery is done with its answer
-	if !slices.Equal(c.delays, []time.Duration{submitDelay}) || len(c.panel.keys) != 0 {
-		t.Fatalf("the Enter isn't the paste's follower: delays=%v keys=%q", c.delays, c.panel.keys)
-	}
-	c.fireAfters()
-	if done != 1 || !slices.Equal(c.panel.keys, []string{"\r"}) {
-		t.Fatalf("the Enter sends it, then done: done=%d keys=%q", done, c.panel.keys)
-	}
-	if !slices.Equal(c.opened, []string{"agent"}) || c.panel.active != instance.tab || !slices.Equal(c.panel.modes, []string{fmt.Sprintf("%s:%v", tab, terminal.TerminalInput)}) {
-		t.Fatalf("the agent's panel is brought forward for the Enter: opened=%q active=%q modes=%q", c.opened, c.panel.active, c.panel.modes)
-	}
-	c.drainPosts()
-	a.Stopping()
-	if done != 1 {
-		t.Fatal("completed delivery completed again at shutdown")
-	}
-}
-
 func TestHandTaskStoppedConsentRevalidatesAndNeverSendsAfterCancellation(t *testing.T) {
 	for _, ending := range []string{"no", "workspace", "profile", "shutdown", "yes"} {
 		t.Run(ending, func(t *testing.T) {
-			a, c := modelAgents(t)
-			fakeSeamsOf(a).promptsReported = func(string, bool) bool { return true } // delivered is sent: the base presses Enter
+			a, c, s := crewedAgents(t)
 			done := 0
 			var outcome error
-			if err := a.HandTask(feature.AgentRef{Codename: "one"}, feature.TaskRef{Title: "task", Path: taskFile("/tasks/task.md")}, "work", func(err error) { done++; outcome = err }); err != nil {
+			if err := a.HandTask(feature.AgentRef{Codename: "reader"}, feature.TaskRef{Title: "task", Path: taskFile("/tasks/task.md")}, "work", func(err error) { done++; outcome = err }); err != nil {
 				t.Fatal(err)
 			}
 			if len(c.questions) != 1 || len(a.instances) != 0 {
@@ -468,11 +387,11 @@ func TestHandTaskStoppedConsentRevalidatesAndNeverSendsAfterCancellation(t *test
 				t.Fatalf("completion count %d", done)
 			}
 			if ending == "yes" {
-				if outcome != nil || c.panel == nil || len(c.panel.pastes) != 1 {
+				if outcome != nil || len(s.sent) != 1 {
 					t.Fatal("consented target was not started and delivered")
 				}
 			} else {
-				if outcome == nil || len(a.instances) != 0 || (c.panel != nil && len(c.panel.pastes) > 0) {
+				if outcome == nil || len(a.instances) != 0 || len(s.sent) > 0 {
 					t.Fatal("cancelled/stale request started or sent")
 				}
 			}
@@ -481,178 +400,26 @@ func TestHandTaskStoppedConsentRevalidatesAndNeverSendsAfterCancellation(t *test
 }
 
 func TestHandTaskQueuedTargetReplacementAndSendFailureAreCompletionErrors(t *testing.T) {
-	for _, failure := range []string{"replacement", "write"} {
+	for _, failure := range []string{"replacement", "send"} {
 		t.Run(failure, func(t *testing.T) {
-			a, c := modelAgents(t)
-			p, _ := a.Profile("one")
-			instance, err := a.StartInstance(p)
-			if err != nil {
-				t.Fatal(err)
-			}
+			a, c, s := crewedAgents(t)
+			instance := startOne(t, a, c, "reader")
 			var outcome error
 			calls := 0
-			if err := a.HandTask(feature.AgentRef{Codename: "one", Instance: instance.token}, feature.TaskRef{Title: "task", Path: taskFile("/task.md")}, "work", func(err error) { outcome = err; calls++ }); err != nil {
+			if err := a.HandTask(feature.AgentRef{Codename: "reader", Instance: instance.token}, feature.TaskRef{Title: "task", Path: taskFile("/task.md")}, "work", func(err error) { outcome = err; calls++ }); err != nil {
 				t.Fatal(err)
 			}
 			if failure == "replacement" {
 				instance.token = "replacement"
 			} else {
-				c.panel.sendErr = errors.New("queue full")
+				s.ring = errors.New("the answer was lost")
 			}
 			c.drainPosts()
 			c.fireAfters()
-			if outcome == nil || calls != 1 || len(c.panel.pastes) != 0 {
+			if outcome == nil || calls != 1 || failure == "replacement" && len(s.sent) != 0 {
 				t.Fatal("deferred failure sent or missed completion")
 			}
 		})
-	}
-}
-
-// TestHandTaskWaitsForAStartedAgentToTakeBracketedPastes
-// (docs/decisions/todos.md#text-reaches-an-agent-only-as-a-bracketed-paste): an agent HandTask
-// starts has a program still starting, which takes no bracketed paste yet. The paste is tried again
-// agentReadyPoll apart: taken once the program takes it, and never sent as keys meanwhile.
-func TestHandTaskWaitsForAStartedAgentToTakeBracketedPastes(t *testing.T) {
-	a, c := modelAgents(t)
-	fakeSeamsOf(a).promptsReported = func(string, bool) bool { return true } // a CLI that reports its prompts: the base sends
-	c.panel = &modelPanel{owner: c, unbracketed: 3}
-	calls := 0
-	var outcome error
-	if err := a.HandTask(feature.AgentRef{Codename: "one"}, feature.TaskRef{Title: "task", Path: taskFile("/task.md")}, "work", func(err error) { calls++; outcome = err }); err != nil {
-		t.Fatal(err)
-	}
-	c.questions[0].OnYes()
-	c.drainPosts()
-	if len(c.panel.pastes) != 0 || calls != 0 || !slices.Equal(c.delays, []time.Duration{agentReadyPoll}) {
-		t.Fatalf("a starting program: pastes=%q calls=%d delays=%v", c.panel.pastes, calls, c.delays)
-	}
-	c.fireAfters()
-	// three polls until it takes the paste, then the Enter's gap (agentmessaging.go)
-	if calls != 1 || outcome != nil || len(c.panel.pastes) != 1 ||
-		!slices.Equal(c.delays, []time.Duration{agentReadyPoll, agentReadyPoll, agentReadyPoll, submitDelay}) || !slices.Equal(c.panel.keys, []string{"\r"}) {
-		t.Fatalf("once it takes bracketed pastes: calls=%d outcome=%v pastes=%q delays=%v keys=%q", calls, outcome, c.panel.pastes, c.delays, c.panel.keys)
-	}
-	if want := []string{fmt.Sprintf("%s:%v", a.instances["one"].tab, terminal.TerminalInput)}; !slices.Equal(c.panel.modes, want) {
-		t.Errorf("the agent's tab was not put in input mode for the Enter: %q", c.panel.modes)
-	}
-}
-
-// TestHandTaskToAnUnbracketedProgramSendsNothing
-// (docs/decisions/todos.md#text-reaches-an-agent-only-as-a-bracketed-paste): a program that never
-// takes bracketed pastes gets nothing, as keys or otherwise. A running one refuses at once; one
-// HandTask started is given agentReadyWait. done hears widget.ErrTerminalPasteUnbracketed once, and
-// no panel is brought forward.
-func TestHandTaskToAnUnbracketedProgramSendsNothing(t *testing.T) {
-	for _, target := range []string{"running", "started"} {
-		t.Run(target, func(t *testing.T) {
-			a, c := modelAgents(t)
-			c.panel = &modelPanel{owner: c, unbracketed: -1}
-			p, _ := a.Profile("one")
-			if target == "running" {
-				if _, err := a.StartInstance(p); err != nil {
-					t.Fatal(err)
-				}
-			}
-			calls := 0
-			var outcome error
-			if err := a.HandTask(feature.AgentRef{Codename: "one"}, feature.TaskRef{Title: "task", Path: taskFile("/task.md")}, "work", func(err error) { calls++; outcome = err }); err != nil {
-				t.Fatal(err)
-			}
-			if target == "started" {
-				c.questions[0].OnYes()
-			}
-			c.drainPosts()
-			c.fireAfters()
-			waits := 0
-			if target == "started" {
-				waits = int(agentReadyWait / agentReadyPoll)
-			}
-			if calls != 1 || !errors.Is(outcome, terminal.ErrTerminalPasteUnbracketed) || len(c.delays) != waits {
-				t.Fatalf("calls=%d outcome=%v delays=%d, want one ErrTerminalPasteUnbracketed after %d waits", calls, outcome, len(c.delays), waits)
-			}
-			if len(c.panel.pastes) != 0 || len(c.panel.modes) != 0 {
-				t.Fatalf("sent or brought forward: pastes=%q modes=%q", c.panel.pastes, c.panel.modes)
-			}
-		})
-	}
-}
-
-// TestHandTaskIsCheckedAgainInTheWait: a started agent's paste waiting for its program goes only
-// to the same running agent, on the same parent, with the delivery still open. An agent that
-// exited, restarted in its tab (a new generation), a rebuilt parent or a shutdown in the wait gets
-// nothing, and done hears the reason once.
-func TestHandTaskIsCheckedAgainInTheWait(t *testing.T) {
-	for _, during := range []string{"exited", "restarted", "rebuilt", "shutdown"} {
-		t.Run(during, func(t *testing.T) {
-			a, c := modelAgents(t)
-			c.panel = &modelPanel{owner: c, unbracketed: -1}
-			calls := 0
-			var outcome error
-			if err := a.HandTask(feature.AgentRef{Codename: "one"}, feature.TaskRef{Title: "task", Path: taskFile("/task.md")}, "work", func(err error) { calls++; outcome = err }); err != nil {
-				t.Fatal(err)
-			}
-			c.questions[0].OnYes()
-			c.drainPosts()
-			instance := a.instances["one"]
-			if instance == nil || !instance.running || calls != 0 || len(c.afters) != 1 {
-				t.Fatalf("the started agent's paste is not waiting: calls=%d afters=%d", calls, len(c.afters))
-			}
-			first := c.panel
-			first.unbracketed = 0 // it would take the paste now
-			switch during {
-			case "exited":
-				first.exit(instance.tab, 0)
-			case "restarted":
-				if err := first.Start(instance.tab); err != nil {
-					t.Fatal(err)
-				}
-			case "rebuilt":
-				c.panel = &modelPanel{owner: c, next: 100}
-			case "shutdown":
-				a.Stopping()
-			}
-			c.fireAfters()
-			if len(first.pastes)+len(c.panel.pastes) != 0 {
-				t.Fatalf("pasted after %s: %q %q", during, first.pastes, c.panel.pastes)
-			}
-			want := map[string]error{"shutdown": ErrAgentShuttingDown}[during]
-			if want == nil {
-				want = ErrAgentStale
-			}
-			if calls != 1 || !errors.Is(outcome, want) {
-				t.Fatalf("done after %s: calls=%d outcome=%v", during, calls, outcome)
-			}
-		})
-	}
-}
-
-// TestSendTextIsSentWithItsEnter: Lua's SendText, with no doorbell (no crew scope), is one
-// bracketed paste and the Enter after it, and brings no panel forward.
-func TestSendTextIsSentWithItsEnter(t *testing.T) {
-	a, c := modelAgents(t)
-	p, _ := a.Profile("one")
-	if _, err := a.StartInstance(p); err != nil {
-		t.Fatal(err)
-	}
-	c.opened = nil // the start opened the panel
-	calls := 0
-	fakeSeamsOf(a).promptsReported = func(string, bool) bool { return true } // a CLI that reports its prompts: the base sends
-	if err := a.SendText(feature.AgentRef{Codename: "one"}, "draft", func(err error) {
-		if err != nil {
-			t.Error(err)
-		}
-		calls++
-	}); err != nil {
-		t.Fatal(err)
-	}
-	c.drainPosts()
-	c.fireAfters()
-	if calls != 1 || !slices.Equal(c.panel.pastes, []string{"tab-1:[bracketed]draft"}) ||
-		!slices.Equal(c.delays, []time.Duration{submitDelay}) || !slices.Equal(c.panel.keys, []string{"\r"}) {
-		t.Fatalf("SendText: calls=%d pastes=%q delays=%v keys=%q, want one paste and its Enter", calls, c.panel.pastes, c.delays, c.panel.keys)
-	}
-	if len(c.opened)+len(c.panel.modes) != 0 {
-		t.Errorf("SendText brought the panel forward: opened=%q modes=%q", c.opened, c.panel.modes)
 	}
 }
 
@@ -673,7 +440,7 @@ func TestStoppedAgentDoesNotRelabelItsOldWorkspaceConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.questions[len(c.questions)-1].OnYes()
-	if done != 1 || !errors.Is(outcome, ErrAgentStale) || instance.running || instance.workspace.Name != "kb" || len(c.panel.pastes) != 0 {
+	if done != 1 || !errors.Is(outcome, ErrAgentStale) || instance.running || instance.workspace.Name != "kb" {
 		t.Fatal("workspace B reused or relabelled workspace A process")
 	}
 	if c.panel.configs[instance.tab].Dir != oldConfig.Dir || c.panel.configs[instance.tab].Args[len(oldConfig.Args)-1] != oldConfig.Args[len(oldConfig.Args)-1] {
@@ -689,7 +456,7 @@ func TestParentRebuildRetiresOldRefsAndCreatesCurrentOwnerInstances(t *testing.T
 		t.Fatal(err)
 	}
 	oldRef := feature.AgentRef{Codename: "one", Instance: instance.token}
-	oldOwner := c.panel
+
 	done := 0
 	var outcome error
 	if err := a.HandTask(oldRef, feature.TaskRef{Title: "queued", Path: taskFile("/task.md")}, "work", func(err error) { done++; outcome = err }); err != nil {
@@ -697,7 +464,7 @@ func TestParentRebuildRetiresOldRefsAndCreatesCurrentOwnerInstances(t *testing.T
 	}
 	c.panel = &modelPanel{owner: c, next: 100}
 	c.drainPosts()
-	if done != 1 || !errors.Is(outcome, ErrAgentStale) || len(oldOwner.pastes) != 0 || len(c.panel.pastes) != 0 {
+	if done != 1 || !errors.Is(outcome, ErrAgentStale) {
 		t.Fatal("queued old-parent request sent or lost completion")
 	}
 	callbacks := 0

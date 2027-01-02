@@ -5,12 +5,11 @@ import (
 	"fmt"
 )
 
-// THE CREW'S FALLBACK JOBS in a session's process (docs/decisions/sessions.md): mail that somebody is to
-// type into an agent, leased by the daemon to the session's scope. Who asks for one may be gone before
-// it takes it: a window that quits, or loses the session. So each job is the host's until it is
-// reported done, and one whose holder went is offered to whoever asks next, as it was. That types
-// nothing twice: who takes a job writes a record of it first (tui/crew's takeJob), and the next one,
-// which reads the same records, finds what was begun.
+// THE CREW'S FALLBACK JOBS in a session's process, as a daemon of an earlier version gives them: mail that
+// a window of that version was to type into an agent, leased to the session's scope. This version's daemon
+// gives none, and this version's window types nothing (tui/crew's takeJob). Who asks for one may be gone
+// before it takes it: a window that quits, or loses the session. So each job is the host's until it is
+// reported done, and one whose holder went is offered to whoever asks next, as it was.
 
 // aloneRun is one run of what serves the session without a window. over is under the host's lock.
 type aloneRun struct{ over bool }

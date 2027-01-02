@@ -645,7 +645,7 @@ func newHost(session *Session, opt Options) *Host {
 	h.terminals.shellSpawn = h.shellSpawnSeam
 	h.agents = agents.NewAgents(unboundPanelHost(core{h}), &h.seams, opt.AgentDir, opt.ConfigPath)
 	hooks := crew.HostHooks{
-		DeliverJob:  h.agents.DeliverFallback,
+		Tells:       true,
 		OnClaim:     func() { h.crewInbox.RecheckFallbacks() }, // the scope changed hands: what waited for a host may not
 		OnTodoFiles: h.todoFilesChanged,
 	}
@@ -670,7 +670,6 @@ func newHost(session *Session, opt Options) *Host {
 	}
 	h.agents.Crew = h.crew
 	h.crewInbox, h.inboxView = crew.NewInbox(core{h}, h.agents.RaiseSession, h.crew.TookJob)
-	h.agents.Inbox = h.crewInbox
 	h.grantsView = crew.NewGrantsView(core{h}) // one for the program: the registry is built again, the dialog is not
 	if opt.Product != nil {
 		h.cfgDir = opt.Product.ConfigDir

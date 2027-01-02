@@ -1212,16 +1212,12 @@
         <translation>O sino dos agentes está ligado: uma solicitação ou um pedido de permissão toca, no máximo uma vez a cada 10 s.</translation>
     </message>
     <message id="autodoc.crew.claude_prompts_unreported">
-        <source>%1's permission prompts aren't reported, so a message typed to it isn't sent with Enter: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
-        <translation>Os pedidos de permissão de %1 não são informados, então uma mensagem digitada para ele não é enviada com Enter: o Claude Code dele não pôde ser lido (%2). Indique o próprio binário do Claude Code no comando do perfil para que sejam informados.</translation>
+        <source>%1's permission prompts aren't reported, so your inbox doesn't show them: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
+        <translation>Os pedidos de permissão de %1 não são informados, então sua caixa de entrada não os mostra: o Claude Code dele não pôde ser lido (%2). Indique o próprio binário do Claude Code no comando do perfil para que sejam informados.</translation>
     </message>
     <message id="autodoc.crew.did_not_start">
         <source>%1 did not start: %2</source>
         <translation>%1 não iniciou: %2</translation>
-    </message>
-    <message id="autodoc.crew.not_started">
-        <source>%1 hasn't finished starting in %2: Claude Code may be asking in its tab whether to trust that folder. Nothing is typed into it until it starts, and its crew mail waits for it.</source>
-        <translation>%1 ainda não terminou de iniciar em %2: o Claude Code pode estar perguntando, na aba dele, se deve confiar nessa pasta. Nada é digitado nele até que inicie, e o correio da equipe espera por ele.</translation>
     </message>
     <message id="autodoc.crew.exited_before_start">
         <source>%1 exited (code %2) before Claude Code started in %3: it may have declined its folder-trust question. Start it again and choose to trust the folder.</source>
@@ -1248,8 +1244,8 @@
         <translation>A mensagem de %1 que aguardava o host foi entregue</translation>
     </message>
     <message id="autodoc.crew.fallback_typed">
-        <source>%1's mail that waited for its host is typed into its prompt: press Enter there to send it</source>
-        <translation>A mensagem de %1 que aguardava o host foi digitada no prompt dele: pressione Enter lá para enviá-la</translation>
+        <source>%1's mail that waited for its host was typed into its input, and not sent</source>
+        <translation>o correio de %1 que aguardava o host foi digitado na entrada dele, sem ser enviado</translation>
     </message>
     <message id="autodoc.crew.fallback_unknown_ended">
         <source>%1's mail that waited for its host may not have arrived: its text is in a notice</source>
@@ -4360,10 +4356,6 @@ O QUE UMA TECLA PRECISA
         <source>%1 is tiled: Layout › Float lets it be arranged</source>
         <translation>%1 está lado a lado: Layout › Flutuante permite organizá-lo</translation>
     </message>
-    <message id="autodoc.notice.candidate.its_program_takes_no_bracketed_paste">
-        <source>its program takes no bracketed paste</source>
-        <translation>o programa dele não aceita colagem entre colchetes</translation>
-    </message>
     <message id="autodoc.notice.candidate.audit_of_not_delivered">
         <source>audit of %1 not delivered: %2</source>
         <translation>auditoria de %1 não entregue: %2</translation>
@@ -5883,10 +5875,6 @@ O QUE UMA TECLA PRECISA
     <message id="autodoc.notice.todos.todos_the_store_is_now_in">
         <source>todos: the store is now in %1</source>
         <translation>tarefas: o repositório agora está em %1</translation>
-    </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_its_program_takes_no_bracketed_paste">
-        <source>todos: assigned to %1, but not handed over: its program takes no bracketed paste; open its panel and paste the task</source>
-        <translation>tarefas: atribuída a %1, mas não entregue: o programa dele não aceita colagem entre colchetes; abra o painel dele e cole a tarefa</translation>
     </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_but_not_delivered_it_runs_in">
         <source>todos: assigned to %1, but not delivered: it runs in workspace %2, and its crew mail didn't reach it (%3); switch to %2, then A on the task to deliver it again</source>
@@ -8520,13 +8508,21 @@ H J K L, Shift+setas   redimensionam</translation>
         <source>A setup that was still running changed the workspaces: Check again before Use.</source>
         <translation>Uma configuração que ainda estava em execução mudou os espaços de trabalho: Verifique de novo antes de Usar.</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.doorbell_not_fired_typed">
-        <source>%1's doorbell didn't ring (%2): the message goes to its input instead</source>
-        <translation>a campainha de %1 não tocou (%2): a mensagem vai para a entrada dele em vez disso</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent, so send it there yourself: %2</source>
+        <translation>O AutoDoc não consegue alcançar %1 pelo correio da equipe, e não digita nada em um agente, então envie você mesmo: %2</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_it_waits_on_a_prompt">
-        <source>%1 is waiting on a prompt: the message is typed but not sent; answer the prompt, then press Enter there</source>
-        <translation>%1 está aguardando um prompt: a mensagem foi digitada, mas não enviada; responda ao prompt e depois pressione Enter lá</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent_copied">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent: the text is on the clipboard, so paste it there yourself</source>
+        <translation>O AutoDoc não consegue alcançar %1 pelo correio da equipe, e não digita nada em um agente: o texto está na área de transferência, cole você mesmo lá</translation>
+    </message>
+    <message id="autodoc.notice.agentmessaging.waits_in_its_mail">
+        <source>%1 has it in its mail, and reads it when it is free</source>
+        <translation>%1 tem isso no correio, e lê quando ficar livre</translation>
+    </message>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_takes_no_mail">
+        <source>todos: assigned to %1, but not handed over: it takes no mail from AutoDoc</source>
+        <translation>tarefas: atribuída a %1, mas não entregue: ele não recebe correio do AutoDoc</translation>
     </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_sent">
         <source>todos: assigned to %1, and sent to it</source>
@@ -8564,25 +8560,13 @@ H J K L, Shift+setas   redimensionam</translation>
         <source>audit of %1 sent to %2; click to install or cancel</source>
         <translation>auditoria de %1 enviada a %2; clique para instalar ou cancelar</translation>
     </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_typed_into_its_input">
-        <source>todos: assigned to %1, and typed into its input: press Enter there to send it</source>
-        <translation>tarefas: atribuída a %1, e digitada na entrada dele: pressione Enter lá para enviá-la</translation>
-    </message>
-    <message id="autodoc.notice.candidate.audit_of_typed_into_input_click_to_install_or_cancel">
-        <source>audit of %1 typed into %2's input: press Enter there to send it; click to install or cancel</source>
-        <translation>auditoria de %1 digitada na entrada de %2: pressione Enter lá para enviá-la; clique para instalar ou cancelar</translation>
-    </message>
-    <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
-        <translation>Não foi possível acordar %1: o AutoDoc digitou no prompt dele que %2 enviou um e-mail</translation>
-    </message>
     <message id="autodoc.notice.crewfallback.unknown">
-        <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>
-        <translation>O AutoDoc não consegue saber se %1 recebeu esta mensagem da equipe, então envie você mesmo: %2</translation>
+        <source>%1 may not have this message from the crew, so send it there yourself: %2</source>
+        <translation>%1 pode não ter esta mensagem da equipe, então envie você mesmo: %2</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_no_prompt_reporting">
-        <source>AutoDoc can't see %1's permission prompts now, so the message is typed but not sent: press Enter there</source>
-        <translation>O AutoDoc não consegue ver agora os avisos de permissão de %1, então a mensagem foi digitada mas não enviada: pressione Enter lá</translation>
+    <message id="autodoc.notice.crewfallback.waits">
+        <source>%1 hasn't read the mail from %2 yet. It may be showing a question; it reads its mail once that is answered</source>
+        <translation>%1 ainda não leu o correio de %2. Pode estar mostrando uma pergunta; lê o correio assim que ela for respondida</translation>
     </message>
     <message id="autodoc.main.crew_bridges">
         <source>Cr&amp;ew bridges…</source>

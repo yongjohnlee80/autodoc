@@ -49,8 +49,8 @@ type Entry struct {
 	Reachable bool   `json:"reachable"` // a live session with an endpoint and fewer than 5 failed wakes
 	// PromptsReported is a live session whose permission prompts are reported now: Claude's hooks,
 	// when its registration said its host wrote them and it has started (its endpoint registered:
-	// StartsWithItsEndpoint), or a reporter (OpenCode's plugin, agy's bridge) that said it is alive within 15 s. Only into
-	// such a session, showing no permission attention, may a window press Enter.
+	// StartsWithItsEndpoint), or a reporter (OpenCode's plugin, agy's bridge) that said it is alive within 15 s. What
+	// shows is the human feed's attention.
 	PromptsReported bool `json:"prompts_reported"`
 	// Why is why the session can't be woken now (Why*): empty when it can.
 	Why string `json:"why,omitempty"`

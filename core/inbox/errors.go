@@ -17,7 +17,7 @@ const (
 	CodeKeyReused       int64 = -32133 // the reply key is bound to another request or body
 	CodeTooLarge        int64 = -32134 // a body past mail.MaxBody
 	CodeUnreachable     int64 = -32135 // inbox.send's fire: the agent's doorbell didn't ring, and nothing was left
-	CodeHandedOver      int64 = -32136 // inbox.send's fire: the agent's doorbell didn't ring; it waits for the agent, or its host carries it as a fallback job
+	CodeHandedOver      int64 = -32136 // inbox.send's fire: the agent's doorbell didn't ring; it waits for the agent, or has fallen back to the user
 	CodeNoJob           int64 = -32137 // inbox.fallback: no such fallback job
 	// codeNotFound is the daemon's shared code (rpc's CodeNotFound).
 	codeNotFound int64 = -32061
@@ -50,10 +50,10 @@ func (m *Manager) Errors() []module.PublicError {
 		{Err: mail.ErrTooLarge, Code: CodeTooLarge, Name: "inbox.too_large", Message: "the body is past 64 KiB", Detail: true},
 		// before inbox.unreachable: a handed-over send is an unreachable one too, and must answer as itself
 		{Err: mail.ErrHandedOver, Code: CodeHandedOver, Name: "inbox.handed_over",
-			Message: "the agent's doorbell didn't ring: the message waits for it to receive, or its host types it",
+			Message: "the agent's doorbell didn't ring: the message waits for it to receive",
 			Next:    "send it no other way: it reaches the agent once"},
 		{Err: mail.ErrUnreachable, Code: CodeUnreachable, Name: "inbox.unreachable",
-			Message: "the agent's doorbell didn't ring: nothing was left for it", Next: "type the text into its prompt, or send without fire to leave it queued"},
+			Message: "the agent's doorbell didn't ring: nothing was left for it", Next: "give the user the text to send themselves, or send it without fire to leave it queued; never type it into the agent"},
 		{Err: mail.ErrNoJob, Code: CodeNoJob, Name: "inbox.no_job", Message: "no such fallback job",
 			Next: "a feed change names a job the daemon still has: read the feed again"},
 		{Err: ErrNotFound, Code: codeNotFound, Name: "inbox.not_found", Message: "no such live session",

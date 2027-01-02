@@ -286,7 +286,6 @@ func runSetupTUIOn(t *testing.T, dir string, profiles []agents.AgentProfile, def
 	d = startDaemonWith(t, "", files, dopt)
 	opt.AgentDir, opt.ConfigPath = dir, agentConfig
 	opt.seams.setAgentBin(bin)
-	opt.seams.agentPromptsReported = func(string, bool) bool { return true }
 	r = runTUI(t, NewSession(d.sock, nil), opt)
 	r.connected(t)
 	r.s.WaitFor(t, "the notes listed", func(string) bool { return len(r.listed()) > 0 })

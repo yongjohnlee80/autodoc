@@ -1212,16 +1212,12 @@
         <translation>代理铃声已开启：有请求或权限确认时响铃，最多每 10 秒一次。</translation>
     </message>
     <message id="autodoc.crew.claude_prompts_unreported">
-        <source>%1's permission prompts aren't reported, so a message typed to it isn't sent with Enter: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
-        <translation>%1 的权限确认不会被报告，因此输入给它的消息不会用 Enter 发送：无法读取它的 Claude Code（%2）。请在配置的命令中直接指定 Claude Code 可执行文件，以便报告。</translation>
+        <source>%1's permission prompts aren't reported, so your inbox doesn't show them: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
+        <translation>%1 的权限确认不会被报告，因此你的收件箱不会显示它们：无法读取它的 Claude Code（%2）。请在配置的命令中直接指定 Claude Code 可执行文件，以便报告。</translation>
     </message>
     <message id="autodoc.crew.did_not_start">
         <source>%1 did not start: %2</source>
         <translation>%1 未启动：%2</translation>
-    </message>
-    <message id="autodoc.crew.not_started">
-        <source>%1 hasn't finished starting in %2: Claude Code may be asking in its tab whether to trust that folder. Nothing is typed into it until it starts, and its crew mail waits for it.</source>
-        <translation>%1 尚未在 %2 中完成启动：Claude Code 可能正在其标签页中询问是否信任该文件夹。在它启动之前不会向其输入任何内容，其团队邮件会等待它。</translation>
     </message>
     <message id="autodoc.crew.exited_before_start">
         <source>%1 exited (code %2) before Claude Code started in %3: it may have declined its folder-trust question. Start it again and choose to trust the folder.</source>
@@ -1248,8 +1244,8 @@
         <translation>等待主机的 %1 的邮件已送达</translation>
     </message>
     <message id="autodoc.crew.fallback_typed">
-        <source>%1's mail that waited for its host is typed into its prompt: press Enter there to send it</source>
-        <translation>等待主机的 %1 的邮件已输入到其提示符中：在那里按 Enter 发送</translation>
+        <source>%1's mail that waited for its host was typed into its input, and not sent</source>
+        <translation>%1 等待主机的邮件已输入到其输入框，但未发送</translation>
     </message>
     <message id="autodoc.crew.fallback_unknown_ended">
         <source>%1's mail that waited for its host may not have arrived: its text is in a notice</source>
@@ -4345,10 +4341,6 @@ WHAT A KEY NEEDS
         <source>%1 is tiled: Layout › Float lets it be arranged</source>
         <translation>%1 已平铺：布局 › 浮动后即可排列</translation>
     </message>
-    <message id="autodoc.notice.candidate.its_program_takes_no_bracketed_paste">
-        <source>its program takes no bracketed paste</source>
-        <translation>其程序不接受括号粘贴</translation>
-    </message>
     <message id="autodoc.notice.candidate.audit_of_not_delivered">
         <source>audit of %1 not delivered: %2</source>
         <translation>%1 的审计未送达：%2</translation>
@@ -5868,10 +5860,6 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.todos.todos_the_store_is_now_in">
         <source>todos: the store is now in %1</source>
         <translation>待办：待办库现位于 %1</translation>
-    </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_its_program_takes_no_bracketed_paste">
-        <source>todos: assigned to %1, but not handed over: its program takes no bracketed paste; open its panel and paste the task</source>
-        <translation>待办：已分配给 %1，但未交付：其程序不接受括号粘贴；请打开其面板并粘贴任务</translation>
     </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_but_not_delivered_it_runs_in">
         <source>todos: assigned to %1, but not delivered: it runs in workspace %2, and its crew mail didn't reach it (%3); switch to %2, then A on the task to deliver it again</source>
@@ -8505,13 +8493,21 @@ H J K L, Shift+方向键   调整大小</translation>
         <source>A setup that was still running changed the workspaces: Check again before Use.</source>
         <translation>一个仍在运行的设置更改了工作区：使用前请再次检查。</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.doorbell_not_fired_typed">
-        <source>%1's doorbell didn't ring (%2): the message goes to its input instead</source>
-        <translation>%1 的门铃没有响（%2）：消息改为发往其输入框</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent, so send it there yourself: %2</source>
+        <translation>AutoDoc 无法通过团队邮件联系 %1，也不会向代理输入任何内容，请自行发送：%2</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_it_waits_on_a_prompt">
-        <source>%1 is waiting on a prompt: the message is typed but not sent; answer the prompt, then press Enter there</source>
-        <translation>%1 正在等待一个提示：消息已输入但未发送；请先回答提示，再在那里按 Enter</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent_copied">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent: the text is on the clipboard, so paste it there yourself</source>
+        <translation>AutoDoc 无法通过团队邮件联系 %1，也不会向代理输入任何内容：文本已在剪贴板中，请自行粘贴</translation>
+    </message>
+    <message id="autodoc.notice.agentmessaging.waits_in_its_mail">
+        <source>%1 has it in its mail, and reads it when it is free</source>
+        <translation>消息已在 %1 的邮件中，它空闲时会读取</translation>
+    </message>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_takes_no_mail">
+        <source>todos: assigned to %1, but not handed over: it takes no mail from AutoDoc</source>
+        <translation>待办：已分配给 %1，但未移交：它不接收来自 AutoDoc 的邮件</translation>
     </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_sent">
         <source>todos: assigned to %1, and sent to it</source>
@@ -8549,25 +8545,13 @@ H J K L, Shift+方向键   调整大小</translation>
         <source>audit of %1 sent to %2; click to install or cancel</source>
         <translation>%1 的审计已发送给 %2；点击以安装或取消</translation>
     </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_typed_into_its_input">
-        <source>todos: assigned to %1, and typed into its input: press Enter there to send it</source>
-        <translation>待办：已分配给 %1，并已输入其输入框：在那里按 Enter 发送</translation>
-    </message>
-    <message id="autodoc.notice.candidate.audit_of_typed_into_input_click_to_install_or_cancel">
-        <source>audit of %1 typed into %2's input: press Enter there to send it; click to install or cancel</source>
-        <translation>%1 的审计已输入 %2 的输入框：在那里按 Enter 发送；点击以安装或取消</translation>
-    </message>
-    <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
-        <translation>无法唤醒 %1：AutoDoc 已在它的提示符中输入 %2 发来邮件的通知</translation>
-    </message>
     <message id="autodoc.notice.crewfallback.unknown">
-        <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>
-        <translation>AutoDoc 无法确定 %1 是否收到了这条团队消息，请自行发送：%2</translation>
+        <source>%1 may not have this message from the crew, so send it there yourself: %2</source>
+        <translation>%1 可能没有收到这条团队消息，请自行发送：%2</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_no_prompt_reporting">
-        <source>AutoDoc can't see %1's permission prompts now, so the message is typed but not sent: press Enter there</source>
-        <translation>AutoDoc 目前看不到 %1 的权限提示，因此消息已输入但未发送：请在那里按 Enter</translation>
+    <message id="autodoc.notice.crewfallback.waits">
+        <source>%1 hasn't read the mail from %2 yet. It may be showing a question; it reads its mail once that is answered</source>
+        <translation>%1 还没有读取来自 %2 的邮件。它可能正在显示一个问题；回答之后它就会读取邮件</translation>
     </message>
     <message id="autodoc.main.crew_bridges">
         <source>Cr&amp;ew bridges…</source>

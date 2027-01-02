@@ -463,11 +463,10 @@ func TestAQuitRemovesEverySessionsContext(t *testing.T) {
 }
 
 // TestADeliveryWaitsForItsAgentsRegistration: a task handed to an agent it starts waits while the
-// agent's crew session is registered, and reaches the agent once it runs, never as a stale send.
+// agent's crew session is registered, and is never a stale send: once it runs, one has no mail to take it.
 func TestADeliveryWaitsForItsAgentsRegistration(t *testing.T) {
 	a, c, w := crewAgents(t, oneTwo)
-	c.panel = &modelPanel{owner: c}                                          // takes a bracketed paste at once
-	fakeSeamsOf(a).promptsReported = func(string, bool) bool { return true } // delivered is sent: the base presses Enter
+	c.panel = &modelPanel{owner: c}
 	w.hold = true
 	calls := 0
 	var outcome error
@@ -477,13 +476,13 @@ func TestADeliveryWaitsForItsAgentsRegistration(t *testing.T) {
 	c.questions[0].OnYes()
 	c.drainPosts()
 	instance, ok := a.Snapshot().Instances["one"]
-	if !ok || !instance.Starting || calls != 0 || len(c.panel.pastes) != 0 {
-		t.Fatalf("while registering: starting %v, calls %d (%v), pastes %d", ok && instance.Starting, calls, outcome, len(c.panel.pastes))
+	if !ok || !instance.Starting || calls != 0 {
+		t.Fatalf("while registering: starting %v, calls %d (%v)", ok && instance.Starting, calls, outcome)
 	}
 	w.release()
 	c.fireAfters()
-	if calls != 1 || outcome != nil || len(c.panel.pastes) != 1 || !a.Snapshot().Instances["one"].Running {
-		t.Fatalf("after the registration: calls %d, outcome %v, pastes %d, running %v; want the task delivered once", calls, outcome, len(c.panel.pastes), a.Snapshot().Instances["one"].Running)
+	if calls != 1 || !errors.Is(outcome, agents.ErrAgentNotSent) || !a.Snapshot().Instances["one"].Running {
+		t.Fatalf("after the registration: calls %d, outcome %v, running %v; want it ended once", calls, outcome, a.Snapshot().Instances["one"].Running)
 	}
 }
 

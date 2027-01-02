@@ -6,6 +6,8 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -149,23 +151,16 @@ func TestAProgramEndingWhileItsCloseIsAskedClosesItOnce(t *testing.T) {
 	t.Parallel()
 	_, r := runShellTUI(t, nil)
 	id := r.openTerminalShell(t)
-	// an external program waiting for a line: a builtin such as read runs in the shell itself, which
-	// the terminal rightly reads as idle
-	r.keys(t, decltest.Type("head -n 1 > /dev/null\r")...)
-	r.s.WaitFor(t, "head in the foreground", func(string) bool { return r.shellActivity(id) == terminal.TerminalRunning })
+	// an external program waiting for a file
+	end := filepath.Join(t.TempDir(), "end")
+	r.keys(t, decltest.Type("sh -c 'until [ -e "+end+" ]; do sleep 0.05; done'\r")...)
+	r.s.WaitFor(t, "a program in the foreground", func(string) bool { return r.shellActivity(id) == terminal.TerminalRunning })
 	r.pressTabX(t, "shell")
 	r.s.WaitForText(t, "close the shell?")
-	// the line read ends the program behind the question (sent to the shell, the question keeping the keys)
-	onLoop(r, func() bool {
-		panel, err := r.h.terminals.panel()
-		if err == nil {
-			err = panel.SendText(id, "\n")
-		}
-		if err != nil {
-			t.Error(err)
-		}
-		return true
-	})
+	// the file ends the program behind the question, which has the keys
+	if err := os.WriteFile(end, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	r.s.WaitFor(t, "the shell back at its prompt", func(string) bool { return r.shellActivity(id) == terminal.TerminalIdle })
 	r.keys(t, key('y'))
 	r.s.WaitForText(t, "No shell running")

@@ -256,7 +256,7 @@ you are a participant with an inbox. Hosts keep owning the agent processes.
 - The sender of a message is the session the daemon authenticated, never a name the sender wrote.
 - A daemon restart loses no mail and strands no recipient; a host restart ends its sessions but
   keeps the mail addressed to their profiles.
-- No message content is ever typed into a terminal.
+- Nothing of it is typed into an agent's terminal ([below](#nothing-is-typed-into-an-agent)).
 
 In the code: `core/crew/manager.go`, `core/mail/manager.go`, `core/inbox/model.go`, `app/serve.go`
 
@@ -711,9 +711,8 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
   or another process than the session's holding it. A failure that may pass (a deadline, a
   refusal, any other error) counts toward the 5. The session's next registered endpoint makes it
   reachable again, and your inbox hears of that too. Nothing listening happens for a moment while a
-  live process binds its socket again (a Claude restart); taking it for gone then is safe, since the
-  window types to an unreachable agent, presses Enter only where its prompts are reported, and the
-  restarted session's `SessionStart` registers its endpoint again.
+  live process binds its socket again (a Claude restart); taking it for gone then is safe, since its mail
+  waits, and the restarted session's `SessionStart` registers its endpoint again.
 - A session whose host is gone (its lease lapsed while the daemon is older than a lease, or its
   process reference names a dead process: a window killed, with no one left to send `crew.exit`)
   is not reachable, `host_gone`, and is not woken: its mail waits for the profile, and the wake is
@@ -737,8 +736,7 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
 - OpenCode's plugin is a folder of four files, since OpenCode has had two plugin shapes. OpenCode 1
   imports the folder's `index.js` into the agent's own opencode process. OpenCode 2 loads `tui.js`
   into the agent's TUI and `server.js` into its server, and loads nothing from a single file, which
-  is what AutoDoc wrote before: an OpenCode 2 agent then had no waker, and its mail reached it only
-  as its host's typed notice. Each of the three is one side of `crew.js`, the waker itself.
+  is what AutoDoc wrote before: an OpenCode 2 agent then had no waker. Each of the three is one side of `crew.js`, the waker itself.
   - On OpenCode 2 the waker is the TUI's part, for three reasons, each read on 2.5.1. The TUI is
     the agent's own process, with its environment and its command line, where the server may be
     one the user's other OpenCodes share. OpenCode unloads a server plugin once its folder has had
@@ -766,9 +764,9 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
     `OPENCODE_CONFIG_CONTENT` already names gives way to the one being added: a process holds one
     waker.
 - A kind's adapter reports its agent's permission prompts: a prompt raises the session's permission
-  attention, saying what it asks, and the last one answered clears it. A window presses Enter after
-  typing to an agent only when its prompts are reported (`crew.list`'s `prompts_reported`) and it
-  shows no permission attention, since an Enter into a permission prompt approves it.
+  attention, saying what it asks, and the last one answered clears it. Your inbox shows it, and
+  `crew.list`'s `prompts_reported` says whether a session's prompts are reported at all. Nothing is
+  typed on the strength of it ([below](#nothing-is-typed-into-an-agent)).
   - Claude Code's hooks report them through `autodoc crew attention --claude-hook`. Each prompt
     shown (`PermissionRequest`) is an open prompt, named by its tool and input and counted (two
     identical calls that both prompt are two); its own `PostToolUse`, or `PostToolUseFailure` when
@@ -885,43 +883,54 @@ In the code: `core/inbox/manager.go`, `core/mail/human.go`, `core/mail/send.go`,
 
 What you send an agent from an AutoDoc window reaches it with no key pressed: a todo's assignment,
 a candidate's audit, a text through Lua's `autodoc.agents.send`. They all go through one agent
-messaging, which tries the agent's doorbell first and falls back to typing
+messaging, as crew mail
 ([the todos decision](todos.md#a-message-to-an-agent-is-sent-never-left-for-enter)).
 
 - **The doorbell** is `inbox.send` from the window that holds the scope, with `fire`. It mails the
   message from `user` (the sender is the daemon's, never written by the window) and rings the
   agent now, through its kind's waker. If the doorbell rang, it answers the message. If it didn't
-  (no endpoint, the waker's error, a backoff, an unanswered earlier doorbell, or 5 s), what happens
-  depends on the agent. One that can receive keeps the message, queued (`inbox.handed_over`), and its
-  host is given a notice to type, unless one stands
-  ([the fallback](#the-fallback-exactly-once)); with no window taking jobs yet, the notice comes once
-  one does. For any other agent, a window that takes fallback jobs is given the message to type, and
-  for an older window nothing is left (`inbox.unreachable`) and that window types it at once. Either
-  way the message reaches the agent once, by one path.
-- **The base** types the message into the agent's terminal as one bracketed paste and presses
-  Enter after it, only where the agent's prompts are reported (`crew.list`'s `prompts_reported` for
-  its session in the window's scope) and none shows (no permission attention raised). Elsewhere the
-  message stays typed for the user's Enter, and a notice says why. A Claude agent's prompts are
-  reported only once it has started (its endpoint registered), and the base types nothing at all
-  into a Claude agent the crew doesn't say has started: a paste into its folder-trust question may
-  act on its keys. An agent just started is asked again while it comes up. To one that hasn't started,
-  your own send is mailed instead, never fired, so its first receive gets it; anything else (a
-  fallback job from an older daemon) ends `ErrAgentNotStarted`. A notice, once a session, names its
-  folder. A Claude
-  agent that exits before it started may have declined that question: a notice says so, with its
-  exit code. Only a doorbell that answers for
-  certain it didn't ring falls back; one whose answer is lost is asked again with the same key.
+  (no endpoint, the waker's error, a backoff, an unanswered earlier doorbell, or 5 s), an agent that
+  can receive keeps the message, queued (`inbox.handed_over`), and a notice says it is there. For any
+  other agent nothing is left (`inbox.unreachable`). One whose answer is lost is asked again with the
+  same key.
+- **An agent the send has just started,** or one whose doorbell certainly didn't ring, has the message
+  mailed, never fired, for its next receive, if its kind can receive.
+- **An agent that nothing reaches** (one outside the crew, or of a kind that can't receive) has nothing:
+  the send ends `ErrAgentNotSent`, and the text is on your clipboard, to paste where you see that it
+  fits. It is not typed for you ([below](#nothing-is-typed-into-an-agent)).
+- **A Claude agent that exits before it started** may have declined its folder-trust question: a notice
+  says so, with its exit code.
 - **An agent in another workspace** (started in one workspace, the window now in another) is rung
   all the same: its crew session is the window's scope's, not the workspace's, so its mail reaches
-  it wherever the window is. Only the base needs the same workspace, since the agent's tab works in
-  its own root. So a doorbell that didn't ring, or a delivery with none (a fallback job, a window
-  with no crew), types nothing there: the delivery ends `ErrAgentElsewhere`, and the notice names
-  the agent's workspace to switch to. It never says the running agent is stale.
+  it wherever the window is. A doorbell that certainly didn't ring, or a window with no crew, ends the
+  delivery `ErrAgentElsewhere`, and the notice names the agent's workspace to switch to. It never says
+  the running agent is stale.
 - A task is a request, subject `Task: <title>`, with its file, id and instruction in the body; a text
   is a plain message. Either way, the agent's guide says that mail from `user` is the user's own
   instruction.
 - An assignment to a window's agent made outside that window reaches it through the window's
   assignment feed ([below](#an-assignment-reaches-a-window-agent)).
+
+## Nothing is typed into an agent
+
+Decided 2027-01-02. AutoDoc types no text into an agent's terminal and presses no Enter there, for no
+kind of agent and from no host: not a window, not a session's process without one. The daemon gives no
+host anything to type.
+
+- **Why.** What an agent's terminal shows can't be seen from outside. It may be a permission, a question
+  with choices, a folder to trust. A paste lands in it as its answer's text, and an Enter answers it.
+  AutoDoc used to type a notice of mail that waited ten minutes, which is just when an agent sits at a
+  question, and asked you to press Enter there where it couldn't see the agent's prompts. Questions were
+  found answered with the notice beside the answer, and an Enter of a host went into open prompts.
+- **Why not where the prompts are reported.** That was the rule before. A report comes after the prompt,
+  a prompt can open between the look and the key, and not every question is reported. Every kind whose
+  prompts are reported can receive its mail anyway, so typing served none of them.
+- **What can't come back unseen.** `feature.TerminalPanel`, all that the agents' code has of a terminal,
+  has no way to write into one, and a test keeps a list of what may.
+- **An earlier window or Neovim plugin** is as safe as the daemon it talks to: from this version on the
+  daemon offers it no job. An earlier daemon still does, to an earlier host.
+
+In the code: `tui/agents/agentmessaging.go`, `core/mail/fallback.go`, `tui/feature/terminalpanel.go`
 
 ## An assignment reaches a window agent
 
@@ -959,27 +968,23 @@ Neovim's notifier never delivers `autodoc:` assignees, so the window does.
 
 ## The fallback, exactly once
 
-Mail an agent doesn't receive in time gets its host's help: the host types into the agent's terminal.
-What it types depends on whether the agent can read its own mail.
+Mail an agent doesn't receive in time is told to you. Nothing is typed for it
+([above](#nothing-is-typed-into-an-agent)).
 
-- **An agent that can receive is typed a notice, and its mail stays where it is.** Every kind the
-  crew sets up can (`crew.ReadsItsMail`: Claude, Codex, agy, OpenCode, Junie). The delivery stays
-  queued, received like any other, whatever comes of the typing. The notice is the wake's own fixed
-  line, with nothing a sender wrote. A mail is delivered once and answered once; a notice may repeat.
-  - **Why.** The message itself used to be typed, and the delivery withdrawn. A host leaves the
-    Enter to the user wherever it can't see the agent's permission prompts, since an Enter would
-    approve one, so most such mail lay in an input box, and an agent that was only busy, or waiting
-    at a prompt, could no longer receive it. Typed late, it was a request long out of date.
-  - **One notice at a time.** However many messages wait, one line says so. The next one waits until
-    the agent has received what the last told of, or 30 min have passed since it ended
-    (`mail.NoticeAgain`), and tells of another message.
-  - **A notice nobody needs is not typed.** One whose mail was received, or ended, before its host
-    took the job is ended by the daemon.
-  - **A notice is one session's.** It ends with the session it was typed to, or with its mail's move
-    to another scope's agent ([adoption](#orphan-scopes-are-offered-to-the-user)): the next session,
-    whose terminal never showed it, is told anew, in its own time.
-- **Any other agent** (a host's own generic one) **is typed the message, once:** the delivery is
-  withdrawn, and never received after.
+- **An agent that can receive keeps its mail.** Every kind the crew sets up can (`crew.ReadsItsMail`:
+  Claude, Codex, agy, OpenCode, Junie). The delivery stays queued, received like any other. A notice
+  says whose mail waits, from whom, and that the agent may be showing a question; it reads its mail once
+  that is answered (the job's outcome `user_told`).
+  - **One notice at a time.** However many messages wait, one notice says so. The next one waits until
+    the agent has received what the last told of, or 30 min have passed (`mail.NoticeAgain`), and tells
+    of another message.
+  - **A notice is one session's.** It ends with the session it was of, or with its mail's move to
+    another scope's agent ([adoption](#orphan-scopes-are-offered-to-the-user)): the next session's wait
+    is told anew, in its own time.
+- **Mail for any other agent** (a host's own generic one) **is yours:** the delivery is withdrawn, never
+  received after, and a notice has its text, to send by hand.
+- **With no window open** nobody is told: the mail waits, and an agent at a question shows it when you
+  come back.
 
 - **When.** A delivery falls back when it was never leased (an agent that leased it may have read
   it), its recipient has a live session (an ended one's mail waits for the next) that is past its
@@ -1004,21 +1009,15 @@ What it types depends on whether the agent can read its own mail.
   unreachable first. A profile has one live session (registering again supersedes the old one), and
   its start counts: a message that waited across its recipient's restart gets the whole window in
   the new session.
-- **Only for a host that takes part.** A host takes fallback jobs by asking for them
-  (`mail.fallbacks`), and does so for its current epoch only. A host that never asks (an older
-  build) keeps its agents' mail queued, woken as before; one restarted into a new epoch takes part
-  again once it asks.
-- **One write.** One job is opened for the delivery's host, and for an agent that can't receive the
-  delivery is withdrawn (`why` fallback) in the same transaction: a receive that won the race leaves
-  nothing to fall back, and a delivery has one job ever. The user's feed is told (`fallback`).
-- **The host's verbs.** `mail.fallbacks` leases the host its scope's jobs for 60 s, each with the
-  text to type, its message, its sender as an address and its recipient. The host types the text,
-  so a host from before the notice types it too. `mail.fallback_done` reports each one once:
-  `delivered`, `typed_not_sent`, or `unknown`, which tells the user, with the text to send by hand.
-  A job whose lease lapses is offered again, its `tries` one higher; the host answers it from its
-  own record and never types twice.
-- **A host that took part and went away** leaves its jobs open: they wait for it, and the user was
-  told when each was made.
+- **Only for a host that takes part.** A host takes part by asking (`mail.fallbacks`), and does so for its
+  current epoch only. The mail of one that never asks (an older build) stays queued, woken as before,
+  and nobody is told; one restarted into a new epoch takes part again once it asks.
+- **One write.** The job is made and ended, and for an agent that can't receive the delivery withdrawn
+  (`why` fallback), in the same transaction: a receive that won the race leaves nothing to fall back,
+  and a delivery has one job ever. The feed is told (`fallback`, or `fallback_unknown` with a text).
+- **What an earlier daemon left** for a host to type is not offered. Its notices end, so that you are told
+  in their place; a message whose delivery it had withdrawn is yours, with its text. A job that a host
+  held when the daemon was replaced is reported once, under its lease (`mail.fallback_done`).
 
 ## Handled mail is kept for a window
 

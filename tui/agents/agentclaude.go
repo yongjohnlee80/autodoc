@@ -46,8 +46,8 @@ func (a *Agents) warmClaude(p AgentProfile) *claudeAnswer {
 
 // claudeHooks is what the Claude Code p's command runs knows, for its spawn: the warmed binary, waited
 // for only while it is found, asked again, and the next spawn's warm-up started. One that can't be
-// found or read is taken to know crew.ClaudeFloor alone (its prompts unreported, so a message typed
-// to it is never sent with Enter), told once per program: a notice, never a failure, since the
+// found or read is taken to know crew.ClaudeFloor alone (its prompts unreported, so the inbox shows none),
+// told once per program: a notice, never a failure, since the
 // agent still starts and is woken.
 func (a *Agents) claudeHooks(p AgentProfile) crew.ClaudeHooks {
 	program, name := agentProgram(p.Command), p.Name

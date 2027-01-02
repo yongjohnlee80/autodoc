@@ -15,7 +15,7 @@ import (
 
 // A copy of the host's messagingRig (agentmessaging_test.go).
 // messagingRig is crewAgents with agent one started: a window holding a crew scope, one agent
-// running in it, its CLI reporting its prompts unless a cell says otherwise.
+// running in it.
 func messagingRig(t *testing.T) (*agents.Agents, *identityHost, *crewWindow) {
 	t.Helper()
 	a, c, w := crewAgents(t, oneTwo)
@@ -23,13 +23,12 @@ func messagingRig(t *testing.T) (*agents.Agents, *identityHost, *crewWindow) {
 	if instance, err := a.StartInstance(p); err != nil || !instance.State().Running {
 		t.Fatalf("start: %v", err)
 	}
-	fakeSeamsOf(a).promptsReported = func(string, bool) bool { return true }
 	return a, c, w
 }
 
 // A copy of the host's settleMessaging (agentmessaging_test.go).
 // settleMessaging runs what the window and the crew host left for later: posted deliveries, the
-// base's Enter, the doorbell's asks again (settleRounds rounds of the crew host's timers).
+// doorbell's asks again (settleRounds rounds of the crew host's timers).
 func settleMessaging(c *identityHost, w *crewWindow) {
 	for round := 0; ; round++ {
 		c.drainPosts()

@@ -98,8 +98,8 @@ func (h *CrewHost) PeerAgents(then func([]feature.AgentEntry)) {
 }
 
 // SendTask sends codename@scope (another host's agent) a request as the user, from the window's
-// scope (inbox.send): never rung, so it is queued and woken as any mail, and a stopped agent gets
-// its own host's fallback; the window never types into another host's terminal. One key is made
+// scope (inbox.send): never rung, so it is queued and woken as any mail, and a stopped agent finds
+// it when it starts. One key is made
 // for the send and kept for every ask of it, as userSend's is: an ask repeated after a lost answer
 // is the same send, which the daemon answers with the first's, and two tasks handed over are never
 // taken for one, whatever their task's id and revision. then hears, on the loop:
@@ -109,6 +109,11 @@ func (h *CrewHost) PeerAgents(then func([]feature.AgentEntry)) {
 //   - any other error: its outcome is unknown, and it may have been stored: every answer was lost
 //     in UserSendTries asks, or one was lost and a later ask was refused.
 func (h *CrewHost) SendTask(codename, scope, subject, body string, then func(error)) {
+	h.sendQueued(codename+"@"+scope, mail.KindRequest, subject, body, then)
+}
+
+// sendQueued mails to, an address, a message from the user, never rung, as SendTask says.
+func (h *CrewHost) sendQueued(to, kind, subject, body string, then func(error)) {
 	own, epoch, ok := h.held()
 	if !ok {
 		then(fmt.Errorf("%w: the window holds no crew scope", agents.ErrDoorbellNotSent))
@@ -119,7 +124,7 @@ func (h *CrewHost) SendTask(codename, scope, subject, body string, then func(err
 	var ask func(left int)
 	ask = func(left int) {
 		h.c.Go(func(ctx context.Context) any {
-			_, err := h.c.Call(ctx, "inbox.send", own, h.run, epoch, []any{codename + "@" + scope}, body, key, mail.KindRequest, subject, false)
+			_, err := h.c.Call(ctx, "inbox.send", own, h.run, epoch, []any{to}, body, key, kind, subject, false)
 			return err
 		}, func(v any) {
 			err, _ := v.(error)
@@ -145,23 +150,14 @@ func (h *CrewHost) SendTask(codename, scope, subject, body string, then func(err
 	ask(UserSendTries)
 }
 
-// queueSend mails codename, the window's own agent, a message from the user as userSend does, but
-// never fired: it waits, queued, for the agent's first receive (an agent that hasn't started yet,
-// which nothing may be typed into). then hears nil once it is stored.
+// queueSend mails codename, the window's own agent, a message from the user as userSend does, but never
+// rung: it waits, queued, for the agent's next receive. then hears what SendTask's does.
 func (h *CrewHost) queueSend(codename, kind, subject, body string, then func(error)) {
-	scope, epoch, ok := h.held()
-	if !ok || codename == "" {
-		then(fmt.Errorf("%w: the window holds no crew scope", agents.ErrDoorbellNotSent))
+	if codename == "" {
+		then(fmt.Errorf("%w: no agent", agents.ErrDoorbellNotSent))
 		return
 	}
-	key := newSecret()
-	h.c.Go(func(ctx context.Context) any {
-		_, err := h.c.Call(ctx, "inbox.send", scope, h.run, epoch, []any{codename}, body, key, kind, subject, false)
-		return err
-	}, func(v any) {
-		err, _ := v.(error)
-		then(err)
-	})
+	h.sendQueued(codename, kind, subject, body, then)
 }
 
 // startedOf asks the crew whether codename's session in the window's scope is past its CLI's
@@ -169,8 +165,7 @@ func (h *CrewHost) queueSend(codename, kind, subject, body string, then func(err
 // the endpoint registered says so, crew.list's reachable, or a why that only a session with an
 // endpoint has (wakes_failing, backoff_until). Every other why fails closed: host_gone is read
 // before the endpoint is, so it says nothing of one. then hears it on the loop; a window holding no
-// scope, a failed ask or no such session hears false: nothing is typed into what isn't known to
-// have started.
+// scope, a failed ask or no such session hears false.
 func (h *CrewHost) startedOf(codename string, then func(started bool)) {
 	scope, _, ok := h.held()
 	if !ok || codename == "" {
@@ -200,35 +195,6 @@ func startedRow(m map[string]any) bool {
 	reachable, _ := m["reachable"].(bool)
 	why := feature.Str(m, "why")
 	return reachable || strings.HasPrefix(why, corecrew.WhyWakesFailing) || strings.HasPrefix(why, corecrew.WhyBackoffUntil)
-}
-
-// promptsReported asks the crew whether codename's session in the window's scope has its permission
-// prompts reported now (crew.list's prompts_reported: a live session whose reporter is there, the
-// daemon's rule). then hears it on the loop; a window holding no scope, a failed ask or no such
-// session hears false.
-func (h *CrewHost) promptsReported(codename string, then func(reported bool)) {
-	scope, _, ok := h.held()
-	if !ok || codename == "" {
-		then(false)
-		return
-	}
-	h.c.Go(func(ctx context.Context) any {
-		v, err := h.c.Call(ctx, "crew.list")
-		if err != nil {
-			return nil
-		}
-		return v
-	}, func(v any) {
-		for _, e := range feature.AsList(v) {
-			m := feature.AsMap(e)
-			if feature.Str(m, "scope") == scope && feature.Str(m, "codename") == codename {
-				reported, _ := m["prompts_reported"].(bool)
-				then(reported)
-				return
-			}
-		}
-		then(false)
-	})
 }
 
 // peersOf are crew.list's rows (rows) A may hand a task to beside the window's own agents: every
