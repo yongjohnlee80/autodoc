@@ -15,7 +15,7 @@ import (
 func WindowViews(c feature.Core, files AbsoluteFiles, userFile string, page int, backend func() any) []feature.Feature {
 	store := NewGraphStore(c, files, userFile)
 	g, m := newGlobeMap(c, func() globePublisher { return presenterOf(backend()) }, page), newMindmap(c)
-	g.store, g.editor.store, m.store = store, store, store
+	g.store, g.editor.store, m.store, m.editor.store = store, store, store, store
 	return []feature.Feature{g, m}
 }
 
