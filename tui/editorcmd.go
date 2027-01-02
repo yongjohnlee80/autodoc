@@ -50,8 +50,8 @@ func (h *Host) quitFromEditor(force bool) {
 // openCommandLine is Ctrl+; and Search › Command line…: the editor's ':' prompt in every editor
 // mode, so the Text mode's users reach the commands, their own Lua ones among them.
 func (h *Host) openCommandLine() {
-	h.keep(h.p.Call("editor", "forceActiveFocus"))
-	h.keep(h.p.Call("editor", "openCommandLine"))
+	h.keep(h.focusPage())
+	h.keep(h.p.Call(h.split.id, "openCommandLine"))
 }
 
 // editorEntries are AutoDoc's verbs of the command line, as catalog entries (feature/catalog.go): find and

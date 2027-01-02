@@ -509,7 +509,7 @@ func (r *pluginRun) stopFor(reason, why string) {
 	r.pl.endNotices(r) // before the run leaves pl.running: a replacement's notices are its own
 	r.pl.forgetMenu(r)
 	if r.focused {
-		r.pl.c.Keep(r.pl.c.View("editor", "forceActiveFocus"))
+		r.pl.c.Keep(r.pl.c.FocusPage())
 	}
 	if r.e.m.Card() && r.view != nil {
 		r.pl.hideCard(r)

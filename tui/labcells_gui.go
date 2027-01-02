@@ -60,7 +60,7 @@ func closedFence(lines []string, b guiwidget.Block) (info, code string, ok bool)
 // cellOutputs are the output files of block b when it is a cell of the open lab note that a run left
 // outputs for: slash paths in the note's folder, in name order.
 func (r *embedRenderer) cellOutputs(lines []string, b guiwidget.Block) (note string, files []string) {
-	note = r.notes.file()
+	note = r.notes.file(r.split)
 	if !lab.Is(note) {
 		return "", nil
 	}

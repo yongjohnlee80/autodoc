@@ -734,8 +734,8 @@ func (t *terminals) terminalClosed() {
 
 // keyboardPanes are the panes the keyboard can come back to from the terminal: the page, then the
 // panels that take it back.
-func keyboardPanes(specs []feature.PanelSpec) []string {
-	out := []string{"editor"}
+func keyboardPanes(page string, specs []feature.PanelSpec) []string {
+	out := []string{page}
 	for _, s := range specs {
 		if s.Keyboard {
 			out = append(out, s.View)

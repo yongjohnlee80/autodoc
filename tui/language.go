@@ -205,7 +205,7 @@ func (h *Host) languageChanged() {
 	}
 	h.showSemantic()
 	h.syncStages(false) // the Rerank box names its ranker
-	h.showDiagnostics(h.fmDiagnostics)
+	h.showDiagnostics(h.split.fmDiagnostics)
 	h.reg.LanguageChanged()
 	if len(tutorialPages) > 0 {
 		h.showTutorialPage() // its title and Next, should it be open

@@ -50,8 +50,6 @@ gui	page	host	editorWidget	type
 gui	page	host	htmlPreviewFile	func
 gui	page	host	inEnglish	type
 gui	page	host	inEnglish.Trf	method
-gui	page	host	openBuffer	type
-gui	page	host	openBuffer.table	field
 gui	page	host	openedFile.open	field
 gui	page	host	openedFile.path	field
 gui	page	host	openedFile.raw	field
@@ -286,8 +284,6 @@ term	page	host	Host.trf	method
 term	page	host	do	func
 term	page	host	editorWidget	type
 term	page	host	htmlPreviewFile	func
-term	page	host	openBuffer	type
-term	page	host	openBuffer.table	field
 term	page	host	openedFile.open	field
 term	page	host	openedFile.path	field
 term	page	host	openedFile.raw	field

@@ -15,7 +15,7 @@ func (h *Host) showTitle() {
 	if len(h.crumbs) > 0 {
 		title += explorer.CrumbSep + strings.Join(h.crumbs, explorer.CrumbSep)
 	}
-	h.set("App.fileTitle", title)
+	h.set(h.split.source("fileTitle"), title)
 }
 
 // cursorMoved is the editor's cursor landing elsewhere: the watchers hear it (the breadcrumb follows).

@@ -384,7 +384,7 @@ func (h *Host) showBuffer(b *openBuffer) {
 		return
 	}
 	h.activate(b)
-	h.keep(h.p.Call("editor", "forceActiveFocus"))
+	h.keep(h.focusPage())
 	h.askDiskOnEnter(b)
 }
 
@@ -410,7 +410,7 @@ func (h *Host) bufferTabRows(id string) []widgetcore.MenuItemModel {
 		// File › Open, the file chosen in a buffer of its own, even over an empty one shown
 		bufferTabRow("buffer.tabs.open", "&Open file in a new buffer…", h.openPickerNewBuffer),
 	}
-	rows = append(append(rows, layoutRows(core{h}, "editor", bufferTabRow)...), sub)
+	rows = append(append(rows, layoutRows(core{h}, pageWindow, bufferTabRow)...), sub)
 	b := h.bufferOfTab(id)
 	if b == nil {
 		return rows

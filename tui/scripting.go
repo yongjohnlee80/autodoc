@@ -665,7 +665,7 @@ type shownRow struct {
 // editorMenuItems are the right-click menu's rows for ctx, after a separator; none without one. A
 // script's words are its own: a row's label is only its & parsed, never a catalog translation.
 func editorMenuItems(m *feature.MenuRows, s *scripting, ctx feature.MenuCtx) []widgetcore.MenuItemModel {
-	shown, said := menuRowsShown(m, s, "editor", ctx)
+	shown, said := menuRowsShown(m, s, feature.InEditorMenu, ctx)
 	if said != "" {
 		s.c.Notify(said)
 	}
@@ -700,7 +700,7 @@ func editorMenuItems(m *feature.MenuRows, s *scripting, ctx feature.MenuCtx) []w
 // pluginsMenuRowsOf is the Plugins menu's rows of scripts, as App.luaMenus lists them: each row,
 // or a submenu of them, in serial order.
 func pluginsMenuRowsOf(m *feature.MenuRows, s *scripting) []tuidecl.Row {
-	shown, _ := menuRowsShown(m, s, "plugins", feature.MenuCtx{})
+	shown, _ := menuRowsShown(m, s, feature.InPluginsMenu, feature.MenuCtx{})
 	var rows []tuidecl.Row
 	subs := map[string]*tuidecl.ListModel{}
 	var subRows = map[string][]tuidecl.Row{}

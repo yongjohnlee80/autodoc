@@ -419,9 +419,7 @@ func (h *Host) edit(agent string, a editorArgs, rev int, b *openBuffer, ed *edit
 	if ed.ReadOnly() {
 		return nil, &golibrpc.Error{Code: codeEditorReadOnly, Message: "the page is read-only"}
 	}
-	if b != h.active {
-		defer h.bufferEdited(b)
-	}
+	defer h.bufferEdited(b)
 	var end editor.TextPos
 	err := ed.Batch(func() error {
 		var err error
@@ -511,7 +509,7 @@ func (h *Host) editorRun(_ string, a editorArgs) (any, error) {
 	// catalog's commands take the core they are run on (CommandContext.Core)
 	before := ed.Revision()
 	err = ed.RunCommand(line)
-	if b != h.active && ed.Revision() != before {
+	if ed.Revision() != before {
 		h.bufferEdited(b)
 	}
 	if err != nil {

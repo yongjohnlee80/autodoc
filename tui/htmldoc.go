@@ -43,8 +43,8 @@ type documentComponent interface{ DocumentComponent() tuicore.Component }
 // terminal's). It is kept as first read, at the editor's start: a CSV buffer's table takes the
 // document view's place while it is shown (tabledoc.go), and the page comes back for an HTML file.
 func (h *Host) pageView() (*htmlview.HTMLView, bool) {
-	if h.pageDoc != nil {
-		return h.pageDoc, true
+	if h.split.doc != nil {
+		return h.split.doc, true
 	}
 	dc, ok := h.editor.(documentComponent)
 	if !ok {
@@ -52,7 +52,7 @@ func (h *Host) pageView() (*htmlview.HTMLView, bool) {
 	}
 	v, ok := dc.DocumentComponent().(*htmlview.HTMLView)
 	if ok {
-		h.pageDoc = v
+		h.split.doc = v
 	}
 	return v, ok
 }
@@ -61,12 +61,12 @@ func (h *Host) pageView() (*htmlview.HTMLView, bool) {
 // the editor is given the file's text, and points its images at the file's folder when that
 // changes.
 func (h *Host) documentFor(ws, p string, raw bool) {
-	h.refusedNoted = false // another document: what its page refuses is said again
+	h.split.refusedNoted = false // another document: what its page refuses is said again
 	h.tellNoteFile(ws, p, raw)
 	page := raw && h.native()
 	var table *widgettable.TableDocument
 	if comma := tableComma(p); comma != 0 && !raw && h.active != nil && p != "" {
-		table = h.tableOf(h.active, comma)
+		table = h.split.tableOf(h.active, func() *widgettable.TableDocument { return h.newTable(comma) })
 	}
 	v, hasPage := h.pageView()
 	switch {
@@ -79,8 +79,8 @@ func (h *Host) documentFor(ws, p string, raw bool) {
 	if !page || !hasPage {
 		return
 	}
-	if root, base := h.resourcesFor(ws, p); root+"\x00"+base != h.pageDir {
-		h.pageDir = root + "\x00" + base
+	if root, base := h.resourcesFor(ws, p); root+"\x00"+base != h.split.docDir {
+		h.split.docDir = root + "\x00" + base
 		v.SetImageResolver(htmlview.DirResources(root, base))
 	}
 }
@@ -97,7 +97,7 @@ func (h *Host) tellNoteFile(ws, p string, raw bool) {
 	if p != "" && !raw && h.resolver().Of(p) == kind.Markdown {
 		note = h.pathOnDisk(ws, p)
 	}
-	h.noteFile(note)
+	h.noteFile(h.split.id, note)
 }
 
 // resourcesFor is where a page's stylesheets and images are read from
@@ -119,10 +119,10 @@ func (h *Host) resourcesFor(ws, p string) (root, base string) {
 // resourceRefused is a page's report of a stylesheet or image its resolver refused: said once per
 // document, saying why.
 func (h *Host) resourceRefused(src string) {
-	if h.refusedNoted {
+	if h.split.refusedNoted {
 		return
 	}
-	h.refusedNoted = true
+	h.split.refusedNoted = true
 	h.notify(refusalNotice(h.trf, src, h.file.ws))
 }
 

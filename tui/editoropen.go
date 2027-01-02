@@ -123,7 +123,7 @@ func commandRows(entries []*feature.Entry, names func(id string) []string, core 
 	own := slices.DeleteFunc(slices.Clone(core), func(c editor.Command) bool { return owned[c.Name] || feature.TakenOver[c.Name] })
 	slices.SortFunc(own, func(a, b editor.Command) int { return strings.Compare(a.Name, b.Name) })
 	for _, c := range own {
-		row := map[string]any{"name": c.Name, "source": "editor"}
+		row := map[string]any{"name": c.Name, "source": feature.SourceEditor}
 		if len(c.Aliases) > 0 {
 			row["aliases"] = anyStrings(c.Aliases)
 		}

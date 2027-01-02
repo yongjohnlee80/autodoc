@@ -677,20 +677,20 @@ func (h *Host) readPage() {
 	h.setRendered(h.hasRendered())
 	switch {
 	case h.file.raw:
-		h.set("App.syntaxDefinition", "Plain text")
+		h.set(h.split.source("syntaxDefinition"), "Plain text")
 		h.setDirty(h.file.dirty)
 		h.validateSoon(validateDelay)
 		return
 	}
 	if h.file.derived == "" {
 		if d, ok := h.p.SourceLanguages().DefinitionForFileName(p); ok && !d.DocumentAdapter {
-			h.set("App.syntaxDefinition", d.Name)
+			h.set(h.split.source("syntaxDefinition"), d.Name)
 			h.setDirty(h.file.dirty)
 			h.validateSoon(validateDelay)
 			return
 		}
 	}
-	h.set("App.syntaxDefinition", syntaxOf.Of(k))
+	h.set(h.split.source("syntaxDefinition"), syntaxOf.Of(k))
 	h.setDirty(h.file.dirty) // the status line's title carries the badge
 	h.validateSoon(validateDelay)
 }
@@ -852,7 +852,7 @@ func (h *Host) closeFile() {
 	*h.file = openedFile{gen: h.file.gen}
 	h.core.SetJumpDoc("")
 	h.core.SetReadOnly(false)
-	h.set("App.syntaxDefinition", "Markdown")
+	h.set(h.split.source("syntaxDefinition"), "Markdown")
 	h.setRendered(true) // the draft is Markdown, whatever the file before it was
 	h.set("App.statusCenter", "")
 	h.clearDiagnostics()
@@ -864,7 +864,7 @@ func (h *Host) closeFile() {
 
 // edited is the editor's text changing: typed, so the file (or the draft) has unsaved changes.
 func (h *Host) edited() {
-	h.pauseFor(h.active) // before syncBuffers, as in bufferEdited
+	h.pauseFor(h.active) // before syncBuffers, as in heardEdit
 	if !h.file.dirty {   // [+] comes on: the buffer list's surfaces show it; a later edit changes none
 		h.setDirty(true)
 		h.syncBuffers()
@@ -872,7 +872,7 @@ func (h *Host) edited() {
 	h.pageVersion++ // an edit: the next page taken carries it (Page.Version)
 	// a check or a feed the last pause scheduled is of text this keystroke changed: the next
 	// pause schedules them again, from this keystroke
-	h.fmGen++
+	h.split.fmGen++
 	h.pageSoon()
 	h.syncPageWidth()         // a line count with another number of digits widens the gutter
 	h.compareSaw(h.active)    // an open Compare of the buffer hears the edit (compare.go)

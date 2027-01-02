@@ -134,7 +134,7 @@ func TestABuffersLifeIsHeard(t *testing.T) {
 	onLoop(r, func() bool { // a buffer that is not shown, by an editor of its own
 		b := r.h.bufferNumbered(1)
 		_, _ = r.h.editorFor(b).Insert(r.h.editorFor(b).Cursor(), "z")
-		r.h.bufferEdited(b)
+		r.h.heardEdit(b)
 		if len(w.heard) != 0 {
 			t.Errorf("an edit behind the page was told before its pause: %q", w.heard)
 		}
@@ -144,7 +144,7 @@ func TestABuffersLifeIsHeard(t *testing.T) {
 	onLoop(r, func() bool { // closed inside its pause: the pause tells nothing after it
 		b := r.h.bufferNumbered(1)
 		_, _ = r.h.editorFor(b).Insert(r.h.editorFor(b).Cursor(), "w")
-		r.h.bufferEdited(b)
+		r.h.heardEdit(b)
 		r.h.dropBuffer(b)
 		return true
 	})
@@ -285,7 +285,7 @@ func TestBufferTextIsWhatTheWatchersHeard(t *testing.T) {
 	got := onLoop(r, func() []string {
 		one := r.h.bufferNumbered(1)
 		_, _ = r.h.editorFor(one).Insert(r.h.editorFor(one).Cursor(), "1")
-		r.h.bufferEdited(one)
+		r.h.heardEdit(one)
 		_, _ = r.h.core.Insert(r.h.core.Cursor(), "2")
 		text, v, ok := core{r.h}.BufferText(2)
 		if string(text) != "2b\n" || !ok || v != w.at[2] {
@@ -610,7 +610,7 @@ func TestAWatcherReachesTheOthersBuffers(t *testing.T) {
 		edit := func(n int, text string) {
 			b := r.h.bufferNumbered(n)
 			_, _ = r.h.editorFor(b).Insert(r.h.editorFor(b).Cursor(), text)
-			r.h.bufferEdited(b)
+			r.h.heardEdit(b)
 		}
 		w.on = func(what string, b feature.Buffer) {
 			if what != "changed" || b.N != 1 {
@@ -682,7 +682,7 @@ func TestAReadIsWhatAllHaveHeard(t *testing.T) {
 					b := r.h.bufferNumbered(n)
 					_, _ = r.h.editorFor(b).Insert(r.h.editorFor(b).Cursor(), text)
 					if b != r.h.active {
-						r.h.bufferEdited(b)
+						r.h.heardEdit(b)
 					}
 				}
 				w.on = func(what string, b feature.Buffer) {

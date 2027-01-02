@@ -139,13 +139,16 @@ func isDialog(c tuicore.Component) bool {
 // lastWorkspace is where a program's window keeps the workspace it last entered.
 func lastWorkspace(stateDir string) string { return filepath.Join(stateDir, "last-workspace") }
 
+// editorFolder is the folder in the state directory that the editor's socket is in (editorsocket.go).
+const editorFolder = "editor"
+
 // launchFolders are the folders and files the host is given: configDir holds what the user writes,
 // stateDir what the UI keeps.
 func launchFolders(o Options, configDir, stateDir string) Options {
 	o.AgentDir = filepath.Join(stateDir, "agent")
 	o.RecoveryDir = filepath.Join(stateDir, "recovery")
 	o.CrashDir = filepath.Join(stateDir, "crash")
-	o.EditorDir = filepath.Join(stateDir, "editor")
+	o.EditorDir = filepath.Join(stateDir, editorFolder)
 	o.RendererFile = filepath.Join(stateDir, guiRendererName)
 	o.TitleBarFile = filepath.Join(stateDir, guiTitleBarName)
 	o.LuaDir = filepath.Join(configDir, "lua")
