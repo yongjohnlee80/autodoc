@@ -124,6 +124,9 @@ func (inEnglish) Trf(id string, args ...any) string { return feature.Fill(englis
 // as written: a plugin's or a script's text, which no catalog holds, or AutoDoc's text changed since its
 // catalog was generated (keys_test.go holds them together).
 func (h *Host) trOr(id, english string) string {
+	if h.p == nil { // no language yet, and tr knows AutoDoc's texts alone
+		return english
+	}
 	for _, c := range []*i18n.Set{englishCatalog(), h.productCatalog()} {
 		if t, ok := c.Lookup(i18n.English, id); ok && t == english {
 			return h.tr(id)

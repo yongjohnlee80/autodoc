@@ -59,6 +59,11 @@ func TestAProgramsKeysAreInTheUIsLanguage(t *testing.T) {
 </context></TS>`)}
 	}
 	p.Translations = fstest.MapFS{standInName + "_en.xml": text("en", "open a thing", "another"), standInName + "_ko_KR.xml": text("ko_KR", "무엇 열기", "다른 것")}
+	h := newHost(NewSession("unused", nil), productOptions(Options{}, p)) // no program yet
+	t.Cleanup(h.cancel)
+	if got := h.trOr("autodoc.key.open_a_thing", "open a thing"); got != "open a thing" {
+		t.Errorf("before the program there is, the key is %q", got)
+	}
 	r := runTUI(t, NewSession("unused", nil), productOptions(Options{}, p))
 	for lang, want := range map[string][3]string{"en": {"open a thing", "another thing", "recent files"}, "ko_KR": {"무엇 열기", "another thing", "최근 파일"}} {
 		onLoop(r, func() bool { r.h.setLanguage(lang); return true })
