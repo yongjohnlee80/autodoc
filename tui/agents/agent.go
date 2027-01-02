@@ -33,14 +33,13 @@ import (
 // agents owns profile forms and the running agent's identity. Its single panel
 // CrewScope is what the agents ask of the window's crew scope (the host's crew host, crewhost.go):
 // its scope while held, an agent's session registered, its context published and its exit told,
-// what the crew says of an agent (its prompts reported, its start, its exit), and mail sent
+// what the crew says of an agent (its start, its exit), and mail sent
 // through it, queued as a task or as the user's own.
 type CrewScope interface {
 	Held() (scope string, epoch int64, ok bool)
 	Register(codename, kind string, prompts bool, via crew.MailVia, workspace int64, instance, dir string, then func(CrewSession, error))
 	Publish(s CrewSession) (string, error)
 	Exit(s CrewSession, why string)
-	PromptsReported(codename string, then func(reported bool))
 	StartedOf(codename string, then func(started bool))
 	WhenExited(id string, fn func())
 	QueueSend(codename, kind, subject, body string, then func(error))
@@ -48,12 +47,6 @@ type CrewScope interface {
 	// Go runs work off the loop as the crew host runs its calls, then on the loop with its answer:
 	// a crew start's setup.
 	Go(work func(context.Context) any, then func(any))
-}
-
-// CrewAttention is what the agents ask of the human's crew inbox: whether an agent waits on the
-// user (a decision or a permission prompt).
-type CrewAttention interface {
-	AwaitsUser(codename string) bool
 }
 
 // agentSeams are the program's seams the agents read (seams.go), each read when used: a test may
@@ -77,9 +70,8 @@ type AgentSeams interface {
 	// program in place of a pseudo-terminal (pty.Start, as a terminal tab's own start is);
 	// CommandCheck refuses a start whose command's program the agent can't find, in place of
 	// commandOnPath (one answering nil checks nothing); CodexHere runs a setup's after-steps in place
-	// of the agent's autodoc (runAfterSteps); PromptsReported replaces the crew's answer of whether
-	// the window sees the agent's permission prompts (promptsSeen); AgentBin is the autodoc build
-	// an agent calls in place of this one.
+	// of the agent's autodoc (runAfterSteps); AgentBin is the autodoc build an agent calls in place of
+	// this one.
 	SetupRun() func(kind, dir, workspace string, command, environ []string) (crew.Setup, error)
 	Spawn() func(pty.Cmd) (terminal.TerminalProcess, error)
 	CommandCheck() func(shell usershell.Shell, command string, env []string) error
@@ -87,7 +79,6 @@ type AgentSeams interface {
 	// Hosted, when not nil, starts an agent's program in a session's own process, where it goes on
 	// without this window (docs/decisions/sessions.md).
 	Hosted() func(pty.Cmd, HostedAgent, agentserver.Plan) (terminal.TerminalProcess, error)
-	PromptsReported() func(kind string, reported bool) bool
 	AgentBin() string
 }
 
@@ -101,8 +92,7 @@ type Agents struct {
 	Crew                   CrewScope // the window's crew scope; nil in a program without one
 	// Untabbed gives up the agent of that codename that runs in the session and has no tab, if there is one
 	Untabbed func(codename string) (RunningAgent, bool)
-	GoOn     func() bool   // whether the agents go on without this window, which had them; nil: they are its own
-	Inbox    CrewAttention // the human's crew inbox: which agents wait on a prompt; nil without one
+	GoOn     func() bool // whether the agents go on without this window, which had them; nil: they are its own
 	// claudeAnswers are what each Claude Code program knows (warmClaude), by the word that runs it,
 	// on the loop; claudeWarned the programs a failed read was told of
 	claudeAnswers map[string]*claudeAnswer

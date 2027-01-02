@@ -1,21 +1,22 @@
 package crew
 
 import (
-	"os"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	golibrpc "github.com/yongjohnlee80/golib/server/rpc"
 
+	corecrew "github.com/yongjohnlee80/autodoc/core/crew"
 	"github.com/yongjohnlee80/autodoc/core/inbox"
 	"github.com/yongjohnlee80/autodoc/core/mail"
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
-// fallbackRig is messagingRig with the window taking fallback jobs: mail.fallbacks answers jobs
-// from offer once, then nothing; every mail.fallback_done is kept in reported.
+// fallbackRig is messagingRig with the window taking part in the fallback: mail.fallbacks answers jobs from
+// offer once, as an earlier daemon does, then nothing; every mail.fallback_done is kept in reported.
 type fallbackRig struct {
 	a        *agents.Agents
 	c        *identityHost
@@ -39,7 +40,7 @@ func newFallbackRig(t *testing.T, offer ...map[string]any) *fallbackRig {
 		return map[string]any{"jobs": jobs}, nil
 	}
 	r.w.fallbackDone = func(p []any) (any, error) { r.reported = append(r.reported, p); return map[string]any{}, nil }
-	crewOf(r.a).deliverJob = r.a.DeliverFallback
+	crewOf(r.a).tells = true
 	return r
 }
 
@@ -49,131 +50,72 @@ func (r *fallbackRig) start() {
 	settleMessaging(r.c, r.w)
 }
 
-func job(id string, tries int64) map[string]any {
-	return map[string]any{"id": id, "lease": "lease-" + id, "codename": "one", "from": "two", "tries": tries,
-		"text": "Mail from two (by your host: the crew couldn't deliver it). Answer with autodoc mail send two.\nhello one"}
+func job(id, kind, text string) map[string]any {
+	return map[string]any{"id": id, "lease": "lease-" + id, "codename": "one", "kind": kind, "from": "two", "tries": int64(0), "text": text}
 }
 
-// outcome is what mail.fallback_done said of job id, "" when it wasn't told.
-func (r *fallbackRig) outcome(id string) string {
-	for _, p := range r.reported {
-		if p[3] == id && p[4] == "lease-"+id {
-			return p[5].(string)
+// TestAnEarlierDaemonsJobIsTheUsers: what an earlier daemon hands the window to type is the user's: that the
+// mail waits, for an agent that reads it itself, with nothing of the notice meant for the agent; the text, for
+// one that can't. It is reported under its lease as what nobody can tell, and the window asks on.
+func TestAnEarlierDaemonsJobIsTheUsers(t *testing.T) {
+	for _, c := range []struct{ kind, text, want string }{
+		{corecrew.KindClaude, corecrew.WakeNoticeMCP, "one hasn't read the mail from two yet"},
+		{corecrew.KindJunie, corecrew.WakeNotice, "one hasn't read the mail from two yet"},
+		{"generic", "Mail from two.\nhello one", "hello one"},
+	} {
+		r := newFallbackRig(t, job("j1", c.kind, c.text))
+		r.start()
+		if len(r.w.notices) != 1 || !strings.Contains(r.w.notices[0], c.want) || c.kind != "generic" && strings.Contains(r.w.notices[0], "mail_receive") {
+			t.Fatalf("%s: the user is told %q, want %q once", c.kind, r.w.notices, c.want)
+		}
+		if len(r.reported) != 1 || !slices.Equal(r.reported[0][3:], []any{"j1", "lease-j1", string(mail.FallbackUnknown)}) || r.polls < 2 {
+			t.Fatalf("%s: reported %v, asked %d times; want it unknown, and another ask", c.kind, r.reported, r.polls)
+		}
+		if !crewOf(r.a).TookJob("j1") {
+			t.Fatalf("%s: the feed would tell the user again", c.kind)
 		}
 	}
-	return ""
 }
 
-// A job is recorded, then typed once into its agent's terminal through the base (pasted, Enter
-// where the agent's prompts are reported), and reported delivered under its lease; the record goes
-// once the daemon took the report; the user is told it fell back (the mutants: typed before the
-// record is written; silent on delivery).
-func TestAFallbackJobIsTypedOnceAndReported(t *testing.T) {
-	r := newFallbackRig(t, job("j1", 0))
-	var atTyping string // the record as the job is handed to the base
-	crewOf(r.a).deliverJob = func(codename, text string, done func(error)) {
-		atTyping, _ = crewOf(r.a).fallbackRecord("j1")
-		r.a.DeliverFallback(codename, text, done)
-	}
+// TestAJobOfferedAgainIsToldOnce: a job whose report the daemon didn't take comes again when its lease
+// lapses: it is reported again, and the user is told no second time.
+func TestAJobOfferedAgainIsToldOnce(t *testing.T) {
+	r := newFallbackRig(t, job("j1", "generic", "hello one"))
 	r.start()
-	if atTyping != fallbackTyping {
-		t.Fatalf("the record when typing began: %q, want %q: written before anything is typed", atTyping, fallbackTyping)
-	}
-	if len(r.c.panel.pastes) != 1 || !strings.Contains(r.c.panel.pastes[0], "hello one") || !slices.Equal(r.c.panel.keys, []string{"\r"}) {
-		t.Fatalf("pasted %q, pressed %q: want the job's text once, then Enter", r.c.panel.pastes, r.c.panel.keys)
-	}
-	if got := r.outcome("j1"); got != string(mail.FallbackDelivered) {
-		t.Fatalf("reported %v, want j1 delivered", r.reported)
-	}
-	if _, ok := crewOf(r.a).fallbackRecord("j1"); ok {
-		t.Fatal("the record outlived the report the daemon took")
-	}
-	if r.polls < 2 {
-		t.Fatalf("%d polls: want the window asking again after the job", r.polls)
-	}
-	if !slices.ContainsFunc(r.w.notices, func(n string) bool { return strings.Contains(n, "one") && strings.Contains(n, "two sent it mail") }) {
-		t.Fatalf("notices %q: want the user told that one's prompt was typed a notice of two's mail", r.w.notices)
-	}
-}
-
-// A window restarted between recording a job and typing it (the record says "typing") is offered
-// the job again: it reports it delivered from the record, and types nothing (the mutant: the record
-// unread, the job typed or reported unknown).
-func TestARecordedJobOfferedAgainIsNeverTypedTwice(t *testing.T) {
-	r := newFallbackRig(t, job("j2", 1))
-	if err := crewOf(r.a).writeFallbackRecord("j2", fallbackTyping); err != nil {
-		t.Fatal(err)
-	}
+	r.offer = []map[string]any{job("j1", "generic", "hello one")}
 	r.start()
-	if len(r.c.panel.pastes) != 0 || len(r.c.panel.keys) != 0 {
-		t.Fatalf("pasted %q, pressed %q: want nothing typed again", r.c.panel.pastes, r.c.panel.keys)
-	}
-	if got := r.outcome("j2"); got != string(mail.FallbackDelivered) {
-		t.Fatalf("reported %v, want j2 delivered, from the record", r.reported)
+	if len(r.w.notices) != 1 || len(r.reported) != 2 {
+		t.Fatalf("told %q, reported %v; want one notice and two reports", r.w.notices, r.reported)
 	}
 }
 
-// A job offered again that the window has no record of went to another run, which may have typed
-// it: it is reported unknown, typed nothing, and the user is given the text.
-func TestAJobOfferedAgainWithNoRecordIsGivenToTheUser(t *testing.T) {
-	r := newFallbackRig(t, job("j3", 1))
-	r.start()
-	if len(r.c.panel.pastes) != 0 {
-		t.Fatalf("pasted %q: want nothing typed", r.c.panel.pastes)
-	}
-	if got := r.outcome("j3"); got != string(mail.FallbackUnknown) {
-		t.Fatalf("reported %v, want j3 unknown", r.reported)
-	}
-	if !slices.ContainsFunc(r.w.notices, func(n string) bool { return strings.Contains(n, "hello one") }) {
-		t.Fatalf("notices %q, want the user given the text", r.w.notices)
-	}
-}
-
-// A report the daemon didn't take keeps the record: the job comes back when its lease lapses, and
-// is answered from it.
-func TestARecordStaysUntilTheDaemonTakesTheReport(t *testing.T) {
-	r := newFallbackRig(t, job("j4", 0))
-	r.w.fallbackDone = func(p []any) (any, error) {
-		r.reported = append(r.reported, p)
-		return nil, &golibrpc.Error{Code: mail.CodeLeaseLost, Message: "the lease is lost"}
-	}
-	r.start()
-	if rec, ok := crewOf(r.a).fallbackRecord("j4"); !ok || rec != string(mail.FallbackDelivered) {
-		t.Fatalf("the record after an untaken report: %q %v, want delivered", rec, ok)
-	}
-}
-
-// A send the daemon handed over (inbox.handed_over: the window's fallback job carries it) is asked
-// once, types nothing, and done hears nil: the job types it (the mutant: handed_over typed by the
-// send, or asked again).
-func TestAHandedOverSendTypesNothing(t *testing.T) {
+// A send the daemon handed over (inbox.handed_over: it waits in the agent's mail) is asked once, and done
+// hears nil (the mutant: asked again).
+func TestAHandedOverSendIsDone(t *testing.T) {
 	a, c, w := messagingRig(t)
 	asks := 0
 	w.inboxSend = func([]any) (any, error) {
 		asks++
-		return nil, &golibrpc.Error{Code: inbox.CodeHandedOver, Message: "its host carries it as a fallback job"}
+		return nil, &golibrpc.Error{Code: inbox.CodeHandedOver, Message: "it waits for the agent"}
 	}
 	var heard []error
 	if err := a.SendText(feature.AgentRef{Codename: "one"}, "hello one", func(err error) { heard = append(heard, err) }); err != nil {
 		t.Fatal(err)
 	}
 	settleMessaging(c, w)
-	if asks != 1 || len(c.panel.pastes) != 0 || len(c.panel.keys) != 0 || len(heard) != 1 || heard[0] != nil {
-		t.Fatalf("asks %d, pasted %q, pressed %q, heard %v: want one ask, nothing typed, done nil", asks, c.panel.pastes, c.panel.keys, heard)
+	if asks != 1 || len(heard) != 1 || heard[0] != nil {
+		t.Fatalf("asks %d, heard %v: want one ask, done nil", asks, heard)
 	}
 }
 
-// A daemon before protocol 42 has no jobs: the window asks once and never again.
+// A daemon before protocol 42 has no fallback: the window asks once and never again.
 func TestAnOlderDaemonIsAskedForJobsOnce(t *testing.T) {
 	a, c, w := messagingRig(t)
-	crewOf(a).deliverJob = a.DeliverFallback
+	crewOf(a).tells = true
 	crewOf(a).pollFallbacks(crewOf(a).gen)
 	settleMessaging(c, w)
-	if n := strings.Count(strings.Join(w.calls, " "), "mail.fallbacks"); n != 1 {
-		t.Fatalf("%d asks for jobs of an older daemon, want 1", n)
-	}
-	if _, err := os.Stat(crewOf(a).fallbackPath("x")); err == nil {
-		t.Fatal("a record was written")
+	if n := calledTimes(w, "mail.fallbacks"); n != 1 {
+		t.Fatalf("%d asks of an older daemon, want 1", n)
 	}
 }
 
@@ -185,15 +127,93 @@ func (lostSession) SessionGoesOn() bool    { return true }
 func (lostSession) SessionLost() bool      { return true }
 func (lostSession) SessionSays(error) bool { return true }
 
-// TestAWindowThatLostItsSessionTakesNoJob: it leaves no record either, or the one that has the session
-// would take the job for begun.
+// TestAWindowThatLostItsSessionTakesNoJob: whoever has the session tells its user.
 func TestAWindowThatLostItsSessionTakesNoJob(t *testing.T) {
 	r := newFallbackRig(t)
 	h := crewOf(r.a)
 	h.c = lostSession{h.c}
-	h.takeJob(fallbackJobsOf(map[string]any{"jobs": []any{job("j1", 0)}})[0])
+	h.takeJob(fallbackJob{ID: "j1", Lease: "l", Codename: "one", Kind: "generic", Text: "hello one"})
 	settleMessaging(r.c, r.w)
-	if _, ok := h.fallbackRecord("j1"); ok || len(r.c.panel.pastes) != 0 || len(r.reported) != 0 {
-		t.Errorf("a record: %v, pasted %q, reported %v", ok, r.c.panel.pastes, r.reported)
+	if h.TookJob("j1") || len(r.w.notices) != 0 || len(r.reported) != 0 {
+		t.Errorf("taken %v, told %q, reported %v", h.TookJob("j1"), r.w.notices, r.reported)
+	}
+}
+
+// TestAWindowWhoseScopeChangedHandsAsksNoMore: a refusal that says so ends its asking: the claim that
+// follows begins anew. An answer that comes for an earlier claim is dropped, and what it offers with it; one
+// that is offered to a window holding no scope is the user's, with nobody to report it to.
+func TestAWindowWhoseScopeChangedHandsAsksNoMore(t *testing.T) {
+	r := newFallbackRig(t)
+	r.w.fallbacks = func([]any) (any, error) {
+		r.polls++
+		return nil, &golibrpc.Error{Code: corecrew.CodeStaleEpoch, Message: "stale"}
+	}
+	r.start()
+	if r.polls != 1 {
+		t.Errorf("asked %d times under a stale epoch, want once", r.polls)
+	}
+
+	r = newFallbackRig(t, job("j1", "generic", "hello one"))
+	answer := r.w.fallbacks
+	r.w.fallbacks = func(p []any) (any, error) {
+		crewOf(r.a).gen++ // claimed again while the daemon answers
+		return answer(p)
+	}
+	r.start()
+	if r.polls != 1 || len(r.w.notices) != 0 || len(r.reported) != 0 {
+		t.Errorf("asked %d times, told %q, reported %v; want an earlier claim's answer dropped", r.polls, r.w.notices, r.reported)
+	}
+
+	r = newFallbackRig(t)
+	crewOf(r.a).scope = ""
+	crewOf(r.a).takeJob(fallbackJob{ID: "j1", Lease: "l", Codename: "one", Kind: "generic", Text: "hello one"})
+	settleMessaging(r.c, r.w)
+	if len(r.w.notices) != 1 || len(r.reported) != 0 {
+		t.Errorf("told %q, reported %v; want the text the user's, and no report", r.w.notices, r.reported)
+	}
+}
+
+// TestWhatIsKnownOfAnAgentsStart: an agent has started only when the crew says what only its endpoint can
+// make true: not when the crew can't be asked, doesn't list it, or lists another scope's of its name. And
+// mail to no agent is refused for certain.
+func TestWhatIsKnownOfAnAgentsStart(t *testing.T) {
+	a, c, w := messagingRig(t)
+	h := crewOf(a)
+	scope, _, _ := h.Held()
+	row := func(scope string, more map[string]any) []any {
+		m := map[string]any{"scope": scope, "codename": "one"}
+		for k, v := range more {
+			m[k] = v
+		}
+		return []any{m}
+	}
+	for what, c2 := range map[string]struct {
+		list func() (any, error)
+		want bool
+	}{
+		"it can be woken":                   {func() (any, error) { return row(scope, map[string]any{"reachable": true}), nil }, true},
+		"its wakes fail":                    {func() (any, error) { return row(scope, map[string]any{"why": corecrew.WhyWakesFailing + ": x"}), nil }, true},
+		"it has no endpoint":                {func() (any, error) { return row(scope, map[string]any{"why": corecrew.WhyNoEndpoint}), nil }, false},
+		"its host's lease lapsed":           {func() (any, error) { return row(scope, map[string]any{"why": corecrew.WhyHostGone}), nil }, false},
+		"another scope's agent of its name": {func() (any, error) { return row("autodoc:other", map[string]any{"reachable": true}), nil }, false},
+		"the crew can't be asked":           {func() (any, error) { return nil, &golibrpc.Error{Code: -32603, Message: "x"} }, false},
+	} {
+		w.crewList = c2.list
+		var heard []bool
+		h.StartedOf("one", func(started bool) { heard = append(heard, started) })
+		settleMessaging(c, w)
+		if !slices.Equal(heard, []bool{c2.want}) {
+			t.Errorf("%s: started %v, want %v", what, heard, c2.want)
+		}
+	}
+	h.StartedOf("", func(started bool) {
+		if started {
+			t.Error("no agent has started")
+		}
+	})
+	refused := error(nil)
+	h.QueueSend("", agents.MessagePlain, "", "x", func(err error) { refused = err })
+	if !errors.Is(refused, agents.ErrDoorbellNotSent) {
+		t.Errorf("mail to no agent: %v, want it refused for certain", refused)
 	}
 }

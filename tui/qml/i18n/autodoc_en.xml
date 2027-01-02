@@ -1252,8 +1252,8 @@
         <translation>The agent bell is on: a request or a permission prompt rings, at most once every 10 s.</translation>
     </message>
     <message id="autodoc.crew.claude_prompts_unreported">
-        <source>%1's permission prompts aren't reported, so a message typed to it isn't sent with Enter: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
-        <translation>%1's permission prompts aren't reported, so a message typed to it isn't sent with Enter: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</translation>
+        <source>%1's permission prompts aren't reported, so your inbox doesn't show them: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</source>
+        <translation>%1's permission prompts aren't reported, so your inbox doesn't show them: its Claude Code could not be read (%2). Name the Claude Code binary itself in the profile's command to have them reported.</translation>
     </message>
     <message id="autodoc.crew.did_not_start">
         <source>%1 did not start: %2</source>
@@ -1276,8 +1276,8 @@
         <translation>%1 exited (code %2) before Claude Code started in %3: it may have declined its folder-trust question. Start it again and choose to trust the folder.</translation>
     </message>
     <message id="autodoc.crew.fallback_typed">
-        <source>%1's mail that waited for its host is typed into its prompt: press Enter there to send it</source>
-        <translation>%1's mail that waited for its host is typed into its prompt: press Enter there to send it</translation>
+        <source>%1's mail that waited for its host was typed into its input, and not sent</source>
+        <translation>%1's mail that waited for its host was typed into its input, and not sent</translation>
     </message>
     <message id="autodoc.crew.fallback_unknown_ended">
         <source>%1's mail that waited for its host may not have arrived: its text is in a notice</source>
@@ -1318,10 +1318,6 @@
     <message id="autodoc.crew.not_shown">
         <source>%1 could not be shown: %2.</source>
         <translation>%1 could not be shown: %2.</translation>
-    </message>
-    <message id="autodoc.crew.not_started">
-        <source>%1 hasn't finished starting in %2: Claude Code may be asking in its tab whether to trust that folder. Nothing is typed into it until it starts, and its crew mail waits for it.</source>
-        <translation>%1 hasn't finished starting in %2: Claude Code may be asking in its tab whether to trust that folder. Nothing is typed into it until it starts, and its crew mail waits for it.</translation>
     </message>
     <message id="autodoc.crew.orphan_adopt">
         <source>&amp;Adopt</source>
@@ -4539,17 +4535,17 @@ WHAT A KEY NEEDS
         <source>the agent %1's command was not found (%2): check it in System › Agent profiles…</source>
         <translation>the agent %1's command was not found (%2): check it in System › Agent profiles…</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.doorbell_not_fired_typed">
-        <source>%1's doorbell didn't ring (%2): the message goes to its input instead</source>
-        <translation>%1's doorbell didn't ring (%2): the message goes to its input instead</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent, so send it there yourself: %2</source>
+        <translation>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent, so send it there yourself: %2</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_it_waits_on_a_prompt">
-        <source>%1 is waiting on a prompt: the message is typed but not sent; answer the prompt, then press Enter there</source>
-        <translation>%1 is waiting on a prompt: the message is typed but not sent; answer the prompt, then press Enter there</translation>
+    <message id="autodoc.notice.agentmessaging.not_sent_copied">
+        <source>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent: the text is on the clipboard, so paste it there yourself</source>
+        <translation>AutoDoc can't reach %1 over the crew's mail, and types nothing into an agent: the text is on the clipboard, so paste it there yourself</translation>
     </message>
-    <message id="autodoc.notice.agentmessaging.typed_not_sent_no_prompt_reporting">
-        <source>AutoDoc can't see %1's permission prompts now, so the message is typed but not sent: press Enter there</source>
-        <translation>AutoDoc can't see %1's permission prompts now, so the message is typed but not sent: press Enter there</translation>
+    <message id="autodoc.notice.agentmessaging.waits_in_its_mail">
+        <source>%1 has it in its mail, and reads it when it is free</source>
+        <translation>%1 has it in its mail, and reads it when it is free</translation>
     </message>
     <message id="autodoc.notice.agenttabs.the_agent_could_not_restart">
         <source>the agent could not restart: %1</source>
@@ -4591,10 +4587,6 @@ WHAT A KEY NEEDS
         <source>audit of %1 sent to %2; click to install or cancel</source>
         <translation>audit of %1 sent to %2; click to install or cancel</translation>
     </message>
-    <message id="autodoc.notice.candidate.audit_of_typed_into_input_click_to_install_or_cancel">
-        <source>audit of %1 typed into %2's input: press Enter there to send it; click to install or cancel</source>
-        <translation>audit of %1 typed into %2's input: press Enter there to send it; click to install or cancel</translation>
-    </message>
     <message id="autodoc.notice.candidate.copying_for_its_audit">
         <source>copying %1 for its audit…</source>
         <translation>copying %1 for its audit…</translation>
@@ -4602,10 +4594,6 @@ WHAT A KEY NEEDS
     <message id="autodoc.notice.candidate.ended">
         <source>%1: ended</source>
         <translation>%1: ended</translation>
-    </message>
-    <message id="autodoc.notice.candidate.its_program_takes_no_bracketed_paste">
-        <source>its program takes no bracketed paste</source>
-        <translation>its program takes no bracketed paste</translation>
     </message>
     <message id="autodoc.notice.candidate.no_autodoc_agent_to_audit_with_add_one_in_system">
         <source>no AutoDoc agent to audit with: add one in System › Agent profiles…</source>
@@ -4699,13 +4687,13 @@ WHAT A KEY NEEDS
         <source>%1 %2 not killed: %3</source>
         <translation>%1 %2 not killed: %3</translation>
     </message>
-    <message id="autodoc.notice.crewfallback.delivered">
-        <source>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</source>
-        <translation>%1 couldn't be woken: AutoDoc typed into its prompt that %2 sent it mail</translation>
-    </message>
     <message id="autodoc.notice.crewfallback.unknown">
-        <source>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</source>
-        <translation>AutoDoc can't tell whether %1 got this message from the crew, so send it there yourself: %2</translation>
+        <source>%1 may not have this message from the crew, so send it there yourself: %2</source>
+        <translation>%1 may not have this message from the crew, so send it there yourself: %2</translation>
+    </message>
+    <message id="autodoc.notice.crewfallback.waits">
+        <source>%1 hasn't read the mail from %2 yet. It may be showing a question; it reads its mail once that is answered</source>
+        <translation>%1 hasn't read the mail from %2 yet. It may be showing a question; it reads its mail once that is answered</translation>
     </message>
     <message id="autodoc.notice.diagram.no_mermaid_diagram_in_this_file_a_mermaid_fence">
         <source>no Mermaid diagram in this file: a mermaid fence, or an embed of a .mmd file</source>
@@ -6175,10 +6163,6 @@ WHAT A KEY NEEDS
         <source>todos: assigned to %1, but not delivered (the workspace changed before the assign landed): A on the task in its own workspace delivers it</source>
         <translation>todos: assigned to %1, but not delivered (the workspace changed before the assign landed): A on the task in its own workspace delivers it</translation>
     </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_its_program_takes_no_bracketed_paste">
-        <source>todos: assigned to %1, but not handed over: its program takes no bracketed paste; open its panel and paste the task</source>
-        <translation>todos: assigned to %1, but not handed over: its program takes no bracketed paste; open its panel and paste the task</translation>
-    </message>
     <message id="autodoc.notice.todos_assign.todos_assigned_to_peer_not_sent">
         <source>todos: assigned to %1, but not sent: %2</source>
         <translation>todos: assigned to %1, but not sent: %2</translation>
@@ -6199,9 +6183,9 @@ WHAT A KEY NEEDS
         <source>todos: assigned to %1, and sent to it</source>
         <translation>todos: assigned to %1, and sent to it</translation>
     </message>
-    <message id="autodoc.notice.todos_assign.todos_assigned_to_typed_into_its_input">
-        <source>todos: assigned to %1, and typed into its input: press Enter there to send it</source>
-        <translation>todos: assigned to %1, and typed into its input: press Enter there to send it</translation>
+    <message id="autodoc.notice.todos_assign.todos_assigned_to_takes_no_mail">
+        <source>todos: assigned to %1, but not handed over: it takes no mail from AutoDoc</source>
+        <translation>todos: assigned to %1, but not handed over: it takes no mail from AutoDoc</translation>
     </message>
     <message id="autodoc.notice.todos_assign.todos_no_autodoc_agent_to_assign_to_add_one_in_t">
         <source>todos: no AutoDoc agent to assign to: add one in the agent profiles</source>

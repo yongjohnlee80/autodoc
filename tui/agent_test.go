@@ -313,6 +313,7 @@ func TestUsingAnotherAgentKeepsBothInstancesRunning(t *testing.T) {
 	if len(entries) != 2 || !entries[0].Running || !entries[1].Running || entries[0].Ref.Instance == entries[1].Ref.Instance {
 		t.Fatalf("independent live instances lost: %+v", entries)
 	}
+	post := givePostbox(r)
 	delivered := make(chan error, 1)
 	onLoop(r, func() bool {
 		if err := (core{r.h}).HandTask(entries[0].Ref, feature.TaskRef{Title: "only-first", Path: taskFile("/tasks/first.md"), ID: "first"}, "inspect", func(err error) { delivered <- err }); err != nil {
@@ -328,12 +329,11 @@ func TestUsingAnotherAgentKeepsBothInstancesRunning(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("accepted task did not finish delivery")
 	}
-	r.s.WaitFor(t, "first told", func(string) bool {
-		got := heard(heardDir, "first")
-		return len(got) > 0 && got[0] == "Task: only-first"
-	})
-	if got := heardRaw(heardDir, "second"); got != "" {
-		t.Fatalf("task intended for first instance leaked to second: %q", got)
+	if got := post.last(entries[0].Ref.Codename); !strings.HasPrefix(got, "Task: only-first\n") || len(post.of(entries[1].Ref.Codename)) != 0 {
+		t.Fatalf("first was sent %q, and second %q", got, post.of(entries[1].Ref.Codename))
+	}
+	if got := heardRaw(heardDir, "first") + heardRaw(heardDir, "second"); got != "" {
+		t.Fatalf("typed into an agent: %q", got)
 	}
 	onLoop(r, func() bool { r.h.agents.UseAgent(1); return true })
 	r.waitAgentSays(t, "started second")

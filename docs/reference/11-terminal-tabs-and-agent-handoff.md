@@ -106,7 +106,7 @@ AutoDoc collapses this entire workflow into a single keystroke inside the Todos 
    - AutoDoc records a `TicketWorkspace` guard (`ws: t.c.Ticket(nil, TicketWorkspace)`) and invokes `todos.assign(at, id, rev, "autodoc:<codename>", instruction)`.
    - Inside the daemon (`core/todo`), `todos.assign` verifies the task's SHA-256 `rev` token. If the task is currently `open`, Decision D1 atomically transitions its status to `in-progress`, stamps `status_changed` and `updated`, moves the Markdown file into `.todo-list/in-progress/`, and commits the SQLite journal row.
    - In the Todos Panel, `followTask` automatically switches the active tab to **In progress** and places the selection cursor on the moved task.
-5. **PTY Spawn/Focus and Bracketed Paste Delivery (`Core.HandTask`)**:
+5. **PTY Spawn/Focus and Delivery (`Core.HandTask`)**:
    - Once `todos.assign` succeeds and the `TicketWorkspace` guard confirms the user has not switched workspaces mid-flight, `handOver` constructs a `TaskRef{Title, Path, ID}` using the **post-move** file path in `in-progress/` and calls `Core.HandTask(AgentRef{Codename}, ref, instruction, done)`.
    - If the chosen agent is **stopped**, AutoDoc prompts: *"Start <Agent Name> to hand over this task?"* Upon confirmation, `startInstance` opens the `agent` drawer, writes the workspace's agent guide (`writeAgentGuide`: AGENTS.md, CLAUDE.md and `bin/autodoc`), spawns the PTY in AutoDoc's own folder for the workspace (`<state dir>/agent/<workspace>`), not the workspace root, and selects its tab.
    - `HandTask` formats the canonical 4-line payload:
@@ -116,10 +116,10 @@ AutoDoc collapses this entire workflow into a single keystroke inside the Todos 
      ID: 2026-10-17-implement-sqlite-todo-journal
      Instruction: Task assigned to you.
      ```
-   - It sends the task through AutoDoc's agent messaging ([the decision](../decisions/todos.md#a-message-to-an-agent-is-sent-never-left-for-enter)), and the user doesn't press Enter wherever AutoDoc can tell it is safe:
-     - **The doorbell first.** When the agent's CLI has a wake channel (Claude Code's socket, agy's bridge, OpenCode's plugin, Codex's app-server), the task is crew mail from `user`. The daemon rings the agent, its turn starts with nothing typed, and it reads the task with `autodoc mail receive`.
-     - **Else typed and sent.** The task is typed as one bracketed paste (`\x1b[200~...\x1b[201~`), so the multi-line text lands intact, and Enter follows a moment later. A program that hasn't enabled bracketed paste gets nothing, never keystrokes, and the toast says why. An agent `HandTask` just started is tried again every `agentReadyPoll` (`100ms`) for up to `agentReadyWait` (`10s`) while its program starts.
-     - **Never into a prompt.** An Enter into a permission prompt approves it, so Enter follows the paste only into an agent whose prompts AutoDoc sees now: a live crew session whose CLI reports them (Claude Code while its session is live; OpenCode and agy while their plugin or bridge is running; Codex not yet), and that shows none. Otherwise the text stays typed, and a toast says why and asks you to press Enter there.
+   - It sends the task through AutoDoc's agent messaging ([the decision](../decisions/todos.md#a-message-to-an-agent-is-sent-never-left-for-enter)), as crew mail from `user`, and the user presses no key for it:
+     - **Rung.** When the agent's CLI has a wake channel (Claude Code's socket, agy's bridge, OpenCode's plugin, Codex's app-server), the daemon rings the agent, its turn starts with nothing typed, and it reads the task as its mail.
+     - **In its mail.** An agent that `HandTask` has just started, or one that can't be rung now, has the task waiting for its next receive. A toast says so.
+     - **Never typed.** AutoDoc types nothing into an agent's terminal, which may be showing a question ([why](../decisions/crew.md#nothing-is-typed-into-an-agent)). An agent that reads no mail gets nothing: the toast says why, and the task's text is on the clipboard.
    - The toast says *"assigned to Claude Code, and sent to it"*, and the agent starts on the task file and its linked `$KB_ROOT` ADRs.
 
 ![Task Dispatch Latency: Manual Context Copy-Paste vs AutoDoc One-Key Handoff](agent-dispatch-latency.chart.json)

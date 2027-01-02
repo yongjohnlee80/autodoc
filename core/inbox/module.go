@@ -50,11 +50,10 @@ type (
 		Key     string   `param:"key" doc:"the idempotency key: a retry with the same content answers the first send"`
 		Kind    string   `param:"kind,optional" doc:"message (the default) or request"`
 		Subject string   `param:"subject,optional"`
-		// Fire is the window's own sends: fired or handed over. The send stands once the agent's
-		// doorbell rang for it. Otherwise it waits for an agent that reads its own mail, or is the host's
-		// fallback job when the host takes them (inbox.handed_over); else nothing is left and the window
-		// types the text instead.
-		Fire bool `param:"fire,optional" doc:"one recipient: answer once its doorbell rang for this message; else handed_over (it waits for the agent, or is its host's fallback job) or unreachable (nothing left)"`
+		// Fire is the window's own sends: the send stands once the agent's doorbell rang for it. Otherwise
+		// it waits for an agent that reads its own mail (inbox.handed_over); else nothing is left, and the
+		// window has the text.
+		Fire bool `param:"fire,optional" doc:"one recipient: answer once its doorbell rang for this message; else handed_over (it waits for the agent) or unreachable (nothing left)"`
 	}
 	forwardParams struct {
 		Scope   string   `param:"scope" doc:"the window's scope, which its host holds"`
@@ -260,7 +259,7 @@ func (m *Manager) Verbs() []module.Verb {
 				return replyResult{Message: r.ID}, err
 			}),
 		module.Handle(host("inbox.send", "{message}",
-			"Send the user's own message or request from the window that holds scope: its sender is the user, set by the daemon alone, and its recipients are woken as for any mail. With fire: inbox.handed_over means the doorbell didn't ring and the message reaches the agent all the same (it waits for an agent that reads its own mail, whose host types a notice of it, or the host types it: mail.fallbacks), so it must be sent no other way; inbox.unreachable means nothing was left, so the text may be sent some other way. Any other error leaves the outcome unknown (it may still be delivered), so it must not be. The key is the user's, across windows (use a fresh random one per send); the same key answers the first send, ringing again with fire.",
+			"Send the user's own message or request from the window that holds scope: its sender is the user, set by the daemon alone, and its recipients are woken as for any mail. With fire: inbox.handed_over means the doorbell didn't ring and the message waits for an agent that reads its own mail, so it must be sent no other way; inbox.unreachable means nothing was left, so the text may be sent some other way. Any other error leaves the outcome unknown (it may still be delivered), so it must not be. The key is the user's, across windows (use a fresh random one per send); the same key answers the first send, ringing again with fire.",
 			crew.CodeStaleEpoch, mail.CodeNoRecipient, mail.CodeAmbiguous, CodeUnreachable, CodeHandedOver, CodeKeyReused, CodeTooLarge),
 			func(ctx context.Context, p sendParams) (sentResult, error) {
 				s, err := m.Send(ctx, p.Scope, p.Run, p.Epoch, mail.Send{To: p.To, Kind: p.Kind, Subject: p.Subject, Body: p.Body,
@@ -291,7 +290,7 @@ func (m *Manager) Verbs() []module.Verb {
 			}),
 		module.Handle(func() module.Contract {
 			c := user("inbox.fallback", module.EffectRead, "{job, state, outcome, tries, recipient, scope, host_present, from, subject, text}",
-				"A fallback job a feed change names: whose mail it is and from whom, its state, whether its host holds its scope now (a job whose host is away waits for it), and the text its host delivers.",
+				"A fallback job a feed change names: whose mail it is and from whom, its state and outcome (user_told: the mail waits for its agent, which reads it itself; unknown: the user is to send the text by hand), whether its host holds its scope now, and the text.",
 				CodeNoJob)
 			c.Since = fallbackSince
 			return c

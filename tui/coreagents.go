@@ -57,7 +57,7 @@ func (c core) HandTask(to feature.AgentRef, task feature.TaskRef, instruction st
 	return c.h.agents.HandTask(to, task, instruction, done)
 }
 
-// SendText types text into an agent.
+// SendText sends an agent text.
 func (c core) SendText(to feature.AgentRef, text string, done func(error)) error {
 	return c.h.agents.SendText(to, text, done)
 }

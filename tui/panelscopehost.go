@@ -78,7 +78,8 @@ func (s *scopedPanelHost) ActiveWorkspaceInfo() (feature.Workspace, bool) {
 
 func (s *scopedPanelHost) SetFormText(name, value string) { s.core.SetFormText(name, value) }
 
-func (s *scopedPanelHost) DaemonAddress() string { return s.core.DaemonAddress() }
+func (s *scopedPanelHost) DaemonAddress() string     { return s.core.DaemonAddress() }
+func (s *scopedPanelHost) CopyText(text string) bool { return s.core.CopyText(text) }
 
 func (s *scopedPanelHost) KeepPanelGeometry(id, dimension string, percent int) {
 	s.core.KeepPanelGeometry(id, dimension, percent)

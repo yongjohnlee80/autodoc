@@ -12,7 +12,6 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/internal/procenv"
 	"github.com/yongjohnlee80/autodoc/internal/userdirs"
-	"github.com/yongjohnlee80/golib/tui/widget/terminal"
 
 	"github.com/yongjohnlee80/autodoc"
 	regindex "github.com/yongjohnlee80/autodoc/core/registry"
@@ -365,7 +364,7 @@ func (cs *candidates) auditWith(a feature.AgentEntry) {
 }
 
 // handOver gives the audit task to a through the window's agent messaging: done(nil) means sent (rung,
-// or typed and sent; docs/decisions/todos.md#a-message-to-an-agent-is-sent-never-left-for-enter),
+// or waiting in its mail; docs/decisions/todos.md#a-message-to-an-agent-is-sent-never-left-for-enter),
 // never that the audit ran: the toast says so, and no more. A refusal ends the toast and reopens the card.
 func (cs *candidates) handOver(c *candidate, a feature.AgentEntry, task string) {
 	cs.suspend(c, cs.c.Trf("autodoc.notice.candidate.audit_of_sent_click_to_install_or_cancel", c.name, a.Name))
@@ -374,11 +373,8 @@ func (cs *candidates) handOver(c *candidate, a feature.AgentEntry, task string) 
 			return
 		}
 		why := err.Error()
-		switch {
-		case errors.Is(err, agents.ErrAgentCancelled):
+		if errors.Is(err, agents.ErrAgentCancelled) {
 			why = cs.c.Trf("autodoc.notice.candidate.you_didn_t_start", a.Name)
-		case errors.Is(err, terminal.ErrTerminalPasteUnbracketed):
-			why = cs.c.Tr("autodoc.notice.candidate.its_program_takes_no_bracketed_paste")
 		}
 		c.toasted = false
 		cs.c.NotifyDone(c.toastID(), cs.c.Trf("autodoc.notice.candidate.audit_of_not_delivered", c.name, why))
@@ -386,10 +382,7 @@ func (cs *candidates) handOver(c *candidate, a feature.AgentEntry, task string) 
 	}
 	ref := feature.TaskRef{Title: "Audit " + c.name + " at " + regindex.Short(c.commit), Path: task}
 	done := func(err error) {
-		switch {
-		case errors.Is(err, agents.ErrAgentTypedNotSent): // typed, left for the user's Enter (agentmessaging.go)
-			cs.suspend(c, cs.c.Trf("autodoc.notice.candidate.audit_of_typed_into_input_click_to_install_or_cancel", c.name, a.Name))
-		case err != nil:
+		if err != nil {
 			failed(err)
 		}
 	}

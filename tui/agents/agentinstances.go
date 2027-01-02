@@ -56,9 +56,8 @@ type AgentInstance struct {
 	crewed   bool
 	context  string
 	setup    crew.Setup // its crew start's setup (crew setup's answer): what its process starts with
-	// started is the session past its CLI's startup, as the crew last said (startedOf), and told
-	// the session the user was told hadn't finished starting: each a session id, "" for none
-	started, told string
+	// started is the session past its CLI's startup, as the crew last said (startedOf): its id, "" for none
+	started string
 	// env is what its process is started with over AutoDoc's own environment: its profile's env,
 	// then AutoDoc's (agentEnv), in its environment (agentEnviron); its setup's server is started
 	// with the same (runAgent)
@@ -130,12 +129,8 @@ type AgentRuntimeHost interface {
 	Ticket(*uint64, feature.TicketScope) feature.Ticket
 }
 
-// agentReadyWait is how long a delivery to an agent it just started waits for the agent's program
-// to take bracketed pastes, trying again agentReadyPoll apart
-// (docs/decisions/todos.md#text-reaches-an-agent-only-as-a-bracketed-paste): a starting program
-// hasn't asked for them yet.
-// NOTE: can't announce: a program says nothing when it enables bracketed paste, so the paste is
-// tried again until it is taken.
+// agentReadyWait is how long a delivery to an agent it just started waits for the agent's crew session to
+// be registered, looking again agentReadyPoll apart.
 const (
 	agentReadyWait = 10 * time.Second
 	agentReadyPoll = 100 * time.Millisecond
@@ -832,16 +827,6 @@ func (a *Agents) mayBeStarting(instance *AgentInstance) bool {
 		crew.StartsWithItsEndpoint(instance.profile.kind()) && instance.started != instance.session.ID
 }
 
-// tellNotStarted tells the user, once for instance's session, that it hasn't finished starting, in
-// its folder: nothing is typed into it, and its mail waits for it.
-func (a *Agents) tellNotStarted(instance *AgentInstance) {
-	if instance.told == instance.session.ID {
-		return
-	}
-	instance.told = instance.session.ID
-	a.c.Notify(a.c.Trf("autodoc.crew.not_started", instance.profile.Name, instance.dir))
-}
-
 func (a *Agents) instanceExited(instance *AgentInstance, code int) {
 	goesOn := a.GoOn != nil && a.GoOn() // it didn't exit: another window has it now, which is said once for all
 	instance.context = ""               // its session ends with it: a next start registers a new one
@@ -972,8 +957,7 @@ func (a *Agents) awaitInstanceRetirement(instance *AgentInstance, result feature
 }
 
 // HandTask hands a task to one exact agent incarnation, as a request through the window's agent
-// messaging (agentmessaging.go): rung through the crew when the agent's CLI has a doorbell, else
-// typed and sent. An immediate error rejects it without calling done; accepted calls complete done
+// messaging (agentmessaging.go): through the crew, rung or waiting in its mail. An immediate error rejects it without calling done; accepted calls complete done
 // once on the UI loop, including cancellation and orderly owner shutdown.
 func (a *Agents) HandTask(to feature.AgentRef, task feature.TaskRef, instruction string, done func(error)) error {
 	if task.Title == "" || !filepath.IsAbs(task.Path) || strings.ContainsAny(instruction, "\r\n") {
@@ -1053,29 +1037,21 @@ func (e *AgentElsewhere) Unwrap() []error { return []error{ErrAgentElsewhere, e.
 // deliverOpts are a delivery's choices.
 type deliverOpts struct {
 	present bool // once sent, the agent's panel is brought forward, so the user sees it start (present)
-	// ring, when set, tries the agent's doorbell before anything is typed, for an agent already
-	// running (agentmessaging.go). Its answer comes on the loop: rang ends the delivery sent;
-	// errDoorbellNotSent goes on to send; any other error ends it unsent, since it may have rung.
+	// ring, when set, tries the agent's doorbell, for an agent already running (agentmessaging.go). Its
+	// answer comes on the loop: rang ends the delivery sent; ErrDoorbellNotSent goes on to queue; any
+	// other error ends it unsent, since it may have rung.
 	ring func(answer func(rang bool, err error))
-	// submit, when set, follows a send that succeeded, and the delivery finishes with its answer:
-	// the messaging base's Enter decision (agentmessaging.go). still checks everything again, as an
-	// attempt does (finished, the workspace, the instance, its tab's owner): what submit waits for
-	// lets any of them change, so it presses nothing unless still answers nil.
-	submit func(panel feature.TerminalPanel, tab terminal.TerminalTabID, still func() error, finish func(error))
-	// queue, when set, mails the delivery instead, queued for the agent's first receive, when nothing
-	// may be typed into it because it hasn't started (ErrAgentNotStarted), and the delivery finishes
-	// with its answer
+	// queue, when set, mails the delivery to an agent that reads its own mail, queued for its next
+	// receive: one just started, which has no doorbell yet, or one whose doorbell certainly didn't ring.
 	queue func(finish func(error))
 }
 
-// deliver is HandTask's and SendText's one path: to resolved, check's refusal
-// after the owner's own, a stopped agent started once the user agrees (what names what is sent),
-// everything checked again before send runs on the agent's tab, and done completed once on the
-// loop. An agent deliver started refusing a bracketed paste is tried again, the same checks first,
-// until agentReadyWait. An agent running in another workspace than the window's is rung all the
-// same (its crew mail needs no tab), but never typed into: its tab works in that workspace, so a
-// doorbell that didn't ring, or none, ends the delivery agentElsewhere.
-func (a *Agents) deliver(to feature.AgentRef, check func() error, what string, o deliverOpts, send func(feature.TerminalPanel, terminal.TerminalTabID) error, done func(error)) error {
+// deliver is HandTask's and SendText's one path: to resolved, check's refusal after the owner's own, a
+// stopped agent started once the user agrees (what names what is sent), everything checked again before
+// its doorbell is rung or its mail sent, and done completed once on the loop. Nothing is typed into its
+// terminal (agentmessaging.go). An agent running in another workspace than the window's is rung all the
+// same: its crew mail needs no tab. One that nothing reaches there ends the delivery AgentElsewhere.
+func (a *Agents) deliver(to feature.AgentRef, check func() error, what string, o deliverOpts, done func(error)) error {
 	a.syncInstances()
 	if a.stopping {
 		return ErrAgentShuttingDown
@@ -1106,7 +1082,7 @@ func (a *Agents) deliver(to feature.AgentRef, check func() error, what string, o
 		return ErrAgentUnavailable
 	}
 	elsewhere := instance != nil && instance.running && (instance.workspace.Name != ws.Name || instance.workspace.Root != ws.Root)
-	if elsewhere && o.ring == nil { // nothing reaches it but the base, which types only in its own workspace
+	if elsewhere && o.ring == nil {
 		return &AgentElsewhere{Workspace: instance.workspace.Name, Why: ErrNoDoorbell}
 	}
 	ticket := c.Ticket(nil, feature.TicketWorkspace)
@@ -1141,88 +1117,42 @@ func (a *Agents) deliver(to feature.AgentRef, check func() error, what string, o
 		}
 		return nil
 	}
-	// attempt checks everything again and runs send on the agent's tab. A refused bracketed paste is
-	// tried again agentReadyPoll later, tries more times: an agent deliver just started is still
-	// starting its program.
-	var attempt func(tries int)
-	attempt = func(tries int) {
+	// mailed checks everything again and mails the delivery to an agent that reads its own mail, once its
+	// crew session is registered: looked at again agentReadyPoll later, tries more times, while it starts.
+	// Any other agent has no way to take it.
+	var mailed func(tries int)
+	mailed = func(tries int) {
 		if accepted.finished {
 			return // shutdown finished it in the wait: nothing is sent
 		}
 		a.syncInstances()
-		if err := validate(); err != nil {
+		err := validate()
+		var panel feature.TerminalPanel
+		if err == nil && !instance.starting {
+			if panel, err = a.Runtime(); err == nil && (!instance.running || !instance.owner.SameOwner(panel)) {
+				err = ErrAgentStale
+			}
+		}
+		switch {
+		case err != nil:
 			finish(err)
-			return
-		}
-		if instance.starting { // its crew session is being registered: its process starts after
-			if tries > 0 {
-				c.After(agentReadyPoll, func() { attempt(tries - 1) })
-				return
-			}
+		case instance.starting && tries > 0: // its crew session is being registered: its process starts after
+			c.After(agentReadyPoll, func() { mailed(tries - 1) })
+		case instance.starting:
 			finish(ErrAgentStale)
-			return
-		}
-		panel, err := a.Runtime()
-		if err == nil && (!instance.running || !instance.owner.SameOwner(panel)) {
-			err = ErrAgentStale // its tab is the old parent's: never sent to the new one
-		}
-		if err == nil && a.mayBeStarting(instance) {
-			// nothing is typed into a CLI that may be showing its startup question: the crew says
-			// first whether it has started, asked again while an agent just started comes up
-			session := instance.session.ID
-			a.Crew.StartedOf(instance.profile.Codename, func(started bool) {
+		case o.queue == nil || instance.session.ID == "" || !crew.ReadsItsMail(p.kind()): // no crew session reads it
+			finish(ErrAgentNotSent)
+		default:
+			o.queue(func(err error) {
 				switch {
-				case accepted.finished:
-				case instance.session.ID != session:
-					finish(ErrAgentStale)
-				case started:
-					instance.started = session
-					attempt(tries)
-				case tries > 0:
-					c.After(agentReadyPoll, func() { attempt(tries - 1) })
-				case o.queue != nil:
-					a.tellNotStarted(instance)
-					o.queue(finish)
-				default:
-					a.tellNotStarted(instance)
-					finish(ErrAgentNotStarted)
+				case errors.Is(err, ErrDoorbellNotSent): // refused for certain: nothing was stored
+					err = ErrAgentNotSent
+				case err == nil && o.present && !elsewhere && !accepted.finished:
+					a.present(panel, instance)
 				}
+				finish(err)
 			})
-			return
 		}
-		if err == nil {
-			err = send(panel, instance.tab)
-		}
-		if tries > 0 && errors.Is(err, terminal.ErrTerminalPasteUnbracketed) {
-			c.After(agentReadyPoll, func() { attempt(tries - 1) })
-			return
-		}
-		if err == nil && o.present {
-			a.present(panel, instance)
-		}
-		if err == nil && o.submit != nil {
-			tab := instance.tab
-			still := func() error {
-				if accepted.finished {
-					return ErrAgentStale
-				}
-				a.syncInstances()
-				if err := validate(); err != nil {
-					return err
-				}
-				now, err := a.Runtime()
-				if err != nil {
-					return err
-				}
-				if !instance.running || instance.tab != tab || !instance.owner.SameOwner(now) {
-					return ErrAgentStale // another incarnation, or its tab the old parent's
-				}
-				return nil
-			}
-			o.submit(panel, tab, still, finish)
-			return
-		}
-		finish(err)
 	}
 	deliver := func() {
 		if accepted.finished {
@@ -1244,7 +1174,7 @@ func (a *Agents) deliver(to feature.AgentRef, check func() error, what string, o
 			}
 			instance, started = fresh, true
 			// the incarnation just started is the one sent to: a restart in its tab while the
-			// paste waits for it (a new generation, a new token) makes the delivery stale, as a
+			// message waits for it (a new generation, a new token) makes the delivery stale, as a
 			// running target's captured token does
 			to.Instance = instance.token
 		}
@@ -1253,7 +1183,7 @@ func (a *Agents) deliver(to feature.AgentRef, check func() error, what string, o
 			tries = int(agentReadyWait / agentReadyPoll)
 		}
 		if started || o.ring == nil { // an agent just started has no doorbell registered yet
-			attempt(tries)
+			mailed(tries)
 			return
 		}
 		o.ring(func(rang bool, err error) {
@@ -1268,10 +1198,10 @@ func (a *Agents) deliver(to feature.AgentRef, check func() error, what string, o
 					}
 				}
 				finish(nil)
-			case errors.Is(err, ErrDoorbellNotSent) && elsewhere: // nothing was sent, and the base never types there
+			case errors.Is(err, ErrDoorbellNotSent) && elsewhere:
 				finish(&AgentElsewhere{Workspace: instance.workspace.Name, Why: err})
 			case errors.Is(err, ErrDoorbellNotSent):
-				attempt(tries) // nothing was sent: the base, checked again first
+				mailed(tries)
 			default:
 				finish(err)
 			}
@@ -1358,4 +1288,6 @@ type AgentHost interface {
 	// ActiveWorkspaceInfo is the workspace in use, all the agents read of it (its id, its folder
 	// settings); PanelHost's ActiveWorkspace is the kit's Workspace.
 	ActiveWorkspaceInfo() (feature.Workspace, bool)
+	// CopyText puts text on the clipboard; false when there is none.
+	CopyText(text string) bool
 }

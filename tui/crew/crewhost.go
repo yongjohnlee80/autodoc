@@ -99,10 +99,9 @@ type CrewHost struct {
 	owed    map[string]crewOwedExit
 	// exitWaiters is what waits on an owed exit's answer, by session id (whenExited)
 	exitWaiters map[string][]func()
-	// deliverJob types a fallback job's text into codename's terminal through the agents' base,
-	// done hearing what came of it (crewfallback.go); nil takes no jobs
-	deliverJob func(codename, text string, done func(error))
-	// taken is the fallback jobs this run took, which it told the user of itself (tookJob); onClaim
+	// tells is that this host has a user to tell of mail its agents don't receive (crewfallback.go)
+	tells bool
+	// taken is the earlier daemon's fallback jobs this run took, which it told the user of itself (TookJob); onClaim
 	// is told each claim that held (crewInbox.recheckFallbacks)
 	taken   map[string]bool
 	onClaim func()
@@ -142,11 +141,10 @@ type crewOwedExit struct {
 var errNoCrewScope = errors.New("this window holds no crew scope")
 
 // HostHooks are what the crew host calls into the program it serves, set once as it is made
-// and never swapped after: deliverJob types a fallback job's text into an agent's terminal (nil
-// takes no jobs), onClaim is told each claim of the scope that held, and onTodoFiles each read of
+// and never swapped after: Tells is that it has a user to tell of mail its agents don't receive, onClaim is told each claim of the scope that held, and onTodoFiles each read of
 // the assignment feed that found task files moved, rewritten or removed (nil tells no one).
 type HostHooks struct {
-	DeliverJob  func(codename, text string, done func(error))
+	Tells       bool
 	OnClaim     func()
 	OnTodoFiles func([]TodoFileChange)
 }
@@ -159,7 +157,7 @@ func NewHost(c crewCore, env procenv.Env, agentDir string, hooks HostHooks) *Cre
 	proc, _ := corecrew.ProcRef(os.Getpid())
 	h := &CrewHost{c: c, dir: scopesDir(agents.AgentBase(env, agentDir)), run: hex.EncodeToString(b), proc: proc,
 		sessions: map[string]agents.CrewSession{}, regs: map[string]*crewRegistration{}, pending: map[string]*crewRegistration{}, owed: map[string]crewOwedExit{},
-		deliverJob: hooks.DeliverJob, onClaim: hooks.OnClaim, onTodoFiles: hooks.OnTodoFiles}
+		tells: hooks.Tells, onClaim: hooks.OnClaim, onTodoFiles: hooks.OnTodoFiles}
 	h.todos = &todoFeed{h: h, dir: filepath.Join(agents.AgentBase(env, agentDir), ".crew-todos"), start: time.Now()}
 	if len(kept) > 0 {
 		migrateErr = errors.Join(migrateErr, fmt.Errorf("%s", strings.Join(kept, ", ")))

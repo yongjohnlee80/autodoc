@@ -22,6 +22,8 @@ type identityHost struct {
 	p                 fakePrefs
 	state             map[string]any
 	notes             []string
+	copied            []string // what was put on the clipboard
+	noClipboard       bool
 	stopErr           error
 	ws                feature.Workspace
 	configuredCommand string
@@ -102,6 +104,12 @@ func (c *identityHost) ConfigureTerminal(_, _, _ string, args ...string) error {
 	return nil
 }
 func (c *identityHost) Notify(msg string) { c.notes = append(c.notes, msg) }
+func (c *identityHost) CopyText(text string) bool {
+	if !c.noClipboard {
+		c.copied = append(c.copied, text)
+	}
+	return !c.noClipboard
+}
 func (*identityHost) Tr(id string) string { return testEnglish(id) }
 func (f *identityHost) Trf(id string, args ...any) string {
 	return feature.Fill(testEnglish(id), args...)

@@ -7,13 +7,10 @@ import (
 	"github.com/yongjohnlee80/autodoc/tui/agents"
 )
 
-// THE AGENTS' CREW SCOPE: the crew host and the inbox are what the agents ask of the window's crew
-// (agent.go CrewScope, CrewAttention), through these, each the crew host's or the inbox's own.
+// THE AGENTS' CREW SCOPE: the crew host is what the agents ask of the window's crew (agent.go
+// CrewScope), through these, each the crew host's own.
 
-var (
-	_ agents.CrewScope     = (*CrewHost)(nil)
-	_ agents.CrewAttention = (*Inbox)(nil)
-)
+var _ agents.CrewScope = (*CrewHost)(nil)
 
 // Held is the scope the window holds (held).
 func (h *CrewHost) Held() (scope string, epoch int64, ok bool) { return h.held() }
@@ -28,11 +25,6 @@ func (h *CrewHost) Publish(s agents.CrewSession) (string, error) { return h.publ
 
 // Exit ends a session (exit).
 func (h *CrewHost) Exit(s agents.CrewSession, why string) { h.exit(s, why) }
-
-// PromptsReported is whether the crew says an agent's permission prompts are reported (promptsReported).
-func (h *CrewHost) PromptsReported(codename string, then func(reported bool)) {
-	h.promptsReported(codename, then)
-}
 
 // StartedOf is whether the crew says an agent has started (startedOf).
 func (h *CrewHost) StartedOf(codename string, then func(started bool)) { h.startedOf(codename, then) }
@@ -49,9 +41,6 @@ func (h *CrewHost) QueueSend(codename, kind, subject, body string, then func(err
 func (h *CrewHost) UserSend(codename, kind, subject, body string, then func(error)) {
 	h.userSend(codename, kind, subject, body, then)
 }
-
-// AwaitsUser is whether an agent waits on the user (awaitsUser).
-func (x *Inbox) AwaitsUser(codename string) bool { return x.awaitsUser(codename) }
 
 // Go runs work off the loop through the crew host's core.
 func (h *CrewHost) Go(work func(context.Context) any, then func(any)) { h.c.Go(work, then) }

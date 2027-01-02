@@ -210,8 +210,8 @@ func assigner(tx Tx, by string) (string, error) {
 const fireBound = 5 * time.Second
 
 // fire rings sent's one recipient's doorbell (crew's Fire, bounded by fireBound): fired, the send
-// stands; not, its delivery is handed over (handOver): ErrHandedOver when its host carries it as a
-// job, else ErrUnreachable, nothing left. A delivery the recipient leased or acked meanwhile was received: the send stands
+// stands; not, ErrHandedOver when it waits for its agent all the same (handOver), else ErrUnreachable,
+// nothing left. A delivery the recipient leased or acked meanwhile was received: the send stands
 // whatever the doorbell did. A replay of a send already withdrawn is ErrUnreachable again, never a
 // send that stands.
 func (m *Manager) fire(ctx context.Context, sent Sent) error {
@@ -231,10 +231,10 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 	if fired && ferr == nil {
 		return nil
 	}
-	// handed over, the send is unreachable whatever the doorbell's error was: a host that takes
-	// fallbacks delivers the job, and the caller must not send it some other way; else nothing is
-	// left, and the caller may. A hand-over that fails leaves the delivery queued, its outcome
-	// unknown to the caller (the store's error): the next wake, or expire's fallback, delivers it.
+	// not rung, the send is unreachable whatever the doorbell's error was: handed, it waits for its agent, and
+	// the caller must not send it some other way; else nothing is left, and the caller has the text. A
+	// hand-over that fails leaves the delivery queued, its outcome unknown to the caller (the store's error):
+	// the next wake delivers it.
 	received, handed, err := m.handOver(context.WithoutCancel(ctx), d, sent.replayed)
 	switch {
 	case err != nil:
@@ -247,14 +247,12 @@ func (m *Manager) fire(ctx context.Context, sent Sent) error {
 	return ErrUnreachable
 }
 
-// handOver settles a send to fire whose doorbell never rang, in a write of its own: its recipient's
-// host has a fallback job for it when that host takes them (TakesFallbacks: handed), a notice of a
-// mail that stays queued or the message itself (fallBack). When it doesn't, an agent that reads its
-// own mail keeps it, queued, and is told of it once its host asks for jobs; any other's is withdrawn
-// and the window that sent it types it. handed is whether the message still reaches the agent, so
-// nobody may send it again: a stored delivery to an agent that reads its own mail stays queued though
-// its session ended meanwhile, for the next one, while one bound to that session failed with it.
-// received is true, and nothing changes, when the recipient leased or acked it first.
+// handOver settles a send to fire whose doorbell never rang, in a write of its own. An agent that reads
+// its own mail keeps it, queued, woken and told of as any mail is. Any other's is withdrawn, and the window
+// that sent it has the text. handed is whether the message still reaches the agent, so nobody may send it
+// again: a stored delivery to an agent that reads its own mail stays queued though its session ended
+// meanwhile, for the next one, while one bound to that session failed with it. received is true, and
+// nothing changes, when the recipient leased or acked it first.
 func (m *Manager) handOver(ctx context.Context, d Delivery, replayed bool) (received, handed bool, err error) {
 	err = m.store.Write(ctx, func(tx Tx) error {
 		received, handed = false, true // until it is known that nothing is left, nobody may send it again
@@ -271,18 +269,13 @@ func (m *Manager) handOver(ctx context.Context, d Delivery, replayed bool) (rece
 			handed = !received && d.State != Failed && d.State != Expired
 			return nil
 		}
-		takes, err := takesFallbacks(tx, d.Recipient)
-		if err != nil {
-			return err
-		}
 		p, _, err := tx.Profile(d.Recipient)
 		if err != nil {
 			return err
 		}
 		switch {
-		case takes:
-			_, _, err = m.fallBack(tx, d)
-		case !crew.ReadsItsMail(p.Kind) && !replayed: // a replay withdraws nothing: the first send may stand
+		case crew.ReadsItsMail(p.Kind): // it waits in the mailbox, and the user is told if it waits long
+		case !replayed: // a replay withdraws nothing: the first send may stand
 			_, err = m.withdraw(tx, d)
 		}
 		if err != nil {

@@ -32,19 +32,13 @@ type modelPanel struct {
 	tabs      []terminal.TerminalTab
 	active    terminal.TerminalTabID
 	next      int
-	pastes    []string
-	keys      []string                 // each SendText: the messaging base's Enter
 	resumed   []terminal.TerminalTabID // each Resume's tab
 	modes     []string                 // each SetMode, tab:mode
-	sendErr   error
-	startErr  error // what Start answers instead of starting, when set
-	selectErr error // what Select answers instead of selecting, when set
-	// unbracketed is how many bracketed pastes the programs refuse before they take them, a program
-	// still starting; below zero, they never do
-	unbracketed int
-	removal     *modelRemoval
-	addMenu     func() []widgetcore.MenuItemModel
-	tabMenu     func(terminal.TerminalTabID) []widgetcore.MenuItemModel
+	startErr  error                    // what Start answers instead of starting, when set
+	selectErr error                    // what Select answers instead of selecting, when set
+	removal   *modelRemoval
+	addMenu   func() []widgetcore.MenuItemModel
+	tabMenu   func(terminal.TerminalTabID) []widgetcore.MenuItemModel
 	// starts runs a tab's starter at Start, as the terminal does, and keeps what each failed one
 	// said on its screen (reported, tab: error); unset, Start only marks the tab running
 	starts   bool
@@ -169,30 +163,6 @@ func (p *modelPanel) Start(id terminal.TerminalTabID) error {
 // Resume keeps the tab it was asked for.
 func (p *modelPanel) Resume(id terminal.TerminalTabID) error {
 	p.resumed = append(p.resumed, id)
-	return nil
-}
-
-// SendText records literal keys sent to a tab (the messaging base's Enter).
-func (p *modelPanel) SendText(id terminal.TerminalTabID, text string) error {
-	if p.sendErr != nil {
-		return p.sendErr
-	}
-	p.keys = append(p.keys, text)
-	return nil
-}
-
-// SendBracketedPaste is SendPaste, recorded as bracketed, once the programs take them (unbracketed).
-func (p *modelPanel) SendBracketedPaste(id terminal.TerminalTabID, text string) error {
-	if p.sendErr != nil {
-		return p.sendErr
-	}
-	if p.unbracketed != 0 {
-		if p.unbracketed > 0 {
-			p.unbracketed--
-		}
-		return terminal.ErrTerminalPasteUnbracketed
-	}
-	p.pastes = append(p.pastes, string(id)+":[bracketed]"+text)
 	return nil
 }
 

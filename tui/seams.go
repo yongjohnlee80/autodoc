@@ -92,7 +92,7 @@ type seams struct {
 	// program's PATH (env).
 	lookAgentCLI func(string) (string, error)
 	// The agents' hooks a test sets (agentSeams: SetupRun, Spawn, CommandCheck, CodexHere,
-	// PromptsReported, AgentBin), each nil or "" for the program's own. Spawn, CodexHere and
+	// AgentBin), each nil or "" for the program's own. Spawn, CodexHere and
 	// AgentBin are read off the loop too, by an agent's start (runAgent): each is set through its
 	// setter (setAgentSpawn, setAgentCodexHere, setAgentBin), and a program reads its own atomic copy
 	// (live), so a test may set one on the loop while the program runs.
@@ -103,11 +103,10 @@ type seams struct {
 	agentHosted func(pty.Cmd, agents.HostedAgent, agentserver.Plan) (terminal.TerminalProcess, error)
 	// shellSpawn, when a test sets it, is a shell tab's program in place of the user's shell on a
 	// pseudo-terminal: a spawn the test holds, say (newShell).
-	shellSpawn           func(pty.Cmd) (terminal.TerminalProcess, error)
-	agentCommandCheck    func(shell usershell.Shell, command string, env []string) error
-	agentCodexHere       func(environ []string, args ...string) error
-	agentPromptsReported func(kind string, reported bool) bool
-	agentBin             string
+	shellSpawn        func(pty.Cmd) (terminal.TerminalProcess, error)
+	agentCommandCheck func(shell usershell.Shell, command string, env []string) error
+	agentCodexHere    func(environ []string, args ...string) error
+	agentBin          string
 	// live is the program's own copy of the hooks read off the loop, made from the fields above
 	// when its Host is made (ownHooks); nil before. Each Host makes its own: two programs never
 	// share one.
@@ -208,7 +207,7 @@ var defaultSeams = seams{
 }
 
 // Env, ServerReady, OfferAgentSetup, LookAgentCLI, VimQuestionPending and the agents' hooks
-// (SetupRun, Spawn, CommandCheck, CodexHere, PromptsReported, AgentBin) are the agents' seams
+// (SetupRun, Spawn, CommandCheck, CodexHere, AgentBin) are the agents' seams
 // (agent.go agentSeams), read when used.
 func (s *seams) Env() procenv.Env                           { return s.env }
 func (s *seams) ServerReady() time.Duration                 { return s.serverReady }
@@ -238,9 +237,6 @@ func (s *seams) CodexHere() func(environ []string, args ...string) error {
 		return *s.live.codexHere.Load()
 	}
 	return s.agentCodexHere
-}
-func (s *seams) PromptsReported() func(kind string, reported bool) bool {
-	return s.agentPromptsReported
 }
 func (s *seams) AgentBin() string {
 	if s.live != nil {

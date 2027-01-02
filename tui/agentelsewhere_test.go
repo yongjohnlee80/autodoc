@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -26,8 +27,8 @@ func elsewhereRig(t *testing.T) (*agents.Agents, *identityHost, *crewWindow) {
 }
 
 // A task for a running agent started in another workspace than the window's is rung all the same:
-// one inbox.send, to its codename in the window's scope, with the task; done hears nil once, and
-// nothing is typed or pressed into its tab, nor is it brought forward, since its tab works in the
+// one inbox.send, to its codename in the window's scope, with the task; done hears nil once, and it is
+// not brought forward, since its tab works in the
 // other workspace (the mutants: the early ErrAgentStale return before the doorbell, restored, ends
 // it stale and unsent; a rung task presented opens the agents panel on it).
 func TestAnAgentInAnotherWorkspaceIsRung(t *testing.T) {
@@ -56,9 +57,6 @@ func TestAnAgentInAnotherWorkspaceIsRung(t *testing.T) {
 			if len(sends) != 1 || sends[0][0] != scope || !slices.Equal(sends[0][3].([]any), []any{"one"}) {
 				t.Fatalf("inbox.send %v, want one send to one in scope %s", sends, scope)
 			}
-			if len(c.panel.pastes)+len(c.panel.keys) != 0 {
-				t.Fatalf("typed %q and pressed %q into another workspace's agent, want nothing", c.panel.pastes, c.panel.keys)
-			}
 			if len(c.opened) != opened || len(c.panel.modes) != modes {
 				t.Fatalf("brought another workspace's agent forward: opened %q, modes %q", c.opened[opened:], c.panel.modes[modes:])
 			}
@@ -82,11 +80,10 @@ func TestARungTaskInTheWindowsWorkspaceIsPresented(t *testing.T) {
 	}
 }
 
-// A doorbell refused for certain for an agent in another workspace doesn't fall back: the base
-// never types into a tab working in another workspace. done hears ErrAgentElsewhere naming kb, with
-// the doorbell's refusal, never ErrAgentStale (the agent runs), and nothing is typed (the mutants:
-// the fallback typing it; the early stale return).
-func TestAnAgentInAnotherWorkspaceIsNeverTyped(t *testing.T) {
+// A doorbell refused for certain for an agent in another workspace is the end: done hears
+// ErrAgentElsewhere naming kb, with the doorbell's refusal, never ErrAgentStale (the agent runs) (the
+// mutant: the early stale return).
+func TestAnAgentInAnotherWorkspaceThatNothingReaches(t *testing.T) {
 	a, c, w := elsewhereRig(t)
 	w.inboxSend = func([]any) (any, error) {
 		return nil, &golibrpc.Error{Code: inbox.CodeUnreachable, Message: "no wake reaches it"}
@@ -96,9 +93,6 @@ func TestAnAgentInAnotherWorkspaceIsNeverTyped(t *testing.T) {
 		t.Fatalf("SendText refused at once: %v", err)
 	}
 	settleMessaging(c, w)
-	if len(c.panel.pastes)+len(c.panel.keys) != 0 {
-		t.Fatalf("typed %q and pressed %q into another workspace's agent, want nothing", c.panel.pastes, c.panel.keys)
-	}
 	var e *agents.AgentElsewhere
 	if len(heard) != 1 || !errors.As(heard[0], &e) || !errors.Is(heard[0], agents.ErrAgentElsewhere) || errors.Is(heard[0], agents.ErrAgentStale) ||
 		e.Workspace != "kb" || !errors.Is(e.Why, agents.ErrDoorbellNotSent) {
@@ -109,26 +103,16 @@ func TestAnAgentInAnotherWorkspaceIsNeverTyped(t *testing.T) {
 	}
 }
 
-// What only the base delivers (a fallback job, or a window with no crew) is refused at once for an
-// agent in another workspace, as ErrAgentElsewhere with no doorbell, never stale; nothing is typed.
-func TestTheBaseAloneRefusesAnotherWorkspacesAgent(t *testing.T) {
+// A window with no crew refuses an agent in another workspace at once, as ErrAgentElsewhere with no
+// doorbell, never stale.
+func TestAWindowWithNoCrewRefusesAnotherWorkspacesAgent(t *testing.T) {
 	check := func(t *testing.T, c *identityHost, heard []error) {
 		t.Helper()
 		var e *agents.AgentElsewhere
 		if len(heard) != 1 || !errors.As(heard[0], &e) || errors.Is(heard[0], agents.ErrAgentStale) || e.Workspace != "kb" || !errors.Is(e.Why, agents.ErrNoDoorbell) {
 			t.Fatalf("done heard %v, want one ErrAgentElsewhere (kb, no doorbell)", heard)
 		}
-		if len(c.panel.pastes)+len(c.panel.keys) != 0 {
-			t.Fatalf("typed %q and pressed %q, want nothing", c.panel.pastes, c.panel.keys)
-		}
 	}
-	t.Run("fallback job", func(t *testing.T) {
-		a, c, w := elsewhereRig(t)
-		var heard []error
-		a.DeliverFallback("one", "from two: hello", func(err error) { heard = append(heard, err) })
-		settleMessaging(c, w)
-		check(t, c, heard)
-	})
 	t.Run("no crew", func(t *testing.T) {
 		a, c, w := elsewhereRig(t)
 		a.Crew = nil
@@ -141,4 +125,16 @@ func TestTheBaseAloneRefusesAnotherWorkspacesAgent(t *testing.T) {
 		settleMessaging(c, w)
 		check(t, c, heard)
 	})
+}
+
+// TestAScriptReadsWhyASendFailed: each refusal is a word that a script can compare, and any other its text.
+func TestAScriptReadsWhyASendFailed(t *testing.T) {
+	for err, want := range map[error]string{
+		agents.ErrAgentCancelled: "cancelled", agents.ErrAgentStale: "stale", agents.ErrAgentUnavailable: "unavailable",
+		agents.ErrAgentShuttingDown: "closed", agents.ErrAgentNotSent: "nomail", errors.New("the line is down"): "the line is down",
+	} {
+		if got := agentErr(fmt.Errorf("deliver: %w", err)); got != want && got != "deliver: "+want {
+			t.Errorf("%v reads %q, want %q", err, got, want)
+		}
+	}
 }

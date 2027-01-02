@@ -17,6 +17,8 @@ type identityHost struct {
 	p                 prefs
 	state             map[string]any
 	notes             []string
+	copied            []string // what was put on the clipboard
+	noClipboard       bool
 	stopErr           error
 	ws                wsInfo
 	configuredCommand string
@@ -70,6 +72,12 @@ func (c *identityHost) ConfigureTerminal(_, _, _ string, args ...string) error {
 }
 
 func (c *identityHost) Notify(msg string) { c.notes = append(c.notes, msg) }
+func (c *identityHost) CopyText(text string) bool {
+	if !c.noClipboard {
+		c.copied = append(c.copied, text)
+	}
+	return !c.noClipboard
+}
 
 func (*identityHost) Tr(id string) string { return englishText(id) }
 

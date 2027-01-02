@@ -128,7 +128,7 @@ return {
       since = 37, scope = "global", audience = "agent",
       params = {},
       result = "[{codename, scope, kind, presence, reachable, prompts_reported, why}]",
-      doc = "The addressbook. prompts_reported (since 41): the session's permission prompts are reported now, so a window may press Enter into it when it shows no permission attention. why (since 41, absent when it can be woken now): ended, host_gone (its host's lease lapsed or its process is dead: not woken), host (since 51: a host's own session, kind host, a forwarder never woken), no_endpoint, wakes_failing[: <the last failure's cause>], or backoff_until <RFC 3339 time>.",
+      doc = "The addressbook. prompts_reported (since 41): the session's permission prompts are reported now, in the human feed's attention. why (since 41, absent when it can be woken now): ended, host_gone (its host's lease lapsed or its process is dead: not woken), host (since 51: a host's own session, kind host, a forwarder never woken), no_endpoint, wakes_failing[: <the last failure's cause>], or backoff_until <RFC 3339 time>.",
     },
     ["crew.orphans"] = {
       since = 37, scope = "local-peer", audience = "user",
@@ -551,7 +551,7 @@ return {
         { name = "job", type = "string" }
       },
       result = "{job, state, outcome, tries, recipient, scope, host_present, from, subject, text}",
-      doc = "A fallback job a feed change names: whose mail it is and from whom, its state, whether its host holds its scope now (a job whose host is away waits for it), and the text its host delivers.",
+      doc = "A fallback job a feed change names: whose mail it is and from whom, its state and outcome (user_told: the mail waits for its agent, which reads it itself; unknown: the user is to send the text by hand), whether its host holds its scope now, and the text.",
     },
     ["inbox.focus"] = {
       since = 37, scope = "local-peer", audience = "user",
@@ -613,7 +613,7 @@ return {
         { name = "fire", type = "bool", optional = true }
       },
       result = "{message}",
-      doc = "Send the user's own message or request from the window that holds scope: its sender is the user, set by the daemon alone, and its recipients are woken as for any mail. With fire: inbox.handed_over means the doorbell didn't ring and the message reaches the agent all the same (it waits for an agent that reads its own mail, whose host types a notice of it, or the host types it: mail.fallbacks), so it must be sent no other way; inbox.unreachable means nothing was left, so the text may be sent some other way. Any other error leaves the outcome unknown (it may still be delivered), so it must not be. The key is the user's, across windows (use a fresh random one per send); the same key answers the first send, ringing again with fire.",
+      doc = "Send the user's own message or request from the window that holds scope: its sender is the user, set by the daemon alone, and its recipients are woken as for any mail. With fire: inbox.handed_over means the doorbell didn't ring and the message waits for an agent that reads its own mail, so it must be sent no other way; inbox.unreachable means nothing was left, so the text may be sent some other way. Any other error leaves the outcome unknown (it may still be delivered), so it must not be. The key is the user's, across windows (use a fresh random one per send); the same key answers the first send, ringing again with fire.",
     },
     ["inbox.watch"] = {
       since = 37, scope = "local-peer", audience = "user",
@@ -707,7 +707,7 @@ return {
         { name = "outcome", type = "string" }
       },
       result = "{}",
-      doc = "Report what came of a leased job: delivered, typed_not_sent (in the agent's input, waiting on the user's Enter), or unknown (the host can't tell; the user is shown the text). Once: replaying the same lease's report answers ok.",
+      doc = "Report what came of a job that a daemon of an earlier version leased the host: delivered, typed_not_sent (in the agent's input), or unknown (the host can't tell; the user is shown the text). Once: replaying the same lease's report answers ok.",
     },
     ["mail.fallbacks"] = {
       since = 42, scope = "local-peer", audience = "user",
@@ -718,7 +718,7 @@ return {
         { name = "timeout", type = "int", optional = true }
       },
       result = "{jobs[]}",
-      doc = "The host's fallback jobs, for deliveries its scope's agents did not receive in time, leased to it for 60 s, each with the text to type, its message, sender and recipient. For an agent that reads its own mail the text is a notice that mail waits, and the delivery stays queued; for any other it is the message, and the delivery is withdrawn. Type the text, never the message. Answered as soon as there is one or at timeout (at most 25 s). Calling it is what makes the host take jobs, in its current epoch; a host that never calls it keeps its agents' mail queued. A job offered again (its lease lapsed) has tries above 0: deliver it only if the host's own record says it hasn't, else report it. A connection holds at most two long-polls.",
+      doc = "The host takes part in the fallback, in its current epoch: mail that its scope's agents don't receive in time is told to the user (inbox.fallback), and a host that never calls this keeps its agents' mail queued, told to nobody. jobs is always empty: nothing is typed into an agent for its mail. Answered at timeout (at most 25 s); call it again. A connection holds at most two long-polls.",
     },
     ["mail.inbox"] = {
       since = 37, scope = "global", audience = "agent",
@@ -1388,7 +1388,7 @@ return {
     { code = -32132, name = "inbox.expired", next = "its sender was told; nothing waits on it" },
     { code = -32133, name = "inbox.key_reused", next = "retry the same reply with the same key, or use a new key" },
     { code = -32134, name = "inbox.too_large" },
-    { code = -32135, name = "inbox.unreachable", next = "type the text into its prompt, or send without fire to leave it queued" },
+    { code = -32135, name = "inbox.unreachable", next = "give the user the text to send themselves, or send it without fire to leave it queued; never type it into the agent" },
     { code = -32136, name = "inbox.handed_over", next = "send it no other way: it reaches the agent once" },
     { code = -32137, name = "inbox.no_job", next = "a feed change names a job the daemon still has: read the feed again" },
     { code = -32140, name = "session.not_found", next = "list them: session.list" },

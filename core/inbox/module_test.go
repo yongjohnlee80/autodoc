@@ -42,7 +42,7 @@ func TestTheFallbackVerbAnswersAJobsWireForm(t *testing.T) {
 		Kind: "codex", Workspace: "w", Instance: "i1", Secret: strings.Repeat("s", 40)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mm.Fallbacks(ctx, "autodoc:w", "host-run", epoch, 0); err != nil { // the host takes fallbacks
+	if err := mm.Fallbacks(ctx, "autodoc:w", "host-run", epoch, 0); err != nil { // the host takes part
 		t.Fatal(err)
 	}
 	if _, err := mm.SendAsUser(ctx, "autodoc:w", "host-run", epoch, mail.Send{To: []string{"gold"}, Subject: "Build",
@@ -77,17 +77,14 @@ func TestTheFallbackVerbAnswersAJobsWireForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := w.(map[string]any)
-	for k, want := range map[string]any{"job": jobs[0].ID, "state": string(mail.JobOpen), "tries": int64(0), "recipient": "gold",
+	for k, want := range map[string]any{"job": jobs[0].ID, "state": string(mail.JobDone), "outcome": string(mail.FallbackUserTold), "tries": int64(0), "recipient": "gold",
 		"scope": "autodoc:w", "host_present": true, "from": "user", "subject": "Build"} {
 		if got[k] != want {
 			t.Errorf("%s: %#v, want %#v (the whole answer %#v)", k, got[k], want, got)
 		}
 	}
-	if text, _ := got["text"].(string); text != crew.WakeNotice { // what the host types: a notice, nothing of the mail
-		t.Errorf("text: %q, want %q", text, crew.WakeNotice)
-	}
-	if _, ok := got["outcome"]; ok {
-		t.Errorf("an open job's outcome: %#v, want none (omitted)", got["outcome"])
+	if text, _ := got["text"].(string); text != "" { // the agent reads its mail itself: there is nothing to send it by hand
+		t.Errorf("text: %q, want none", text)
 	}
 
 	if _, err := fallback.Call(ctx, []any{"no-such-job"}); !errors.Is(err, mail.ErrNoJob) {

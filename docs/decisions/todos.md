@@ -227,8 +227,8 @@ agents of one codename are two rows. A window holding no crew scope lists its ow
   window's scope; every Neovim's notifier skips a bare assignee whose change another scope made, so
   the window is the one deliverer. It sends the agent the task as the user's request (`Task:
   <title>`, the task's file, id and instruction) to `codename@scope`, the exact address, keyed by
-  the assignment, never rung: queued and woken as any mail, a stopped agent reached by its host's
-  fallback, nothing typed into another host's terminal. An agent no wake reaches now stays
+  the assignment, never rung: queued and woken as any mail, a stopped agent finds
+  it when it starts. An agent no wake reaches now stays
   choosable; the notice says it is queued and why.
 - Only this choice sends a `Task:` request to another scope as the user. An assignment made
   anywhere else reaches only the window's own agents, as a notice that states the assignment.
@@ -237,46 +237,24 @@ An assignee another tool wrote keeps that tool's form.
 
 In the code: `tui/todos_assign.go`, `tui/crewsend.go`, `tui/agentinstances.go`
 
-## Text reaches an agent only as a bracketed paste
-
-A task handed to an agent goes as one bracketed paste, or not at all. To a program that has not
-enabled bracketed paste, a paste arrives as keystrokes: its newlines are Enters, and its letters can
-answer a select prompt one key at a time. Such a program gets nothing, and the user is told why.
-
-- An agent the delivery has just started is not ready for bracketed pastes yet, so the paste is
-  tried again until the program enables them, for at most 10 seconds.
-- The same rule covers every text AutoDoc sends a terminal the user did not type, including Lua's
-  `autodoc.agents.send`: its refusal is the script's error.
-
-In the code: `tui/agentinstances.go`, `tui/feature/terminalpanel.go`, `tui/luahost_test.go`
-
 ## A message to an agent is sent, never left for Enter
 
 Anything the user sends an agent (a todo's assignment, a candidate's audit, a text through Lua's
-`autodoc.agents.send` or a command built on it) goes through one agent messaging, and arrives sent
-wherever AutoDoc can tell it is safe: the user doesn't press Enter for it. The messaging has two
-implementations, tried in order:
+`autodoc.agents.send` or a command built on it) goes through one agent messaging, as crew mail from
+`user` ([the user's own sends](crew.md#the-users-own-sends)):
 
-- **The doorbell.** When the agent's CLI has a wake channel (Claude's socket, agy's bridge,
-  OpenCode's plugin, Codex's app-server), the message is crew mail from `user`
-  ([the user's own sends](crew.md#the-users-own-sends)), and the daemon rings the agent's CLI. A
-  doorbell that answers it didn't fire leaves nothing sent, and the base takes over. A doorbell whose
-  answer is lost is asked again with the same key, never typed, since it may have rung.
-- **The base: typed and sent.** Otherwise, or when the doorbell didn't fire, the message is typed
-  as one bracketed paste ([above](#text-reaches-an-agent-only-as-a-bracketed-paste)) and Enter
-  follows it, after a short gap so the program reads them apart. A notice says the doorbell didn't
-  ring, and why.
+- **Rung,** when the agent's CLI has a wake channel (Claude's socket, agy's bridge, OpenCode's plugin,
+  Codex's app-server): its turn starts with no key pressed.
+- **In its mail,** when it can't be rung now but reads its own mail, or was just started for the message.
+- **Not sent,** when neither is so. The user has the text on the clipboard, and is told why.
 
-An Enter can't tell the agent's input from a permission or select prompt the agent is showing, and
-an Enter into a permission prompt approves it. So the base presses Enter only into an agent whose
-prompts are reported now: `crew.list` says so of its crew session (`prompts_reported`: Claude Code
-while its session is live and has started, its endpoint registered; OpenCode and agy while their plugin or bridge says it is alive). And it
-shows none: an agent the crew says waits on a prompt gets no Enter. Otherwise the message stays typed, and a notice says why and asks the user to
-press Enter there. Codex reports no prompts yet, so a message typed to it is never sent by AutoDoc.
+It is never typed into the agent's terminal
+([why](crew.md#nothing-is-typed-into-an-agent)).
 
-A successful hand-over means the message reached the agent, not that it started on it.
+A successful hand-over means that the agent has the message, not that it started on it.
 
-In the code: `tui/agentmessaging.go`, `tui/agentinstances.go`, `tui/todos_assign.go`, `tui/candidate.go`
+In the code: `tui/agents/agentmessaging.go`, `tui/agents/agentinstances.go`, `tui/todos/todos_assign.go`,
+`tui/candidate.go`
 
 ## Graph-only indexing
 
