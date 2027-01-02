@@ -332,10 +332,10 @@ func (v *pluginView) Image() (tuicore.Image, bool) {
 }
 
 // cellSurfaceLive reports whether the card shows its surface's picture now: it has one, in a
-// terminal still showing pictures (the preference and image previews read at each paint). Off,
-// the card shows its cells.
+// terminal still showing pictures (the preference and image previews read at each paint), and its
+// plugin shows it. Otherwise the card shows its cells.
 func (v *pluginView) cellSurfaceLive() bool {
-	return v.cellPicturesOf() != nil && v.pl != nil && v.pl.c.TerminalPictures()
+	return v.run.pixels() && v.cellPicturesOf() != nil && v.pl != nil && v.pl.c.TerminalPictures()
 }
 
 // paintCellSurface is Render's in a terminal surface's mode: tells the owner the geometry the

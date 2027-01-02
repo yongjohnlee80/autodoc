@@ -5025,6 +5025,18 @@ WHAT A KEY NEEDS
         <source>%1 was put in the folder by hand: update it there</source>
         <translation>%1 是手动放入文件夹的：请在那里更新</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.no_clipboard_here">
+        <source>%1: AutoDoc can't read this terminal's clipboard, so the key goes on alone. Paste with the terminal's own paste.</source>
+        <translation>%1：AutoDoc 无法读取此终端的剪贴板，因此只发送按键。请使用终端自带的粘贴。</translation>
+    </message>
+    <message id="autodoc.notice.pluginkeys.paste_failed">
+        <source>%1: nothing was pasted: %2</source>
+        <translation>%1：未粘贴任何内容：%2</translation>
+    </message>
+    <message id="autodoc.notice.pluginkeys.paste_too_long">
+        <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
+        <translation>%1：未粘贴任何内容：文本超过 1 MiB</translation>
+    </message>
     <message id="autodoc.notice.pluginpanels.card_hidden">
         <source>%1 card hidden: %2</source>
         <translation>%1 卡片已隐藏：%2</translation>

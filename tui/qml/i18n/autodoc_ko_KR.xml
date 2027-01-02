@@ -5032,6 +5032,18 @@ WHAT A KEY NEEDS
         <source>%1 was put in the folder by hand: update it there</source>
         <translation>%1은(는) 폴더에 직접 넣은 것입니다: 그 위치에서 업데이트하세요</translation>
     </message>
+    <message id="autodoc.notice.pluginkeys.no_clipboard_here">
+        <source>%1: AutoDoc can't read this terminal's clipboard, so the key goes on alone. Paste with the terminal's own paste.</source>
+        <translation>%1: AutoDoc이 이 터미널의 클립보드를 읽을 수 없어 키만 보냅니다. 터미널 자체의 붙여넣기를 사용하세요.</translation>
+    </message>
+    <message id="autodoc.notice.pluginkeys.paste_failed">
+        <source>%1: nothing was pasted: %2</source>
+        <translation>%1: 아무것도 붙여넣지 않았습니다: %2</translation>
+    </message>
+    <message id="autodoc.notice.pluginkeys.paste_too_long">
+        <source>%1: nothing was pasted: the text is longer than 1 MiB</source>
+        <translation>%1: 아무것도 붙여넣지 않았습니다: 텍스트가 1 MiB보다 깁니다</translation>
+    </message>
     <message id="autodoc.notice.pluginpanels.card_hidden">
         <source>%1 card hidden: %2</source>
         <translation>%1 카드 숨겨짐: %2</translation>

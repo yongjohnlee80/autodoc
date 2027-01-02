@@ -171,7 +171,7 @@ files it opens: "opens .ipynb files".
 
 ## Versions
 
-AutoDoc speaks plugin protocols **1 to 12**, and speaks to each plugin the one its manifest says. A
+AutoDoc speaks plugin protocols **1 to 13**, and speaks to each plugin the one its manifest says. A
 plugin of an earlier protocol runs as it always has, and is sent what it always was.
 
 - **A manifest that declares any protocol-2 key says `protocol = 2`.** Those keys are
@@ -213,10 +213,15 @@ plugin of an earlier protocol runs as it always has, and is sent what it always 
   release, and a cancel. An AutoDoc of 1 to 11 lists it disabled ("protocol 12; this AutoDoc speaks
   1 to 11"), so a card never runs where its icons would not show or a divider it draws could not be
   dragged. A protocol-11 card is sent exactly what it was.
+- **A card that stands for another machine's keyboard says `protocol = 13`.** Its `[surface]` has
+  `keys = "all"` (below): while it shows its pixels it is sent every key, Esc and each release
+  included, and a paste with the chord that asked for it. At 13 any surface's plugin may also show
+  its cells in place of its pixels, and its pixels again. A protocol-12 card is sent exactly what it
+  was.
 - **The protocol rises** when a manifest can declare something an older AutoDoc must not run
   without, when a meaning changes, or when a plugin must handle something new. Everything a
   protocol adds is declared in the manifest, so a plugin is never sent what it did not ask for.
-- The Go SDK speaks 1 to 12, and answers `plugin.open` with the protocol it was opened at.
+- The Go SDK speaks 1 to 13, and answers `plugin.open` with the protocol it was opened at.
 
 ### Moving to 12
 
@@ -293,7 +298,7 @@ Each notification carries one map.
 | From | Notification | Since | Its map |
 |---|---|---|---|
 | AutoDoc | `plugin.open` | 1 | `{protocol, width, height, theme}`: the first, once. A service's has no `width` or `height`; from 7, `{session}` when its slot holds one |
-| AutoDoc | `plugin.key` | 1 | `{key, text, ctrl, alt, shift}` |
+| AutoDoc | `plugin.key` | 1 | `{key, text, ctrl, alt, shift}`; to a card with every key, from 13, also `{super, kind}` (below) |
 | AutoDoc | `plugin.resize` | 1 | `{width, height}`: the dialog laid out at another size |
 | AutoDoc | `plugin.theme` | 1 | `{theme}`: the theme switched |
 | AutoDoc | `plugin.hide`, `plugin.show` | 1 | `{}`: under `esc = "hide"`, Esc hid the dialog, and its menu entry showed it again; a card's panel closed (Esc, or from 12 its `_`), and opened again |
@@ -782,6 +787,59 @@ never granted, and still counts toward the three until the generation ends. Afte
 [`examples/surface-go`](../examples/surface-go) is a complete example (Linux only, as surfaces are
 today): an animated test pattern with every input event drawn over it, and its frame rate and
 latency in its log.
+
+### Every key, and cells in turn (`[surface] keys`, protocol 13)
+
+A card that shows another machine, or a game, needs the keyboard as it is, not as text
+([a surface with every key](decisions/plugins.md#a-surface-with-every-key)):
+
+```text
+protocol = 13
+
+[dialog]
+modal = false            # a card: nothing would close a modal dialog that is sent Esc
+
+[surface]
+keys         = "all"     # "card" when unset: the keys of any card
+context_menu = "plugin"  # a right press is the plugin's too
+```
+
+It holds while the card shows its pixels and has the keys. Its cells get a card's keys.
+
+- **Every key but the host's own.** F6 and Shift+F6 leave the card, and the maximize keys stay
+  AutoDoc's when `[window]` lists `maximize`. Esc comes as `Esc`, and no longer closes the panel, so
+  give the user another way out besides F6: a menu, or a button. A modifier pressed alone comes as
+  `Ctrl`, `Alt`, `Shift` or `Super`, with no side.
+- **`kind`** is `press`, `repeat` (the key is still down) or `release`. `text` is empty: `key` is the
+  symbol the user's layout gives.
+- **One release for every press,** under the press's own `key`, also when the card loses the keys,
+  the window loses the keyboard, the card shows its cells, or it closes: nothing stays down that the
+  user let go elsewhere. The pointer's buttons are released the same way, and a drag's motion and release come
+  from off the card too, with coordinates outside it.
+- **In a terminal** most keys come without a release. Each press brings its own at once there, a
+  key can't be held, and a modifier pressed alone isn't told. `plugin.surface` has `releases: true`
+  where they are real, as in the window.
+- **A paste.** Ctrl+V and Ctrl+Shift+V come as `plugin.paste {text, key}`: the clipboard's text, with
+  the chord that asked for it, which is that key's press; its release follows. What is typed after
+  it comes after it. A clipboard that fails to answer within a second, or before 100 more key events,
+  drops the chord, and the user is told; so does text longer than one message holds (1 MiB). Where a terminal's clipboard can't be
+  read, the chord is a key like any other. A terminal's own paste and dropped text have no `key`.
+- **The clipboard is written only while the user is there.** `host.clipboard.write` is carried out while
+  the card has the keys, shows its pixels, and is in the window with the keyboard. At any other time
+  it is dropped, and the plugin isn't told.
+- **No input method,** so `text_input` is refused beside it.
+
+**Cells in turn.** `host.surface.shown {shown: false}` shows the card's cells (`host.frame`), and
+`{shown: true}` its pixels again: a form before the picture, a message after it. With its cells
+shown it is a card of cells in everything, Esc included.
+
+- It starts with its pixels, so `plugin.surface` has told the size before the plugin can answer.
+  Each new size is told while the cells show too.
+- A paste comes as `plugin.paste {text}` while the cells show too: a form has fields.
+- The surface and its buffers stay. A frame presented meanwhile is answered `not_shown`, and the
+  latest one is what the pixels show first when they are back.
+- It is every surface's from 13, whatever its `keys`. In Go it is `Peer.SurfaceShown`, and pastes with
+  a chord go to a `plugin.KeyPaster`.
 
 ### Calls (`calls = [...]`, protocol 3)
 
