@@ -509,3 +509,39 @@ func TestAnotherProgramsTextsNameItself(t *testing.T) {
 		t.Errorf("%s, want %s in it", got, want)
 	}
 }
+
+// TestAProjectsFirstKB: with no KB a new file of the project's is made with no word of a workspace,
+// and no list is asked for again and again. The first KB there is, made here or by another program,
+// is entered and said once, since nobody chose it for the project; and once more after a move to
+// another project that has chosen none.
+func TestAProjectsFirstKB(t *testing.T) {
+	t.Parallel()
+	d := startManaged(t, map[string]string{})
+	a, b := t.TempDir(), t.TempDir()
+	rec := &projectRecord{root: a, chosen: map[string]string{}}
+	p := rec.of(t)
+	r := runTUI(t, NewSession(d.sock, nil).As(p.Name).NoOlder(), productOptions(Options{}, p))
+	r.waitWithin(t, "no KB in use", daemonWait, func() bool { return onLoop(r, func() bool { return r.h.noWorkspace && r.h.wsListing == 0 }) })
+
+	onLoop(r, func() bool { r.h.nameDraft(nil); r.h.createFile("main.go"); return true })
+	r.waitWithin(t, "the project's file", daemonWait, func() bool {
+		return onLoop(r, func() bool {
+			return r.h.file.open && r.h.file.path == filepath.Join(a, "main.go") && r.h.wsListing == 0
+		})
+	})
+	if n := r.said("no such workspace"); n != 0 || onLoop(r, func() bool { return r.h.listRetry != 0 }) {
+		t.Errorf("with no KB it was said %d times that there is none, or its files are asked for again", n)
+	}
+
+	other := NewSession(d.sock, nil)
+	if err := other.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if _, err := other.Call(context.Background(), "workspace.add", "first", fileDir(t, "a.md", "a\n")); err != nil {
+		t.Fatal(err)
+	}
+	r.waitKept(t, "the KB in use is first: none is chosen")
+	onLoop(r, func() bool { rec.set(func() { rec.root = b }); core{r.h}.ProjectMoved(); return true })
+	r.waitWithin(t, "said for the other project", daemonWait, func() bool { return r.said("the KB in use is first: none is chosen") == 2 })
+}

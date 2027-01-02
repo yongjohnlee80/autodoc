@@ -131,6 +131,7 @@ opens the card (SPC, then the card's key).
 | `autodoc.leader.openRecent` | `autodoc.leader` | R |
 | `autodoc.leader.followLink` | `autodoc.leader` | J |
 | `autodoc.leader.open.buffer` | `autodoc.leader` | B |
+| `autodoc.leader.openTodos` | `autodoc.leader` | X |
 | `autodoc.leader.newFile` | `autodoc.leader` | N |
 | `autodoc.leader.openOutline` | `autodoc.leader` | Shift+O |
 | `autodoc.leader.previewDiagram` | `autodoc.leader` | D |
@@ -139,11 +140,8 @@ opens the card (SPC, then the card's key).
 | `autodoc.leader.toggleExplorer` | `autodoc.leader` | E |
 | `autodoc.leader.toggleRelations` | `autodoc.leader` | L |
 | `autodoc.leader.toggleTerminal` | `autodoc.leader` | ` |
-| `autodoc.leader.openTodos` | `autodoc.leader` | X |
 | `autodoc.leader.maximizePanel` | `autodoc.leader` | Z |
 | `autodoc.leader.openNotices` | `autodoc.leader` | H |
-| `autodoc.leader.toggleAgent` | `autodoc.leader` | G |
-| `autodoc.leader.openAgentProfiles` | `autodoc.leader` | Shift+G |
 | `autodoc.leader.help.open` | `autodoc.leader` | ? |
 | `autodoc.leader.about.open` | `autodoc.leader` | Shift+A |
 | `autodoc.leader.quit` | `autodoc.leader` | Shift+Q |
@@ -173,6 +171,8 @@ opens the card (SPC, then the card's key).
 | `autodoc.buffer.closeBuffersRight` | `autodoc.buffer` | R |
 | `autodoc.buffer.closeBuffersLeft` | `autodoc.buffer` | L |
 | `autodoc.buffer.goBack` | `autodoc.buffer` | B |
+| `autodoc.leader.toggleAgent` | `autodoc.leader` | G |
+| `autodoc.leader.openAgentProfiles` | `autodoc.leader` | Shift+G |
 | `autodoc.leader.open.agentsCard` | `autodoc.leader` | A |
 | `autodoc.agentsCard.run.lua.agent-buffer` | `autodoc.agentsCard` | B |
 | `autodoc.agentsCard.run.lua.agent-forward` | `autodoc.agentsCard` | F |

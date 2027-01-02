@@ -191,9 +191,11 @@ func (a *Agents) StopAllAgents() {
 
 const AgentsCard = "agentsCard"
 
-// Keys are SPC a, and the card it opens.
+// Keys are SPC g and G, and SPC a with the card it opens.
 func (*Agents) Keys() []feature.Key {
 	return []feature.Key{
+		{Card: feature.Leader, Seq: "g", Show: "g", Does: "AI agent", Run: "App.toggleAgent()", Group: feature.GroupAgents},
+		{Card: feature.Leader, Seq: "Shift+G", Show: "G", Does: "agent profiles", Run: "App.openAgentProfiles()", Group: feature.GroupAgents},
 		{Card: feature.Leader, Seq: "a", Show: "a", Does: "agents…", Opens: AgentsCard, Group: feature.GroupAgents},
 		{Card: AgentsCard, Seq: "b", Show: "b", Does: "send the page to an agent", Run: `App.run("lua.agent-buffer")`},
 		{Card: AgentsCard, Seq: "f", Show: "f", Does: "send the selection or the clipboard", Run: `App.run("lua.agent-forward")`},

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/golib/tui/widget/editor"
 )
@@ -28,7 +29,7 @@ func TestEveryLeaderKeyHasAGroupOfItsCard(t *testing.T) {
 // starting in its column; a column's groups are in order, a blank row between two; and the card
 // fits the smallest screen, 80 × 20 less its frame.
 func TestTheLeaderCardsGroupsAlign(t *testing.T) {
-	k := feature.KeyCatalog(nil)
+	k := feature.KeyCatalog([]feature.Feature{&agents.Agents{}}) // AGENTS is its feature's
 	c, _ := k.Card(feature.Leader)
 	text := k.CardState()[feature.TextSource(feature.Leader)].(string)
 	lines := strings.Split(text, "\n")
