@@ -109,7 +109,14 @@ func TestOneFileInTwoSplits(t *testing.T) {
 	onLoop(r, func() bool { r.h.core.SetLine(2, 1); return true })
 	r.split(t, "vs")
 	onLoop(r, func() bool { r.h.core.SetLine(0, 0); return true })
+	counts := func() [2]uint64 {
+		return onLoop(r, func() [2]uint64 { return [2]uint64{uint64(r.h.pageVersion), r.h.active.buf.Changes()} })
+	}
+	was := counts()
 	r.typeInEditor(t, "new\n")
+	if is := counts(); is[0]-was[0] != is[1]-was[1] || is == was { // the split beside it says nothing of its own
+		t.Errorf("the page counted %d edits, and its text %d", is[0]-was[0], is[1]-was[1])
+	}
 	type seen struct {
 		first, second string
 		line, col     int
@@ -260,6 +267,11 @@ func TestASessionKeepsItsSplits(t *testing.T) {
 	if got := shownFiles(r); got != "b.md*" {
 		t.Fatalf("after :only %q", got)
 	}
+	onLoop(r, func() bool { r.h.openSplits(k.cols, k.files, b); return true })
+	if got := shownFiles(r); got != "a.md b.md/b.md*" {
+		t.Errorf("the keyboard, back in the second split of one file: %q", got)
+	}
+	r.split(t, "only")
 	onLoop(r, func() bool { r.h.openSplits(k.cols, k.files, a); return true })
 	if got := shownFiles(r); got != "a.md* b.md/b.md" {
 		t.Errorf("the splits brought back: %q", got)

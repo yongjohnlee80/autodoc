@@ -604,7 +604,8 @@ split into several editors side by side (`tui.Product.Splits`). AutoDoc's own wi
 - **A file is open once**, however many splits show it: one text, one undo, one tab. The cursor, the scroll and
   Raw or Rendered are each split's. The registers are the window's.
 - **Closing a split closes no file.** `:q` closes the split while there are several, and quits from the last, as
-  Vim's does; `:qa` always quits. Closing a file leaves the splits that showed it, each on the file that was
+  Vim's does; `:qa` always quits. `:q!` throws nothing away with a split: the file stays open, its changes unsaved.
+  Closing a file leaves the splits that showed it, each on the file that was
   used last before it.
 - **With Vim's keys `Ctrl+W` is the splits'**, and opens their card, wherever a widget leaves it. With a text
   editor's keys it picks the workspace, as it does in AutoDoc, and the splits' card is `SPC c`.

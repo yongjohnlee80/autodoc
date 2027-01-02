@@ -405,7 +405,8 @@ type layoutColumn struct {
 
 type layoutRow struct {
 	Share float64 `json:"share"`
-	File  int     `json:"file"` // which of the layout's files it shows
+	File  int     `json:"file"`           // which of the layout's files it shows
+	Page  bool    `json:"page,omitempty"` // it had the keyboard: two splits may show one file
 }
 
 // layoutSplits is the arrangement as a session keeps it: at is where a buffer is among its files. nil for one
@@ -419,8 +420,9 @@ func (h *Host) layoutSplits(at map[*openBuffer]int) []layoutColumn {
 	for _, c := range h.arrangement {
 		col := layoutColumn{Share: c.Share}
 		for _, r := range c.Rows {
-			if i, ok := at[h.splitNamed(strings.TrimSuffix(r.Key, splitPaneSuffix)).buf]; ok {
-				col.Rows = append(col.Rows, layoutRow{Share: r.Share, File: i})
+			s := h.splitNamed(strings.TrimSuffix(r.Key, splitPaneSuffix))
+			if i, ok := at[s.buf]; ok {
+				col.Rows = append(col.Rows, layoutRow{Share: r.Share, File: i, Page: s == h.split})
 				n++
 			}
 		}
@@ -459,7 +461,7 @@ func (h *Host) openSplits(cols []layoutColumn, files []*openBuffer, shown *openB
 			} else {
 				continue
 			}
-			if page == nil && b == shown {
+			if b == shown && (page == nil || r.Page) {
 				page = s
 			}
 			col.Rows = append(col.Rows, widgetcore.PaneRow{Key: s.pane(), Share: r.Share})
