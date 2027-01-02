@@ -3,7 +3,10 @@ package tui
 import (
 	"bytes"
 	"fmt"
+	"io"
+	"io/fs"
 	"math"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -361,6 +364,46 @@ func TestSplitsThatAReloadBuildsAnew(t *testing.T) {
 		}); !ok {
 			t.Errorf("split %d isn't bound to what is on the screen", i+1)
 		}
+	}
+}
+
+// TestAWrittenSplitCloses: :wq in one of several splits saves its file and closes the split; the file stays open, and
+// the program goes on.
+func TestAWrittenSplitCloses(t *testing.T) {
+	t.Parallel()
+	r := splitRunning(t)
+	beside(t, r, "b.md")
+	r.typeInEditor(t, "new ")
+	r.waitTyped(t)
+	r.split(t, "wq")
+	r.waitSave(t, "b.md saved and its split closed", func() bool { return shownFiles(r) == "a.md*" })
+	b := bufferOn(r, "b.md")
+	if b == nil || onLoop(r, func() bool { return b.file.dirty || !strings.Contains(b.buf.Value(), "new ") }) {
+		t.Errorf("b.md after :wq: %v", b)
+	}
+}
+
+// TestTheFilesAProgramMakes read and list as the files that are there do.
+func TestTheFilesAProgramMakes(t *testing.T) {
+	const name, text = "dialogs/SplitsCard.qml", "Item {}\n"
+	files := productFiles{FS: qmlFiles, title: "Stand-in", made: func() map[string]string { return map[string]string{name: text} }}
+	f, err := files.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(f)
+	info, err2 := f.Stat()
+	if string(b) != text || err != nil || err2 != nil {
+		t.Fatalf("read %q: %v, %v", b, err, err2)
+	}
+	if info.Name() != path.Base(name) || info.Size() != int64(len(text)) || info.IsDir() || !info.Mode().IsRegular() || !info.ModTime().IsZero() || info.Sys() != nil {
+		t.Errorf("its info: %v", info)
+	}
+	listed, err := fs.ReadDir(files, path.Dir(name))
+	there, err2 := fs.ReadDir(qmlFiles, path.Dir(name))
+	if err != nil || err2 != nil || len(listed) != len(there)+1 || !slices.ContainsFunc(listed, func(e fs.DirEntry) bool { return e.Name() == path.Base(name) }) {
+		t.Errorf("%d files listed beside %d: %v, %v", len(listed), len(there), err, err2)
 	}
 }
 
