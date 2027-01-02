@@ -203,7 +203,7 @@ var Cards = []Card{{ID: Leader, View: "Leader", Title: "SPC — commands",
 // the card's frame.
 const CardBodyWidth = 76
 
-var LeaderGroups = [][]string{{groupFind, groupFile}, {groupPanels, GroupAgents, groupHelp}, {groupManage, GroupWindow}}
+var LeaderGroups = [][]string{{groupFind, GroupFile}, {groupPanels, GroupAgents, groupHelp}, {groupManage, GroupWindow}}
 
 // windowKeys fire whichever widget has focus, when it leaves them. Space and Ctrl+h/j/k/l reach the
 // Window from the page only in Vim's Normal mode: Insert mode, and the Text editor mode, type them.
@@ -250,7 +250,7 @@ var windowKeys = []Key{
 // agents' groupAgents, or lands under MORE.
 const (
 	groupFind   = "FIND & OPEN"
-	groupFile   = "THIS FILE"
+	GroupFile   = "THIS FILE"
 	groupPanels = "PANELS"
 	GroupAgents = "AGENTS"
 	groupHelp   = "HELP"
@@ -270,7 +270,7 @@ var LeaderKeys = OnCard(Leader, slices.Concat(
 		{Seq: "b", Show: "b", Does: "buffers…", Opens: BufferCard},
 		{Seq: "x", Show: "x", Does: "todos", Run: "App.openTodos()"},
 	}),
-	InGroup(groupFile, []Key{
+	InGroup(GroupFile, []Key{
 		{Seq: "n", Show: "n", Does: "new file", Run: "App.newFile()"},
 		{Seq: "Shift+O", Show: "O", Does: "the file's outline", Run: "App.openOutline()"},
 		{Seq: "d", Show: "d", Does: "view the diagram", Run: "App.previewDiagram()"},

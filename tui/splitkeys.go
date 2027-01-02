@@ -62,7 +62,7 @@ func (splitKeys) Keys() []feature.Key {
 		return feature.Key{Card: splitCard, Seq: seq, Also: also, Show: show, Does: does, Run: run}
 	}
 	return []feature.Key{
-		{Card: feature.Leader, Seq: "c", Show: "c", Does: "splits…", Opens: splitCard, Group: feature.GroupWindow},
+		{Card: feature.Leader, Seq: "c", Show: "c", Does: "splits…", Opens: splitCard, Group: feature.GroupFile},
 		// listed on the splits' card, where they do the same
 		{Card: feature.Leader, Seq: "|", Show: "|", Run: "App.splitRight()"},
 		{Card: feature.Leader, Seq: "-", Show: "-", Run: "App.splitDown()"},
