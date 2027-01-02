@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 
 	"github.com/yongjohnlee80/autodoc/app"
 	"github.com/yongjohnlee80/autodoc/autocode/i18n"
@@ -123,7 +124,7 @@ func options(dir string, window bool, next tui.RelaunchIn) (tui.LaunchOptions, e
 	if err != nil {
 		return tui.LaunchOptions{}, err
 	}
-	screen, err := layout.Main(tui.MainQML(window))
+	screen, err := layout.Main(tui.MainQML(window), slices.Concat((*start.Page).Keys(nil), (*tree.Tree).Keys(nil)))
 	if err != nil {
 		return tui.LaunchOptions{}, err
 	}

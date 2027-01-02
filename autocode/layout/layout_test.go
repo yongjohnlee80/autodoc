@@ -15,18 +15,24 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/autocode/i18n"
 	"github.com/yongjohnlee80/autodoc/tui"
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
 // TestMain: outside its menus AutoDoc's layout keeps every line it had, in its order, with the pieces between; and a
 // place that is gone, or there twice, is an error that names what it is for.
 func TestMain(t *testing.T) {
+	key := []feature.Key{{Card: feature.Leader, Seq: "Shift+P", Show: "P", Does: "open a project", Run: "App.openProject()"}}
 	for _, window := range []bool{false, true} {
 		own := tui.MainQML(window)
-		got, err := Main(own)
+		got, err := Main(own, key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rest := got
+		const mine = "    Leader {\n        id: leader\n        Shortcut { sequence: keyId(\"autodoc.leader.openProject\"); onActivated: { leader.close(); App.openProject() } }\n    }\n"
+		if n := bytes.Count(got, []byte(mine)); n != 1 {
+			t.Errorf("window %v: SPC's card with the key is in it %d times", window, n)
+		}
+		rest := bytes.Replace(got, []byte(mine), []byte(leader), 1)
 		for what, qml := range map[string][]byte{"the menus": menu, pieces[0].what: pieces[0].qml, pieces[1].what: pieces[1].qml} {
 			if n := bytes.Count(got, qml); n != 1 {
 				t.Errorf("window %v: %s is in it %d times", window, what, n)
@@ -37,9 +43,9 @@ func TestMain(t *testing.T) {
 		if !bytes.Equal(rest, slices.Concat(own[:from], own[to:])) {
 			t.Errorf("window %v: without AutoCode's it is not AutoDoc's layout less its menus", window)
 		}
-		for before, what := range map[string]string{menusFrom: "the menus", menusTo: "the menus", pieces[0].before: pieces[0].what, pieces[1].before: pieces[1].what} {
+		for before, what := range map[string]string{menusFrom: "the menus", menusTo: "the menus", leader: "the keys on SPC's card", pieces[0].before: pieces[0].what, pieces[1].before: pieces[1].what} {
 			for n, src := range map[string][]byte{"0": bytes.Replace(own, []byte(before), nil, 1), "2": append(bytes.Clone(own), before...)} {
-				if _, err := Main(src); err == nil || !strings.Contains(err.Error(), n+" places for "+what) {
+				if _, err := Main(src, key); err == nil || !strings.Contains(err.Error(), n+" places for "+what) {
 					t.Errorf("%s places for %s: %v", n, what, err)
 				}
 			}

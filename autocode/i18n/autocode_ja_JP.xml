@@ -215,5 +215,255 @@
         <source>embedding provider (added in Workspace › Search models)</source>
         <translation>埋め込みプロバイダー (ワークスペース › 検索モデル で追加)</translation>
     </message>
+    <message id="autodoc.card.group.agents">
+        <source>PROJECT</source>
+        <translation>プロジェクト</translation>
+    </message>
+    <message id="autodoc.key.open_a_project">
+        <source>open a project</source>
+        <translation>開く</translation>
+    </message>
+    <message id="autodoc.key.a_new_project">
+        <source>a new project</source>
+        <translation>新しく作る</translation>
+    </message>
+    <message id="autodoc.key.its_tree">
+        <source>its tree</source>
+        <translation>ツリー</translation>
+    </message>
+    <message id="autodoc.key.the_explorer">
+        <source>notes tree</source>
+        <translation>ノートのツリー</translation>
+    </message>
+    <message id="autodoc.key.open_a_document">
+        <source>open a note</source>
+        <translation>ノートを開く</translation>
+    </message>
+    <message id="autodoc.key.search_or_spc_again">
+        <source>search notes (or SPC)</source>
+        <translation>ノートを検索 (SPCも)</translation>
+    </message>
+    <message id="autodoc.key.switch_workspace">
+        <source>choose the KB</source>
+        <translation>KBを選ぶ</translation>
+    </message>
+    <message id="autodoc.key.manage_workspaces">
+        <source>manage the KBs</source>
+        <translation>KBの管理</translation>
+    </message>
+    <message id="autodoc.help.group.autodoc_s">
+        <source>built in</source>
+        <translation>組み込み</translation>
+    </message>
+    <message id="autodoc.cmd.file.open">
+        <source>open a note</source>
+        <translation>ノートを開く</translation>
+    </message>
+    <message id="autodoc.cmd.file.open.help">
+        <source>open a note</source>
+        <translation>ノートを開く</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle">
+        <source>the notes' tree</source>
+        <translation>ノートのツリー</translation>
+    </message>
+    <message id="autodoc.cmd.explorer.toggle.help">
+        <source>the notes' tree</source>
+        <translation>ノートのツリー</translation>
+    </message>
+    <message id="autodoc.cmd.search.open">
+        <source>search the KB's notes</source>
+        <translation>KBのノートを検索</translation>
+    </message>
+    <message id="autodoc.cmd.search.open.help">
+        <source>search the KB's notes</source>
+        <translation>KBのノートを検索</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch">
+        <source>choose the KB</source>
+        <translation>KBを選ぶ</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.switch.help">
+        <source>choose the KB</source>
+        <translation>KBを選ぶ</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage">
+        <source>manage the KBs</source>
+        <translation>KBの管理</translation>
+    </message>
+    <message id="autodoc.cmd.workspace.manage.help">
+        <source>manage the KBs</source>
+        <translation>KBの管理</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>ターミナル、または最大化を提供するカードを最大化/元に戻す</translation>
+    </message>
+    <message id="autodoc.cmd.panel.maximize.help">
+        <source>maximize or restore the terminal or a card that offers it</source>
+        <translation>ターミナル、または最大化を提供するカードを最大化/元に戻す</translation>
+    </message>
+    <message id="autodoc.help.keys">
+        <source>KEYS
+  Space       the leader card, in Normal mode: a key runs its command (its list is the
+              card); Ctrl+Space opens it in every editor mode
+  SPC P       open a project (File › Open project…); SPC N makes a new one
+  SPC E       the project's tree (View › Project tree); Enter on a file opens it
+  Ctrl+S      save the file; a new page asks for its name, in the project's folder
+  Ctrl+N      new file (File › New file…; SPC n)
+  SPC f       open a file anywhere on the disk (File › Open file…); SPC r the recent
+              files
+  SPC b       the buffer card: 1 to 9 show that buffer, d closes the one shown, s
+              switches with a preview. H and L, in Normal mode, go to the one before
+              and after
+  SPC O       the file's outline (Go › Outline…)
+  /           find in the page (Search › Find in page…); n and N go on. In the Text
+              mode / types a slash. * and # find the word under the cursor
+  Ctrl+O Ctrl+I  back and forward along the jumps, in Normal mode
+  Ctrl+;      the command line, in every editor mode (:, in Normal mode): :w, :e,
+              :find …
+  SPC `       the terminal (Terminal › Terminal); SPC S the sessions
+  Ctrl+h/j/k/l  to the panel on that side and back to the page, from the terminal too
+              (Terminal turns that off there). F6 and Shift+F6 go through the open
+              ones
+  F11, SPC z  maximize or restore the terminal. Ctrl+Tab and Ctrl+Shift+Tab change its
+              tab
+  Ctrl+G      search the KB's notes, by words, and by meaning once a model is set up
+              (SPC s)
+  Ctrl+W      choose the KB (SPC w; SPC W manages them). SPC e the notes' tree, SPC o
+              open a note, SPC l a note's links, SPC x the todos
+  F10, Alt+letter  the menu bar; SPC m shows or hides it
+  SPC k       the editor mode: Vim (modal) or Text (an ordinary text editor's keys)
+  ?           the Vim keys' card, in Normal mode; ? again closes it
+  SPC h       the notifications' history (Go › Notifications…)
+  Shift+F10, the Menu key, SPC .  the page's right-click menu
+  Ctrl+= Ctrl+- Ctrl+0  in a window: zoom in, out, and back (View). Fonts: Options ›
+              Fonts and zoom…
+  F1          this help; Ctrl+Q quit</source>
+        <translation>キー
+  Space       リーダーカード (Normalモード): キー1つでコマンドを実行します。Ctrl+Space
+              はどのエディターモードでも開きます
+  SPC P       プロジェクトを開く (ファイル › プロジェクトを開く…)。SPC N は新しいプロ
+              ジェクト
+  SPC E       プロジェクトのツリー。ファイルの上でEnterを押すと開きます
+  Ctrl+S      ファイルを保存。新しいページは名前を尋ね、プロジェクトのフォルダーに保存
+              します
+  Ctrl+N      新しいファイル (SPC n)
+  SPC f       ディスク上の任意のファイルを開く。SPC r は最近のファイル
+  SPC b       バッファカード: 1～9 でそのバッファ、d で表示中のものを閉じ、s でプレビ
+              ューしながら切り替え。NormalモードのHとLは前後のバッファへ
+  SPC O       ファイルのアウトライン
+  /           ページ内を検索。n と N で次と前へ。Textモードでは / は文字です: 検索メニ
+              ューを使ってください。* と # はカーソル下の単語を探します
+  Ctrl+O Ctrl+I  Normalモードで、ジャンプの履歴を戻る、進む
+  Ctrl+;      どのエディターモードでもコマンドライン (Normalモードでは :):
+              :w、:e、:find …
+  SPC `       ターミナル。SPC S はセッション
+  Ctrl+h/j/k/l  その側のパネルへ、そしてページへ戻る。ターミナルからも使えます (ターミ
+              ナルメニューで切れます)。F6 と Shift+F6 は開いているものを順に回ります
+  F11, SPC z  ターミナルの最大化と復元。Ctrl+Tab と Ctrl+Shift+Tab はタブの切り替え
+  Ctrl+G      KBのノートを検索: 単語で、モデルを設定すれば意味でも (SPC s)
+  Ctrl+W      KBを選ぶ (SPC w。SPC W は管理)。SPC e ノートのツリー、SPC o ノートを開
+              く、SPC l ノートのリンク、SPC x ToDo
+  F10, Alt+文字  メニューバー。SPC m で表示と非表示
+  SPC k       エディターモード: Vim か Text (普通のテキストエディターのキー)
+  ?           NormalモードでVimのキーのカード。もう一度 ? で閉じます
+  SPC h       通知の履歴
+  Shift+F10, メニューキー, SPC .  ページの右クリックメニュー
+  Ctrl+= Ctrl+- Ctrl+0  ウィンドウで拡大、縮小、元の大きさ (表示)
+  F1          このヘルプ。Ctrl+Q で終了</translation>
+    </message>
+    <message id="autodoc.help.rest">
+        <source>THE PROJECT
+  A project is a folder. Any folder becomes one when you open it, and nothing is
+  written into it. AutoCode remembers its KB, and comes back to the last project when
+  it starts. The tree follows the disk, and leaves .git out.
+
+THE PAGE
+  In the Vim mode, i types and Esc goes back to Normal; in the Text mode, typing
+  types. [+] is a file with unsaved changes. Quitting, or changing the project, asks
+  about them first. Ctrl+S writes only over the version you opened. If the file
+  changed on disk since, it asks. A file changed elsewhere reloads in place when you
+  have no unsaved changes, as one undo step. Ctrl+T shows a page Rendered (Markdown as
+  a document) or Raw.
+
+TERMINALS AND SESSIONS
+  A shell starts in the project's folder. Its tab has +, for one more, and a menu (≡).
+  Every key goes to the shell but Ctrl+h/j/k/l, Ctrl+Tab and F11; Ctrl+\ first sends
+  one of these to it. Ctrl+T leaves for Normal mode, where / searches the history and
+  y copies; i goes back. Each project has a session: its terminals and its open files.
+  Closing the window can leave it live, and its terminals go on. Terminal › Sessions…
+  lists, renames and ends them, and "autocode session list" does without a window.
+
+THE KB
+  A project can have a knowledge base: a folder of notes, which AutoDoc keeps and
+  searches. Workspace has all of it: choosing one, its tree, search, links, maps and
+  todos. Workspace › Manage KBs… makes one from a folder. Without one, everything else
+  here works.
+
+WHAT A KEY NEEDS
+  AutoCode runs on the installed AutoDoc, and starts its backend when none answers.
+  Help › Restart backend… starts it anew; Help › About says why it could not be
+  reached. A few keys reach a program in a terminal only with kitty's keyboard
+  protocol: Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
+        <translation>プロジェクト
+  プロジェクトはフォルダーです。どのフォルダーも、開けばプロジェクトになり、中には何も
+  書き込みません。AutoCodeはプロジェクトのKBを覚え、起動時に最後のプロジェクトへ戻りま
+  す。ツリーはディスクに追従し、.git は表示しません。
+
+ページ
+  Vimモードでは i で入力し、EscでNormalに戻ります。Textモードではそのまま入力します。
+  [+] は未保存の変更があるファイルです。終了やプロジェクトの切り替えの前に確認します。
+  Ctrl+Sは開いた版にだけ上書きします。その後ディスク上で変わっていれば確認します。ほか
+  で変更されたファイルは、未保存の変更がなければその場で読み直し、元に戻す1回で戻せま
+  す。Ctrl+Tはページを Rendered (文書として描いたMarkdown) か Raw で表示します。
+
+ターミナルとセッション
+  シェルはプロジェクトのフォルダーで始まります。タブの + でもう1つ、≡ でメニュー。
+  Ctrl+h/j/k/l、Ctrl+Tab、F11 のほかは、すべてのキーがシェルに届きます。先に Ctrl+\ を
+  押すと、これらもシェルに届きます。
+  Ctrl+TでNormalモードに移り、/ で履歴を検索し、y でコピーします。i で戻ります。プロジ
+  ェクトごとにセッションがあります: そのターミナルと開いているファイルです。ウィンドウ
+  を閉じるときに残せば、ターミナルは動き続けます。ターミナル › セッション… で一覧、名
+  前の変更、終了ができます。ウィンドウなしでは "autocode session list" です。
+
+KB
+  プロジェクトはナレッジベースを持てます: AutoDocが管理し検索する、ノートのフォルダー
+  です。ワークスペースのメニューにすべてあります: 選択、ツリー、検索、リンク、マップ、
+  ToDo。「KBの管理…」でフォルダーから作れます。KBがなくても、ほかはすべて使えます。
+
+キーに必要なもの
+  AutoCodeはインストール済みのAutoDoc上で動き、応答がなければバックエンドを起動しま
+  す。ヘルプのメニューから再起動でき、「バージョン情報」が接続できなかった理由を示しま
+  す。ターミナルでは、Ctrl+;、Ctrl+Tab、Ctrl+Space は kitty のキーボードプロトコルがあ
+  る場合だけプログラムに届きます。ウィンドウではすべて使えます。</translation>
+    </message>
+    <message id="autodoc.help.layout">
+        <source>THE LAYOUT
+  The page is a window of its own, with the panels around it: the project's tree, the
+  notes' tree, the terminal and the todos.
+  The project's tree is always tiled beside the page. Each of the others is tiled
+  beside it or floats over it, as its Layout says.
+  Layout › Tiled or Float is in each one's menu, right above Go to ›: on the page's
+  tabs, on the terminal's tabs, and on the ≡ of the notes' tree and of the todos.
+  :layout [window] opens it from the command line, the page's alone. Tab lists the
+  windows.
+  Under Tiled › you choose the edge that a panel sits at. Alt and a right drag move
+  the border between two.
+  When there is no room for all of them, the panel tiled last floats until there is.
+  Ctrl+h/j/k/l go to the panel on that side. SPC L moves one that floats.</source>
+        <translation>レイアウト
+  ページはそれ自体がひとつのウィンドウで、まわりにパネルがあります: プロジェクトのツリ
+  ー、ノートのツリー、ターミナル、ToDoです。
+  プロジェクトのツリーは、いつもページの横にタイルされます。ほかのパネルは、それぞれの
+  レイアウトに従い、横にタイルされるか、ページの上に浮かびます。
+  「レイアウト › タイル/フロート」は、それぞれのメニューの「移動 ›」のすぐ上にありま
+  す: ページのタブ、ターミナルのタブ、ノートのツリーとToDoの ≡ です。
+  :layout [ウィンドウ] はコマンドラインからそれを開きます。引数なしではページのもので
+  す。Tabでウィンドウを一覧します。
+  「タイル ›」で、パネルを置く端を選びます。Altと右ドラッグで、間の境界を動かせます。
+  すべてが入る広さがないときは、最後にタイルしたパネルが、広さが戻るまで浮かびます。
+  Ctrl+h/j/k/l はその側のパネルへ移動します。SPC L は浮かんでいるパネルを動かします。</translation>
+    </message>
 </context>
 </TS>
