@@ -6090,11 +6090,11 @@ O sistema decide qual programa abre um endereço deste tipo, e esse programa faz
     </message>
     <message id="autodoc.question.link.dont_open">
         <source>&amp;Don't open</source>
-        <translation>&amp;Não abrir</translation>
+        <translation>Não abrir(&amp;d)</translation>
     </message>
     <message id="autodoc.question.link.open">
         <source>&amp;Open</source>
-        <translation>&amp;Abrir</translation>
+        <translation>Abrir(&amp;o)</translation>
     </message>
     <message id="autodoc.question.link.open_from_another_computer">
         <source>Open a file on another computer?</source>

@@ -351,15 +351,20 @@ func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
 		onLoop(r, func() bool { r.h.htmlLink(href); return true })
 		r.s.WaitForText(t, title)
 	}
-	const other = "some-app://do/this?with=that"
-	click(other, "Open this link with another program?")
+	gone := func(title string) {
+		t.Helper()
+		r.s.WaitFor(t, "the question gone", func(sc string) bool { return !strings.Contains(sc, title) })
+	}
+	const other, asks = "some-app://do/this?with=that", "Open this link with another program?"
+	click(other, asks)
 	if !strings.Contains(askText(r), other) {
 		t.Errorf("the question is %q, without the address", askText(r))
 	}
-	onLoop(r, func() bool { r.h.asker.Rejected(); return true })
-	r.s.WaitFor(t, "the question gone", func(sc string) bool { return !strings.Contains(sc, "another program?") })
-	click(other, "Open this link with another program?")
-	onLoop(r, func() bool { r.h.asker.Accepted(); return true })
+	r.keys(t, enter()) // the No is first, so Enter out of habit opens nothing
+	gone(asks)
+	click(other, asks)
+	r.keys(t, key('o'))
+	gone(asks)
 	if got := <-browsed; got != other || len(browsed) != 0 {
 		t.Errorf("the opener was given %q and %d more, want the address once, for the Yes", got, len(browsed))
 	}
@@ -372,8 +377,8 @@ func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
 		if !strings.Contains(askText(r), `\\no-such-host.invalid\share\a.md`) {
 			t.Errorf("for %s the question is %q, without the file", href, askText(r))
 		}
-		onLoop(r, func() bool { r.h.asker.Rejected(); return true })
-		r.s.WaitFor(t, "the question gone", func(sc string) bool { return !strings.Contains(sc, "another computer?") })
+		r.keys(t, key('d'))
+		gone("another computer?")
 	}
 	if now := onLoop(r, func() string { return r.h.file.path }); now != open || len(browsed) != 0 {
 		t.Errorf("after the refusals %q is open and %d went to the opener", now, len(browsed))
