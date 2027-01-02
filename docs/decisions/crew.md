@@ -1321,6 +1321,10 @@ The plugin now chooses at each wake, by what the TUI shows:
 - **What the metadata held is kept.** OpenCode replaces it whole at an update.
 - **When it can't tell, nothing changes:** an unmarked conversation from before this, no answer to
   `autodoc crew whoami`, or a choice that takes over 2 seconds all mean the one last chatted in.
+- **One new conversation for the home screen:** wakes that come together share it, and one that was made
+  too late for its wake is the next wake's, unless the user has used or deleted it since.
+- **The user may chat elsewhere while the plugin chooses.** That conversation is then the one registered,
+  and stays so after the woken turn.
 - **A draft stays where it was typed**, unsent. On the home screen it is there again after the next `/new`.
 - **The one chosen is registered when its turn has completed.** At once, the daemon would ring a second
   time for the same mail: a conversation newly registered is told of mail not received yet.

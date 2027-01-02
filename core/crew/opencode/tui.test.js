@@ -471,6 +471,71 @@ test("after /new with nothing typed, a wake makes the new session and starts its
   expect(ctx.prompts.at(-1).sessionID).toBe("ses_a");
 });
 
+test("wakes that come together on the home screen share one new session", async () => {
+  await registeredOn("ses_a");
+  ctx.route = { type: "home" };
+  let made;
+  ctx.createAnswer = new Promise((done) => (made = done));
+  const both = [woken("ses_a"), woken("ses_a")];
+  await until(() => ctx.made.length > 0);
+  await Bun.sleep(50);
+  made({ id: "ses_new" });
+  expect(await Promise.all(both)).toEqual([true, true]);
+  expect(ctx.made.length).toBe(1);
+  expect(ctx.prompts.map((p) => p.sessionID)).toEqual(["ses_new", "ses_new"]);
+});
+
+test("a session made too late for its wake is the next wake's on the home screen, unless the user used or deleted it since", async () => {
+  for (const since of ["nothing", "used", "deleted"]) {
+    await stop?.();
+    start({ targetMs: 50 });
+    ctx.made = [];
+    go("ses_a");
+    chat("ses_a");
+    await until(() => endpoint() === "ses_a");
+    expect(await woken("ses_a")).toBe(true); // who the agent is, is known from here on
+    ctx.route = { type: "home" };
+    let made;
+    ctx.createAnswer = new Promise((done) => (made = done));
+    expect(await woken("ses_a")).toBe(true);
+    expect(ctx.prompts.at(-1).sessionID).toBe("ses_a");
+    made({ id: "ses_late" });
+    await until(() => ctx.metadata.ses_late);
+    if (since === "used") {
+      go("ses_late");
+      chat("ses_late");
+      await until(() => endpoint() === "ses_late");
+    }
+    const get = ctx.client.session.get;
+    if (since === "deleted") ctx.client.session.get = (q) => (q.sessionID === "ses_late" ? Promise.reject(new Error("SessionNotFoundError")) : get(q));
+    ctx.route = { type: "home" };
+    ctx.createAnswer = Promise.resolve({ id: "ses_next" });
+    expect(await woken(since === "used" ? "ses_late" : "ses_a")).toBe(true);
+    expect([since, ctx.prompts.at(-1).sessionID, ctx.made.length]).toEqual(since === "nothing" ? [since, "ses_late", 1] : [since, "ses_next", 2]);
+    ctx.client.session.get = get;
+    ctx.metadata = {};
+  }
+});
+
+test("the user chats in another session while a wake chooses: that one stays registered after the woken turn", async () => {
+  await registeredOn("ses_a");
+  ctx.route = { type: "session", sessionID: "ses_unmarked" };
+  const get = ctx.client.session.get;
+  let answer;
+  ctx.client.session.get = (q) => (q.sessionID === "ses_unmarked" ? new Promise((done) => (answer = () => done({ id: "ses_unmarked" }))) : get(q));
+  const wake = woken("ses_a");
+  await until(() => answer);
+  go("ses_b");
+  chat("ses_b");
+  await until(() => endpoint() === "ses_b");
+  answer();
+  expect(await wake).toBe(true);
+  expect(ctx.prompts.at(-1).sessionID).toBe("ses_a"); // the one AutoDoc named
+  emit("session.execution.succeeded", { sessionID: "ses_a" });
+  await Bun.sleep(100);
+  expect(endpoint()).toBe("ses_b");
+});
+
 test("a choice that takes too long is not waited for: the wake goes to the session AutoDoc named", async () => {
   start({ targetMs: 50 });
   go("ses_a");
