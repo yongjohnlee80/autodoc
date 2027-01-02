@@ -34,9 +34,9 @@ func TestTheWindowTellsACrewSetupItsAgentsCommand(t *testing.T) {
 		command []string
 	}
 	var asks []asked
-	seamsOf(a).agentSetupRun = func(kind, dir string, command, environ []string) (crew.Setup, error) {
+	seamsOf(a).agentSetupRun = func(kind, dir, workspace string, command, environ []string) (crew.Setup, error) {
 		asks = append(asks, asked{kind, command})
-		return run(kind, dir, command, environ)
+		return run(kind, dir, workspace, command, environ)
 	}
 	for _, want := range []struct {
 		codename string

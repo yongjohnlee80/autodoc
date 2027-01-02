@@ -1,0 +1,208 @@
+package crew
+
+// WHERE A CODEX AGENT MAY WRITE (docs/decisions/crew.md#a-codex-agent-writes-in-its-workspace).
+// Codex runs an agent's commands in a sandbox that writes in the agent's own folder and in the
+// folders it is told. It keeps `.git` closed at each of those, but not that of a repository further
+// down, whose hooks run outside the sandbox at the user's next commit. So the workspace's folder is
+// told together with every repository below it.
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+const (
+	// CodexReposMost is how many repositories below a workspace's folder Codex is told: its sandbox is
+	// made anew for each command, and takes longer with each (0.2 s at 50, 0.9 s at 150; at 330 the
+	// command line that makes it is too long, and nothing runs: codex-cli 0.178.0 on Linux).
+	CodexReposMost = 50
+	// codexFoldersMost bounds the look for them.
+	codexFoldersMost = 200_000
+)
+
+// codexRootsKey is Codex's setting of the folders its sandbox writes in beside the one it starts in.
+// A value on the command line takes the place of the one in its config.toml.
+const codexRootsKey = "sandbox_workspace_write.writable_roots"
+
+// codexRoots is that setting's value for an agent of the workspace whose folder is workspace: the
+// folders the user's own config.toml has, that folder, and each repository below it. why is why
+// AutoDoc doesn't tell Codex of it, "" when it does; what the user's config says then stands as it is.
+// keep are folders AutoDoc keeps files of its own in, which no agent may write through a workspace.
+func codexRoots(workspace string, env map[string]string, keep ...string) (roots []string, why string) {
+	workspace, err := filepath.EvalSymlinks(workspace)
+	if err != nil {
+		return nil, "the folder can't be read"
+	}
+	home := env["HOME"]
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	codexHome := env["CODEX_HOME"]
+	if codexHome == "" {
+		codexHome = filepath.Join(home, ".codex")
+	}
+	if holds(workspace, home) {
+		return nil, "it is your home folder, or holds it"
+	}
+	for _, k := range append([]string{codexHome}, keep...) {
+		if holds(workspace, k) {
+			return nil, "it holds the settings or files of Codex or of AutoDoc"
+		}
+	}
+	theirs, err := codexOwnRoots(codexHome, home)
+	if err != nil {
+		return nil, "Codex's config.toml can't be read, and the folders it lists would be lost"
+	}
+	repos, why := repositoriesIn(workspace, CodexReposMost, codexFoldersMost)
+	if why != "" {
+		return nil, why
+	}
+	for _, r := range slices.Concat(theirs, []string{workspace}, repos) {
+		if !slices.Contains(roots, r) {
+			roots = append(roots, r)
+		}
+	}
+	return roots, ""
+}
+
+// holds is whether folder is inner or one above it, links followed; false for an inner of "".
+func holds(folder, inner string) bool {
+	if inner == "" {
+		return false
+	}
+	if real, err := filepath.EvalSymlinks(inner); err == nil {
+		inner = real
+	}
+	rel, err := filepath.Rel(folder, inner)
+	return err == nil && (rel == "." || filepath.IsLocal(rel))
+}
+
+// codexOwnRoots are the folders that the config.toml of Codex's home lists, absolute as Codex reads
+// them there; none without the file.
+func codexOwnRoots(codexHome, home string) ([]string, error) {
+	var c struct {
+		Sandbox struct {
+			Roots []string `toml:"writable_roots"`
+		} `toml:"sandbox_workspace_write"`
+	}
+	if _, err := toml.DecodeFile(filepath.Join(codexHome, "config.toml"), &c); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	for i, r := range c.Sandbox.Roots {
+		if rest, ok := strings.CutPrefix(r, "~/"); ok {
+			r = filepath.Join(home, rest)
+		} else if !filepath.IsAbs(r) {
+			r = filepath.Join(codexHome, r)
+		}
+		c.Sandbox.Roots[i] = r
+	}
+	return c.Sandbox.Roots, nil
+}
+
+// repositoriesIn are the folders below root that have a `.git` of their own, a folder or the file of a
+// worktree or a submodule: told of each, Codex closes that `.git` and the folder such a file names. why
+// is why root can't be told, "" when it can: more than most of them, more than folders folders to look
+// through, or a repository that Codex can't close. Those are one whose `.git` is a link, with which its
+// sandbox runs no command at all (root's own too), and one that is no folder's `.git` and no such file
+// names, as a bare one. It follows no link.
+func repositoriesIn(root string, most, folders int) (repos []string, why string) {
+	var open []string // repositories with no `.git` of a folder's above them
+	named := map[string]bool{}
+	rel := func(p string) string { r, _ := filepath.Rel(root, p); return r }
+	for next := []string{root}; len(next) > 0; {
+		dir := next[len(next)-1]
+		next = next[:len(next)-1]
+		if folders--; folders < 0 {
+			return nil, "it has too many folders to look for repositories in"
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue // a folder that the user can't read, the agent can't either
+		}
+		var head, objects, refs bool
+		for _, e := range entries {
+			p := filepath.Join(dir, e.Name())
+			switch e.Name() {
+			case ".git":
+				if e.Type()&fs.ModeSymlink != 0 {
+					return nil, fmt.Sprintf("%s is a link, with which Codex runs no command", rel(p))
+				}
+				if dir != root {
+					if repos = append(repos, dir); len(repos) > most {
+						return nil, fmt.Sprintf("it has more than %d repositories, and Codex can't keep the .git of so many closed: start the agent for a smaller workspace", most)
+					}
+				}
+				if e.Type().IsRegular() {
+					named[gitFolderOf(p)] = true
+				}
+				continue // what is in it is closed
+			case "HEAD":
+				head = e.Type().IsRegular()
+			case "objects":
+				objects = e.IsDir()
+			case "refs":
+				refs = e.IsDir()
+			}
+			if e.IsDir() {
+				next = append(next, p)
+			}
+		}
+		if head && objects && refs {
+			open = append(open, dir)
+		}
+	}
+	for _, r := range open {
+		if !named[r] {
+			return nil, fmt.Sprintf("Codex can't keep the repository %s closed, as it is no folder's .git", rel(r))
+		}
+	}
+	return repos, ""
+}
+
+// gitFolderOf is the folder that the `.git` file at path names, "" for none.
+func gitFolderOf(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	to, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir:")
+	if !ok {
+		return ""
+	}
+	to = strings.TrimSpace(to)
+	if !filepath.IsAbs(to) {
+		to = filepath.Join(filepath.Dir(path), to)
+	}
+	if real, err := filepath.EvalSymlinks(to); err == nil {
+		to = real
+	}
+	return filepath.Clean(to)
+}
+
+// codexWrites is the argument that lets the agent of in write in its workspace (in.Workspace), none for
+// one that isn't to; when AutoDoc doesn't tell Codex of that folder, s says why to the user.
+func codexWrites(in SetupInput, s *Setup) []string {
+	if in.Workspace == "" {
+		return nil
+	}
+	config := ""
+	if c := in.Env["AUTODOC_CONFIG"]; c != "" {
+		config = filepath.Dir(c)
+	}
+	roots, why := []string(nil), "on this system it isn't known yet whether Codex keeps a repository's .git closed"
+	if !in.NoAgentServer { // Windows, whose sandbox is another
+		roots, why = codexRoots(in.Workspace, in.Env, in.DataDir, in.AgentDir, config)
+	}
+	if why != "" {
+		s.Notices = append(s.Notices, fmt.Sprintf("AutoDoc doesn't let this Codex agent write in its workspace's folder %s: %s", in.Workspace, why))
+		return nil
+	}
+	return []string{"-c", codexRootsKey + "=" + tomlValue(roots)}
+}

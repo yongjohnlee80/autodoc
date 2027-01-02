@@ -419,7 +419,7 @@ func (a *Agents) StartInstance(p AgentProfile) (*AgentInstance, error) {
 		// reads its mail is what the setup delivered, so the guide, the folder's settings and files,
 		// and the registration all follow it
 		instance.shown = a.selectInstance(instance) == nil // its tab, starting: a failure is said when it lands
-		a.askSetup(crewKind, dir, command, p.environ(a.seams.Env()), func(setup crew.Setup, err error) {
+		a.askSetup(crewKind, dir, p.writesIn(crewKind, ws), command, p.environ(a.seams.Env()), func(setup crew.Setup, err error) {
 			if stale() {
 				instance.starting = false
 				a.listAgents()

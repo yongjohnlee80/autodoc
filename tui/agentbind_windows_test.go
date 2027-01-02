@@ -159,10 +159,10 @@ func startsTheFileItsSetupIsTold(t *testing.T, cli, flag string) {
 				setup := seamsOf(a).agentSetupRun
 				var told []string
 				asked := 0
-				seamsOf(a).agentSetupRun = func(kind, dir string, command, environ []string) (corecrew.Setup, error) {
+				seamsOf(a).agentSetupRun = func(kind, dir, workspace string, command, environ []string) (corecrew.Setup, error) {
 					asked++
 					told = slices.Clone(command)
-					s, err := setup(kind, dir, command, environ)
+					s, err := setup(kind, dir, workspace, command, environ)
 					if s.Env == nil {
 						s.Env = map[string]string{}
 					}

@@ -55,6 +55,9 @@ type SetupInput struct {
 	// folder (its cwd), or auto-agents' per-agent folder for Neovim (which passes it as --add-dir),
 	// never the user's project.
 	AgentDir string
+	// Workspace is the folder of the workspace the agent is started for, when it may write there: for
+	// Codex alone, whose sandbox is told (codexWrites). "" leaves the sandbox as the user has it.
+	Workspace string
 	// Servers are the MCP servers the daemon offers the session (none from a daemon without them): a
 	// kind that takes MCP servers delivers each its own way.
 	Servers []MCPServer
@@ -410,6 +413,7 @@ func codexSetup(in SetupInput, _ string, s *Setup) error {
 		program = "codex"
 	}
 	register := []string{"crew", "endpoint", "--codex-here", "--since", SetupSince, "--wait", codexRegisterWait}
+	writes := codexWrites(in, s)
 	if in.AgentDir == "" || in.NoAgentServer {
 		// its own server's socket lives in the agent's own folder: with none, the TUI runs its own,
 		// never Codex's shared daemon, which keeps the environment of whichever agent started it. A
@@ -431,6 +435,7 @@ func codexSetup(in SetupInput, _ string, s *Setup) error {
 			// with it would fail on a Codex before it
 			return fmt.Errorf("crew: can't tell whether Codex takes --no-daemon, which keeps an agent with no server of its own off Codex's shared daemon (%w): %s", err, remedy)
 		}
+		s.Argv = append(s.Argv, writes...)
 		if has {
 			s.Argv = append(s.Argv, CodexNoDaemon)
 			s.Notices = append(s.Notices, why+", so crew mail can't wake it: it reads its mail when asked")
@@ -446,6 +451,7 @@ func codexSetup(in SetupInput, _ string, s *Setup) error {
 	// its commands run in this server, never as a login shell: a login shell sources the user's
 	// profile, whose PATH (~/.local/bin first) would run the user's own autodoc ahead of the agent's
 	server := []string{program, "app-server", "--listen", "unix://" + sock, "-c", "allow_login_shell=false"}
+	server = append(server, writes...) // the sandbox is the server's, not the attached TUI's
 	for _, sv := range in.Servers {
 		if len(sv.Command) == 0 {
 			return fmt.Errorf("crew: MCP server %q has no command", sv.Name)

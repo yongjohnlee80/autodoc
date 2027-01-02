@@ -1723,6 +1723,10 @@
         <source>kind: what AutoDoc sets it up as</source>
         <translation>tipo: cómo lo configura AutoDoc</translation>
     </message>
+    <message id="autodoc.dialog.agentEdit.may_write_in_the_workspace">
+        <source>Codex: may write in the workspace, without asking</source>
+        <translation>Codex: puede escribir en el espacio de trabajo sin preguntar</translation>
+    </message>
     <message id="autodoc.dialog.agentEdit.name">
         <source>name</source>
         <translation>nombre</translation>

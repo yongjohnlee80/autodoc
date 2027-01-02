@@ -40,7 +40,7 @@ func crewAgents(t *testing.T, profiles string) (*agents.Agents, *identityHost, *
 	// A Codex agent still gets its own app-server (an agent folder gives one in every mail mode),
 	// played by a stand-in that makes its socket: no Codex is installed where the cells run.
 	data := t.TempDir()
-	fakeSeamsOf(a).setupRun = func(kind, dir string, command, environ []string) (corecrew.Setup, error) {
+	fakeSeamsOf(a).setupRun = func(kind, dir, workspace string, command, environ []string) (corecrew.Setup, error) {
 		s, err := corecrew.SetupFor(corecrew.SetupInput{Kind: kind, Host: corecrew.HostWindow, Env: map[string]string{"PATH": "/nonexistent"},
 			DataDir: data, Dir: dir, AgentDir: dir}, "")
 		if err == nil && len(s.Server) > 0 {
@@ -788,7 +788,7 @@ func TestAnAgentThatLandsLateLeavesTheUserWhereTheyWent(t *testing.T) {
 			}
 			switch how {
 			case "refused":
-				fakeSeamsOf(a).setupRun = func(string, string, []string, []string) (corecrew.Setup, error) {
+				fakeSeamsOf(a).setupRun = func(string, string, string, []string, []string) (corecrew.Setup, error) {
 					meanwhile()
 					return corecrew.Setup{}, errors.New("no answer")
 				}
