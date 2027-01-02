@@ -91,12 +91,14 @@ without asking.
   - A workspace with more than 50 repositories.
   - The home folder, or what holds it.
   - A workspace that is, holds or is in a folder of Codex's or AutoDoc's own: Codex's home, AutoDoc's data
-    and state, its config's usual folder, and the `lua/` beside its config. Their files say what runs
-    outside the sandbox: a command written into `lua/` runs in AutoDoc, past the card that asks the user
-    about an agent's. Nor one that holds AutoDoc's config, wherever the user keeps it.
+    and state, its config's usual folder, and the `lua/`, `plugins/` and `themes/` beside its config. Their
+    files say what runs outside the sandbox: a command written into `lua/` runs in AutoDoc, past the card
+    that asks the user about an agent's, and AutoDoc starts a plugin's program itself. Nor one that holds AutoDoc's
+    config, wherever the user keeps it.
   - One with a `.git` that is a link, as Codex then runs no command at all; one with a repository that is no
-    folder's `.git`, as a bare one, which Codex wouldn't close; one with a folder that can't be read for
-    another reason than the user's rights, as a repository there could stay open.
+    folder's `.git`, as a bare one, which Codex wouldn't close. A folder that only looks like one, as a
+    test's sample may (`HEAD`, `objects` and `refs`), counts as one. And one with a folder that can't be
+    read for another reason than the user's rights, as a repository there could stay open.
   - **Every workspace on macOS and Windows,** until it is shown that Codex's sandbox closes `.git` there
     too. Each has another sandbox than Linux.
 

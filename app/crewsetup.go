@@ -106,7 +106,8 @@ func crewSetupMain(configPath string, args []string, environ []string, stdout, s
 
 // autodocsFolders are AutoDoc's own folders, none of which a Codex agent may write in as its workspace:
 // its state, where the agents' folders are, the folder of its config where that is the default one, and
-// the commands beside the config at configPath, which it runs. configDir is that config's folder.
+// beside the config at configPath the commands and the plugins, which it runs, and the themes. configDir
+// is that config's folder.
 func autodocsFolders(configPath string) (own []string, configDir string, err error) {
 	e, err := endpoint.Load(configPath)
 	if err != nil {
@@ -127,7 +128,11 @@ func autodocsFolders(configPath string) (own []string, configDir string, err err
 		return nil, "", err
 	}
 	configDir = filepath.Dir(configPath)
-	return []string{state, filepath.Dir(usual), filepath.Join(configDir, "lua")}, configDir, nil
+	own = []string{state, filepath.Dir(usual)}
+	for _, n := range []string{"lua", "plugins", "themes"} {
+		own = append(own, filepath.Join(configDir, n))
+	}
+	return own, configDir, nil
 }
 
 // crewMCPServer is the crew's own MCP server for a session (autodoc crew mcp), as SetupFor's kinds

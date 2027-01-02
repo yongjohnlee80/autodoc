@@ -9,8 +9,8 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/config"
 )
 
-// TestAutodocsFoldersAreItsOwn: its state, the usual folder of its config, and the commands beside the
-// config it runs with; that config's own folder apart, since the user may keep it among their work.
+// TestAutodocsFoldersAreItsOwn: its state, the usual folder of its config, and the commands, the plugins and
+// the themes beside the config it runs with; that config's own folder apart, since the user may keep it among their work.
 func TestAutodocsFoldersAreItsOwn(t *testing.T) {
 	usual, err := config.DefaultPath()
 	if err != nil {
@@ -26,7 +26,8 @@ func TestAutodocsFoldersAreItsOwn(t *testing.T) {
 		if err != nil || configDir != folder {
 			t.Errorf("%q: the config's folder %q, %v; want %q", configPath, configDir, err, folder)
 		}
-		if len(own) != 3 || own[0] == "" || !filepath.IsAbs(own[0]) || !slices.Equal(own[1:], []string{filepath.Dir(usual), filepath.Join(folder, "lua")}) {
+		want := []string{filepath.Dir(usual), filepath.Join(folder, "lua"), filepath.Join(folder, "plugins"), filepath.Join(folder, "themes")}
+		if len(own) == 0 || !filepath.IsAbs(own[0]) || !slices.Equal(own[1:], want) {
 			t.Errorf("%q: %q", configPath, own)
 		}
 		if slices.Contains(own, work) {
