@@ -324,8 +324,8 @@ The cell key is a hash of the fence's language and its code, so a cell's outputs
 `File › Preview HTML` is [the pane](#the-html-preview-pane-file--preview-html) in a terminal too.
 
 **`File › Preview Mermaid diagram`** is an image in the terminal where it can be: `View › Image
-previews` on, a terminal that confirms kitty's graphics protocol (inside tmux,
-`set -g allow-passthrough on`), and a headless Chromium or Chrome, run offline. The whole diagram
+previews` on, a terminal that confirms kitty's graphics protocol (inside tmux none does),
+and a headless Chromium or Chrome, run offline. The whole diagram
 is rendered and **scrolls** in its dialog: the arrows, `j` `k` `h` `l`, `Page Up`/`Page Down`,
 `[` `]`, `Home`/`End` and the mouse wheel. **Zoom in** and **Zoom out** draw it again larger or
 smaller (50 % to 200 %, as a browser zooms), in the same dialog. Elsewhere (no kitty graphics,
