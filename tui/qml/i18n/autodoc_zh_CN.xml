@@ -1723,6 +1723,10 @@
         <source>kind: what AutoDoc sets it up as</source>
         <translation>类型：AutoDoc 将其设置为什么</translation>
     </message>
+    <message id="autodoc.dialog.agentEdit.may_write_in_the_workspace">
+        <source>Codex: may write in the workspace, without asking</source>
+        <translation>Codex：可以在工作区中写入，不再询问</translation>
+    </message>
     <message id="autodoc.dialog.agentEdit.name">
         <source>name</source>
         <translation>名称</translation>

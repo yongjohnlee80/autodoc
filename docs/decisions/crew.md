@@ -65,6 +65,54 @@ profile's `env` back the same way.
 
 In the code: `tui/agentprofileenv.go`, `tui/agentprofiles.go`, `tui/agent.go`, `tui/agentinstances.go`
 
+## A Codex agent writes in its workspace
+
+Codex runs an agent's commands in a sandbox, which writes in the folder the agent was started in and in
+those it is told of. An agent's folder is AutoDoc's own, so a Codex agent could read its workspace and
+change nothing there. AutoDoc tells Codex of the workspace's folder now, at each start, unless the
+profile's tick "may write in the workspace" is off. The agent can then change and delete any file there
+without asking.
+
+- **For that start alone:** on the command line of the agent's own app-server, or on Codex's where it has
+  none. Nothing is written into `~/.codex`. A command line's list takes the place of the one in
+  `config.toml`, so the folders that the user listed there are passed on with it.
+- **Nothing else opens:** no other workspace, not the home folder, no network. AutoDoc adds a folder and
+  never changes the sandbox's mode: under `read-only` the folder counts for nothing. The agent keeps the
+  workspace it was started for when the window goes to another.
+- **Each repository's `.git` is closed.** A hook written there would run outside the sandbox at the user's
+  next commit. Codex closes the `.git` of each folder it is told of, and of no repository further down. So
+  AutoDoc tells it of each of them too: those with a `.git` folder, and those with a `.git` file, a
+  worktree or a submodule, whose own folder Codex closes as well.
+- **Up to 50 repositories.** The sandbox is made anew for each command and takes longer with each folder:
+  0.2 s at 50, 0.9 s at 150, and with 330 no command runs (codex-cli 0.178.0 on Linux). The look for them
+  stops at the 51st, follows no link, and goes through at most 200,000 folders.
+- **What isn't told of, and is said as the agent starts.** The agent then writes where the user's own
+  settings let it.
+  - A workspace with more than 50 repositories.
+  - The home folder, or what holds it.
+  - A workspace that is, holds or is in a folder of Codex's or AutoDoc's own: Codex's home, AutoDoc's data
+    and state, its config's usual folder, and the `lua/`, `plugins/` and `themes/` beside its config. Their
+    files say what runs outside the sandbox: a command written into `lua/` runs in AutoDoc, past the card
+    that asks the user about an agent's, and AutoDoc starts a plugin's program itself. Nor one that holds AutoDoc's
+    config, wherever the user keeps it.
+  - One with a `.git` that is a link, as Codex then runs no command at all; one with a repository that is no
+    folder's `.git`, as a bare one, which Codex wouldn't close. A folder that only looks like one, as a
+    test's sample may (`HEAD`, `objects` and `refs`), counts as one. And one with a folder that can't be
+    read for another reason than the user's rights, as a repository there could stay open.
+  - **Every workspace on macOS and Windows,** until it is shown that Codex's sandbox closes `.git` there
+    too. Each has another sandbox than Linux.
+
+**What a closed `.git` doesn't do.** A repository made or cloned after the agent started is closed at its
+next start. Hooks that a project keeps among its own files (`core.hooksPath`, as `.husky` does), and a
+config that `.git/config` includes from there, stay open. So do the files that other programs run: an
+`.envrc`, a `mise.toml`, an `.nvim.lua`, a Makefile, the code itself. An agent of another kind, which
+AutoDoc puts in no sandbox, can write all of these too.
+
+**For crew agents alone:** the setup says it (`autodoc crew setup --workspace`), and an agent started
+without a crew session has none.
+
+In the code: `core/crew/codexwrite.go`, `tui/agents/agent.go` (`writesIn`)
+
 ## First-run agent setup
 
 On a first run with no profile and no earlier answer, a card offers the agent CLIs it finds on

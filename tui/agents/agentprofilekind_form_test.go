@@ -64,3 +64,47 @@ func TestTheFormSetsAProfilesKind(t *testing.T) {
 		t.Error("a kind changed is the same launch: a running agent would keep its old setup")
 	}
 }
+
+// TestTheFormSaysWhetherACodexMayWriteInTheWorkspace: a new profile may; the tick is what Save keeps, an
+// edit shows what was saved, a caller that names no tick keeps it, and it never goes on to another profile.
+func TestTheFormSaysWhetherACodexMayWriteInTheWorkspace(t *testing.T) {
+	a, c := modelAgents(t)
+	edit := func() {
+		t.Helper()
+		a.StartEditAgent(slices.IndexFunc(a.Profiles(), func(q AgentProfile) bool { return q.Codename == "cody" }))
+	}
+	is := func(when string, may bool) {
+		t.Helper()
+		if p, _ := a.Profile("cody"); p.NoWorkspaceWrites == may {
+			t.Fatalf("%s: %+v, want that it may write: %v", when, p, may)
+		}
+	}
+	a.StartAddAgent()
+	if c.state["App.agentWrites"] != true {
+		t.Fatal("a new profile's tick is off")
+	}
+	a.saveAgentProfileWithEnv("Cody", "codex", "cody", "")
+	is("added", true)
+	edit()
+	a.toggleAgentWrites()
+	if c.state["App.agentWrites"] != false {
+		t.Fatal("the tick stays on")
+	}
+	a.saveAgentProfileWithEnv("Cody", "codex", "cody", "")
+	is("taken away", false)
+	edit()
+	if c.state["App.agentWrites"] != false {
+		t.Fatal("editing it, the tick is on")
+	}
+	a.SaveAgentProfile("Cody", "codex --model x", "cody")
+	is("saved by a caller that names no tick", false)
+	a.StartAddAgent()
+	a.saveAgentProfileWithEnv("Other", "codex", "other", "")
+	if p, _ := a.Profile("other"); p.NoWorkspaceWrites {
+		t.Fatal("the next profile took it over")
+	}
+	edit()
+	a.toggleAgentWrites()
+	a.saveAgentProfileWithEnv("Cody", "codex", "cody", "")
+	is("given back", true)
+}

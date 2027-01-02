@@ -80,7 +80,7 @@ type AgentSeams interface {
 	// of the agent's autodoc (runAfterSteps); PromptsReported replaces the crew's answer of whether
 	// the window sees the agent's permission prompts (promptsSeen); AgentBin is the autodoc build
 	// an agent calls in place of this one.
-	SetupRun() func(kind, dir string, command, environ []string) (crew.Setup, error)
+	SetupRun() func(kind, dir, workspace string, command, environ []string) (crew.Setup, error)
 	Spawn() func(pty.Cmd) (terminal.TerminalProcess, error)
 	CommandCheck() func(shell usershell.Shell, command string, env []string) error
 	CodexHere() func(environ []string, args ...string) error
@@ -115,7 +115,9 @@ type Agents struct {
 	editingAgent        string
 	editingAgentProfile *AgentProfile // exact record shown in the form; stale edits are refused
 	formKind            string        // the kind the form's dropdown is at (agentKinds)
-	kindRows            *tuidecl.ListModel
+	// formNoWrites is the form's tick "may write in the workspace", off
+	formNoWrites bool
+	kindRows     *tuidecl.ListModel
 	// the setup card (agentsetup.go): the CLIs it lists
 	setupFound     []agentCLI
 	setupCLIs      *tuidecl.ListModel
@@ -160,6 +162,7 @@ func (a *Agents) State() map[string]any {
 		"App.agentEnv":            "",
 		"App.agentKinds":          a.kindList(),
 		"App.agentKindIndex":      0,
+		"App.agentWrites":         true,
 		"App.agentSwitchQuestion": "",
 	}
 	return st
@@ -213,6 +216,7 @@ func (a *Agents) Commands() map[string]feature.Command {
 		"App.stopAllAgents":           feature.None(a.StopAllAgents),
 		"App.closeAgentTab":           feature.OneString("a tab", a.CloseAgentTab),
 		"App.openAgentProfiles":       feature.None(a.OpenAgentProfiles),
+		"App.toggleAgentWrites":       feature.None(a.toggleAgentWrites),
 		"App.startAddAgent":           feature.None(a.StartAddAgent),
 		"App.startEditAgent":          feature.OneNumber("a row", a.StartEditAgent),
 		"App.saveAgent":               feature.TwoStrings("a name and a command", a.SaveAgent),
@@ -274,6 +278,18 @@ type AgentProfile struct {
 	// Env is set on the agent's process over AutoDoc's environment (agentprofileenv.go): plain text
 	// in the preferences, never for secrets.
 	Env map[string]string `json:"env,omitempty"`
+	// NoWorkspaceWrites keeps a Codex agent from writing in the folder of the workspace it is started
+	// for: its sandbox is told of that folder otherwise (writesIn).
+	NoWorkspaceWrites bool `json:"no_workspace_writes,omitempty"`
+}
+
+// writesIn is the folder of ws for a Codex agent that may write there, told to its setup, "" for
+// another: AutoDoc sandboxes no other kind.
+func (p AgentProfile) writesIn(kind string, ws feature.Workspace) string {
+	if kind != crew.KindCodex || p.NoWorkspaceWrites {
+		return ""
+	}
+	return ws.Root
 }
 
 // agentProfilesOf reads the profiles preference; one without a name or a command is dropped.
