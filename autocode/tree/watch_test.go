@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/yongjohnlee80/golib/vfs"
 )
 
 // TestAFolderIsToldOfItsOwnChanges: in a project watched whole, and in one watched folder by folder, each
@@ -105,4 +107,30 @@ func TestAFolderIsToldOfItsOwnChanges(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAFileMadeRightAfterAWrite: told from the project's watch, a folder that hasn't looked yet hears of the file that
+// came, whatever was written before it.
+func TestAFileMadeRightAfterAWrite(t *testing.T) {
+	w := newWatcher(t.TempDir(), true)
+	events := make(chan vfs.Event)
+	w.one = &watch{driver: events, cancel: func() {}}
+	sub := &watch{events: make(chan vfs.Event, 1)}
+	sub.cancel = func() { w.drop(sub) }
+	w.subs[sub] = "sub"
+	go w.pass(w.one)
+	for _, e := range []vfs.Event{{Op: vfs.OpWrite, Path: "sub/in"}, {Op: vfs.OpCreate, Path: "sub/made"}, {Op: vfs.OpWrite, Path: "sub/made"}} {
+		events <- e
+	}
+	told := make(chan bool, 1)
+	go func() { told <- sub.wait() }()
+	select {
+	case ok := <-told:
+		if !ok {
+			t.Error("the folder's watch is over")
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the folder wasn't told of the file")
+	}
+	close(events)
 }
