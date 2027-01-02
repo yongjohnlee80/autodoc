@@ -20,6 +20,8 @@ import (
 
 	"github.com/yongjohnlee80/autodoc/app"
 	"github.com/yongjohnlee80/autodoc/autocode/i18n"
+	"github.com/yongjohnlee80/autodoc/autocode/start"
+	"github.com/yongjohnlee80/autodoc/autocode/tree"
 	"github.com/yongjohnlee80/autodoc/tui"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	tuicore "github.com/yongjohnlee80/golib/tui"
@@ -315,6 +317,7 @@ func TestTheWaysIntoAProject(t *testing.T) {
 // leaves it, in every language; and every key that a catalog says in AutoCode's words is on it.
 func TestTheCardFitsTheSmallestScreen(t *testing.T) {
 	const rows = 16
+	keys := slices.Concat((*start.Page)(nil).Keys(), (*tree.Tree)(nil).Keys())
 	home(t)
 	daemon(t)
 	s := onScreen(t, t.TempDir())
@@ -335,10 +338,16 @@ func TestTheCardFitsTheSmallestScreen(t *testing.T) {
 		s.types(strconv.Itoa(i + 1))
 		s.lacks("日本語")
 		s.keys(tuicore.KeyEvent{Code: ' ', Mods: tuicore.ModCtrl})
-		row := "P  " + said["autodoc.key.open_a_project"] // on the card alone
+		row := "/  " + said["autodoc.key.search_or_spc_again"] // on the card alone
 		s.shows(row)
 		at := s.String()
 		for id, x := range said {
+			// AutoDoc knows a program's own keys in English alone, as they are declared: theirs are on the card so
+			// until it reads the program's catalogs for them too.
+			own := slices.IndexFunc(keys, func(k feature.Key) bool { return id == "autodoc.key."+feature.SlugOf(k.Does) })
+			if own >= 0 && strings.Contains(at, "  "+keys[own].Does) {
+				continue
+			}
 			if strings.HasPrefix(id, "autodoc.key.") && !strings.Contains(at, "  "+x) {
 				t.Errorf("%s: %s, %q, is not on the card", lang, id, x)
 			}
