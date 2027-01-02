@@ -641,11 +641,13 @@ func (h *Host) quitOutside() {
 	})
 }
 
-// runningInSession names what runs in the session: each agent, and each terminal, those that have no
-// tab here among them.
+// runningInSession names what runs in the session, as the user calls it: each agent by its name, and each
+// terminal, those that have no tab here among them.
 func (h *Host) runningInSession() []string {
-	out := h.agents.RunningCodenames()
-	out = append(out, h.work.untabbedNames()...)
+	out := append(h.agents.RunningCodenames(), h.work.untabbedNames()...)
+	for i, codename := range out {
+		out[i] = h.agents.NameOf(codename)
+	}
 	_, waiting := h.work.waitingShells()
 	shells := waiting + h.terminals.sessionShells()
 	switch {
