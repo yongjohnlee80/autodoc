@@ -137,7 +137,8 @@ var backendChanges = map[string]string{
 func (h *Host) applyEvents(events []peerEvent) {
 	self := h.session.Client()
 	var notices []string
-	relist, recheck, reranked, regrant := false, false, false, false
+	relist, reranked, regrant := false, false, false
+	var schemas []string // the workspaces whose schema changed
 	for _, e := range events {
 		if e.client == self && self != "" {
 			// this TUI's own change: it already knows; but for one a script of its own made of a
@@ -175,7 +176,9 @@ func (h *Host) applyEvents(events []peerEvent) {
 		default:
 			if id, ok := workspaceChanges[e.kind]; ok { // the list is read again
 				notice, relist = h.trf(id, e.workspace, by), true
-				recheck = recheck || (e.kind == "workspace.schema" && e.workspace == h.checkedIn(h.file))
+				if e.kind == "workspace.schema" {
+					schemas = append(schemas, e.workspace)
+				}
 			} else if id, ok := backendChanges[e.kind]; ok {
 				notice = h.trf(id, by)
 				reranked = reranked || strings.HasPrefix(e.kind, "ranker.")
@@ -200,9 +203,7 @@ func (h *Host) applyEvents(events []peerEvent) {
 	if relist {
 		h.loadWorkspaces()
 	}
-	if recheck {
-		h.validateSoon(validateDelay)
-	}
+	h.schemasChanged(schemas...)
 }
 
 // nameEvent takes note of an event that may give a workspace's name to another, and reports whether e is

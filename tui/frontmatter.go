@@ -2,8 +2,10 @@ package tui
 
 import (
 	"context"
-	"github.com/yongjohnlee80/autodoc/tui/feature"
+	"slices"
 	"time"
+
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
 // FRONTMATTER — a workspace's schema, and the open file checked against its own workspace's
@@ -91,6 +93,15 @@ func (h *Host) checkedIn(f *openedFile) string {
 		return f.ws
 	}
 	return h.ws
+}
+
+// schemasChanged checks each file on screen that a schema of these workspaces checks.
+func (h *Host) schemasChanged(workspaces ...string) {
+	for _, s := range h.splits {
+		if s.buf != nil && slices.Contains(workspaces, h.checkedIn(&s.buf.file)) {
+			h.checkSoon(s, validateDelay)
+		}
+	}
 }
 
 // validateNow sends the editor's text to doc.validate, in the workspace checkedIn names. Only

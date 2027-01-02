@@ -472,6 +472,25 @@ func TestAScriptsEditInAnotherSplit(t *testing.T) {
 	})
 }
 
+// TestASchemaThatChangesChecksEverySplit: a workspace's other schema checks the file of each split, the page's or not.
+func TestASchemaThatChangesChecksEverySplit(t *testing.T) {
+	t.Parallel()
+	bad := "---\ntype: [\n---\n"
+	r := splitRunningOn(t, startDaemon(t, map[string][]string{"kb": {"a.md", bad, "b.md", bad}}).sock)
+	beside(t, r, "b.md")
+	both := func(string) bool {
+		return onLoop(r, func() bool { return len(r.h.splits[0].fmDiagnostics) > 0 && len(r.h.splits[1].fmDiagnostics) > 0 })
+	}
+	r.s.WaitFor(t, "the fault of each file", both)
+	onLoop(r, func() bool {
+		r.h.showDiagnosticsIn(r.h.splits[0], nil)
+		r.h.showDiagnosticsIn(r.h.splits[1], nil)
+		r.h.applyEvents([]peerEvent{{kind: "workspace.schema", workspace: "kb", client: "another"}})
+		return true
+	})
+	r.s.WaitFor(t, "each file checked again", both)
+}
+
 // TestAFaultTypedBeforeTheKeyboardLeaves is said in the split that it was typed in, which the keyboard left before
 // the pause was over.
 func TestAFaultTypedBeforeTheKeyboardLeaves(t *testing.T) {
