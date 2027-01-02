@@ -55,6 +55,7 @@ import (
 	"github.com/yongjohnlee80/autodoc/core/kind"
 	"github.com/yongjohnlee80/autodoc/core/registrations"
 	"github.com/yongjohnlee80/autodoc/internal/install"
+	"github.com/yongjohnlee80/autodoc/internal/opener"
 	"github.com/yongjohnlee80/autodoc/internal/profiling"
 	"github.com/yongjohnlee80/autodoc/internal/usertheme"
 	"github.com/yongjohnlee80/autodoc/script"
@@ -582,7 +583,7 @@ func newHost(session *Session, opt Options) *Host {
 	h := &Host{product: opt.Product, session: session, seams: defaultSeams, ctx: ctx, cancel: cancel, about: opt.About, aboutInfo: opt.AboutInfo, dev: opt.Dev,
 		ws: opt.Workspace, remember: opt.Remember, installed: opt.Installed, installRecord: opt.InstallRecord, profiler: opt.Profiler, ownTables: opt.Registrations, recoveryDir: opt.RecoveryDir, rendererFile: opt.RendererFile, titleBarFile: opt.TitleBarFile, titleBar: opt.TitleBar, crashDir: opt.CrashDir, luaDir: opt.LuaDir, editorDir: opt.EditorDir,
 		awaitExit:       awaitExit,
-		browser:         openDefaultApp,
+		browser:         opener.Open,
 		wsLeft:          make(chan struct{}),
 		watches:         map[string]*diskWatch{},
 		diskFS:          localDisk,

@@ -30,8 +30,8 @@ var shownElsewhere = map[string]struct {
 	"core/crew/wakecodex.go":              {1, "reaches Codex's server at a Unix socket, which it has not on Windows"},
 	"core/hostprobe/nvidia.go":            {1, "has a noWindow of its own: core imports nothing of internal"},
 	"internal/client/spawn.go":            {1, "proctree.StartDetached: no console at all"},
+	"internal/opener/opener_unix.go":      {1, "not on Windows"},
 	"internal/sessionhost/start.go":       {1, "proctree.StartDetached: no console at all"},
-	"tui/html.go":                         {1, "xdg-open and open, neither of which Windows has: an opener for Windows needs NoWindow when it is a console program, as cmd is"},
 	"tui/pluginrun.go":                    {1, "proctree.StartTree, which does as NoWindow"},
 }
 

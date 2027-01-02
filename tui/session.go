@@ -57,8 +57,7 @@ func (h *Host) start() {
 				h.notifyOngoing(toastConnection, h.tr("autodoc.notice.session.connect_failed_help_about"))
 			}
 			h.connectErr = err
-			h.set("App.aboutText", h.aboutTextNow())
-			h.set("App.aboutError", h.trf("autodoc.text.session.the_last_connect_failed_2", err.Error()))
+			h.aboutAfterConnect()
 			if h.mismatchRecovery && !errors.As(err, &me) {
 				// the older backend stopped, and the installed one did not come up: the recovery stays
 				// in its dialog, with the reason, and Restart Now tries the start again
@@ -95,6 +94,7 @@ func (h *Host) start() {
 		h.loadPrefs()
 		if h.product != nil {
 			h.set("App.aboutSocket", h.session.Address()) // told at each connect, and not before
+			h.aboutAfterConnect()
 			h.adoptGrants()
 		}
 		if h.work != nil && h.crewless() {
