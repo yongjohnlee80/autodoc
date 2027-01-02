@@ -250,8 +250,8 @@ func TestACodexIsToldItsWorkspaceWhereItsSandboxIs(t *testing.T) {
 		t.Errorf("its server %q, its own command line %q, notices %q", s.Server, s.Argv, s.Notices)
 	}
 	in.Command = []string{"codex"} // with no config.toml, and so read-only
-	if _, err := os.Stat(codexSystemConfig); err != nil {
-		if s := setup(); !slices.Contains(s.Server, want) || len(s.Notices) != 1 || !strings.Contains(s.Notices[0], "can write nowhere, its workspace included") {
+	if _, err := os.Stat(codexSystemFolder); err != nil {
+		if s := setup(); !slices.Contains(s.Server, want) || len(s.Notices) != 1 || !strings.Contains(s.Notices[0], "writes nowhere, its workspace included") {
 			t.Errorf("read-only: %q, %q", s.Server, s.Notices)
 		}
 	}
@@ -303,7 +303,7 @@ func TestACodexThatIsReadOnlyIsSaid(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	system := filepath.Join(home, "etc", "config.toml")
+	system := filepath.Join(home, "etc", "codex")
 	in := SetupInput{Kind: KindCodex, Host: HostWindow, System: "linux", AgentDir: agent, Workspace: ws, Env: map[string]string{"HOME": home}}
 	trusts := func(dir string) string { return "[projects.'" + dir + "']\ntrust_level = \"trusted\"\n" }
 	plain := []string{"codex"}
@@ -329,6 +329,8 @@ func TestACodexThatIsReadOnlyIsSaid(t *testing.T) {
 		{"its command's mode", "-", []string{"codex", "-s", "workspace-write"}, ""},
 		{"its command's mode, in one word", "-", []string{"codex", "--sandbox=workspace-write"}, ""},
 		{"its command's profile", "-", []string{"codex", "--profile", "mine"}, ""},
+		{"another folder to start in", "-", []string{"codex", "--cd", ws}, ""},
+		{"another folder, in one word", "-", []string{"codex", "-C" + ws}, ""},
 		{"its command's setting", "-", []string{"codex", "-c", "sandbox_mode=workspace-write"}, ""},
 	} {
 		if c.config == "-" {
@@ -346,8 +348,26 @@ func TestACodexThatIsReadOnlyIsSaid(t *testing.T) {
 	}
 	delete(in.Env, "CODEX_HOME")
 	_ = os.RemoveAll(filepath.Dir(config))
-	write(t, system, "")
-	if got := codexReadOnly(in, plain, system); got != "" {
-		t.Errorf("the system has a config of its own: %q", got)
+	silent := func(name string, in SetupInput) {
+		t.Helper()
+		if got := codexReadOnly(in, plain, system); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	nvim, none := in, in
+	nvim.Host, none.AgentDir = HostNvim, ""
+	silent("a host that may start it in the user's project", nvim)
+	silent("no folder of its own", none)
+	managed := filepath.Join(filepath.Dir(config), "managed_config.toml")
+	write(t, managed, "")
+	silent("a managed config in Codex's home", in)
+	_ = os.Remove(managed)
+	for _, name := range []string{"config.toml", "managed_config.toml", "requirements.toml"} {
+		write(t, filepath.Join(system, name), "")
+		silent("the system's "+name, in)
+		_ = os.RemoveAll(system)
+	}
+	if codexReadOnly(in, plain, system) == "" {
+		t.Error("with all of them gone it is silent")
 	}
 }

@@ -80,8 +80,11 @@ without asking.
   which is the user's. In `read-only` they count for nothing, and the agent can't write in its own folder
   either. That is Codex's default where `config.toml` sets no `sandbox_mode`, as Codex doesn't trust the
   agent's folder; that the user trusts the workspace doesn't change it (codex-cli 0.178.0, by a model's own
-  command). AutoDoc says it as such an agent starts. It says nothing where something else may set the mode:
-  an option of the agent's command, a profile or permissions in `config.toml`, the system's own config.
+  command). AutoDoc says it as such an agent starts; the user may still let it do one thing or another in
+  Codex itself. It says nothing where something else may set the mode: an option of the agent's command, a
+  profile or permissions in `config.toml`, a managed config, or a folder `/etc/codex`, which may hold a
+  `config.toml`, a `managed_config.toml` and a `requirements.toml`. What an account's administrator requires
+  from afar is in no file, and isn't looked at.
 - **Nothing else opens:** no other workspace, not the home folder, no network. The agent keeps the
   workspace it was started for when the window goes to another.
 - **Each repository's `.git` is closed.** A hook written there would run outside the sandbox at the user's

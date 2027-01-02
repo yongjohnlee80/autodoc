@@ -82,20 +82,22 @@ func codexHomes(env map[string]string) (home, codexHome string) {
 	return home, codexHome
 }
 
-// codexSystemConfig is the config.toml that Codex reads before the user's, where a system has one.
-const codexSystemConfig = "/etc/codex/config.toml"
+// codexSystemFolder is where a system keeps what Codex reads beside the user's config.toml: a config.toml
+// of its own, and an administrator's managed_config.toml and requirements.toml, which go over the user's.
+const codexSystemFolder = "/etc/codex"
 
 // codexReadOnly is what the user is told of the agent of in where it runs its commands read-only, and the
 // folders it is told count for nothing: the user's config.toml says so, or sets no mode, and that is Codex's default in a
 // folder it isn't told to trust (codex-cli 0.178.0). "" where it isn't, and where AutoDoc can't tell:
 // with an option of the command (command, nil when the host can't say it) or a setting beside the mode
-// that may decide, and with the system's own config (system) there.
+// that may decide, and with a folder of Codex's on the system (system). Nor where the agent doesn't start
+// in a folder of its own, as its trust counts then: only a window is known to start it there.
 func codexReadOnly(in SetupInput, command []string, system string) string {
-	if command == nil {
+	if command == nil || in.Host != HostWindow || in.AgentDir == "" {
 		return ""
 	}
 	for _, w := range command[min(1, len(command)):] {
-		for _, option := range []string{"-s", "-p", "--sandbox", "--profile", "--full-auto", "--approve-for-me", "--yolo", "--dangerously-bypass-approvals-and-sandbox"} {
+		for _, option := range []string{"-s", "-p", "-C", "--sandbox", "--profile", "--cd", "--worktree", "--cloud", "--full-auto", "--approve-for-me", "--yolo", "--dangerously-bypass-approvals-and-sandbox"} {
 			if strings.HasPrefix(w, option) {
 				return ""
 			}
@@ -110,6 +112,9 @@ func codexReadOnly(in SetupInput, command []string, system string) string {
 		return ""
 	}
 	home, codexHome := codexHomes(in.Env)
+	if _, err := os.Stat(filepath.Join(codexHome, "managed_config.toml")); err == nil {
+		return ""
+	}
 	var c struct {
 		Mode        string `toml:"sandbox_mode"`
 		Profile     string `toml:"profile"`
@@ -131,14 +136,14 @@ func codexReadOnly(in SetupInput, command []string, system string) string {
 	}
 	switch c.Mode {
 	case "read-only":
-		return fmt.Sprintf("Codex is read-only, as %s says: this agent can write nowhere, its workspace included", shown)
+		return fmt.Sprintf("Codex is read-only, as %s says: this agent writes nowhere, its workspace included, unless you let it in Codex", shown)
 	case "":
 		for p, project := range c.Projects {
 			if project.Trust == "trusted" && holds(p, in.AgentDir) {
 				return ""
 			}
 		}
-		return fmt.Sprintf("Codex is read-only: this agent can write nowhere, its workspace included. To let it, put sandbox_mode = \"workspace-write\" at the top of %s and start it again", shown)
+		return fmt.Sprintf("Codex is read-only: this agent writes nowhere, its workspace included, unless you let it in Codex. To let it always, put sandbox_mode = \"workspace-write\" at the top of %s and start it again", shown)
 	}
 	return ""
 }
@@ -289,7 +294,7 @@ func codexWrites(in SetupInput, s *Setup) []string {
 		s.Notices = append(s.Notices, fmt.Sprintf("AutoDoc doesn't let this Codex agent write in its workspace's folder %s: %s", in.Workspace, why))
 		return nil
 	}
-	if said := codexReadOnly(in, in.Command, codexSystemConfig); said != "" {
+	if said := codexReadOnly(in, in.Command, codexSystemFolder); said != "" {
 		s.Notices = append(s.Notices, said)
 	}
 	return []string{"-c", codexRootsKey + "=" + tomlValue(roots)}
