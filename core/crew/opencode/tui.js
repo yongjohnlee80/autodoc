@@ -104,18 +104,34 @@ export const tui = (context, options = {}) => {
     if (!info || marked(info)) return;
     await client.session.update({ sessionID: id, metadata: { ...info.metadata, [MARK]: { agent: me, session: id } } });
   };
+  // unused is the session being made for the home screen, or one made that no wake took. Wakes that
+  // come together share it, and one made too late for its wake is there for the next, unless the user
+  // has chatted in it (registered) or deleted it since.
+  let unused = null; // { made: a promise of its id, id }
+  const forHome = async (signal) => {
+    if (unused?.id && !(await get(unused.id).catch(() => null))) unused = null;
+    const its = (unused ??= {});
+    its.made ??= make().then((id) => {
+      its.id = id;
+      if (id) mark(id).catch(() => {}); // not registered yet, and the next wake may come before it is
+      return id;
+    });
+    let id = null;
+    try {
+      id = await its.made;
+      return id;
+    } finally {
+      if (unused === its && !(id && signal?.aborted)) unused = null;
+    }
+  };
   // target is the session a wake for session id goes to:
   //   - the one on the screen when it is the agent's own (a subagent's counts as its agent's);
   //   - on the home screen, which the user's /new leads to, a new one: it is what they asked for, and
   //     has no session before its first message. What they typed there stays there, unsent;
   //   - else id: another agent's on the screen, one nobody marked, or a screen that is no session.
-  const target = async (id) => {
+  const target = async (id, signal) => {
     const r = route();
-    if (r?.type === "home") {
-      const made = await make();
-      if (made) mark(made).catch(() => {}); // not registered yet, and the next wake may come before it is
-      return made ?? id;
-    }
+    if (r?.type === "home") return (await forHome(signal)) ?? id;
     if (r?.type !== "session" || r.sessionID === id) return id;
     let info = await get(r.sessionID);
     while (info?.parentID) info = await get(info.parentID);
@@ -137,7 +153,10 @@ export const tui = (context, options = {}) => {
       },
       show,
       target,
-      registered: mark,
+      registered: (id) => {
+        if (id === unused?.id) unused = null;
+        return mark(id);
+      },
     },
     options,
   );

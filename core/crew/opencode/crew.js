@@ -16,7 +16,8 @@
 //     and starts a turn there with the fixed notice below (a busy session takes it in at its next
 //     step), and answers one line.
 // It never wakes with text it is sent, nor for any session but its own: any process of the user can
-// connect, and the worst it can do is a spurious "mail is waiting". It does nothing outside an
+// connect, and the worst it can do is a spurious "mail is waiting", in a session made for it when
+// the TUI shows none (target). It does nothing outside an
 // AutoDoc crew session ($AUTODOC_CREW_CONTEXT), nor in an opencode started under one that does
 // ($AUTODOC_CREW_WAKER, which names the process that wakes the session): one plugin per session
 // wakes it.
@@ -130,8 +131,9 @@ const HOLDER = Symbol.for("autodoc.crew.socket");
 //   info(id, signal)      the session id as { parentID }, or null when there is none
 //   prompt(id, text)      start a turn in session id with that text; true once it is asked for
 //   show(id)              show session id in the TUI, if this OpenCode can
-//   target(id)            the session a wake for session id goes to: id, or another of the agent's
-//                         own. Without it, and when it fails or takes too long, id
+//   target(id, signal)    the session a wake for session id goes to: id, or another of the agent's
+//                         own. Without it, and when it fails or takes too long, id: signal says
+//                         that its answer isn't waited for any more
 //   registered(id)        session id is the one registered now; what it does with it is its own
 //
 // The last two are a host's to leave out.
@@ -191,10 +193,11 @@ export const startCrew = (host, options = {}) => {
   // choose is the session a wake for session id goes to: the host's choice, within targetMs, else id.
   const choose = async (id) => {
     if (!host.target) return id;
+    const ac = new AbortController();
     let timer;
     try {
-      const late = new Promise((done) => (timer = setTimeout(done, targetMs)));
-      return (await Promise.race([host.target(id), late])) || id;
+      const late = new Promise((done) => (timer = setTimeout(() => done(ac.abort()), targetMs)));
+      return (await Promise.race([host.target(id, ac.signal), late])) || id;
     } catch {
       return id;
     } finally {
@@ -234,13 +237,16 @@ export const startCrew = (host, options = {}) => {
           }
           reply(s, { ok: false, error: "the prompt failed" });
         };
-        choose(session)
+        // asked is the session the request names, the one registered as it came: while the host
+        // chooses, the user may chat in another, which is then the one registered
+        const asked = session;
+        choose(asked)
           .then((id) => {
             try {
               Promise.resolve(host.show(id)).catch(() => {}); // the turn the notice starts is the one the user sees
             } catch {}
             woken = id;
-            later = id === session ? null : id;
+            later = id === asked || id === session ? null : id;
             laterFrom = desired;
             at = wokeAt = Date.now();
             return host.prompt(id, notice);
