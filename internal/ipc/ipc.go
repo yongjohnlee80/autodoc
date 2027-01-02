@@ -59,7 +59,7 @@ var ErrInUse = errors.New("ipc: the address is in use")
 // ErrNotAllowed is a process that may open no connection at all, so not to the daemon either: one in
 // a sandbox with no network, such as Codex runs an agent's commands in. Whether a daemon runs can't
 // be told from there, and starting one would not help.
-var ErrNotAllowed = errors.New("this process may not connect to AutoDoc's daemon: it runs in a sandbox that allows no connection, as some agents' commands do; run it outside of the sandbox")
+var ErrNotAllowed = errors.New("this process may not connect to AutoDoc's daemon: it runs in a sandbox that allows no connection, as some agents' commands do. An agent's crew mail tools work all the same; what else may connect is the user's to say")
 
 // Check refuses a connection whose peer runs as another user than this process. A connection that
 // is not between two processes of this machine (not ipc's) is not checked: its peer has no user.
