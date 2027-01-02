@@ -39,10 +39,29 @@ func keyedCard(t *testing.T, raw *fakeRawKeys) (r *running, run *pluginRun, logs
 		run.surface.Resize(rigGeometry)
 		return true
 	})
+	focusKeyedCard(t, r, run, logs)
+	return r, run, logs, at
+}
+
+// focusKeyedCard gives run's card the keys once the stand-in's own write of the clipboard is dealt with. It
+// writes it with its first surface, right after it says so (echo.Surface), and the write is refused, for the
+// card hasn't the keys then. Given them before the write comes, it is a card with the user at it, whose write
+// is rightly taken: the clipboard then holds a text that the tests here take for one that got past the guard.
+func focusKeyedCard(t *testing.T, r *running, run *pluginRun, logs string) {
+	t.Helper()
 	waitSaid(t, logs, "card", "surface gen 1")
+	r.waitWithin(t, "the pointer's shape, which the stand-in sends behind its write", daemonWait, func() bool {
+		return onLoop(r, func() bool {
+			run.mu.Lock()
+			defer run.mu.Unlock()
+			return run.pointer == pointerShapeOf("hand")
+		})
+	})
+	if got := onLoop(r, func() string { return string(r.s.Backend.Clipboard()) }); got == fromThePlugin { // behind what the write posted
+		t.Fatal("a card without the keys wrote the clipboard")
+	}
 	onLoop(r, func() bool { run.view.RequestFocus(); return true })
 	waitSaid(t, logs, "card", "focus true")
-	return r, run, logs, at
 }
 
 // keysSaid waits for the plugin to have said n keys and pastes, and gives them without their mark.
@@ -227,9 +246,7 @@ func TestAStoppedRunDoesNotWriteTheClipboard(t *testing.T) {
 	run := r.openPlugin("card") // its log begins anew
 	waitSaid(t, logs, "card", "open ")
 	onLoop(r, func() bool { run.pl.keyboard = &fakeRawKeys{}; run.surface.Resize(rigGeometry); return true })
-	waitSaid(t, logs, "card", "surface gen 1")
-	onLoop(r, func() bool { run.view.RequestFocus(); return true })
-	waitSaid(t, logs, "card", "focus true")
+	focusKeyedCard(t, r, run, logs)
 	was := onLoop(r, func() string { return string(r.s.Backend.Clipboard()) })
 	if run == old || !onLoop(r, func() bool { return run.view == old.view && run.view.mayWriteClipboard(run) }) {
 		t.Fatal("the card's next run is not at the same card, with its keys")

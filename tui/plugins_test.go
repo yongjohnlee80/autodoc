@@ -373,12 +373,15 @@ func (e *echo) Theme(t plugin.Theme) { e.say("theme " + t.Name) }
 // protocol 2's: a card's focus, a command, the feed's document
 func (e *echo) Focus(focused bool) { e.say(fmt.Sprintf("focus %v", focused)) }
 
+// fromThePlugin is what the echo plugin writes into the clipboard with each surface.
+const fromThePlugin = "from the plugin"
+
 // Surface is protocol 10's: the echo plugin draws one frame into its surface, reports a caret,
 // writes the clipboard, asks for a pointer shape, and says each frame's outcome.
 func (e *echo) Surface(sf *plugin.Surface, info plugin.SurfaceInfo) {
 	e.say(fmt.Sprintf("surface gen %d %.0fx%.0f", info.Gen, info.W, info.H))
 	_ = e.peer.SetCaret(plugin.Caret{X: 1, Y: 2, W: 2, H: 12, Baseline: 10})
-	_ = e.peer.WriteClipboard("from the plugin")
+	_ = e.peer.WriteClipboard(fromThePlugin)
 	_ = e.peer.SetPointerShape("hand")
 	_ = e.peer.SetPointerShape("hand")
 	go func() {
