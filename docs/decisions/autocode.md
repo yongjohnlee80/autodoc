@@ -34,6 +34,9 @@ File, and the KB with its todos in Workspace. AutoDoc's menus are about notes, a
 neither. So that a row AutoDoc adds isn't missed, a test fails until the row is in AutoCode's menus or is
 named as left out, with a reason. The agents' rows are left out until AutoCode runs agents.
 
+**F1 and the Space card are in AutoCode's words**, in every language: its catalogs replace AutoDoc's texts by their
+ids. Its own keys, for a project and its tree, are on AutoDoc's card beside the others.
+
 In the code: `autocode/layout`
 
 ## A project is a folder

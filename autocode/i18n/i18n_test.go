@@ -8,11 +8,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
 var (
 	message = regexp.MustCompile(`(?s)<message id="([^"]+)">.*?<translation>([^<]+)</translation>`)
 	used    = regexp.MustCompile(`"(autocode\.[a-z][a-zA-Z0-9_.]*)"`)
+	does    = regexp.MustCompile(`Does: "([^"]+)"`)
 )
 
 // TestEveryLanguageHasEveryText: each catalog has the ids the program uses, and no other, and they
@@ -26,6 +29,9 @@ func TestEveryLanguageHasEveryText(t *testing.T) {
 		b, err := os.ReadFile(p)
 		for _, m := range used.FindAllStringSubmatch(string(b), -1) {
 			want[m[1]] = true
+		}
+		for _, m := range does.FindAllStringSubmatch(string(b), -1) {
+			want["autodoc.key."+feature.SlugOf(m[1])] = true
 		}
 		return err
 	})
@@ -45,6 +51,10 @@ func TestEveryLanguageHasEveryText(t *testing.T) {
 		}
 		var got []string
 		for _, m := range message.FindAllStringSubmatch(string(b), -1) {
+			if strings.HasPrefix(m[1], "autodoc.key.") && want[m[1]] { // a key of AutoCode's own on a card of AutoDoc's
+				got = append(got, m[1])
+				continue
+			}
 			if strings.HasPrefix(m[1], "autodoc.") { // said in AutoCode's words, in the place of AutoDoc's
 				if theirs := message.FindAllStringSubmatch(string(read(t, f)), -1); !slices.ContainsFunc(theirs, func(o []string) bool { return o[1] == m[1] && o[2] != m[2] }) {
 					t.Errorf("%s has %s, which AutoDoc hasn't, or says in the same words", name, m[1])

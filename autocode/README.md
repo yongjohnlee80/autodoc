@@ -117,7 +117,9 @@ changes it later.
 - **Choose the project's knowledge base** with **Workspace › Choose KB…**. AutoCode remembers it for the project.
   If the list is empty, **Manage…** there makes one from a folder of notes; then choose it. **Ctrl+G**
   searches it by words, and by meaning too once you set up a model for that in the same dialog.
-- **Every key** is under **Help › Keys** (F1). With Vim's keys, Space shows a card of commands.
+- **Every key** is under **Help › Keys** (F1). With Vim's keys, Space shows a card of commands;
+  **Ctrl+Space** shows it in every mode. On it, **P** opens a project, **N** makes a new one, and **E** is the
+  project's tree.
 
 ## Sessions: your terminals go on without the window
 

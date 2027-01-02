@@ -215,5 +215,166 @@
         <source>embedding provider (added in Workspace › Search models)</source>
         <translation>嵌入提供方(在“工作区 › 搜索模型”中添加)</translation>
     </message>
+    <message id="autodoc.key.the_explorer">
+        <source>the notes' tree</source>
+        <translation>笔记树</translation>
+    </message>
+    <message id="autodoc.key.open_a_document">
+        <source>open a note</source>
+        <translation>打开笔记</translation>
+    </message>
+    <message id="autodoc.key.search_or_spc_again">
+        <source>search notes (or SPC again)</source>
+        <translation>搜索笔记 (或再按 SPC)</translation>
+    </message>
+    <message id="autodoc.key.switch_workspace">
+        <source>choose the KB</source>
+        <translation>选择知识库</translation>
+    </message>
+    <message id="autodoc.key.manage_workspaces">
+        <source>manage the KBs</source>
+        <translation>管理知识库</translation>
+    </message>
+    <message id="autodoc.key.the_project_s_tree">
+        <source>the project's tree</source>
+        <translation>项目树</translation>
+    </message>
+    <message id="autodoc.key.open_a_project">
+        <source>open a project</source>
+        <translation>打开项目</translation>
+    </message>
+    <message id="autodoc.key.a_new_project">
+        <source>a new project</source>
+        <translation>新建项目</translation>
+    </message>
+    <message id="autodoc.help.keys">
+        <source>KEYS
+  Space       the leader card, in Normal mode: a key runs its command (its list is the
+              card); Ctrl+Space opens it in every editor mode
+  SPC P       open a project (File › Open project…); SPC N makes a new one
+  SPC E       the project's tree (View › Project tree); Enter on a file opens it
+  Ctrl+S      save the file; a new page asks for its name, in the project's folder
+  Ctrl+N      new file (File › New file…; SPC n)
+  SPC f       open a file anywhere on the disk (File › Open file…); SPC r the recent
+              files
+  SPC b       the buffer card: 1 to 9 show that buffer, d closes the one shown, s
+              switches with a preview. H and L, in Normal mode, go to the one before
+              and after
+  SPC O       the file's outline (Go › Outline…)
+  /           find in the page; n and N go on. In the Text mode / types a slash:
+              Search › Find in page. * and # find the word under the cursor
+  Ctrl+O Ctrl+I  back and forward along the jumps, in Normal mode
+  Ctrl+;      the command line, in every editor mode (:, in Normal mode): :w, :e,
+              :find …
+  SPC `       the terminal (Terminal › Terminal); SPC S the sessions
+  Ctrl+h/j/k/l  to the panel on that side and back to the page, from the terminal too
+              (Terminal turns that off there). F6 and Shift+F6 go through the open
+              ones
+  F11, SPC z  maximize or restore the terminal. Ctrl+Tab and Ctrl+Shift+Tab change its
+              tab
+  Ctrl+G      search the KB's notes, by words, and by meaning once a model is set up
+              (SPC s)
+  Ctrl+W      choose the KB (SPC w; SPC W manages them). SPC e the notes' tree, SPC o
+              open a note, SPC l a note's links, SPC x the todos
+  F10, Alt+letter  the menu bar; SPC m shows or hides it
+  SPC k       the editor mode: Vim (modal) or Text (an ordinary text editor's keys)
+  ?           the Vim keys' card, in Normal mode; ? again closes it
+  SPC h       the notifications' history (Go › Notifications…)
+  Shift+F10, the Menu key, SPC .  the page's right-click menu
+  Ctrl+= Ctrl+- Ctrl+0  in a window: zoom in, out, and back (View). Fonts: Options ›
+              Fonts and zoom…
+  F1          this help; Ctrl+Q quit</source>
+        <translation>按键
+  Space       引导卡片 (Normal 模式)：按一个键执行其命令；Ctrl+Space 在任何编辑模式下
+              打开
+  SPC P       打开项目 (文件 › 打开项目…)；SPC N 新建项目
+  SPC E       项目树；在文件上按 Enter 打开
+  Ctrl+S      保存文件；新页面会询问名称，保存到项目的文件夹
+  Ctrl+N      新建文件 (SPC n)
+  SPC f       打开磁盘上任意位置的文件；SPC r 最近的文件
+  SPC b       缓冲区卡片：1 到 9 显示该缓冲区，d 关闭当前的，s 带预览切换。Normal 模式
+              下 H 和 L 转到前一个和后一个
+  SPC O       文件大纲
+  /           在页面中查找；n 和 N 继续。Text 模式下 / 是字符：请用搜索菜单。* 和 # 查
+              找光标下的单词
+  Ctrl+O Ctrl+I  Normal 模式下沿跳转记录后退和前进
+  Ctrl+;      任何编辑模式下的命令行 (Normal 模式下为 :)：:w、:e、:find …
+  SPC `       终端；SPC S 会话
+  Ctrl+h/j/k/l  转到那一侧的面板并返回页面，在终端里也可以 (可在终端菜单中关闭)。F6 和
+              Shift+F6 依次经过打开的面板
+  F11, SPC z  最大化或还原终端。Ctrl+Tab 和 Ctrl+Shift+Tab 切换标签页
+  Ctrl+G      搜索知识库的笔记：按词，设置模型后也可按语义 (SPC s)
+  Ctrl+W      选择知识库 (SPC w；SPC W 管理)。SPC e 笔记树，SPC o 打开笔记，SPC l 笔记
+              的链接，SPC x 待办
+  F10, Alt+字母  菜单栏；SPC m 显示或隐藏
+  SPC k       编辑模式：Vim 或 Text (普通文本编辑器的按键)
+  ?           Normal 模式下的 Vim 按键卡片；再按 ? 关闭
+  SPC h       通知记录
+  Shift+F10、菜单键、SPC .  页面的右键菜单
+  Ctrl+= Ctrl+- Ctrl+0  在窗口中放大、缩小、恢复实际大小
+  F1          本帮助；Ctrl+Q 退出</translation>
+    </message>
+    <message id="autodoc.help.rest">
+        <source>THE PROJECT
+  A project is a folder. Any folder becomes one when you open it, and nothing is
+  written into it. AutoCode remembers its KB, and comes back to the last project when
+  it starts. The tree follows the disk, and leaves .git out.
+
+THE PAGE
+  In the Vim mode, i types and Esc goes back to Normal; in the Text mode, typing
+  types. [+] is a file with unsaved changes. Quitting, or changing the project, asks
+  about them first. Ctrl+S writes only over the version you opened. If the file
+  changed on disk since, it asks. A file changed elsewhere reloads in place when you
+  have no unsaved changes, as one undo step. Ctrl+T shows a page Rendered (Markdown as
+  a document) or Raw.
+
+TERMINALS AND SESSIONS
+  A shell starts in the project's folder. Its tab has +, for one more, and a menu (≡).
+  Every key goes to the shell but Ctrl+h/j/k/l, Ctrl+Tab and F11; Ctrl+\ first sends
+  one of these to it. Ctrl+T leaves for Normal mode, where / searches the history and
+  y copies; i goes back. Each project has a session: its terminals and its open files.
+  Closing the window can leave it live, and its terminals go on. Terminal › Sessions…
+  lists, renames and ends them, and "autocode session list" does without a window.
+
+THE KB
+  A project can have a knowledge base: a folder of notes, which AutoDoc keeps and
+  searches. Workspace has all of it: choosing one, its tree, search, links, maps and
+  todos. Workspace › Manage KBs… makes one from a folder. Without one, everything else
+  here works.
+
+WHAT A KEY NEEDS
+  AutoCode runs on the installed AutoDoc, and starts its backend when none answers.
+  Help › Restart backend… starts it anew; Help › About says where its log is.
+  A few keys reach a program in a terminal only with kitty's keyboard protocol:
+  Ctrl+;, Ctrl+Tab and Ctrl+Space. A window has them all.</source>
+        <translation>项目
+  项目就是一个文件夹。任何文件夹打开后都是项目，AutoCode 不会往里面写任何东西。它会记
+  住项目的知识库，启动时回到上一个项目。项目树跟随磁盘，不显示 .git。
+
+页面
+  Vim 模式下按 i 输入，Esc 回到 Normal；Text 模式下直接输入。[+] 表示有未保存的更改。
+  退出或切换项目之前会先询问。
+  Ctrl+S 只覆盖您打开的那个版本。如果文件在磁盘上已改变，会先询问。在别处改变的文件，
+  没有未保存的更改时会就地重新读取，撤销一次即可恢复。
+  Ctrl+T 以 Rendered (绘制成文档的 Markdown) 或 Raw 显示页面。
+
+终端与会话
+  shell 在项目的文件夹中启动。标签页上的 + 再开一个，≡ 是菜单。除 Ctrl+h/j/k/l、
+  Ctrl+Tab 和 F11 外，所有按键都发给 shell；先按 Ctrl+\ 也可以把它们发过去。
+  Ctrl+T 进入 Normal 模式，/ 搜索历史，y 复制；i 返回。
+  每个项目有一个会话：它的终端和打开的文件。关闭窗口时可以保留会话，终端会继续运行。终
+  端 › 会话… 可列出、重命名和结束它们；没有窗口时用 "autocode session list"。
+
+知识库
+  项目可以有一个知识库：由 AutoDoc 保管和搜索的笔记文件夹。工作区菜单里都有：选择、笔
+  记树、搜索、链接、图谱和待办。“管理知识库…”可由文件夹创建一个。没有知识库，其他功能
+  照常可用。
+
+按键需要什么
+  AutoCode 在已安装的 AutoDoc 上运行，没有响应时会启动其后端。帮助菜单可以重启后端，关
+  于窗口会说明日志的位置。
+  在终端里，Ctrl+;、Ctrl+Tab 和 Ctrl+Space 只有在支持 kitty 键盘协议时才能到达程序。窗
+  口里全部可用。</translation>
+    </message>
 </context>
 </TS>

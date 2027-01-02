@@ -70,6 +70,17 @@ func (p *Page) Catalog() []feature.Entry {
 		feature.Builtin("project.new", "a new project", "App.newProject()", p.New)}
 }
 
+// Keys are on SPC's card.
+func (*Page) Keys() []feature.Key {
+	return []feature.Key{
+		{Card: feature.Leader, Seq: "Shift+P", Show: "P", Does: "open a project", Run: "App.openProject()", Group: "FIND & OPEN"},
+		{Card: feature.Leader, Seq: "Shift+N", Show: "N", Does: "a new project", Run: "App.newProject()", Group: "FIND & OPEN"},
+	}
+}
+
+// Cards are none of its own.
+func (*Page) Cards() []feature.Card { return nil }
+
 func (p *Page) Picks() map[string]feature.Picker {
 	return map[string]feature.Picker{"project": picker{p.pick, p}}
 }

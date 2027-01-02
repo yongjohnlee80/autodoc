@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 )
 
 var (
@@ -19,12 +21,14 @@ var (
 	start []byte
 )
 
-// pieces are AutoCode's, each put before the one place in AutoDoc's layout that reads before.
-var pieces = []struct {
+type piece struct {
 	what   string
 	before string
 	qml    []byte
-}{
+}
+
+// pieces are AutoCode's, each put before the one place in AutoDoc's layout that reads before.
+var pieces = []piece{
 	{"the project's tree", "        Panel {\n            id: explorer\n", tree},
 	{"the start page", "    Recent { id: recent }\n", start},
 }
@@ -35,9 +39,13 @@ const (
 	menusTo   = "        // the dock, the bar's corner"
 )
 
-// Main is autodoc, AutoDoc's layout (tui.MainQML), with AutoCode's menus in the place of its own, and AutoCode's
-// pieces in it. An error names the one whose place is not there, or is there more than once.
-func Main(autodoc []byte) ([]byte, error) {
+// leader is SPC's card in AutoDoc's layout. Its file has the keys that AutoDoc knows.
+const leader = "    Leader { id: leader }\n"
+
+// Main is autodoc, AutoDoc's layout (tui.MainQML), with AutoCode's menus in the place of its own, AutoCode's pieces
+// in it, and keys, AutoCode's own, on SPC's card. An error names the one whose place is not there, or is there more
+// than once.
+func Main(autodoc []byte, keys []feature.Key) ([]byte, error) {
 	for _, mark := range []string{menusFrom, menusTo} {
 		if n := bytes.Count(autodoc, []byte(mark)); n != 1 {
 			return nil, fmt.Errorf("AutoDoc's layout has %d places for the menus, not one", n)
@@ -48,11 +56,15 @@ func Main(autodoc []byte) ([]byte, error) {
 		return nil, errors.New("AutoDoc's layout has its menu bar's corner before the menus")
 	}
 	out := slices.Concat(autodoc[:from], menu, autodoc[to:])
-	for _, p := range pieces {
+	card := "    Leader {\n        id: leader\n" + feature.Shortcuts(keys, "        ", feature.Leader) + "    }\n"
+	for _, p := range append(slices.Clone(pieces), piece{"the keys on SPC's card", leader, []byte(card)}) {
 		if n := bytes.Count(out, []byte(p.before)); n != 1 {
 			return nil, fmt.Errorf("AutoDoc's layout has %d places for %s, not one", n, p.what)
 		}
-		out = bytes.Replace(out, []byte(p.before), append(bytes.Clone(p.qml), p.before...), 1)
+		if p.before != leader { // that one is replaced
+			p.qml = append(bytes.Clone(p.qml), p.before...)
+		}
+		out = bytes.Replace(out, []byte(p.before), p.qml, 1)
 	}
 	return out, nil
 }

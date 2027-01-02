@@ -284,6 +284,12 @@ func TestTheWaysIntoAProject(t *testing.T) {
 	s.keys(accept) // in the name
 	s.shows("greeter/")
 	s.lacks("a new project")
+	s.keys(tuicore.KeyEvent{Code: ' ', Mods: tuicore.ModCtrl}) // SPC's card, with AutoCode's keys and words
+	s.shows("open a project", "the project's tree", "the notes' tree", "choose the KB")
+	s.types("P")
+	s.shows("OPENED BEFORE")
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape}, tuicore.KeyEvent{Code: tuicore.KeyF1})
+	s.shows("SPC P       open a project")
 	s.lacks("No project is open.")
 	if fi, err := os.Stat(filepath.Join(in, "greeter")); err != nil || !fi.IsDir() {
 		t.Errorf("the project's folder: %v", err)

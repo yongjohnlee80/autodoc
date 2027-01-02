@@ -72,6 +72,14 @@ func (t *Tree) Catalog() []feature.Entry {
 	return []feature.Entry{feature.Builtin("project.tree", "the project's tree", "App.toggleProjectTree()", t.toggle)}
 }
 
+// Keys is the tree's on SPC's card, beside the notes' tree's e.
+func (*Tree) Keys() []feature.Key {
+	return []feature.Key{{Card: feature.Leader, Seq: "Shift+E", Show: "E", Does: "the project's tree", Run: "App.toggleProjectTree()", Group: "PANELS"}}
+}
+
+// Cards are none of its own.
+func (*Tree) Cards() []feature.Card { return nil }
+
 func (*Tree) Panels() []feature.PanelSpec {
 	return []feature.PanelSpec{{ID: panelID, View: viewID, Icon: "▤", Keyboard: true}}
 }
