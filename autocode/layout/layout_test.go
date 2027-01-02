@@ -53,6 +53,14 @@ func TestMain(t *testing.T) {
 	}
 }
 
+// TestTheMenusEndAfterTheyBegin: an AutoDoc whose menu bar has its corner first is an error, and never a layout with
+// what lies between the two cut out or doubled.
+func TestTheMenusEndAfterTheyBegin(t *testing.T) {
+	if got, err := Main([]byte(menusTo+"\n"+menusFrom), nil); err == nil || got != nil || !strings.Contains(err.Error(), "before the menus") {
+		t.Errorf("the corner before the menus: %q, %v", got, err)
+	}
+}
+
 // leftOut are the commands of AutoDoc's menus that AutoCode's have not, each with why.
 var leftOut = map[string]string{
 	"openInbox":              "AutoCode runs no agents yet",
