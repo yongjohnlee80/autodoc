@@ -780,6 +780,7 @@ func (pl *plugins) openSurfaceChannel(e pluginEntry) (child *os.File, attach fun
 		r.surfaceStream = stream
 		r.surface = newSurfaceOwner(host, sink,
 			func(i plugin.SurfaceInfo) {
+				i.Releases = e.m.Surface.AllKeys() && pl.rawKeysHere()
 				pl.c.Post(func() { r.send(plugin.MethodSurface, plugin.SurfaceParams(i)) })
 			},
 			func(why string) {

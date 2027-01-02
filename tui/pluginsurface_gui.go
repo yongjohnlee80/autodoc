@@ -117,7 +117,10 @@ func (s surfaceView) Caret() (gui.Rect, float32, bool) {
 	return gui.Rect{X: c.X, Y: c.Y, W: c.W, H: c.H}, c.Baseline, ok
 }
 
-var _ gui.PointerShapeView = surfaceView{}
+var (
+	_ gui.PointerShapeView = surfaceView{}
+	_ rawKeyboard          = (*gui.Backend)(nil) // a card with every key has the window's raw ones
+)
 
 // PointerShape is the plugin's last host.surface.cursor, over the surface (gui.PointerShapeView).
 func (s surfaceView) PointerShape() tuicore.PointerShape {
@@ -130,10 +133,10 @@ func (s surfaceView) PointerShape() tuicore.PointerShape {
 	return r.pointer
 }
 
-// surfaceNative is the view's native view: its surface's, when it has one.
+// surfaceNative is the view's native view: its surface's, when it has one and shows it.
 func (v *pluginView) surfaceNative() (any, bool) {
 	r := v.run
-	if r == nil || r.surface == nil {
+	if !r.pixels() {
 		return nil, false
 	}
 	st, _ := r.surfaceStream.(*gui.Stream)

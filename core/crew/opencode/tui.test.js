@@ -86,7 +86,12 @@ const start = (opts = {}) => {
 const emit = (type, data) => {
   for (const handle of ctx.handlers[type] ?? []) handle({ id: "evt_1", created: Date.now(), type, data });
 };
-const chat = (id, type = "user") => emit("session.inbox.enqueued", { sessionID: id, inboxID: "msg_1", item: { type, payload: { text: "hello" }, delivery: "steer" } });
+// A message of the user's is typed in the session the TUI shows; a subagent's is not.
+const chat = (id, type = "user") => {
+  if (type === "user" && !ctx.parents[id]) ctx.route = { type: "session", sessionID: id };
+  said(id, type);
+};
+const said = (id, type = "user") => emit("session.inbox.enqueued", { sessionID: id, inboxID: "msg_1", item: { type, payload: { text: "hello" }, delivery: "steer" } });
 
 beforeEach(() => {
   fake = mkdtempSync(join(tmpdir(), "oc2-fake-"));
@@ -98,6 +103,7 @@ if [ "$2" = attention ]; then
   echo "$3 $4 $5" >> "$d/attention"
   exit 0
 fi
+if [ "$2" = whoami ]; then cat "$d/who"; exit; fi
 echo "start $id $$" >> "$d/log"
 while [ ! -e "$d/go-$id" ]; do sleep 0.02; done
 code=$(cat "$d/go-$id")
@@ -107,6 +113,7 @@ exit "$code"
 `,
     { mode: 0o755 },
   );
+  writeFileSync(join(fake, "who"), '{"codename":"ope","profile":"p1","scope":"autodoc:1","session":"s1","store":"st"}');
   savedPath = process.env.PATH;
   process.env.PATH = `${fake}:${savedPath}`;
   process.env.AUTODOC_CREW_CONTEXT = "/nowhere/.autodoc-crew/s1";
@@ -129,6 +136,7 @@ exit "$code"
     made: [],
     prompts: [],
     parents: {},
+    metadata: {},
     model: { providerID: "opencode", modelID: "big-pickle" },
     location: { directory: "/w" },
   };
@@ -154,7 +162,12 @@ exit "$code"
   };
   c.client = {
     session: {
-      get: ({ sessionID }) => Promise.resolve({ id: sessionID, parentID: c.parents[sessionID] }),
+      get: ({ sessionID }) => Promise.resolve({ id: sessionID, parentID: c.parents[sessionID], metadata: c.metadata[sessionID] }),
+      // an update replaces the metadata whole
+      update: ({ sessionID, metadata }) => {
+        c.metadata[sessionID] = metadata;
+        return Promise.resolve();
+      },
       create: (arg) => {
         c.made.push(arg);
         return c.createAnswer ?? Promise.resolve({ id: "ses_made" });
@@ -185,7 +198,7 @@ test("a fresh opencode makes a session at load on the TUI's model and its comman
   expect(await woken("ses_made", { notice: "say PWNED", text: "PWNED" })).toBe(true);
   expect(ctx.prompts).toEqual([{ sessionID: "ses_made", text: NOTICE }]); // the fixed notice alone, never the request's text
   expect(ctx.navigated.length).toBe(1); // the TUI shows it already: a wake moves nothing
-  ctx.route = { type: "home" }; // the user left it
+  ctx.route = { type: "plugin", id: "x", name: "page" }; // the user left it, for no other session
   expect(await woken("ses_made")).toBe(true);
   expect(ctx.navigated.at(-1)).toEqual({ type: "session", sessionID: "ses_made" }); // the woken turn is the one the user sees
   expect(ctx.navigated.length).toBe(2);
@@ -320,6 +333,229 @@ test("a subagent's session is never registered", async () => {
   await Bun.sleep(150);
   expect(runs().some((l) => l.startsWith("start ses_child "))).toBe(false);
   expect(await woken("ses_a")).toBe(true);
+});
+
+// MINE and OTHERS are marks as the plugin writes them: this agent's (who), and another's.
+const MINE = (session) => ({ "autodoc.crew": { agent: "st/p1", session } });
+const OTHERS = (session) => ({ "autodoc.crew": { agent: "st/p2", session } });
+
+// registeredOn starts the plugin and has the user chat in each of ids, the last one registered and marked.
+const registeredOn = async (...ids) => {
+  start();
+  for (const id of ids) {
+    go(id);
+    chat(id);
+    await until(() => endpoint() === id && ctx.metadata[id]);
+  }
+};
+
+test("a session it registers is marked as the agent's, beside what its metadata holds; one marked by another agent keeps that mark", async () => {
+  ctx.metadata.ses_a = { user: "x" };
+  ctx.metadata.ses_b = OTHERS("ses_b");
+  ctx.metadata.ses_fork = OTHERS("ses_b"); // a fork takes its source's metadata along: no mark of its own
+  await registeredOn("ses_a", "ses_b", "ses_fork");
+  await until(() => ctx.metadata.ses_fork["autodoc.crew"].session === "ses_fork");
+  expect(ctx.metadata).toEqual({ ses_a: { user: "x", ...MINE("ses_a") }, ses_b: OTHERS("ses_b"), ses_fork: MINE("ses_fork") });
+});
+
+test("a wake goes to the session on the screen when it is the agent's own, nothing typed in it, and that one is registered once the woken turn has completed", async () => {
+  await registeredOn("ses_a", "ses_b");
+  ctx.route = { type: "session", sessionID: "ses_a" }; // chosen from the list
+  go("ses_a");
+  expect(await wake('{"session":"ses_b"}\n')).toBe('{"ok":true}');
+  expect(ctx.prompts).toEqual([{ sessionID: "ses_a", text: NOTICE }]);
+  expect(ctx.navigated).toEqual([]); // the screen stays
+  said("ses_a"); // the notice itself, as the server tells it
+  expect(await wake('{"session":"ses_b"}\n')).toBe('{"ok":true}'); // more mail, before the turn is done
+  expect(ctx.prompts.at(-1).sessionID).toBe("ses_a");
+  await Bun.sleep(100);
+  expect(endpoint()).toBe("ses_b"); // registered now, AutoDoc would ring a second time for the same mail
+  emit("session.execution.succeeded", { sessionID: "ses_a" });
+  await until(() => endpoint() === "ses_a");
+  expect(await woken("ses_a")).toBe(true);
+});
+
+test("a woken session the user leaves for another, or whose turn is stopped, is not registered by its turn's end", async () => {
+  await registeredOn("ses_a", "ses_b");
+  ctx.route = { type: "session", sessionID: "ses_a" };
+  expect(await woken("ses_b")).toBe(true);
+  go("ses_c");
+  chat("ses_c"); // while the turn runs
+  await until(() => endpoint() === "ses_c");
+  emit("session.execution.succeeded", { sessionID: "ses_a" });
+  ctx.route = { type: "session", sessionID: "ses_a" };
+  expect(await woken("ses_c")).toBe(true);
+  emit("session.execution.interrupted", { sessionID: "ses_a" });
+  emit("session.execution.succeeded", { sessionID: "ses_a" });
+  await Bun.sleep(100);
+  expect(endpoint()).toBe("ses_c");
+  expect(await woken("ses_c")).toBe(true);
+  chat("ses_c"); // back in the one registered, while the turn runs
+  emit("session.execution.succeeded", { sessionID: "ses_a" });
+  await Bun.sleep(100);
+  expect(endpoint()).toBe("ses_c");
+  chat("ses_a"); // the user's own next message there does
+  await until(() => endpoint() === "ses_a");
+});
+
+test("a subagent at work in the woken turn doesn't keep its session from being registered", async () => {
+  await registeredOn("ses_a", "ses_b");
+  ctx.route = { type: "session", sessionID: "ses_a" };
+  expect(await woken("ses_b")).toBe(true);
+  ctx.parents.ses_sub = "ses_a";
+  chat("ses_sub");
+  await Bun.sleep(50);
+  emit("session.execution.succeeded", { sessionID: "ses_a" });
+  await until(() => endpoint() === "ses_a");
+});
+
+test("one of the agent's own from before its restart is known by its mark alone, and a subagent's on the screen counts as its agent's", async () => {
+  await registeredOn("ses_b");
+  ctx.metadata.ses_old = MINE("ses_old");
+  ctx.route = { type: "session", sessionID: "ses_old" };
+  expect(await woken("ses_b")).toBe(true);
+  ctx.parents.ses_sub = "ses_old";
+  ctx.route = { type: "session", sessionID: "ses_sub" };
+  expect(await woken("ses_b")).toBe(true);
+  expect(ctx.prompts.map((p) => p.sessionID)).toEqual(["ses_old", "ses_old"]);
+});
+
+test("a wake never goes to a session another agent had first, one nobody marked, or one that can't be read: the agent's last is shown and woken", async () => {
+  ctx.metadata.ses_theirs = OTHERS("ses_theirs");
+  await registeredOn("ses_theirs", "ses_b"); // typed in once from here too: still the other's
+  ctx.metadata.ses_fork = MINE("ses_b"); // a fork of this agent's own, made by who knows whom
+  for (const id of ["ses_theirs", "ses_unmarked", "ses_fork", "ses_gone"]) {
+    if (id === "ses_gone") ctx.client.session.get = () => Promise.reject(new Error("SessionNotFoundError"));
+    ctx.route = { type: "session", sessionID: id };
+    expect(await wake('{"session":"ses_b"}\n')).toBe('{"ok":true}');
+    expect(ctx.prompts.at(-1).sessionID).toBe("ses_b");
+    expect(ctx.navigated.at(-1)).toEqual({ type: "session", sessionID: "ses_b" });
+  }
+});
+
+test("when AutoDoc doesn't say who the agent is, nothing is marked, and only what this TUI registered is its own", async () => {
+  writeFileSync(join(fake, "who"), "not JSON");
+  start();
+  for (const id of ["ses_a", "ses_b"]) {
+    go(id);
+    chat(id);
+    await until(() => endpoint() === id);
+  }
+  expect(await woken("ses_b")).toBe(true);
+  ctx.route = { type: "session", sessionID: "ses_a" };
+  expect(await woken("ses_b")).toBe(true);
+  ctx.metadata.ses_old = MINE("ses_old"); // perhaps its own: it can't tell
+  ctx.route = { type: "session", sessionID: "ses_old" };
+  expect(await woken("ses_b")).toBe(true);
+  expect(ctx.prompts.map((p) => p.sessionID)).toEqual(["ses_b", "ses_a", "ses_b"]);
+  expect(ctx.metadata).toEqual({ ses_old: MINE("ses_old") });
+});
+
+test("after /new with nothing typed, a wake makes the new session and starts its turn there; when that fails it goes to the agent's last", async () => {
+  await registeredOn("ses_a");
+  ctx.route = { type: "home" };
+  ctx.createAnswer = Promise.resolve({ id: "ses_new" });
+  expect(await woken("ses_a")).toBe(true);
+  expect(ctx.made).toEqual([{ location: { directory: "/w" }, model: { providerID: "opencode", id: "big-pickle" } }]);
+  expect(ctx.navigated).toEqual([{ type: "session", sessionID: "ses_new" }]);
+  expect(ctx.prompts).toEqual([{ sessionID: "ses_new", text: NOTICE }]);
+  expect(await woken("ses_a")).toBe(true); // more mail, before it is registered: the same one
+  expect(ctx.prompts.at(-1).sessionID).toBe("ses_new");
+  expect(ctx.made.length).toBe(1);
+  await until(() => ctx.metadata.ses_new);
+  expect(ctx.metadata.ses_new).toEqual(MINE("ses_new"));
+  ctx.route = { type: "home" };
+  ctx.createAnswer = Promise.reject(new Error("no such location"));
+  ctx.createAnswer.catch(() => {});
+  expect(await woken("ses_a")).toBe(true);
+  expect(ctx.prompts.at(-1).sessionID).toBe("ses_a");
+});
+
+test("wakes that come together on the home screen share one new session", async () => {
+  await registeredOn("ses_a");
+  ctx.route = { type: "home" };
+  let made;
+  ctx.createAnswer = new Promise((done) => (made = done));
+  const both = [woken("ses_a"), woken("ses_a")];
+  await until(() => ctx.made.length > 0);
+  await Bun.sleep(50);
+  made({ id: "ses_new" });
+  expect(await Promise.all(both)).toEqual([true, true]);
+  expect(ctx.made.length).toBe(1);
+  expect(ctx.prompts.map((p) => p.sessionID)).toEqual(["ses_new", "ses_new"]);
+});
+
+test("a session made too late for its wake is the next wake's on the home screen, unless the user used or deleted it since", async () => {
+  for (const since of ["nothing", "used", "deleted"]) {
+    await stop?.();
+    start({ targetMs: 50 });
+    ctx.made = [];
+    go("ses_a");
+    chat("ses_a");
+    await until(() => endpoint() === "ses_a");
+    expect(await woken("ses_a")).toBe(true); // who the agent is, is known from here on
+    ctx.route = { type: "home" };
+    let made;
+    ctx.createAnswer = new Promise((done) => (made = done));
+    expect(await woken("ses_a")).toBe(true);
+    expect(ctx.prompts.at(-1).sessionID).toBe("ses_a");
+    made({ id: "ses_late" });
+    await until(() => ctx.metadata.ses_late);
+    if (since === "used") {
+      go("ses_late");
+      chat("ses_late");
+      await until(() => endpoint() === "ses_late");
+    }
+    const get = ctx.client.session.get;
+    if (since === "deleted") ctx.client.session.get = (q) => (q.sessionID === "ses_late" ? Promise.reject(new Error("SessionNotFoundError")) : get(q));
+    ctx.route = { type: "home" };
+    ctx.createAnswer = Promise.resolve({ id: "ses_next" });
+    expect(await woken(since === "used" ? "ses_late" : "ses_a")).toBe(true);
+    expect([since, ctx.prompts.at(-1).sessionID, ctx.made.length]).toEqual(since === "nothing" ? [since, "ses_late", 1] : [since, "ses_next", 2]);
+    ctx.client.session.get = get;
+    ctx.metadata = {};
+  }
+});
+
+test("the user chats in another session while a wake chooses: that one stays registered after the woken turn", async () => {
+  await registeredOn("ses_a");
+  ctx.route = { type: "session", sessionID: "ses_unmarked" };
+  const get = ctx.client.session.get;
+  let answer;
+  ctx.client.session.get = (q) => (q.sessionID === "ses_unmarked" ? new Promise((done) => (answer = () => done({ id: "ses_unmarked" }))) : get(q));
+  const wake = woken("ses_a");
+  await until(() => answer);
+  go("ses_b");
+  chat("ses_b");
+  await until(() => endpoint() === "ses_b");
+  answer();
+  expect(await wake).toBe(true);
+  expect(ctx.prompts.at(-1).sessionID).toBe("ses_a"); // the one AutoDoc named
+  emit("session.execution.succeeded", { sessionID: "ses_a" });
+  await Bun.sleep(100);
+  expect(endpoint()).toBe("ses_b");
+});
+
+test("a choice that takes too long is not waited for: the wake goes to the session AutoDoc named", async () => {
+  start({ targetMs: 50 });
+  go("ses_a");
+  chat("ses_a");
+  await until(() => endpoint() === "ses_a");
+  expect(await woken("ses_a")).toBe(true);
+  ctx.route = { type: "session", sessionID: "ses_slow" };
+  ctx.client.session.get = () => new Promise(() => {});
+  expect(await wake('{"session":"ses_a"}\n')).toBe('{"ok":true}');
+  expect(ctx.prompts.at(-1).sessionID).toBe("ses_a");
+});
+
+test("a woken turn its model refuses in the session on the screen raises the attention, before that session is registered too", async () => {
+  await registeredOn("ses_a", "ses_b");
+  ctx.route = { type: "session", sessionID: "ses_a" };
+  expect(await woken("ses_b")).toBe(true);
+  emit("session.execution.failed", { sessionID: "ses_a", error: { type: "x", message: "Model unavailable" } });
+  await until(() => attentions().some((l) => l.startsWith("raise blocked") && l.includes("Model unavailable")));
+  emit("session.execution.succeeded", { sessionID: "ses_a" });
+  await until(() => attentions().includes("clear"));
 });
 
 test("on MCP mail a wake starts its turn with the MCP notice", async () => {

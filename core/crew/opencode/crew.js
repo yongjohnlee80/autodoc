@@ -12,10 +12,12 @@
 //     every 5 s, so a window presses Enter into the agent only while it reports, and no prompt is
 //     there to approve;
 //   - listens on a unix socket, named by its pid, in a folder of its own that no one else can reach;
-//     asked to wake its session, it shows it and starts a turn with the fixed notice below (a busy
-//     session takes it in at its next step), and answers one line.
+//     asked to wake its session, it shows it, or another of the agent's own the host names (target),
+//     and starts a turn there with the fixed notice below (a busy session takes it in at its next
+//     step), and answers one line.
 // It never wakes with text it is sent, nor for any session but its own: any process of the user can
-// connect, and the worst it can do is a spurious "mail is waiting". It does nothing outside an
+// connect, and the worst it can do is a spurious "mail is waiting", in a session made for it when
+// the TUI shows none (target). It does nothing outside an
 // AutoDoc crew session ($AUTODOC_CREW_CONTEXT), nor in an opencode started under one that does
 // ($AUTODOC_CREW_WAKER, which names the process that wakes the session): one plugin per session
 // wakes it.
@@ -113,6 +115,10 @@ const WAKE_ERROR_MS = 120000;
 // reporter is taken for gone.
 const HEARTBEAT_MS = 5000;
 
+// TARGET_MS bounds the host's choice of the session a wake goes to (target), well within the 10 s the
+// daemon gives a wake: past it, the wake goes to the session AutoDoc named.
+const TARGET_MS = 2000;
+
 // HOLDER names, for the whole process, the plugin that last bound this process's socket, as what
 // makes it give the socket up.
 const HOLDER = Symbol.for("autodoc.crew.socket");
@@ -125,7 +131,12 @@ const HOLDER = Symbol.for("autodoc.crew.socket");
 //   info(id, signal)      the session id as { parentID }, or null when there is none
 //   prompt(id, text)      start a turn in session id with that text; true once it is asked for
 //   show(id)              show session id in the TUI, if this OpenCode can
+//   target(id, signal)    the session a wake for session id goes to: id, or another of the agent's
+//                         own. Without it, and when it fails or takes too long, id: signal says
+//                         that its answer isn't waited for any more
+//   registered(id)        session id is the one registered now; what it does with it is its own
 //
+// The last two are a host's to leave out.
 // The handle is what the host tells it: chat (the agent chats in a session), want (a session the
 // host made or found for it), permissionAsked and permissionReplied, turnFailed and turnCompleted
 // (a turn of a session ended), and dispose.
@@ -136,7 +147,15 @@ export const startCrew = (host, options = {}) => {
   process.env.AUTODOC_CREW_WAKER = String(process.pid);
   const registerMs = Number(options.registerMs) || REGISTER_MS;
   const notice = process.env.AUTODOC_CREW_MAIL_VIA === "mcp" ? NOTICE_MCP : NOTICE;
+  const targetMs = Number(options.targetMs) || TARGET_MS;
   let wokeAt = 0; // when the last wake's turn was started (turnFailed, turnCompleted)
+  let woken = null; // the session that turn is in: the one registered, or the one target named
+  // later is a session target named that is not the one registered: it is registered once the woken
+  // turn has completed. At once, AutoDoc would ring again: a session newly registered is told of mail
+  // not received yet, and the notice has only just been given. laterFrom is the session asked for when
+  // it was named: once the user has chatted in another since, that one is the one to register.
+  let later = null;
+  let laterFrom = null;
   let wakeRaised = false; // whether a woken turn's failure raised the session's attention
   const log = (level, message) =>
     Promise.resolve()
@@ -171,6 +190,20 @@ export const startCrew = (host, options = {}) => {
     s.write(JSON.stringify(answer) + "\n");
     s.end();
   };
+  // choose is the session a wake for session id goes to: the host's choice, within targetMs, else id.
+  const choose = async (id) => {
+    if (!host.target) return id;
+    const ac = new AbortController();
+    let timer;
+    try {
+      const late = new Promise((done) => (timer = setTimeout(() => done(ac.abort()), targetMs)));
+      return (await Promise.race([host.target(id, ac.signal), late])) || id;
+    } catch {
+      return id;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   const server = Bun.listen({
     unix: path,
     socket: {
@@ -194,19 +227,30 @@ export const startCrew = (host, options = {}) => {
           return reply(s, { ok: false, refused: "the request is not JSON" });
         }
         if (!session || req?.session !== session) return reply(s, { ok: false, refused: "not this plugin's session" });
-        try {
-          Promise.resolve(host.show(session)).catch(() => {}); // the turn the notice starts is the one the user sees
-        } catch {}
         // the wake's time is taken before the turn is asked for: a model that refuses it at once
         // can say so before the prompt's answer comes, and must still be the wake's
-        const at = Date.now();
-        wokeAt = at;
+        let at = 0;
         const failed = () => {
-          if (wokeAt === at) wokeAt = 0; // no turn started: no failure of its to wait for
+          if (at && wokeAt === at) {
+            wokeAt = 0; // no turn started: no failure of its to wait for
+            later = null;
+          }
           reply(s, { ok: false, error: "the prompt failed" });
         };
-        Promise.resolve()
-          .then(() => host.prompt(session, notice))
+        // asked is the session the request names, the one registered as it came: while the host
+        // chooses, the user may chat in another, which is then the one registered
+        const asked = session;
+        choose(asked)
+          .then((id) => {
+            try {
+              Promise.resolve(host.show(id)).catch(() => {}); // the turn the notice starts is the one the user sees
+            } catch {}
+            woken = id;
+            later = id === asked || id === session ? null : id;
+            laterFrom = desired;
+            at = wokeAt = Date.now();
+            return host.prompt(id, notice);
+          })
           .then((ok) => (ok ? reply(s, { ok: true }) : failed()), failed);
       },
       error() {},
@@ -308,15 +352,20 @@ export const startCrew = (host, options = {}) => {
   // wake: a turn the user stopped raises nothing, and once the woken turn has completed, a later
   // turn's failure is not the wake's.
   const turnFailed = (sessionID, said, stopped = false) => {
-    if (disposed || !sessionID || sessionID !== session || !wokeAt || Date.now() - wokeAt >= WAKE_ERROR_MS) return;
+    if (disposed || !sessionID || sessionID !== woken || !wokeAt || Date.now() - wokeAt >= WAKE_ERROR_MS) return;
     wokeAt = 0;
+    later = null; // its next message registers it
     if (stopped) return; // the user stopped it: nothing waits on AutoDoc
     wakeRaised = true;
     attention(`the woken session's model refused the wake: ${String(said ?? "an error").slice(0, 200)}`);
   };
   const turnCompleted = (sessionID) => {
-    if (disposed || !sessionID || sessionID !== session) return;
-    wokeAt = 0;
+    if (disposed || !sessionID || (sessionID !== session && sessionID !== woken)) return;
+    if (sessionID === woken) wokeAt = 0;
+    if (sessionID === later) {
+      later = null;
+      if (desired === laterFrom) want(sessionID);
+    }
     if (wakeRaised && asking.size === 0) {
       wakeRaised = false;
       attend("clear");
@@ -373,7 +422,12 @@ export const startCrew = (host, options = {}) => {
       const target = desired;
       const r = await attempt(target);
       if (disposed) return;
-      if (r === "ok") session = target; // as the daemon now has it: the loop goes on to the latest
+      if (r === "ok") {
+        session = target; // as the daemon now has it: the loop goes on to the latest
+        Promise.resolve()
+          .then(() => host.registered?.(target))
+          .catch(() => {});
+      }
       if (r === "child" && desired === target) desired = session;
       if (r === "failed" && desired === target) return; // its next message tries again
     }
@@ -398,7 +452,11 @@ export const startCrew = (host, options = {}) => {
       if (disposed || !id) return;
       // the session the registration heads for: the running one's while one runs (a switch back to
       // the registered session must still turn it back), else the one registered
-      if (id === (worker ? desired : session)) return;
+      if (id === later) return;
+      if (id === (worker ? desired : session)) {
+        later = null; // the user went on in the one registered
+        return;
+      }
       want(id); // in the background: the message never waits on AutoDoc
     },
     wanted: () => desired,

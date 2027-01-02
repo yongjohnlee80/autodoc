@@ -658,7 +658,8 @@ Each channel queues a busy agent itself, so no waker needs to wait for the agent
   the daemon's memory, and after a restart `wakes_failing` names none until the next failure.
 - A woken OpenCode session is shown in the TUI before its turn starts, so the turn is the one you
   see. A failed OpenCode registration raises the session's attention, so the window says why it
-  can't be woken.
+  can't be woken. On OpenCode 2 it is the one already on the screen when that is the agent's own:
+  [A wake goes to the conversation on the screen](#a-wake-goes-to-the-conversation-on-the-screen).
 - OpenCode's plugin is a folder of four files, since OpenCode has had two plugin shapes. OpenCode 1
   imports the folder's `index.js` into the agent's own opencode process. OpenCode 2 loads `tui.js`
   into the agent's TUI and `server.js` into its server, and loads nothing from a single file, which
@@ -1282,18 +1283,56 @@ that one start, so the user's own OpenCode keeps its tabs, and the agent the use
 
 OpenCode 2 keeps its list of tabs in one file for the user, by folder (or one list for all, by a setting
 of the user's), never by agent. Two agents in one folder would share the list, and one could go on with
-the other's conversation. A wake shows the conversation the agent last chatted in, and what a host types
-goes to the one that shows: with several open, neither need be the one meant.
+the other's conversation. What a host types goes to the one that shows: with several open, it need not be
+the one meant.
 
 - **Tabs that a value already set turns on are off all the same.** The rest of that value is kept. One that
   can't be read refuses the start, as for `OPENCODE_CONFIG_CONTENT`, and its text is not shown.
-- **Conversations can still be changed** from OpenCode's own list. The one last chatted in is the one woken.
+- **Conversations can still be changed** from OpenCode's own list, and with `/new`: the next section says which one is woken.
 - An OpenCode 1 has no tabs, and does not read the variable.
 
 Read and tried on OpenCode 2.5.1, in a home of its own: with the variable it offers no command for tabs and
 writes no list; without it, it does both.
 
 In the code: `openCodeWithoutTabs` in `core/crew/opencodeplugin.go`
+
+## A wake goes to the conversation on the screen
+
+Decided 2027-01-02, for OpenCode 2. A wake used to go to the conversation the agent last chatted in, and
+took the screen there. Someone who had just chosen another one, or typed `/new`, was moved away from it,
+and text typed across the move was split between the two.
+
+The plugin now chooses at each wake, by what the TUI shows:
+
+| On the screen | The wake goes to |
+| --- | --- |
+| a conversation of the agent's own, whether or not anything was typed in it | that one; the screen stays |
+| a subagent's | the one of the agent's own it belongs to |
+| the home screen, where `/new` leads | a new one, which the plugin makes and shows |
+| another agent's, or one nobody marked | the one the agent last chatted in, which is then shown |
+| a plugin's page | the same |
+
+- **Its own are marked.** The plugin writes `autodoc.crew` into a conversation's metadata when it registers
+  it: the crew agent (the store and the profile, the same over restarts) and the conversation's own id.
+  OpenCode's list shows every agent's conversations, and a wake must not start a turn in another's.
+- **The first agent's mark stays**, also when another agent chats there later. That chat is still
+  registered, as before: a wake goes there as the one last chatted in.
+- **A fork copies its source's metadata**, so a mark that names another conversation counts as none.
+- **What the metadata held is kept.** OpenCode replaces it whole at an update.
+- **When it can't tell, nothing changes:** an unmarked conversation from before this, no answer to
+  `autodoc crew whoami`, or a choice that takes over 2 seconds all mean the one last chatted in.
+- **One new conversation for the home screen:** wakes that come together share it, and one that was made
+  too late for its wake is the next wake's, unless the user has used or deleted it since.
+- **The user may chat elsewhere while the plugin chooses.** That conversation is then the one registered,
+  and stays so after the woken turn.
+- **A draft stays where it was typed**, unsent. On the home screen it is there again after the next `/new`.
+- **The one chosen is registered when its turn has completed.** At once, the daemon would ring a second
+  time for the same mail: a conversation newly registered is told of mail not received yet.
+- OpenCode 1 is as before: its plugin doesn't know what its TUI shows.
+
+Tried on OpenCode 2.5.1, each wake with one notice in the right conversation.
+
+In the code: `target` and `mark` in `core/crew/opencode/tui.js`, `choose` in `core/crew/opencode/crew.js`
 
 ## The agent guide and commands
 
