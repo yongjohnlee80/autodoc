@@ -79,6 +79,14 @@ func NoWindow(cmd *exec.Cmd) *exec.Cmd {
 	return cmd
 }
 
+// NoTerminal has cmd run without this process's terminal, and answers it: one that reads and draws on a terminal
+// itself has nobody else ask its user there, or write over what it drew. On Unix cmd leads a session of its own, in
+// which there is no /dev/tty to open, whatever its streams are; on Windows its console is its own and isn't shown.
+func NoTerminal(cmd *exec.Cmd) *exec.Cmd {
+	noTerminal(cmd)
+	return cmd
+}
+
 // SetStderr sends this process's standard error to f: os.Stderr, and on Windows the OS's own handle
 // too, so a runtime crash's report lands there rather than on a console that has gone.
 func SetStderr(f *os.File) {

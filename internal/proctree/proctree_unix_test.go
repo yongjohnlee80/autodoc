@@ -5,6 +5,7 @@ package proctree
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"strconv"
 	"testing"
 
@@ -35,6 +36,24 @@ func TestReleasingTheConsoleDoesNothingOnUnix(t *testing.T) {
 	if ReleaseConsoleIfAlone() {
 		t.Error("ReleaseConsoleIfAlone reported a console given up on Unix")
 	}
+}
+
+// TestAProgramWithoutTheTerminal leads a session of its own, where this one's terminal can't be opened, and its tree is
+// ended as another's is.
+func TestAProgramWithoutTheTerminal(t *testing.T) {
+	cmd := NoTerminal(exec.Command("sleep", "60"))
+	tree, err := StartTree(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sid, err := unix.Getsid(cmd.Process.Pid); err != nil || sid != cmd.Process.Pid {
+		t.Errorf("its session is %d, %v, and not its own, %d: this one's terminal is in reach", sid, err, cmd.Process.Pid)
+	}
+	tree.Stop(true)
+	if err := cmd.Wait(); err == nil {
+		t.Error("it ended by itself, and not by the tree's end")
+	}
+	tree.Close()
 }
 
 // What a process runs under, and its command line, are told on Windows alone: here core/crew reads the system's
