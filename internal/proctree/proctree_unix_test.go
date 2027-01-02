@@ -3,6 +3,8 @@
 package proctree
 
 import (
+	"errors"
+	"os"
 	"strconv"
 	"testing"
 
@@ -32,5 +34,17 @@ func detached(t *testing.T, fact string) bool {
 func TestReleasingTheConsoleDoesNothingOnUnix(t *testing.T) {
 	if ReleaseConsoleIfAlone() {
 		t.Error("ReleaseConsoleIfAlone reported a console given up on Unix")
+	}
+}
+
+// What a process runs under, and its command line, are told on Windows alone: here core/crew reads the system's
+// own table, and is told so, not given a process without a parent.
+func TestAProcessIsNotDescribedOnUnix(t *testing.T) {
+	pid := os.Getpid()
+	if parent, name, err := Parent(pid); !errors.Is(err, errors.ErrUnsupported) || parent != 0 || name != "" {
+		t.Errorf("Parent: %d, %q, %v; want ErrUnsupported alone", parent, name, err)
+	}
+	if argv, err := Command(pid); !errors.Is(err, errors.ErrUnsupported) || argv != nil {
+		t.Errorf("Command: %q, %v; want ErrUnsupported alone", argv, err)
 	}
 }

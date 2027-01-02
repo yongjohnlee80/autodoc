@@ -5,6 +5,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -65,6 +66,40 @@ func TestTheCodexBridgeCommandIsTheCodexBridge(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "agy-bridge-"+c.Session+".lock")); err == nil {
 		t.Error("--codex took agy's bridge lock")
+	}
+}
+
+// TestASecondCodexBridgeOfASessionEnds: one bridge reports a session's prompts. Another that is started says that
+// one runs, and ends as if all were well; where the lock can't be had at all, it says why and fails.
+func TestASecondCodexBridgeOfASessionEnds(t *testing.T) {
+	d := newCrewDaemon(t)
+	path := d.agentOfKind("mira", "agent-1", "store-1", crew.KindCodex)
+	c, err := readSessionContext(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(agentFolder(path))
+	t.Setenv("AUTODOC_CREW_CONTEXT", path)
+	dir := bridgeDir(path, agentFolder(path))
+	bridge := func() (int, string) {
+		var out, errOut bytes.Buffer
+		code := crewBridgeMain(context.Background(), []string{"--codex", "--foreground", "--since", "1"}, &out, &errOut)
+		return code, errOut.String()
+	}
+	unlock, err := lockBridge(dir, "codex", c.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, said := bridge(); code != 0 || !strings.Contains(said, "already running") {
+		t.Errorf("beside a bridge that runs: exit %d, stderr %q; want 0, saying so", code, said)
+	}
+	unlock()
+	lock, _ := bridgeFiles(dir, "codex", c.Session)
+	if err := errors.Join(os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if code, said := bridge(); code != 1 || !strings.Contains(said, "the bridge's lock") {
+		t.Errorf("with no lock to be had: exit %d, stderr %q; want 1, saying why", code, said)
 	}
 }
 
