@@ -35,13 +35,31 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"syscall"
 )
+
+// osDial is the OS's own dial (PlayNotAllowed).
+var osDial = dial
+
+// PlayNotAllowed has this process play one that may open no connection, until restore (tests only).
+func PlayNotAllowed() (restore func()) {
+	osDial = func(_ context.Context, addr string) (net.Conn, error) {
+		return nil, &net.OpError{Op: "dial", Net: Network, Err: &os.SyscallError{Syscall: "connect", Err: syscall.EPERM}}
+	}
+	return func() { osDial = dial }
+}
 
 // ErrOtherUser is a peer that runs as another user than this process.
 var ErrOtherUser = errors.New("ipc: the other end of the connection is another user's process")
 
 // ErrInUse is an address a live listener holds: another daemon's, or something else's.
 var ErrInUse = errors.New("ipc: the address is in use")
+
+// ErrNotAllowed is a process that may open no connection at all, so not to the daemon either: one in
+// a sandbox with no network, such as Codex runs an agent's commands in. Whether a daemon runs can't
+// be told from there, and starting one would not help.
+var ErrNotAllowed = errors.New("this process may not connect to AutoDoc's daemon: it runs in a sandbox that allows no connection, as some agents' commands do; run it outside of the sandbox")
 
 // Check refuses a connection whose peer runs as another user than this process. A connection that
 // is not between two processes of this machine (not ipc's) is not checked: its peer has no user.
@@ -75,9 +93,13 @@ func PeerPID(c net.Conn) (int, error) {
 }
 
 // Dial connects to the daemon's address, refusing (and closing) a connection whose listener runs as
-// another user.
+// another user. Where the OS lets this process connect to nothing (EPERM, which a socket's own
+// permissions never give: that is EACCES) the error is ErrNotAllowed.
 func Dial(ctx context.Context, addr string) (net.Conn, error) {
-	c, err := dial(ctx, addr)
+	c, err := osDial(ctx, addr)
+	if errors.Is(err, syscall.EPERM) {
+		return nil, fmt.Errorf("%w (%w)", ErrNotAllowed, err)
+	}
 	if err != nil {
 		return nil, err
 	}
