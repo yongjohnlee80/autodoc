@@ -724,9 +724,11 @@ text_input   = true      # the surface takes keys and IME text, and reports a ca
     presented.
 - **Input.** The pointer comes as `plugin.surface.pointer {kind, button, x, y, dx, dy, count,
   ctrl, alt, shift, super, t}`, in frame-local dp: move, press and release of left, middle and
-  right, scroll and leave. A scroll's `dx` and `dy` are its precise distance in dp, the part a
-  touchpad scrolls between wheel steps included. The Go SDK hands a busy handler consecutive
-  moves coalesced to the latest, and scrolls summed. Keys are `plugin.key`, as ever.
+  right, scroll and leave. In a terminal a place is the middle of the cell the pointer is in, as a
+  terminal tells no more than the cell; it was the cell's corner up to AutoDoc v0.3.24. A scroll's
+  `dx` and `dy` are its precise distance in dp, the part a touchpad scrolls between wheel steps
+  included. The Go SDK hands a busy handler consecutive moves coalesced to the latest, and scrolls
+  summed. Keys are `plugin.key`, as ever.
 - **IME.** The host keeps the composition: it draws the preedit at the caret the plugin reports
   (`host.surface.caret {x, y, w, h, baseline}`, or `{}` for none) and sends the committed text as
   `plugin.key`. With `text_input = false`, keys still come, but there is no caret and no IME text.
