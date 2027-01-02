@@ -119,14 +119,31 @@ type inEnglish struct{}
 func (inEnglish) Tr(id string) string               { return englishText(id) }
 func (inEnglish) Trf(id string, args ...any) string { return feature.Fill(englishText(id), args...) }
 
-// trOr is id's text in the language now, when the English catalog holds id as english: AutoDoc's own
-// text. Anything else is shown as written: a plugin's or a script's text, which no catalog holds, or
-// AutoDoc's text changed since its catalog was generated (keys_test.go holds them together).
+// trOr is id's text in the language now, when an English catalog holds id as english: AutoDoc's own
+// text, or that of the program with a product of its own (Product.Translations). Anything else is shown
+// as written: a plugin's or a script's text, which no catalog holds, or AutoDoc's text changed since its
+// catalog was generated (keys_test.go holds them together).
 func (h *Host) trOr(id, english string) string {
-	if t, ok := englishCatalog().Lookup(i18n.English, id); !ok || t != english {
-		return english
+	for _, c := range []*i18n.Set{englishCatalog(), h.productCatalog()} {
+		if t, ok := c.Lookup(i18n.English, id); ok && t == english {
+			return h.tr(id)
+		}
 	}
-	return h.tr(id)
+	return english
+}
+
+// productCatalog is the product's own texts, read once; empty with no product, and for a product whose
+// catalogs don't load: the program doesn't start then, and says why (TestAProgramsBrokenTextIsAnError).
+func (h *Host) productCatalog() *i18n.Set {
+	if h.productText == nil {
+		h.productText = &i18n.Set{}
+		if h.product != nil && h.product.Translations != nil {
+			if err := h.productText.LoadDir(h.product.Translations, ".", h.product.Name); err != nil {
+				h.productText = &i18n.Set{}
+			}
+		}
+	}
+	return h.productText
 }
 
 // menuLabelID is a menu row's catalog id: its words and, when it has one, its key, so "&Close" and
