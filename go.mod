@@ -6,9 +6,9 @@ require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/prometheus/common v0.67.2
-	github.com/yongjohnlee80/gio v0.1.8
+	github.com/yongjohnlee80/gio v0.1.9
 	github.com/yongjohnlee80/golib v0.8.73
-	github.com/yongjohnlee80/golib/gui v0.3.24
+	github.com/yongjohnlee80/golib/gui v0.3.25
 	github.com/yuin/gopher-lua v1.1.2
 	golang.org/x/image v0.45.0
 	golang.org/x/oauth2 v0.38.0
