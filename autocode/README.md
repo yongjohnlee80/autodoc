@@ -109,9 +109,12 @@ changes it later.
 - **Open a file:** click it in the tree on the left and press Enter. **Ctrl+S** saves it.
 - **Make a file:** **Ctrl+S** in a new page asks for its name, `hello.go` for example, and puts it in the
   project's folder.
-- **Open a terminal** with **Go › Terminal**. It starts in the project's folder.
-- **Go to another project** with **Project › Open…**: choose one you had open before, or type a folder.
-- **Choose the project's knowledge base** with **Project › KB…**. AutoCode remembers it for the project.
+- **Open a terminal** with **Terminal › Terminal**. It starts in the project's folder.
+- **Go to another project** with **File › Open project…**: choose one you had open before, type a folder, or look
+  for one with **Browse…**. Any folder is a project. One that doesn't exist yet is created, if you say so.
+- **Start a new project** with **File › New project…**: give it a name and a place. Tick the box to start a git
+  repository in it.
+- **Choose the project's knowledge base** with **Workspace › Choose KB…**. AutoCode remembers it for the project.
   If the list is empty, **Manage…** there makes one from a folder of notes; then choose it. **Ctrl+G**
   searches it by words, and by meaning too once you set up a model for that in the same dialog.
 - **Every key** is under **Help › Keys** (F1). With Vim's keys, Space shows a card of commands.
@@ -125,7 +128,7 @@ Each project has a **session**: its terminals and its open files. It doesn't end
 - **Coming back:** `autocode <folder>` opens that project as you left it. `autocode` alone asks which
   session to open when one is live.
 - **Changing project** leaves the first one's terminals running, and brings them back when you return.
-- **Go › Sessions…** lists them, with what happened in each; there you can rename one or end it.
+- **Terminal › Sessions…** lists them, with what happened in each; there you can rename one or end it.
 
 Without a window:
 

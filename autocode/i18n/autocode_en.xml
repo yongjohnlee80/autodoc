@@ -3,25 +3,81 @@
 <TS version="2.1" language="en">
 <context>
     <name>autocode</name>
-    <message id="autocode.menu.project">
-        <source>&amp;Project</source>
-        <translation>&amp;Project</translation>
+    <message id="autocode.menu.workspace">
+        <source>&amp;Workspace</source>
+        <translation>&amp;Workspace</translation>
     </message>
-    <message id="autocode.menu.open">
-        <source>&amp;Open…</source>
-        <translation>&amp;Open…</translation>
+    <message id="autocode.menu.new_project">
+        <source>New &amp;project…</source>
+        <translation>New &amp;project…</translation>
     </message>
-    <message id="autocode.menu.tree">
-        <source>&amp;Tree</source>
-        <translation>&amp;Tree</translation>
+    <message id="autocode.menu.open_project">
+        <source>Op&amp;en project…</source>
+        <translation>Op&amp;en project…</translation>
     </message>
     <message id="autocode.menu.kb">
-        <source>&amp;KB…</source>
-        <translation>&amp;KB…</translation>
+        <source>Choose &amp;KB…</source>
+        <translation>Choose &amp;KB…</translation>
+    </message>
+    <message id="autocode.menu.manage_kbs">
+        <source>M&amp;anage KBs…</source>
+        <translation>M&amp;anage KBs…</translation>
+    </message>
+    <message id="autocode.menu.notes">
+        <source>N&amp;otes tree</source>
+        <translation>N&amp;otes tree</translation>
+    </message>
+    <message id="autocode.menu.open_note">
+        <source>O&amp;pen note…</source>
+        <translation>O&amp;pen note…</translation>
+    </message>
+    <message id="autocode.menu.search_notes">
+        <source>Sea&amp;rch notes…  (Ctrl+G)</source>
+        <translation>Sea&amp;rch notes…  (Ctrl+G)</translation>
+    </message>
+    <message id="autocode.menu.todos">
+        <source>&amp;Todos…  (SPC x)</source>
+        <translation>&amp;Todos…  (SPC x)</translation>
+    </message>
+    <message id="autocode.menu.new_store">
+        <source>Ne&amp;w todo store…</source>
+        <translation>Ne&amp;w todo store…</translation>
+    </message>
+    <message id="autocode.menu.load_store">
+        <source>Loa&amp;d todo store…</source>
+        <translation>Loa&amp;d todo store…</translation>
+    </message>
+    <message id="autocode.menu.search_models">
+        <source>Search mod&amp;els…</source>
+        <translation>Search mod&amp;els…</translation>
+    </message>
+    <message id="autocode.menu.tree">
+        <source>&amp;Project tree</source>
+        <translation>&amp;Project tree</translation>
+    </message>
+    <message id="autocode.menu.zoom_in">
+        <source>&amp;Zoom in  (Ctrl+=)</source>
+        <translation>&amp;Zoom in  (Ctrl+=)</translation>
+    </message>
+    <message id="autocode.menu.zoom_out">
+        <source>Zoom &amp;out  (Ctrl+-)</source>
+        <translation>Zoom &amp;out  (Ctrl+-)</translation>
+    </message>
+    <message id="autocode.menu.actual_size">
+        <source>&amp;Actual size  (Ctrl+0)</source>
+        <translation>&amp;Actual size  (Ctrl+0)</translation>
+    </message>
+    <message id="autocode.menu.title_bar_own">
+        <source>&amp;2. AutoCode's own</source>
+        <translation>&amp;2. AutoCode's own</translation>
     </message>
     <message id="autocode.tree.heading">
         <source> project </source>
         <translation> project </translation>
+    </message>
+    <message id="autocode.tree.none">
+        <source>No project is open.</source>
+        <translation>No project is open.</translation>
     </message>
     <message id="autocode.start.title">
         <source>open a project</source>
@@ -46,6 +102,118 @@
     <message id="autocode.start.opening">
         <source>open %1</source>
         <translation>open %1</translation>
+    </message>
+    <message id="autocode.start.browse">
+        <source>&amp;Browse…</source>
+        <translation>&amp;Browse…</translation>
+    </message>
+    <message id="autocode.start.new">
+        <source>&amp;New project…</source>
+        <translation>&amp;New project…</translation>
+    </message>
+    <message id="autocode.start.folder">
+        <source>the project's folder</source>
+        <translation>the project's folder</translation>
+    </message>
+    <message id="autocode.start.not_found">
+        <source>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
+        <translation>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</translation>
+    </message>
+    <message id="autocode.start.empty">
+        <source>Type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
+        <translation>Type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</translation>
+    </message>
+    <message id="autocode.start.a_file">
+        <source>%1 is a file. A project is a folder.</source>
+        <translation>%1 is a file. A project is a folder.</translation>
+    </message>
+    <message id="autocode.start.make_title">
+        <source>create this folder?</source>
+        <translation>create this folder?</translation>
+    </message>
+    <message id="autocode.start.make_text">
+        <source>There is no folder %1. It is created empty, and opened as a project.</source>
+        <translation>There is no folder %1. It is created empty, and opened as a project.</translation>
+    </message>
+    <message id="autocode.start.make_yes">
+        <source>&amp;Yes, create it</source>
+        <translation>&amp;Yes, create it</translation>
+    </message>
+    <message id="autocode.start.make_failed">
+        <source>create %1</source>
+        <translation>create %1</translation>
+    </message>
+    <message id="autocode.new.title">
+        <source>a new project</source>
+        <translation>a new project</translation>
+    </message>
+    <message id="autocode.new.name">
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message id="autocode.new.place">
+        <source>In the folder</source>
+        <translation>In the folder</translation>
+    </message>
+    <message id="autocode.new.path">
+        <source>Creates %1</source>
+        <translation>Creates %1</translation>
+    </message>
+    <message id="autocode.new.git">
+        <source>Start a &amp;git repository in it</source>
+        <translation>Start a &amp;git repository in it</translation>
+    </message>
+    <message id="autocode.new.create">
+        <source>&amp;Create</source>
+        <translation>&amp;Create</translation>
+    </message>
+    <message id="autocode.new.cancel">
+        <source>C&amp;ancel</source>
+        <translation>C&amp;ancel</translation>
+    </message>
+    <message id="autocode.new.no_name">
+        <source>Give the project a name.</source>
+        <translation>Give the project a name.</translation>
+    </message>
+    <message id="autocode.new.bad_name">
+        <source>“%1” is no name of a folder: it has / or \ in it, or is a dot.</source>
+        <translation>“%1” is no name of a folder: it has / or \ in it, or is a dot.</translation>
+    </message>
+    <message id="autocode.new.bad_place">
+        <source>Give the whole path of the folder it goes in, such as ~/work.</source>
+        <translation>Give the whole path of the folder it goes in, such as ~/work.</translation>
+    </message>
+    <message id="autocode.new.there">
+        <source>%1 is there already, and not empty. “Open project” opens it as it is.</source>
+        <translation>%1 is there already, and not empty. “Open project” opens it as it is.</translation>
+    </message>
+    <message id="autocode.new.git_failed">
+        <source>start a git repository in %1</source>
+        <translation>start a git repository in %1</translation>
+    </message>
+    <message id="autodoc.notice.registrations.this_backend_reads_otherwise_than_this_build_it">
+        <source>this backend reads %1 otherwise than this build: it keeps its own; Help › Restart backend… restarts it as this build</source>
+        <translation>this backend reads %1 otherwise than this build: it keeps its own; Help › Restart backend… restarts it as this build</translation>
+    </message>
+    <message id="autodoc.notice.session.the_backend_is_autodoc_protocol_older_than_this">
+        <source>the backend is autodoc %1 (protocol %2), older than this TUI (%3): Help › Restart backend… starts the installed one</source>
+        <translation>the backend is autodoc %1 (protocol %2), older than this TUI (%3): Help › Restart backend… starts the installed one</translation>
+    </message>
+    <message id="autodoc.notice.workspace.cannot_be_served_its_root_is_gone_go_manage_work">
+        <source>%1 cannot be served: its root is gone (Workspace › Manage KBs…)</source>
+        <translation>%1 cannot be served: its root is gone (Workspace › Manage KBs…)</translation>
+    </message>
+    <message id="autodoc.notice.workspace.no_workspace_go_manage_workspaces_adds_one">
+        <source>no workspace: Workspace › Manage KBs… adds one</source>
+        <translation>no workspace: Workspace › Manage KBs… adds one</translation>
+    </message>
+    <message id="autodoc.text.settings.the_daemon_s_system_search_models">
+        <source>the daemon's (Workspace › Search models)</source>
+        <translation>the daemon's (Workspace › Search models)</translation>
+    </message>
+    <message id="autodoc.dialog.workspaceSettings.embedding_provider_added_in_system_search_models">
+        <source>embedding provider (added in Workspace › Search models)</source>
+        <translation>embedding provider (added in Workspace › Search models)</translation>
     </message>
 </context>
 </TS>

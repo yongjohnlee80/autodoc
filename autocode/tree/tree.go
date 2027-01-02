@@ -57,7 +57,9 @@ func New(c feature.Core, cur *project.Current) *Tree {
 
 func (*Tree) Name() string { return "project-tree" }
 
-func (t *Tree) State() map[string]any { return map[string]any{"App.projectTree": t.model} }
+func (t *Tree) State() map[string]any {
+	return map[string]any{"App.projectTree": t.model, "App.projectNone": t.cur.Root() == ""}
+}
 
 func (t *Tree) Commands() map[string]feature.Command {
 	return map[string]feature.Command{
@@ -76,12 +78,8 @@ func (*Tree) Panels() []feature.PanelSpec {
 
 func (t *Tree) toggle() { t.c.TogglePanel(panelID) }
 
-// Started shows the tree of the project the window starts on.
-func (t *Tree) Started() {
-	if t.cur.Root() != "" {
-		t.show()
-	}
-}
+// Started shows the tree of the project the window starts on, or that there is none.
+func (t *Tree) Started() { t.show() }
 
 // Stopped ends every watch: the program's end, and the project's.
 func (t *Tree) Stopped() {
@@ -97,6 +95,7 @@ func (t *Tree) Leaving(project.Project) error { return nil }
 // Moved is the tree of the project moved to, shown.
 func (t *Tree) Moved(_, _ project.Project) {
 	t.root()
+	t.c.Set("App.projectNone", t.cur.Root() == "")
 	t.show()
 }
 

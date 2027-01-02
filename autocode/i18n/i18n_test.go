@@ -45,6 +45,12 @@ func TestEveryLanguageHasEveryText(t *testing.T) {
 		}
 		var got []string
 		for _, m := range message.FindAllStringSubmatch(string(b), -1) {
+			if strings.HasPrefix(m[1], "autodoc.") { // said in AutoCode's words, in the place of AutoDoc's
+				if theirs := message.FindAllStringSubmatch(string(read(t, f)), -1); !slices.ContainsFunc(theirs, func(o []string) bool { return o[1] == m[1] && o[2] != m[2] }) {
+					t.Errorf("%s has %s, which AutoDoc hasn't, or says in the same words", name, m[1])
+				}
+				continue
+			}
 			if got = append(got, m[1]); !want[m[1]] {
 				t.Errorf("%s has %s, which nothing uses", name, m[1])
 			}
@@ -55,4 +61,13 @@ func TestEveryLanguageHasEveryText(t *testing.T) {
 			}
 		}
 	}
+}
+
+func read(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

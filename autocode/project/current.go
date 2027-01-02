@@ -54,7 +54,7 @@ func (c *Current) Root() string { return c.at.Root }
 // KB is the KB chosen for it, as this window holds it: tui.Product's KB.
 func (c *Current) KB() string { return c.at.KB }
 
-// Switch makes dir the window's project while it runs: Project › Open… and the start page. It returns
+// Switch makes dir the window's project while it runs: File › Open project… and the start page. It returns
 // at once: the disk is read and written off the loop, and done, on the loop, hears how it ended.
 //
 // All that can fail comes first: the folder and its record are read, every follower is asked, and

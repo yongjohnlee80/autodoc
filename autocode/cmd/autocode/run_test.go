@@ -242,6 +242,54 @@ func TestTheStartPage(t *testing.T) {
 	s.shows("typed/", "only.txt")
 }
 
+// TestTheWaysIntoAProject, on the screen: a folder that isn't there is made, asked first; the page closed, the place of
+// the tree says that there is no project, with the ways into one; and File › New project… makes one.
+func TestTheWaysIntoAProject(t *testing.T) {
+	home(t)
+	daemon(t)
+	in := t.TempDir()
+	s := onScreen(t, "")
+	s.shows("open a project", "Browse…")
+	s.types("nowhere")
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEnter})
+	s.shows("No project you opened before")
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
+	s.lacks("OPENED BEFORE")
+	s.firstRun()
+	s.shows("No project is open.", "New project…")
+	s.keys(tuicore.KeyEvent{Code: 'f', Mods: tuicore.ModAlt})
+	s.shows("Recent files")
+	s.types("p")
+	s.shows("a new project", "In the folder")
+	s.types("typed before")
+	s.shows("typed before")
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyEscape})
+	s.lacks("In the folder")
+	s.keys(tuicore.KeyEvent{Code: 'f', Mods: tuicore.ModAlt})
+	s.shows("Recent files")
+	s.types("p") // opened again, nothing of it is left
+	s.shows("In the folder")
+	s.lacks("typed before")
+	s.types("greeter")
+	s.keys(tuicore.KeyEvent{Code: tuicore.KeyTab}, tuicore.KeyEvent{Code: tuicore.KeyEnd}, tuicore.KeyEvent{Code: 'u', Mods: tuicore.ModCtrl})
+	s.types(in)
+	s.shows("Creates ")
+	write(t, filepath.Join(in, "greeter", "old.txt"))
+	tab, accept := tuicore.KeyEvent{Code: tuicore.KeyTab}, tuicore.KeyEvent{Code: tuicore.KeyEnter}
+	s.keys(tab, tab, tab, accept) // Browse…, the box for git, Create
+	s.shows("is there already", "a new project")
+	if err := os.RemoveAll(filepath.Join(in, "greeter")); err != nil {
+		t.Fatal(err)
+	}
+	s.keys(accept) // in the name
+	s.shows("greeter/")
+	s.lacks("a new project")
+	s.lacks("No project is open.")
+	if fi, err := os.Stat(filepath.Join(in, "greeter")); err != nil || !fi.IsDir() {
+		t.Errorf("the project's folder: %v", err)
+	}
+}
+
 // TestATerminalGoesOnWithoutTheWindow: a program in a terminal outlives the window, and the next one,
 // started again into the session, has it back, in the session's project whatever folder the arguments
 // name. When that folder is gone, the start page has it. The commands of a terminal find, name, tell and
