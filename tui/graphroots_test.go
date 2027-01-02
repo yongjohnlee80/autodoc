@@ -3,8 +3,10 @@ package tui
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/autodoc/tui/relations"
@@ -215,4 +217,63 @@ func TestAWorkspaceLeftAndEnteredAgainKeepsItsGroupsEditable(t *testing.T) {
 	r.waitWithin(t, "kb's groups again, open to an edit", daemonWait, g.listsGroup(r, 1, 0xedc948))
 	onLoop(r, func() bool { g.EditGroups().SetColour("#123456"); return true })
 	r.waitWithin(t, "the edit written", daemonWait, func() bool { return strings.Contains(graphFileOf(kb), `colour = "#123456"`) })
+}
+
+// TestFirstGroupsGoIntoTheFileThatWasRead: kb's first groups are asked for, and kb is removed and added
+// again at another root while its graph file is read. The groups made of the old root's folders go
+// into the old root's file, and the new root's stays as it is. The mutant, named here: the store looks
+// the file up by the workspace's name again as it saves.
+func TestFirstGroupsGoIntoTheFileThatWasRead(t *testing.T) {
+	old := groupsKB(t, "")
+	moved := groupsKB(t, graphGroup("mindmap", "path:notes/", "#4e79a7"))
+	d := startManaged(t, map[string]string{"kb": old})
+	r := runTUISized(t, NewSession(d.sock, nil), Options{}, 120, 36)
+	r.waitAttached(t, "kb")
+	r.waitListed(t, 2)
+	wasNew := graphFileOf(moved)
+	open, done := make(chan struct{}), make(chan struct{})
+	onLoop(r, func() bool {
+		store := relations.NewGraphStore(core{r.h}, gatedFiles{core{r.h}, open}, "") // read only once open closes
+		store.Groups("kb", relations.ViewMindmap, nil, relations.HexColour(0xffffff), func([]relations.Group) { close(done) })
+		return true
+	})
+	movedKB(t, r, moved, "")
+	close(open)
+	select {
+	case <-done:
+	case <-time.After(daemonWait):
+		t.Fatal("the first groups never came")
+	}
+	r.waitWithin(t, "the old root's file written", daemonWait, func() bool { return strings.Contains(graphFileOf(old), "path:notes/") })
+	if f := graphFileOf(moved); f != wasNew {
+		t.Errorf("the new root's graph file was written over:\n%s", f)
+	}
+}
+
+// TestAnEditWhileTheWorkspaceIsNotListedLeavesItsGroups: an edit while kb isn't among the workspaces
+// listed is not taken, and its groups stay in the settings, to be edited once it is listed again.
+func TestAnEditWhileTheWorkspaceIsNotListedLeavesItsGroups(t *testing.T) {
+	kb := groupsKB(t, graphGroup("globemap", "path:notes/", "#edc948"))
+	d := startManaged(t, map[string]string{"kb": kb})
+	r := runTUISized(t, NewSession(d.sock, nil), Options{}, 120, 36)
+	r.waitAttached(t, "kb")
+	r.waitListed(t, 2)
+	g := graphViewOf(t, r, "globemap", cellGraphView)
+	onLoop(r, func() bool { g.OpenSettings(); return true })
+	r.waitWithin(t, "kb's groups listed", daemonWait, g.listsGroup(r, 1, 0xedc948))
+	// in one turn of the loop: no listing comes in between
+	if !onLoop(r, func() bool {
+		list := slices.Clone(r.h.workspaces.All())
+		r.h.workspaces.Reset(nil)
+		g.EditGroups().SetColour("#123456")
+		r.h.workspaces.Reset(list)
+		e := g.Snapshot().Editor
+		return !e.Loading && len(e.Groups) == 1 && e.Groups[0].Colour == relations.HexColour(0xedc948)
+	}) {
+		t.Fatal("an edit while kb wasn't listed changed or cleared its groups")
+	}
+	onLoop(r, func() bool { g.EditGroups().SetColour("#654321"); return true })
+	r.waitWithin(t, "the edit written once it is listed", daemonWait, func() bool {
+		return strings.Contains(graphFileOf(kb), `colour = "#654321"`)
+	})
 }

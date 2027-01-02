@@ -51,10 +51,15 @@ func (e *GroupEditor) lists(at wsRoot) bool { return e.at == at && !e.loading }
 // moved reports whether the editor's workspace has another root than its groups were read at: it was
 // removed, and its name added again elsewhere. They are another graph file's then, and saved they
 // would take the place of those of the new root, so nothing is: the new root's are read and shown.
+// So is an edit while the workspace isn't listed, which has no file to go to then: the groups stay.
 func (e *GroupEditor) moved() bool {
 	now := wsRootNow(e.c, e.at.name)
 	if now == e.at {
 		return false
+	}
+	if now.root == "" {
+		e.show("")
+		return true
 	}
 	e.loadingFor(now)
 	if e.read != nil {

@@ -150,7 +150,7 @@ func (s *GraphStore) Groups(ws, view string, types []string, ground color.NRGBA,
 			done(nil) // no schema types and no folders: nothing to write
 			return
 		}
-		s.save(ws, view, list)
+		s.saveTo(g, view, list)
 		done(list)
 	})
 }
@@ -175,26 +175,30 @@ func (s *GraphStore) AddMissing(ws, view string, current []Group, types []string
 			pal = g.user.palette()
 		}
 		list := append(slices.Clone(current), initGroups(missing, pal, ground, s.rnd)...)
-		s.save(ws, view, list)
+		s.saveTo(g, view, list)
 		done(list)
 	})
 }
 
-// save writes list as view's groups in ws's file, the palette in with them when the file names
-// none, so the file says what a new group takes its colour from.
+// save writes list as view's groups in the file of ws as it is now.
 func (s *GraphStore) save(ws, view string, list []Group) {
-	s.with(ws, func(g *graphWS) {
-		g.conf.setGroups(view, list)
+	s.with(ws, func(g *graphWS) { s.saveTo(g, view, list) })
+}
+
+// saveTo writes list as view's groups in g's file, the palette in with them when the file names
+// none, so the file says what a new group takes its colour from. What is made of a file read goes
+// back into that one: by the time it is read, the workspace's name may be another root's.
+func (s *GraphStore) saveTo(g *graphWS, view string, list []Group) {
+	g.conf.setGroups(view, list)
+	if len(g.conf.Palette) == 0 {
+		g.conf.Palette = g.user.Palette
 		if len(g.conf.Palette) == 0 {
-			g.conf.Palette = g.user.Palette
-			if len(g.conf.Palette) == 0 {
-				for _, c := range groupPalette {
-					g.conf.Palette = append(g.conf.Palette, hexOf(c))
-				}
+			for _, c := range groupPalette {
+				g.conf.Palette = append(g.conf.Palette, hexOf(c))
 			}
 		}
-		s.write(g)
-	})
+	}
+	s.write(g)
 }
 
 // write puts g's groups in its file: after the write under way, when there is one, so each write
