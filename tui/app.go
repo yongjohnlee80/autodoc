@@ -46,6 +46,7 @@ import (
 	"github.com/yongjohnlee80/golib/highlight"
 	tuicore "github.com/yongjohnlee80/golib/tui"
 	tuidecl "github.com/yongjohnlee80/golib/tui/decl"
+	"github.com/yongjohnlee80/golib/tui/i18n"
 	widgetcore "github.com/yongjohnlee80/golib/tui/widget/core"
 	"github.com/yongjohnlee80/golib/tui/widget/editor"
 	"github.com/yongjohnlee80/golib/tui/widget/htmlview"
@@ -77,6 +78,7 @@ type Host struct {
 	asker    *feature.Asker     // the one yes-or-no question (feature/ask.go)
 	prefRows []feature.PrefSpec // every preference declared, the host's and the features' (feature/prefspec.go)
 	keys     feature.Keyset     // the keys and their cards, the host's and the features' (feature/keys.go)
+	noDaemon bool               // the features were told that no daemon answers (feature.Unconnected)
 	started  bool               // the first preferences were applied: the program has started (applyPrefs)
 	saidSeq  uint64             // each say's count: a late answer speaks only if nothing was said since its own words
 	editor   editorWidget       // main.qml's Editor, terminal or native (editor.go)
@@ -103,7 +105,8 @@ type Host struct {
 	reloadCards  func(src []byte, sources map[string]any) (decl.Result, error)
 	dev          string
 	theme        string
-	language     string // the UI's language, golib's tag (language.go); "" until the preferences apply
+	language     string    // the UI's language, golib's tag (language.go); "" until the preferences apply
+	productText  *i18n.Set // the product's own texts (productCatalog); nil until the first is asked for
 	themeCatalog *usertheme.Catalog
 
 	// the models the document binds

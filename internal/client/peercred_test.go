@@ -5,12 +5,44 @@ import (
 	"errors"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/yongjohnlee80/autodoc/internal/ipc"
 	"github.com/yongjohnlee80/autodoc/rpc"
 )
+
+// TestAProcessThatMayNotConnectIsToldSo: one in a sandbox with no network (played:
+// ipc.PlayNotAllowed) is told that at once, whichever way it finds its daemon. It starts none, as if
+// none ran, for it could reach that no better.
+func TestAProcessThatMayNotConnectIsToldSo(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	sock := ipc.ScratchAddr(shortDir(t), "s.sock")
+	daemonSaying(t, sock, "")
+	spawned := false
+	f := &finder{answers: []Found{found(sock, "run-a", testStore)}}
+	for what, s := range map[string]*Session{
+		"by its address": NewSession(sock, func() (string, error) { spawned = true; return "", nil }).As(rpc.CLIName),
+		"by a finder":    foundSession(t, f.find, 10*time.Second),
+	} {
+		restore := ipc.PlayNotAllowed()
+		began := time.Now()
+		err := s.Connect(ctx)
+		took := time.Since(began)
+		restore()
+		if !errors.Is(err, ipc.ErrNotAllowed) || !strings.Contains(err.Error(), "sandbox") || took > time.Second || spawned {
+			t.Errorf("%s: %v after %s, spawned %v; want to be told at once", what, err, took, spawned)
+		}
+		s.Close()
+	}
+	s := NewSession(sock, nil).As(rpc.CLIName)
+	if err := s.Connect(ctx); err != nil {
+		t.Errorf("outside of it: %v", err)
+	}
+	s.Close()
+}
 
 // TestASessionRefusesAnotherUsersDaemon: a session whose socket another user's process listens on
 // (played: ipc.PlayUser) is refused with ErrOtherUser, at once rather than after the probe

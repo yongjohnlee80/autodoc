@@ -47,6 +47,38 @@ func TestAProgramAddsToAutoDocsLayout(t *testing.T) {
 	}
 }
 
+// TestAProgramsKeysAreInTheUIsLanguage: a program's own key is on SPC's card in the language of the UI, by the
+// program's catalogs; one that they don't hold, or hold otherwise, as it is written.
+func TestAProgramsKeysAreInTheUIsLanguage(t *testing.T) {
+	p := standInProduct(t)
+	text := func(lang, known, other string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte(`<?xml version="1.0" encoding="utf-8"?>
+<TS version="2.1" language="` + lang + `"><context><name>standin</name>
+<message id="autodoc.key.open_a_thing"><source>open a thing</source><translation>` + known + `</translation></message>
+<message id="autodoc.key.another_thing"><source>another</source><translation>` + other + `</translation></message>
+</context></TS>`)}
+	}
+	p.Translations = fstest.MapFS{standInName + "_en.xml": text("en", "open a thing", "another"), standInName + "_ko_KR.xml": text("ko_KR", "무엇 열기", "다른 것")}
+	h := newHost(NewSession("unused", nil), productOptions(Options{}, p)) // no program yet
+	t.Cleanup(h.cancel)
+	if got := h.trOr("autodoc.key.open_a_thing", "open a thing"); got != "open a thing" {
+		t.Errorf("before the program there is, the key is %q", got)
+	}
+	r := runTUI(t, NewSession("unused", nil), productOptions(Options{}, p))
+	for lang, want := range map[string][3]string{"en": {"open a thing", "another thing", "recent files"}, "ko_KR": {"무엇 열기", "another thing", "최근 파일"}} {
+		onLoop(r, func() bool { r.h.setLanguage(lang); return true })
+		got := onLoop(r, func() (out [3]string) {
+			for i, does := range []string{"open a thing", "another thing", "recent files"} {
+				out[i] = r.h.keys.Text("autodoc.key.", does)
+			}
+			return out
+		})
+		if got != want {
+			t.Errorf("in %s the keys are %q, want %q", lang, got, want)
+		}
+	}
+}
+
 // TestMainQMLIsWhatAutoDocStartsWith: with no layout given the program starts on MainQML, a window in
 // its own theme; and what a caller does to the bytes is not done to AutoDoc's.
 func TestMainQMLIsWhatAutoDocStartsWith(t *testing.T) {

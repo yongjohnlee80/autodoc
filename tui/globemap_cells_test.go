@@ -130,8 +130,7 @@ func TestATerminalsGlobeMapSettingsEditItsGroups(t *testing.T) {
 	r.s.WaitFor(t, "the settings closed", func(s string) bool { return !strings.Contains(s, "GlobeMap settings") })
 
 	onLoop(r, func() bool { g.EditGroups().SetColour("#123456"); return true })
-	file := func() string { b, _ := os.ReadFile(relations.GraphFile(kb)); return string(b) }
-	r.s.WaitFor(t, "the edit written", func(string) bool { return strings.Contains(file(), `colour = "#123456"`) })
+	r.waitGraphFile(t, kb, `colour = "#123456"`, func() relations.EditorState { return g.Snapshot().Editor })
 	if c := onLoop(r, func() color.NRGBA { return g.Snapshot().Groups[0].Colour }); c != relations.HexColour(0x123456) {
 		t.Fatalf("the map's group colour %v; want the edit's", c)
 	}

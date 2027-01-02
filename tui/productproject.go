@@ -111,6 +111,18 @@ func (h *Host) inProject(abs string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// pathShown is abs, a path on this machine, as the user reads it: in the project's folder by its path there.
+func (h *Host) pathShown(abs string) string {
+	if !h.inProject(abs) {
+		return abs
+	}
+	rel, err := filepath.Rel(h.product.project(), abs)
+	if err != nil || rel == "." {
+		return abs
+	}
+	return rel
+}
+
 // folder is where a relative path, a new terminal and a file dialog start: the project's folder for
 // another program, "" with none open; the folder of the workspace in use for AutoDoc.
 func (h *Host) folder() string {
@@ -228,6 +240,17 @@ func (c core) ProjectSession(folder string, still func() bool, here func()) {
 		}
 		h.sessionList.leave(id, sessionFrom{}, folder, still)
 	})
+}
+
+// BeforeNewProject asks over unsaved changes before a new project is made, when its session will be another
+// one: no session is live in a folder that isn't there yet, so a window whose session has a project leaves it.
+func (c core) BeforeNewProject(then func()) {
+	h := c.h
+	if h.work == nil || h.sessionFolder() == "" {
+		then() // the window goes on, and its files with it
+		return
+	}
+	h.guardAll(h.askBefore("quit"), then)
 }
 
 // BeneathSession puts the question away while open runs: closed from under another dialog, it would take that

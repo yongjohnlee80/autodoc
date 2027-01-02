@@ -78,9 +78,10 @@ without asking.
   `config.toml`, so the folders that the user listed there are passed on with it.
 - **Only where Codex is in its mode `workspace-write`.** AutoDoc adds folders and never changes the mode,
   which is the user's. In `read-only` they count for nothing, and the agent can't write in its own folder
-  either. That is Codex's default where `config.toml` sets no `sandbox_mode`, as Codex doesn't trust the
-  agent's folder; that the user trusts the workspace doesn't change it (codex-cli 0.178.0, by a model's own
-  command). AutoDoc says it as such an agent starts; the user may still let it do one thing or another in
+  either. That is Codex's default where `config.toml` sets no `sandbox_mode`, as the user never told it
+  whether it may trust the agent's folder; that they trust the workspace doesn't change it. A folder that they
+  called `untrusted` is another case: Codex's default there is `workspace-write` (codex-cli 0.178.0, by a model's
+  own command). AutoDoc says it as such an agent starts; the user may still let it do one thing or another in
   Codex itself. It says nothing where something else may set the mode: an option of the agent's command, a
   profile or permissions in `config.toml`, a managed config, or a folder `/etc/codex`, which may hold a
   `config.toml`, a `managed_config.toml` and a `requirements.toml`. What an account's administrator requires

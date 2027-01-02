@@ -163,7 +163,7 @@ func TestATerminalsMindmapWritesItsFirstGroups(t *testing.T) {
 		onLoop(r, func() bool { core{r.h}.SetPref(relations.PrefMindDepth, "2"); return true })
 	})
 	file := func() string { b, _ := os.ReadFile(relations.GraphFile(kb)); return string(b) }
-	r.s.WaitFor(t, "the graph file written", func(string) bool { return strings.Contains(file(), `query = "path:notes/"`) })
+	r.waitGraphFile(t, kb, `query = "path:notes/"`, func() relations.EditorState { return m.Snapshot().Editor })
 	if f := file(); !strings.Contains(f, "[[mindmap.groups]]") || !strings.Contains(f, `shape = "hexagon"`) || strings.Contains(f, "[[globemap.groups]]") {
 		t.Fatalf("the graph file:\n%s", f)
 	}
@@ -172,6 +172,25 @@ func TestATerminalsMindmapWritesItsFirstGroups(t *testing.T) {
 	}
 	if d := onLoop(r, func() int { return m.Snapshot().Depth }); d != 2 {
 		t.Errorf("the map opened at depth %d; want its settings' 2", d)
+	}
+}
+
+// waitGraphFile waits for kb's graph file to hold text, which a view's groups write: through the daemon, a round
+// trip and the write, so on daemonWait, as waitSave's. It reads with a pause: on Windows a read holds the file open,
+// and the write's replace waits that out. When it gives up it says what the editor holds: with the edit, the write is
+// late or was refused; without it, the edit was never taken.
+func (r *running) waitGraphFile(t *testing.T, kb, text string, editor func() relations.EditorState) {
+	t.Helper()
+	path := relations.GraphFile(kb)
+	for deadline := time.Now().Add(daemonWait); ; time.Sleep(50 * time.Millisecond) {
+		b, err := os.ReadFile(path)
+		if strings.Contains(string(b), text) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never held %q within %s; the editor holds %+v; the file (%v):\n%s\nthe screen:\n%s",
+				path, text, daemonWait, onLoop(r, editor), err, b, r.s.String())
+		}
 	}
 }
 
@@ -222,9 +241,8 @@ func TestATerminalsMindmapSettingsEditItsGroups(t *testing.T) {
 		r.s.WaitFor(t, theme+": the settings closed", func(s string) bool { return !strings.Contains(s, "Mindmap settings") })
 	}
 	onLoop(r, func() bool { m.EditGroups().SetColour("#123456"); return true })
-	file := func() string { b, _ := os.ReadFile(relations.GraphFile(kb)); return string(b) }
-	r.s.WaitFor(t, "the edit written", func(string) bool { return strings.Contains(file(), `colour = "#123456"`) })
-	r.s.WaitFor(t, "the map drawn in the edit", func(string) bool {
+	r.waitGraphFile(t, kb, `colour = "#123456"`, func() relations.EditorState { return m.Snapshot().Editor })
+	r.waitWithin(t, "the map drawn in the edit", daemonWait, func() bool { // its build asks the daemon
 		return onLoop(r, func() bool {
 			for _, c := range m.Snapshot().Tints {
 				if c == relations.HexColour(0x123456) {
