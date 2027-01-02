@@ -49,7 +49,7 @@ func (h *Host) imageMode() (bool, string) {
 	if !h.prefs.images {
 		return false, h.tr("autodoc.text.preview.image_previews_are_off_view_image_previews")
 	}
-	switch h.graphics() {
+	switch h.scrolledGraphics() {
 	case tuicore.TriNo:
 		return false, h.tr("autodoc.text.preview.this_terminal_does_not_draw_images_no_kitty_grap")
 	case tuicore.TriUnknown:
@@ -71,8 +71,17 @@ func (h *Host) browserFound() bool {
 	return ok || h.rasterizeOverride != nil
 }
 
-// graphics is the terminal's kitty graphics answer; graphicsOverride replaces it in tests.
+// graphics is whether the terminal shows an image, in any way; graphicsOverride replaces it in tests.
 func (h *Host) graphics() tuicore.Tri {
+	if h.graphicsOverride != nil {
+		return h.graphicsOverride()
+	}
+	return h.p.App().Capabilities().DrawsImages()
+}
+
+// scrolledGraphics is graphics for an image shown in part, as a preview is: one is only ever placed over
+// its cells, which inside tmux isn't where they are.
+func (h *Host) scrolledGraphics() tuicore.Tri {
 	if h.graphicsOverride != nil {
 		return h.graphicsOverride()
 	}

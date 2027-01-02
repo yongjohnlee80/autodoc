@@ -124,8 +124,9 @@ func (h *Host) notStarted(id uint32) {
 }
 
 // agentEnded ends the calls that wait at the window for the agent known by token, whose program is over:
-// a card that asks the user for it can't say yes any more. A call may outlive its agent, as the process
-// that made it needn't end with the agent.
+// once the window has heard it, a card that asks the user for it can't say yes any more; a yes that is on
+// its way then still acts. A call may outlive its agent, as the process that made it needn't end with the
+// agent.
 func (h *Host) agentEnded(token string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

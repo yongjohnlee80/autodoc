@@ -246,8 +246,8 @@ func TestACardWithEveryKeyKeepsThePointerWhileAButtonIsDown(t *testing.T) {
 	r.keys(t, tuicore.MouseEvent{Kind: tuicore.MousePress, Button: tuicore.MouseLeft, X: at.X, Y: at.Y, Count: 1},
 		tuicore.MouseEvent{Kind: tuicore.MouseMotion, X: at.X - 3, Y: at.Y},
 		tuicore.MouseEvent{Kind: tuicore.MouseRelease, Button: tuicore.MouseLeft, X: at.X - 3, Y: at.Y})
-	got := waitSaidN(t, logs, "card", "p ", 3)
-	if want := []string{"p press left 0,0", "p move  -30,0", "p release left -30,0"}; !slices.Equal(got, want) {
+	got := waitSaidN(t, logs, "card", "p ", 3) // each at the middle of its cell, of 10 by 20
+	if want := []string{"p press left 5,10", "p move  -25,10", "p release left -25,10"}; !slices.Equal(got, want) {
 		t.Fatalf("the plugin was sent %q; want %q", got, want)
 	}
 	r.keys(t, tuicore.MouseEvent{Kind: tuicore.MouseMotion, X: at.X - 4, Y: at.Y}, down('z', 0))

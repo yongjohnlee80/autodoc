@@ -21,10 +21,15 @@ const surfaceMaxPixels = 4096
 
 // surfaceCellPixels is a cell's size in a surface's device pixels: the backend's, where it reads
 // them (a window's); else the scale a terminal's pictures are drawn at (widget.CellPixelsW and
-// CellPixelsH, as a diagram preview's), so a terminal's surface has a size and its pointer a place.
+// CellPixelsH, as a diagram preview's), so a terminal's surface has a size and its pointer a place. A
+// terminal that says the shape of its cells has a cell as high as that makes it: a picture drawn by its
+// cells keeps its proportions, and one of another shape would have a margin and the pointer be beside it.
 func surfaceCellPixels(ctx *tuicore.Context) tuicore.CellPixels {
 	if cp := ctx.CellPixels(); cp.W > 0 && cp.H > 0 {
 		return cp
+	}
+	if a := ctx.CellAspect(); a > 0 {
+		return tuicore.CellPixels{W: htmlview.CellPixelsW, H: htmlview.CellPixelsW * a}
 	}
 	return tuicore.CellPixels{W: htmlview.CellPixelsW, H: htmlview.CellPixelsH}
 }

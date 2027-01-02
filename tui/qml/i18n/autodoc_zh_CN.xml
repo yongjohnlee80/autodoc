@@ -3375,8 +3375,8 @@ WHAT A KEY NEEDS
   words, and the hits say "semantic off". The status line's mark names the model searching, and
   a change of model clears the search, its words and hits, to start afresh.
   File › Preview Mermaid diagram shows an image in the terminal only with all of: View › Image
-  previews on; a terminal that confirmed kitty graphics (inside tmux, set -g allow-passthrough
-  on); and a headless Chromium or Chrome. The image scrolls (arrows, j k h l, PgUp/PgDn, [ ],
+  previews on; a terminal that confirmed kitty graphics (inside tmux
+  none does); and a headless Chromium or Chrome. The image scrolls (arrows, j k h l, PgUp/PgDn, [ ],
   Home/End, the wheel) and Zoom in / Zoom out redraw it. Otherwise the diagram shows its source,
   and the preview says which was missing. View › Image previews off compares the two.
   File › Preview HTML opens a pane beside the editor: the note's page, live as you type,
@@ -3491,8 +3491,8 @@ WHAT A KEY NEEDS
   词语搜索，结果中会显示“semantic off”。状态栏的标记显示正在搜索的模型，
   更换模型会清除搜索(其词语和结果)，重新开始。
   “文件 › 预览 Mermaid 图表”只有同时满足以下条件时才在终端中显示图像：
-  “视图 › 图片预览”已开启；终端已确认支持 kitty 图形协议(在 tmux 中需 set -g
-  allow-passthrough on)；并有无头 Chromium 或 Chrome。图像可滚动(方向键、j k h l、
+  “视图 › 图片预览”已开启；终端已确认支持 kitty 图形协议(在 tmux 中
+  不会确认)；并有无头 Chromium 或 Chrome。图像可滚动(方向键、j k h l、
   PgUp/PgDn、[ ]、Home/End、滚轮)，放大 / 缩小会重新绘制。否则图表
   显示其源码，预览会说明缺少哪一项。关闭“视图 › 图片预览”可对比两者。
   “文件 › 预览 HTML”在编辑器旁打开一个窗格：笔记页面随输入实时更新并跟随光标，
@@ -7200,8 +7200,8 @@ Windows may sign in to that computer with your account to read it. Open it only 
         <translation>屏幕只给图像留出 %1×%2 个单元格，太小无法阅读</translation>
     </message>
     <message id="autodoc.text.preview.the_terminal_did_not_confirm_kitty_graphics_insi">
-        <source>the terminal did not confirm kitty graphics (inside tmux: set -g allow-passthrough on)</source>
-        <translation>终端未确认支持 kitty 图形协议(在 tmux 中：set -g allow-passthrough on)</translation>
+        <source>the terminal did not confirm kitty graphics (inside tmux none does)</source>
+        <translation>终端未确认支持 kitty 图形协议(在 tmux 中不会确认)</translation>
     </message>
     <message id="autodoc.text.preview.this_terminal_does_not_draw_images_no_kitty_grap">
         <source>this terminal does not draw images (no kitty graphics)</source>

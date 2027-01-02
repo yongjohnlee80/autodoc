@@ -235,9 +235,9 @@ func TestACallThatWaitsEndsWithItsWindow(t *testing.T) {
 	}
 }
 
-// TestACallThatWaitsEndsWithItsAgent: a call can outlive the agent that made it. From the moment the
-// agent's program is over the window may do nothing for it, and the caller hears why; another agent's call
-// waits on, one of the same name started since among them.
+// TestACallThatWaitsEndsWithItsAgent: a call can outlive the agent that made it. Once the agent's program
+// is over its caller hears why, and the window is told to do nothing more for it; another agent's call waits
+// on, one of the same name started since among them.
 func TestACallThatWaitsEndsWithItsAgent(t *testing.T) {
 	s := newEditorStage(t)
 	begun, over := make(chan string, 3), make(chan string, 3)

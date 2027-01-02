@@ -3382,8 +3382,8 @@ WHAT A KEY NEEDS
   words, and the hits say "semantic off". The status line's mark names the model searching, and
   a change of model clears the search, its words and hits, to start afresh.
   File › Preview Mermaid diagram shows an image in the terminal only with all of: View › Image
-  previews on; a terminal that confirmed kitty graphics (inside tmux, set -g allow-passthrough
-  on); and a headless Chromium or Chrome. The image scrolls (arrows, j k h l, PgUp/PgDn, [ ],
+  previews on; a terminal that confirmed kitty graphics (inside tmux
+  none does); and a headless Chromium or Chrome. The image scrolls (arrows, j k h l, PgUp/PgDn, [ ],
   Home/End, the wheel) and Zoom in / Zoom out redraw it. Otherwise the diagram shows its source,
   and the preview says which was missing. View › Image previews off compares the two.
   File › Preview HTML opens a pane beside the editor: the note's page, live as you type,
@@ -3506,8 +3506,8 @@ O QUE UMA TECLA PRECISA
   palavras, e os resultados dizem "semantic off". A marca da linha de status nomeia o modelo que busca, e
   uma troca de modelo limpa a busca, as palavras e os resultados, para recomeçar.
   Arquivo › Pré-visualizar diagrama Mermaid mostra uma imagem no terminal só com tudo isto: Ver ›
-  Pré-visualização de imagens ligada; um terminal que confirmou kitty graphics (dentro do tmux, set -g
-  allow-passthrough on); e um Chromium ou Chrome headless. A imagem rola (setas, j k h l,
+  Pré-visualização de imagens ligada; um terminal que confirmou kitty graphics (dentro do tmux,
+  nenhum); e um Chromium ou Chrome headless. A imagem rola (setas, j k h l,
   PgUp/PgDn, [ ], Home/End, a roda) e Ampliar / Reduzir a redesenham. Do contrário o diagrama
   mostra o código-fonte, e a pré-visualização diz o que faltou. Ver › Pré-visualização de imagens desligada compara os dois.
   Arquivo › Pré-visualizar HTML abre um painel ao lado do editor: a página da nota, ao vivo enquanto você digita,
@@ -7215,8 +7215,8 @@ Para lê-lo, o Windows pode entrar nesse computador com a sua conta. Abra soment
         <translation>a tela deixa à imagem %1×%2 células, pequena demais para ler</translation>
     </message>
     <message id="autodoc.text.preview.the_terminal_did_not_confirm_kitty_graphics_insi">
-        <source>the terminal did not confirm kitty graphics (inside tmux: set -g allow-passthrough on)</source>
-        <translation>o terminal não confirmou kitty graphics (dentro do tmux: set -g allow-passthrough on)</translation>
+        <source>the terminal did not confirm kitty graphics (inside tmux none does)</source>
+        <translation>o terminal não confirmou kitty graphics (dentro do tmux, nenhum confirma)</translation>
     </message>
     <message id="autodoc.text.preview.this_terminal_does_not_draw_images_no_kitty_grap">
         <source>this terminal does not draw images (no kitty graphics)</source>
