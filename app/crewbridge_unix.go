@@ -125,8 +125,9 @@ func bridgeUp(word byte) {
 		return
 	}
 	_ = os.Unsetenv(bridgeUpEnv)
-	// by its name, as a File made for it would close it in the end
-	if is, err := os.Stat("/dev/fd/" + strconv.Itoa(bridgeUpFD)); err != nil || is.Mode()&os.ModeNamedPipe == 0 {
+	// Looked at by its name, as a File made for it would close it in the end. Where there is no such name
+	// (a sandbox's /dev) the word is written all the same: on a descriptor that isn't open it only fails.
+	if is, err := os.Stat("/dev/fd/" + strconv.Itoa(bridgeUpFD)); err == nil && is.Mode()&os.ModeNamedPipe == 0 {
 		return
 	}
 	f := os.NewFile(bridgeUpFD, "up")
