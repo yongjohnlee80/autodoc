@@ -76,8 +76,16 @@ without asking.
 - **For that start alone:** on the command line of the agent's own app-server, or on Codex's where it has
   none. Nothing is written into `~/.codex`. A command line's list takes the place of the one in
   `config.toml`, so the folders that the user listed there are passed on with it.
-- **Nothing else opens:** no other workspace, not the home folder, no network. AutoDoc adds a folder and
-  never changes the sandbox's mode: under `read-only` the folder counts for nothing. The agent keeps the
+- **Only where Codex is in its mode `workspace-write`.** AutoDoc adds folders and never changes the mode,
+  which is the user's. In `read-only` they count for nothing, and the agent can't write in its own folder
+  either. That is Codex's default where `config.toml` sets no `sandbox_mode`, as Codex doesn't trust the
+  agent's folder; that the user trusts the workspace doesn't change it (codex-cli 0.178.0, by a model's own
+  command). AutoDoc says it as such an agent starts; the user may still let it do one thing or another in
+  Codex itself. It says nothing where something else may set the mode: an option of the agent's command, a
+  profile or permissions in `config.toml`, a managed config, or a folder `/etc/codex`, which may hold a
+  `config.toml`, a `managed_config.toml` and a `requirements.toml`. What an account's administrator requires
+  from afar is in no file, and isn't looked at.
+- **Nothing else opens:** no other workspace, not the home folder, no network. The agent keeps the
   workspace it was started for when the window goes to another.
 - **Each repository's `.git` is closed.** A hook written there would run outside the sandbox at the user's
   next commit. Codex closes the `.git` of each folder it is told of, and of no repository further down. So
