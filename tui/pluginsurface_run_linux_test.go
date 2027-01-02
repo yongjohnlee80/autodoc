@@ -55,7 +55,7 @@ func TestAProtocolTenCardRunsItsSurface(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	for string(r.s.Backend.Clipboard()) != "from the plugin" {
+	for string(r.s.Backend.Clipboard()) != fromThePlugin {
 		if time.Now().After(deadline) {
 			t.Fatalf("the clipboard holds %q", r.s.Backend.Clipboard())
 		}
