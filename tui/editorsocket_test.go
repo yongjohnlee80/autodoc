@@ -177,9 +177,9 @@ func TestAgentsReachThePageThroughTheEditorSocket(t *testing.T) {
 		re  *golibrpc.Error
 	}
 	ask := func(name, src string) chan answer {
-		ch := make(chan answer, 1)
+		ch, tok := make(chan answer, 1), token
 		go func() {
-			res, err := cli.Call(ctx, "editor.add_command", token, name, src)
+			res, err := cli.Call(ctx, "editor.add_command", tok, name, src)
 			var re *golibrpc.Error
 			errors.As(err, &re)
 			m, _ := res.(map[string]any)
@@ -232,6 +232,20 @@ func TestAgentsReachThePageThroughTheEditorSocket(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(luaDir, "deep.lua")); string(b) != "-- the user's" {
 		t.Fatalf("deep.lua replaced: %q", b)
+	}
+	// the agent is started again while its card is open: nothing is written for the one that has ended
+	ch = ask("late", `autodoc.notify("never")`)
+	r.s.WaitForText(t, "let the agent zen add the Lua command file late.lua?")
+	token = onLoop(r, func() string {
+		r.h.agents.AgentEnv(feature.Workspace{Name: "kb"}, t.TempDir(), agents.AgentProfile{Codename: "zen"})
+		return r.h.agents.EditorToken("zen")
+	})
+	onLoop(r, func() bool { r.h.asker.Accepted(); return true })
+	if a := <-ch; a.re == nil || a.re.Code != codeEditorNotAgent {
+		t.Fatalf("Yes for an agent that has ended: %v %v", a.res, a.re)
+	}
+	if _, err := os.Stat(filepath.Join(luaDir, "late.lua")); err == nil {
+		t.Fatal("a command was written for an agent that has ended")
 	}
 	// two cards for one name: the first is replaced (refused), the second's Yes writes
 	first := ask("twin", `autodoc.notify("one")`)

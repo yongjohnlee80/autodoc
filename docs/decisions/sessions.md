@@ -95,9 +95,9 @@ lives, and asks the window that is attached.
 
 - **The process knows an agent by its token,** which comes with the plan to start it, and is kept in
   memory alone. A window is told the agent's name and the call, never the token. An agent that has ended
-  is known no more, and each start has a token of its own, known from just before its program starts. A
-  Codex agent's token file is written only as its program is about to start: one that turns out to run
-  already reads the file as it is.
+  is known no more, its calls that wait are over, and a card that was open for one can't say yes. Each
+  start has a token of its own, known from just before its program starts. A Codex agent's token file is
+  written only as its program is about to start: one that turns out to run already reads the file as it is.
 - **It is known there alone.** The window's own socket, `<state>/editor/<pid>.sock`, refuses a token that
   the session's process was given, also once the agent has ended, or that process has. It is for the agents
   of a window without a session, and of a session whose process is older and serves no address.

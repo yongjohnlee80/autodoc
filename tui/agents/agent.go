@@ -109,7 +109,8 @@ type Agents struct {
 	claudeWarned  map[string]bool
 	EditorPath    func() string // the TUI's editor socket, "" without one (editorsocket.go)
 	// editorTokens are the agents' secrets on the editor socket, by codename: made at each start of an
-	// agent, and what the socket knows an agent by (editorsocket.go)
+	// agent, known no more once it has ended (retireEditorToken), and what the socket knows an agent by
+	// (editorsocket.go). The loop's alone.
 	editorTokens        map[string]string
 	editingAgent        string
 	editingAgentProfile *AgentProfile // exact record shown in the form; stale edits are refused
@@ -616,7 +617,7 @@ func (h *Agents) AgentEnv(ws feature.Workspace, dir string, p AgentProfile) []st
 	if h.EditorPath != nil {
 		if path := h.EditorPath(); path != "" {
 			token := h.newEditorToken(codename)
-			env = append(env, "AUTODOC_EDITOR="+path, "AUTODOC_AGENT="+codename, "AUTODOC_EDITOR_TOKEN="+token)
+			env = append(env, "AUTODOC_EDITOR="+path, "AUTODOC_AGENT="+codename, envEditorToken+token)
 			// Codex's tool shells drop every variable named *TOKEN* (its shell environment policy), so a
 			// Codex agent's token is a file of its own folder too, which a name Codex keeps points to. It is
 			// written once the start goes ahead (WriteEditorCredential)
@@ -627,6 +628,9 @@ func (h *Agents) AgentEnv(ws feature.Workspace, dir string, p AgentProfile) []st
 	}
 	return env
 }
+
+// envEditorToken is an environment's entry for an agent's editor token, up to its value.
+const envEditorToken = "AUTODOC_EDITOR_TOKEN="
 
 // EnvEditorCredentialFile names the file holding an agent's editor token (its AUTODOC_EDITOR_TOKEN),
 // for `autodoc --editor` where that variable doesn't reach: a Codex agent's tool shells, which drop
@@ -717,6 +721,27 @@ func (h *Agents) newEditorToken(codename string) string {
 	t := hex.EncodeToString(b)
 	h.editorTokens[codename] = t
 	return t
+}
+
+// retireEditorToken has the editor socket know instance's agent no more: its process has ended, or
+// never started. A token that a newer start of the codename made stays. On the loop.
+func (h *Agents) retireEditorToken(instance *AgentInstance) {
+	code := instance.profile.Codename
+	if t := procenv.Env(instance.env).Get(strings.TrimSuffix(envEditorToken, "=")); t != "" && h.editorTokens[code] == t {
+		delete(h.editorTokens, code)
+	}
+}
+
+// renewEditorToken is retireEditorToken for an agent that its tab may start again with the launch it
+// had (golib's retry, on Enter or i): that start has a token of its own, which no process holds until
+// then. The launch is the caller's to publish. On the loop.
+func (h *Agents) renewEditorToken(instance *AgentInstance) {
+	h.retireEditorToken(instance)
+	for i, kv := range instance.env { // a launch holds a copy (agentEnviron)
+		if strings.HasPrefix(kv, envEditorToken) {
+			instance.env[i] = envEditorToken + h.newEditorToken(instance.profile.Codename)
+		}
+	}
 }
 
 // agentOfToken is the codename whose editor token t is; "" for none.

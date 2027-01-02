@@ -135,10 +135,15 @@ In the code: `tui/editorsocket.go`, `tui/editorterminal.go`, `app/editor.go`, `t
 ## Editor tokens and their limit
 
 The socket knows an agent by a random token made for it each time AutoDoc starts it, never by a name it
-gives, so an agent can't use another agent's grants by naming it. The limit is stated: a process of
-the same user can read another process's environment and connect to the socket. The grants keep the
-user's agents to what each was allowed; they are no defense against the user's own hostile programs,
-which can edit the user's files anyway.
+gives, so an agent can't use another agent's grants by naming it. Once the agent has ended, or its start
+has failed, the token is known no more: what is left of it reaches nothing. Enter in the stopped tab of an
+agent without a crew session starts it again with a token of its own, made as the one before it ended.
+The token is looked at once more when you answer a card that runs or writes something for an agent, as a
+card can stay open longer than its agent runs.
+
+The limit is stated: a process of the same user can read another process's environment and connect to the
+socket. The grants keep the user's agents to what each was allowed; they are no defense against the user's
+own hostile programs, which can edit the user's files anyway.
 
 In the code: `tui/editorsocket.go`, `tui/agent.go`
 
