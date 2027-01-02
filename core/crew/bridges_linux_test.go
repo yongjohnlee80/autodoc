@@ -6,11 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -131,7 +133,8 @@ func cellProcess() {
 		if err != nil {
 			os.Exit(3)
 		}
-		_, _ = f.WriteString(strconv.Itoa(c.Process.Pid) + "\n")
+		// with how many of the chain are under it: that child may have written its own child's pid already
+		_, _ = fmt.Fprintf(f, "%d:%d\n", len(chain)-1, c.Process.Pid)
 		_ = f.Close()
 		go func() { _ = c.Wait() }() // reaped as it ends, so it never lingers as a zombie
 	}
@@ -220,12 +223,18 @@ func startCellReaped(t *testing.T, reap bool, env []string, argv []string, setsi
 				return p
 			}
 		} else if !handOff && len(lines) == len(chain) && cellArgvIs(p.pid, argv) {
+			chained := make([]int, len(chain)) // in the chain's order, whichever of them wrote first
 			for _, l := range lines {
-				n, _ := strconv.Atoi(l)
-				p.children = append(p.children, n)
+				under, pid, _ := strings.Cut(l, ":")
+				if left, err := strconv.Atoi(under); err == nil && left >= 0 && left < len(chain) {
+					chained[len(chain)-1-left], _ = strconv.Atoi(pid)
+				}
 			}
-			if len(chain) == 0 || cellArgvIs(p.children[len(chain)-1], chain[len(chain)-1]) {
-				return p
+			if !slices.Contains(chained, 0) { // 0 would be this test's own group to the kill at the end
+				p.children = chained
+				if len(chain) == 0 || cellArgvIs(chained[len(chain)-1], chain[len(chain)-1]) {
+					return p
+				}
 			}
 		}
 		if time.Now().After(deadline) {

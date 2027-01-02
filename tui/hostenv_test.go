@@ -74,7 +74,10 @@ func TestATestsEnvironmentReachesOnlyItsOwnProgram(t *testing.T) {
 		r.keys(t, decltest.Type(fmt.Sprintf("ishome %d %s\r", p.mark, hex.EncodeToString([]byte(p.home))))...)
 		r.s.WaitForText(t, fmt.Sprintf("home-%d", p.mark))
 		r.keys(t, decltest.Type(fmt.Sprintf("run %s %d\r", envCellProgram, p.mark))...)
-		r.s.WaitForText(t, fmt.Sprintf("ran-%s-%d", p.name, p.mark))
+		// a program started for the first time, as the shell was: on Windows its file, this test's whole
+		// binary, is scanned before it runs, seconds on an idle machine and more on a loaded one
+		ran := fmt.Sprintf("ran-%s-%d", p.name, p.mark)
+		r.waitWithin(t, ran, shellStartWait, func() bool { return strings.Contains(r.s.String(), ran) })
 	}
 	if after := os.Environ(); !slices.Equal(before, after) {
 		t.Errorf("the process's environment changed:\nbefore %q\nafter  %q", before, after)

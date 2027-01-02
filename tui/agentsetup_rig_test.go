@@ -68,7 +68,9 @@ func exeName(name string) string {
 	return name
 }
 
-// standIn copies this test binary into dir as the program name, and answers its path.
+// standIn copies this test binary into dir as the program name, and answers its path. Windows scans a program
+// before its first start, for as long as 18 s where other work runs beside it: it has started once here, so that
+// what a cell waits for is the program's answer and not the scan.
 func standIn(t *testing.T, dir, name string) string {
 	t.Helper()
 	exe, err := os.Executable()
@@ -78,6 +80,13 @@ func standIn(t *testing.T, dir, name string) string {
 	path := filepath.Join(dir, exeName(name))
 	if err := copyFile(exe, path); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		once := exec.Command(path)
+		once.Env = []string{argvPrinterEnv + "=1"} // it prints its arguments and ends
+		if out, err := once.CombinedOutput(); err != nil {
+			t.Fatalf("the stand-in %s doesn't start: %v\n%s", name, err, out)
+		}
 	}
 	return path
 }
