@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -369,6 +370,7 @@ func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
 		t.Errorf("the opener was given %q and %d more, want the address once, for the Yes", got, len(browsed))
 	}
 	long := "\n\n\nsome-app://start/" + strings.Repeat("x", 4000) + "/end"
+	r.s.Backend.InjectResize(80, 20) // the smallest there is
 	click(long, asks)
 	if text := askText(r); !strings.Contains(text, "some-app://start/xx") || !strings.Contains(text, "xx/end") || strings.Contains(text, long) {
 		t.Errorf("a long address is asked about with %d characters: %.60q…", len(text), text)
@@ -380,6 +382,16 @@ func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
 	gone(asks)
 	if got := <-browsed; got != long {
 		t.Errorf("the opener was given %d characters, want the whole address, %d", len(got), len(long))
+	}
+	odd := "ssh://mybox.example\u3164\u3164.other.invalid/" + strings.Repeat("h", 400)
+	click(odd, asks)
+	if text := askText(r); !strings.Contains(text, "ssh://mybox.example<U+3164><U+3164>.other.invalid/h") {
+		t.Errorf("a host with characters that show nothing is asked about as %q", text)
+	}
+	r.keys(t, key('o'))
+	gone(asks)
+	if got := <-browsed; got != odd {
+		t.Errorf("the opener was given %q, want the address as it was", got)
 	}
 	if runtime.GOOS != "windows" {
 		return
@@ -399,28 +411,43 @@ func TestALinkOfAnotherKindAsksFirst(t *testing.T) {
 }
 
 // TestAQuestionAboutALinkShowsWhereItGoes: the scheme and the host of an address are whole however long the rest
-// is, before them or after, as are a share's computer and its name; nothing in it breaks the line or turns it.
+// is, before them or after, and no character in the host can pass for another or for none; nothing in the
+// address breaks the line or turns it; an address without a host shows none.
 func TestAQuestionAboutALinkShowsWhereItGoes(t *testing.T) {
+	t.Parallel()
 	x := func(n int) string { return strings.Repeat("x", n) }
-	type cell struct{ link, want string }
-	cells := []cell{
+	for _, c := range []struct{ link, want string }{
 		{"some-app://do/this?with=that", "some-app://do/this?with=that"},
 		{"tel:123", "tel:123"},
-		{"ssh://trusted.example:" + x(130) + "@other.invalid/a", "ssh://trusted.example:xxx…" + x(20) + "@other.invalid/a"},
-		{"ssh://a@b@other.invalid", "ssh://a@b@other.invalid"},
-		{"app://host.example/" + x(4000) + "/end", "app://host.example/" + x(98) + "…" + x(96) + "/end"},
+		{"ssh://trusted.example:" + x(130) + "@other.invalid/a", "ssh://trusted.example@other.invalid/a"},
+		{"ssh://" + x(130) + "@other.invalid/a", "ssh://" + x(7) + "…" + x(8) + "@other.invalid/a"},
+		{"app://host.example/" + x(4000) + "/end", "app://host.example/" + x(139) + "…" + x(137) + "/end"},
 		{"app://" + x(253) + "?" + x(10), "app://" + x(253) + "?" + x(10)},
-		{"odd:" + x(4000), "odd:" + x(95) + "…" + x(100)},
-		{"\n\n app://host/a\nb\u2028c\u0085d\u202ee\x1b[2J", "app://host/a·b·c·d·e·[2J"},
-		{"odd:" + strings.Repeat("e\u0301", 300), "odd:" + strings.Repeat("e\u0301", 95) + "…" + strings.Repeat("e\u0301", 100)},
-	}
-	if runtime.GOOS == "windows" {
-		share := `\\` + x(200) + `.invalid\share`
-		cells = append(cells, cell{share + `\` + x(4000) + `\a.md`, share + `\` + x(98) + "…" + x(95) + `\a.md`}, cell{share + "\\a\nb.md", share + `\a·b.md`})
-	}
-	for _, c := range cells {
-		if got := askedAddress(c.link); got != c.want {
+		{"app://" + x(253) + "/" + x(99), "app://" + x(253) + "/" + x(19) + "…" + x(20)},
+		{"odd:" + x(4000), "odd:" + x(147) + "…" + x(148)},
+		{"app:do?next=ssh://good.example/", "app:do?next=ssh://good.example/"},
+		{"\n\n app://host/a\u2028c\u0085d\u202ee\u3164f\u0338g", "app://host/a·c·d·e·f·g"},
+		{"ssh://mybox.example\u3164\u2800.other.invalid", "ssh://mybox.example<U+3164><U+2800>.other.invalid"},
+		{"ssh://ex\u0430mple.invalid/\uD55C", "ssh://ex<U+0430>mple.invalid/\uD55C"},
+		{"odd:" + strings.Repeat("e\u0301", 400), "odd:" + strings.Repeat("e\u0301", 147) + "…" + strings.Repeat("e\u0301", 148)},
+	} {
+		u, err := url.Parse(strings.TrimSpace(c.link))
+		if err != nil {
+			t.Fatalf("%.60q: %v", c.link, err) // no question is asked about it
+		}
+		if got := askedLink(u, c.link); got != c.want {
 			t.Errorf("%.60q is asked about as\n%q, want\n%q", c.link, got, c.want)
+		}
+	}
+	if runtime.GOOS != "windows" { // no other system has such a name
+		return
+	}
+	for file, want := range map[string]string{
+		`\\` + x(200) + `.invalid\share\a.md`:     `\\` + x(200) + `.invalid\share\a.md`,
+		"\\\\b\u3164x\\\uD55C\u202e\\a\u2028b.md": `\\b<U+3164>x\` + "\uD55C·" + `\a·b.md`,
+	} {
+		if got := askedFile(file); got != want {
+			t.Errorf("%.60q is asked about as\n%q, want\n%q", file, got, want)
 		}
 	}
 }

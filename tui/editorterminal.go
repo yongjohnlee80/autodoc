@@ -155,7 +155,7 @@ func (h *Host) editorTerminalRun(ctx context.Context, caller editorCaller, a edi
 		}
 		h.asker.AskWhenFree(feature.Question{ // behind an open card, never in its place
 			Title: h.trf("autodoc.question.editorterminal.let_the_agent_run_this_in_the_terminal", agent),
-			Text:  h.trf("autodoc.question.editorterminal.it_runs_in_a_new_tab_in", line, cutMiddle(dir, maxCardFolderRunes)),
+			Text:  h.trf("autodoc.question.editorterminal.it_runs_in_a_new_tab_in", line, cutMiddle(plainLine(dir), maxCardFolderRunes)),
 			Yes:   h.tr("autodoc.question.editorterminal.run"), No: h.tr("autodoc.question.editorterminal.dont_run"),
 			Arm: h.seams.terminalCardArm,
 			OnTooSoon: func() {
