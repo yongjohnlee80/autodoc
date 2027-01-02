@@ -111,9 +111,13 @@
         <source>&amp;New project…</source>
         <translation>新建项目(&amp;N)…</translation>
     </message>
-    <message id="autocode.start.folder">
-        <source>the project's folder</source>
-        <translation>项目的文件夹</translation>
+    <message id="autocode.start.folder_how">
+        <source>Enter goes into a folder, Select takes the one you are in</source>
+        <translation>按 Enter 进入文件夹，“选择”选中当前所在的文件夹</translation>
+    </message>
+    <message id="autodoc.text.files.unsaved_quit">
+        <source>%1 has unsaved changes. Save them first?</source>
+        <translation>%1 有未保存的更改。先保存吗？</translation>
     </message>
     <message id="autocode.start.not_found">
         <source>No project you opened before has “%1” in its path. To open another, type a folder's whole path, such as ~/work/greeter, or choose “Browse”.</source>
