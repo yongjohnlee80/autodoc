@@ -313,6 +313,9 @@ func (h *Host) editorBuffers(agent string, _ editorArgs) (any, error) {
 		}
 		out = append(out, row)
 	}
+	if _, read := h.revisionOf[agent]; !read { // the page's is in the list; one that was read stays what it was
+		h.revisionOf[agent] = h.active.n
+	}
 	return out, nil
 }
 
@@ -411,7 +414,7 @@ func (h *Host) edit(agent string, a editorArgs, rev int, b *openBuffer, ed *edit
 			Message: fmt.Sprintf("the text is at revision %d, not %d: read it again", ed.Revision(), want)}
 	} else if read, ok := h.revisionOf[agent]; given && ok && read != b.n && (len(a) <= rev+1 || a[rev+1] == nil) {
 		return nil, &golibrpc.Error{Code: codeEditorStale,
-			Message: fmt.Sprintf("the page is buffer %d now, and the revision was read of buffer %d: give the buffer's number", b.n, read)}
+			Message: fmt.Sprintf("the page is buffer %d now, and the revision was read of buffer %d: read it again, or give the buffer's number after the revision", b.n, read)}
 	}
 	if ed.ReadOnly() {
 		return nil, &golibrpc.Error{Code: codeEditorReadOnly, Message: "the page is read-only"}

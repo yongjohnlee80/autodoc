@@ -360,6 +360,15 @@ func TestAnAgentActsOnABufferNotShown(t *testing.T) {
 		}
 	}
 	shownUntouched("edits with another buffer's revision")
+	// the list names the page's revision too: an agent that has read nothing is held to that page
+	onLoop(r, func() bool { delete(r.h.revisionOf, "zen"); r.h.showBuffer(c); return true })
+	call("editor.buffers")
+	onLoop(r, func() bool { r.h.showBuffer(b); return true })
+	call("editor.buffers") // and a second look changes nothing
+	if _, re := call("editor.insert", 1, 1, "x", same); re == nil || re.Code != codeEditorStale {
+		t.Fatalf("an insert with the revision of the list, the page another one by then: %v", re)
+	}
+	shownUntouched("an edit with the list's revision")
 
 	cText := func() string { return onLoop(r, func() string { return c.buf.Value() }) }
 	must("editor.insert", 1, 1, "Z", nil, cn) // a clean buffer: the edit alone makes it modified
