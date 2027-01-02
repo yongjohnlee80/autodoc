@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yongjohnlee80/autodoc/tui/agents"
 	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/autodoc/tui/todos"
 	"github.com/yongjohnlee80/golib/parse/qml"
@@ -178,14 +179,14 @@ func TestACardOpensFromAKey(t *testing.T) {
 	}
 }
 
-// A feature's key on SPC's card is under the group it names, the agents' under AGENTS after the
-// host's two; one naming a group the card lacks, or none, is under MORE, last in the last column,
+// A feature's key on SPC's card is under the group it names, in the features' order: one under AGENTS
+// is after the agents' own three; one naming a group the card lacks, or none, is under MORE, last in the last column,
 // and a card without groups lists its keys two a row, as ever.
 func TestAFeaturesKeyIsUnderItsGroupOrMore(t *testing.T) {
 	f := &keyedFake{fake: fake{name: "zz"},
 		cards: []feature.Card{{ID: "zzCard", View: "ZzCard", Title: "SPC Z", Back: feature.Leader, Help: "SPC Z — ZZ"}},
 		keys: []feature.Key{
-			{Card: feature.Leader, Seq: "a", Show: "a", Does: "agents…", Group: feature.GroupAgents, Opens: "zzCard"},
+			{Card: feature.Leader, Seq: "Shift+U", Show: "U", Does: "zz's card…", Group: feature.GroupAgents, Opens: "zzCard"},
 			{Card: feature.Leader, Seq: "Shift+Z", Show: "Z", Does: "zz's own", Group: "ZZ", Run: "App.x()"},
 			{Card: feature.Leader, Seq: "Shift+Y", Show: "Y", Does: "no group", Run: "App.y()"},
 			{Card: feature.Leader, Seq: "Shift+X", Show: "X", Group: "ZZ", Run: "App.z()"}, // listed nowhere: no Does
@@ -193,14 +194,16 @@ func TestAFeaturesKeyIsUnderItsGroupOrMore(t *testing.T) {
 			{Card: "zzCard", Seq: "f", Show: "f", Does: "forward", Run: "App.f()"},
 			{Card: "zzCard", Seq: "Shift+F", Show: "F", Does: "forward all", Group: feature.GroupAgents, Run: "App.g()"},
 		}}
-	k := feature.KeyCatalog([]feature.Feature{f})
+	k := feature.KeyCatalog([]feature.Feature{&agents.Agents{}, f})
 	if err := k.Check(feature.MainIDs, nil); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(k.CardState()[feature.TextSource(feature.Leader)].(string), "\n")
 	row, col := headingAt(t, lines, feature.GroupAgents)
-	if got := cellAt(lines, row+3, col); got != "a  agents…" {
-		t.Errorf("the agents' key is %q under AGENTS, after its two:\n%s", got, strings.Join(lines, "\n"))
+	for i, want := range []string{"g  AI agent", "G  agent profiles", "a  agents…", "U  zz's card…"} {
+		if got := cellAt(lines, row+1+i, col); got != want {
+			t.Errorf("row %d under AGENTS holds %q, want %q:\n%s", i, got, want, strings.Join(lines, "\n"))
+		}
 	}
 	last := feature.LeaderGroups[len(feature.LeaderGroups)-1]
 	lastRow, lastCol := headingAt(t, lines, last[len(last)-1])

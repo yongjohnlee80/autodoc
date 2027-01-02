@@ -519,6 +519,9 @@ func TestAProductsWindowIsItsOwn(t *testing.T) {
 	if onLoop(r, func() bool { return r.h.panelOpen["agent"] || r.h.mismatchOpen }) || r.source("App.agentShown") != "false" {
 		t.Error("App.toggleAgent() opened the agents' panel")
 	}
+	if card := r.source(feature.TextSource(feature.Leader)); strings.Contains(card, feature.GroupAgents) || !strings.Contains(card, "PANELS") {
+		t.Errorf("SPC's card offers agents, or nothing:\n%s", card)
+	}
 	h := r.h
 	if h.cfgDir != p.ConfigDir || h.graphUserFile != filepath.Join(p.ConfigDir, "graph.toml") || h.releaseVersion() != "" || h.canUpdate() {
 		t.Errorf("the protected folder %q, the graph file %q, the version to update %q", h.cfgDir, h.graphUserFile, h.releaseVersion())
@@ -537,6 +540,9 @@ func TestAProductsWindowIsItsOwn(t *testing.T) {
 		if !listed(own, id) {
 			t.Errorf("%s is not listed in AutoDoc's own window", id)
 		}
+	}
+	if card := own.source(feature.TextSource(feature.Leader)); !strings.Contains(card, feature.GroupAgents) {
+		t.Errorf("AutoDoc's own card has no agents:\n%s", card)
 	}
 	if got := own.source("App.aboutHeadline"); got != "AutoDoc v9" {
 		t.Errorf("AutoDoc's About is headed %q", got)
