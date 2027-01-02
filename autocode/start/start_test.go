@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yongjohnlee80/autodoc/autocode/project"
+	"github.com/yongjohnlee80/autodoc/tui/feature"
 	"github.com/yongjohnlee80/autodoc/tui/feature/featuretest"
 )
 
@@ -75,6 +76,78 @@ func TestThePage(t *testing.T) {
 	p.Started()
 	if len(c.Opened) != n {
 		t.Error("the page opened by itself with a project")
+	}
+}
+
+// TestThePageWithNoAutoDoc: where none answers the page opens by itself too, and not a second time when one does
+// later, whether it was closed meanwhile or not.
+func TestThePageWithNoAutoDoc(t *testing.T) {
+	c := featuretest.NewScripted("")
+	cur := project.In(t.TempDir()).Hold(project.Project{})
+	cur.Use(c)
+	p := New(c, project.In(t.TempDir()), cur, "")
+	var _ feature.Unconnected = p
+	p.Unconnected()
+	if len(c.Opened) != 1 || c.Opened[0] != "projectPick" {
+		t.Fatalf("with no AutoDoc it opened %q", c.Opened)
+	}
+	p.Started()
+	if len(c.Opened) != 1 {
+		t.Errorf("once AutoDoc answered it opened %q", c.Opened)
+	}
+}
+
+// unsaved is a window with unsaved text: it goes on to a new project when then is run, and not by itself.
+type unsaved struct {
+	*featuretest.ScriptedCore
+	then func()
+}
+
+func (u *unsaved) BeforeNewProject(then func()) { u.then = then }
+
+// TestNothingIsMadeBeforeTheAnswer: with unsaved text there is no folder until the user has answered, and a user who
+// stays has none. What stands against the folder is said without that question.
+func TestNothingIsMadeBeforeTheAnswer(t *testing.T) {
+	records, in := project.In(t.TempDir()), folder(t)
+	c := &unsaved{ScriptedCore: featuretest.NewScripted("")}
+	cur := records.Hold(project.Project{})
+	cur.Use(c)
+	p := New(c, records, cur, "")
+	dir := filepath.Join(in, "fresh")
+	there := func() bool { _, err := os.Stat(dir); return err == nil }
+
+	if err := os.MkdirAll(filepath.Join(in, "full", "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p.New()
+	p.placed(in)
+	p.named("full")
+	p.create()
+	if note, _ := c.Sets["App.projectNewNote"].(string); c.then != nil || !strings.Contains(note, "there") {
+		t.Errorf("a folder with something in it: asked about unsaved text %v, says %q", c.then != nil, note)
+	}
+
+	p.named("fresh")
+	p.create()
+	if c.then == nil || there() || cur.Root() != "" {
+		t.Fatalf("before the answer: asked %v, the folder is there %v, in %q", c.then != nil, there(), cur.Root())
+	}
+	stale := c.then // the user stays, and makes it again
+	p.create()
+	stale()
+	if there() {
+		t.Error("an answer to the question before made the folder")
+	}
+	c.then()
+	if !there() || cur.Root() != dir {
+		t.Errorf("after the answer: the folder is there %v, in %q (%q)", there(), cur.Root(), c.Failures)
+	}
+
+	c.then = nil
+	asked := filepath.Join(in, "typed")
+	p.make(asked, false, nil) // a path typed on the page, and its folder asked about
+	if _, err := os.Stat(asked); err == nil || c.then == nil {
+		t.Errorf("a typed path: asked %v, its folder %v", c.then != nil, err)
 	}
 }
 
