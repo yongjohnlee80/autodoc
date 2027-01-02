@@ -508,8 +508,9 @@ the card closes or hides.
   that, 20 where it doesn't say their shape (the scale a diagram preview is drawn at), scale 1, memory
   RGBA and BGRA frames. The picture has the shape of the card's cells because a terminal that draws it
   by them keeps its proportions: one of another shape would have a margin, and a click land beside
-  what it was meant for. The pointer arrives in the same pixels; IME composition does not apply. To
-  follow: a picture at the terminal's own resolution, which the same answer gives.
+  what it was meant for. The pointer arrives in the same pixels, at the middle of its cell, as a
+  terminal tells no more than the cell; IME composition does not apply. To follow: a picture at the
+  terminal's own resolution, which the same answer gives.
 
 In the code: `tui/pluginsurface_cells.go`, `tui/pluginview.go`
 

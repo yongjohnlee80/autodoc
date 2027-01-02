@@ -134,8 +134,8 @@ func TestASurfacesPictureHasTheCellsShape(t *testing.T) {
 	}
 	onLoop(r, func() bool {
 		p, ok := run.view.surfacePointer(tuicore.MouseEvent{Kind: tuicore.MousePress, Button: tuicore.MouseLeft, X: 3, Y: 4, Count: 1})
-		if !ok || p.X != 30 || p.Y != 100 {
-			t.Errorf("a press on cell 3, 4 is told at %v, %v (%v); want 30, 100", p.X, p.Y, ok)
+		if !ok || p.X != 35 || p.Y != 112.5 {
+			t.Errorf("a press on cell 3, 4 is told at %v, %v (%v); want its middle, 35, 112.5", p.X, p.Y, ok)
 		}
 		return ok
 	})
