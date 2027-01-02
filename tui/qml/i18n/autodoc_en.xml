@@ -7353,6 +7353,10 @@ Windows may sign in to that computer with your account to read it. Open it only 
         <source>a group's colour is #rrggbb</source>
         <translation>a group's colour is #rrggbb</translation>
     </message>
+    <message id="autodoc.text.groupeditor_gui.the_graph_file_can_t_be_read">
+        <source>%1's .autodoc/graph.toml can't be read, so its groups can't be changed here and nothing is written to it until it is mended: %2</source>
+        <translation>%1's .autodoc/graph.toml can't be read, so its groups can't be changed here and nothing is written to it until it is mended: %2</translation>
+    </message>
     <message id="autodoc.text.help.log">
         <source>(log: %1)</source>
         <translation>(log: %1)</translation>

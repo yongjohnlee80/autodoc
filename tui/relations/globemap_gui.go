@@ -462,6 +462,7 @@ type GlobeMap struct {
 	open      bool
 	filter    int        // globeFilters' index
 	cur       *globe     // the frame on screen: its picture was presented (hit testing, the names)
+	curAt     wsRoot     // cur's workspace as it was listed when its map was asked for
 	look      *globeLook // how it draws (globesettings_gui.go); nil until first used
 	groups    *relGroups // the workspace's groups (graphstore_gui.go); nil until read
 	store     *GraphStore
@@ -494,7 +495,7 @@ type globeDrag struct {
 
 func newGlobeMap(c feature.Core, present func() globePublisher, page int) *GlobeMap {
 	g := &GlobeMap{c: c, page: page, present: present, hover: -1}
-	g.editor = &GroupEditor{c: c, view: viewGlobeMap, name: "globe", changed: g.groupsEdited,
+	g.editor = &GroupEditor{c: c, view: viewGlobeMap, name: "globe", changed: g.groupsEdited, read: g.readGroups,
 		ground: func() color.NRGBA { return g.currentLook().pal.background }}
 	return g
 }
@@ -507,10 +508,10 @@ func (g *GlobeMap) readGroups(ws string, types []string) {
 	if g.store == nil {
 		return
 	}
-	since := g.editor.edits
+	at, since := wsRootNow(g.c, ws), g.editor.edits
 	g.store.Groups(ws, viewGlobeMap, types, g.currentLook().pal.background, func(list []Group) {
-		if ws == g.c.Workspace() && g.editor.edits == since {
-			g.editor.listed(ws, types, list)
+		if at == wsRootNow(g.c, g.c.Workspace()) && g.editor.edits == since {
+			g.editor.listed(at, types, list)
 			g.groupsEdited(list)
 		}
 	})
@@ -565,8 +566,8 @@ func (g *GlobeMap) Toggle() { g.c.TogglePanel(GlobeMapPanelID) }
 // Entered: another workspace's map, when it shows; its settings' groups are that workspace's, read
 // with its map, and nothing is edited meanwhile.
 func (g *GlobeMap) Entered(ws string) {
-	if ws != g.editor.ws {
-		g.editor.loadingFor(ws)
+	if at := wsRootNow(g.c, ws); at != g.editor.at {
+		g.editor.loadingFor(at)
 	}
 	if g.open {
 		g.Load()
@@ -638,7 +639,7 @@ func (g *GlobeMap) Load() {
 	if g.pres == nil {
 		g.pres = &globeStream{pub: g.present()}
 	}
-	pres, gen := g.pres, g.pres.begin()
+	pres, gen, root := g.pres, g.pres.begin(), wsRootNow(g.c, ws)
 	g.counts = [2]int{}
 	lctx, cancel := context.WithCancel(context.Background())
 	views := make(chan globeViewState, 1)
@@ -702,6 +703,7 @@ func (g *GlobeMap) Load() {
 			pres.presented(gen, shot) // at once, for input: not through the loop
 			g.c.Post(func() {
 				if tk.Current() && g.open && g.views == views {
+					g.curAt = root
 					g.install(shot.f, shot.zoom, shot.off)
 				}
 			})
@@ -898,7 +900,7 @@ func (g *GlobeMap) LanguageChanged() {
 	for _, src := range []string{"App.globeFilters", "App.globeDotSizes", "App.globeSpeeds"} {
 		g.c.Set(src, relationChoice(g.c, src))
 	}
-	if g.editor.ws != "" {
+	if g.editor.at.name != "" {
 		g.editor.show("")
 	}
 	g.title()

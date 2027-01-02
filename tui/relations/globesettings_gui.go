@@ -241,13 +241,13 @@ func (g *GlobeMap) filterChosen() {
 func (g *GlobeMap) OpenSettings() {
 	g.c.Set("App.globeSettingsError", "")
 	g.c.Open("globeMapSettings")
-	if ws := g.c.Workspace(); ws != "" && (g.editor.loading || g.editor.ws != ws) {
+	if at := wsRootNow(g.c, g.c.Workspace()); at.name != "" && !g.editor.lists(at) {
 		var types []string
-		if g.cur != nil && g.cur.ws == ws {
+		if g.cur != nil && g.curAt == at {
 			types = g.cur.m.Types
 		}
-		g.editor.loadingFor(ws)
-		g.readGroups(ws, types) // its groups, read now: the map may not have been opened since ws was entered
+		g.editor.loadingFor(at)
+		g.readGroups(at.name, types) // its groups, read now: the map may not have been opened since ws was entered
 	}
 }
 

@@ -55,6 +55,7 @@ func mindDepth(c feature.Core) int {
 // never changed once installed.
 type cellMind struct {
 	root feature.FileRef
+	at   wsRoot // root's workspace as it was listed when the map was asked for
 	m    relMap
 	grid *tuimermaid.Grid // laid out from mindmapModel(m, root, …): Boxes[i].ID names m's documents
 	// tints are the boxes' groups' colours, by Box.ID, as the graph file has them: a box in no group
@@ -81,15 +82,15 @@ type CellMindmap struct {
 	opens     func(ws, path string) // Enter's: the panel hidden, the document opened
 	store     *GraphStore           // the workspaces' graph files: the groups; nil for none
 	editor    *GroupEditor          // the settings' groups
-	groups    *relGroups            // groupsWS's groups: each document's outline and colour
-	groupsWS  string
+	groups    *relGroups            // groupsAt's groups: each document's outline and colour
+	groupsAt  wsRoot
 	ground    color.NRGBA // the page's background, as last painted: what new groups are legible on
 }
 
 func newCellMindmap(c feature.Core, store *GraphStore) *CellMindmap {
 	m := &CellMindmap{c: c, depth: 1, store: store, ground: themeGround(nil)}
 	m.editor = &GroupEditor{c: c, store: store, view: ViewMindmap, name: "mind", shapes: true,
-		changed: m.groupsEdited, ground: func() color.NRGBA { return m.ground }}
+		changed: m.groupsEdited, read: m.readGroups, ground: func() color.NRGBA { return m.ground }}
 	m.opens = func(ws, path string) {
 		m.c.HidePanel(MindmapPanelID) // hidden, not closed, as the window's: the dock shows it again
 		m.c.OpenRef(ws, path)
@@ -145,16 +146,17 @@ func (m *CellMindmap) Catalog() []feature.Entry {
 // workspace's are not yet (the page's neighbourhood names the schema's types).
 func (m *CellMindmap) OpenSettings() {
 	ws := m.c.Workspace()
+	at := wsRootNow(m.c, ws)
 	m.c.Open("mindmapSettings")
-	if ws == "" || (m.groupsWS == ws && m.editor.ws == ws && !m.editor.loading) {
+	if ws == "" || (m.groupsAt == at && m.editor.lists(at)) {
 		m.editor.show("") // its groups listed already: as they are
 		return
 	}
 	var types []string
-	if m.cur != nil && m.cur.root.WS == ws {
+	if m.cur != nil && m.cur.at == at {
 		types = m.cur.m.Types
 	}
-	m.editor.loadingFor(ws) // not the last workspace's groups while ws's are read
+	m.editor.loadingFor(at) // not the last workspace's groups while ws's are read
 	m.readGroups(ws, types)
 }
 
@@ -239,12 +241,13 @@ func (m *CellMindmap) readGroups(ws string, types []string) {
 	if m.store == nil {
 		return
 	}
+	at := wsRootNow(m.c, ws)
 	m.store.Groups(ws, ViewMindmap, types, m.ground, func(list []Group) {
-		if ws != m.c.Workspace() {
+		if at != wsRootNow(m.c, m.c.Workspace()) {
 			return
 		}
-		m.editor.listed(ws, types, list)
-		m.groupsWS = ws
+		m.editor.listed(at, types, list)
+		m.groupsAt = at
 		m.groupsEdited(list)
 	})
 }
@@ -261,8 +264,9 @@ func (m *CellMindmap) Load() {
 		return
 	}
 	depth := m.depth
+	at := wsRootNow(m.c, ref.WS)
 	var gs *relGroups
-	if m.groupsWS == ref.WS {
+	if m.groupsAt == at {
 		gs = m.groups
 	}
 	m.status, m.statusArg = "autodoc.text.mindmap_gui.reading", ref.Path
@@ -281,7 +285,7 @@ func (m *CellMindmap) Load() {
 		if err != nil {
 			return err
 		}
-		return &cellMind{root: ref, m: rm, grid: grid, tints: cellMindTints(rm, grid, gs), groups: gs}
+		return &cellMind{root: ref, at: at, m: rm, grid: grid, tints: cellMindTints(rm, grid, gs), groups: gs}
 	}, func(v any) {
 		if !tk.Current() || !m.open {
 			return
@@ -291,7 +295,7 @@ func (m *CellMindmap) Load() {
 		case *cellMind:
 			m.cur, m.selected, m.x0, m.y0 = v, 0, 0, 0 // Boxes[0] is the root: mindmapModel places it first
 			m.reveal()
-			if m.groupsWS != v.root.WS {
+			if m.groupsAt != v.at {
 				m.readGroups(v.root.WS, v.m.Types) // laid out again in them once read
 			}
 		case error:

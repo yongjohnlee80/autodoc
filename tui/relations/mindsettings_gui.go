@@ -40,10 +40,11 @@ func (m *Mindmap) readGroups(ws string, types []string) {
 	if m.store == nil {
 		return
 	}
+	at := wsRootNow(m.c, ws)
 	m.store.Groups(ws, ViewMindmap, types, m.palette().background, func(list []Group) {
-		if ws == m.c.Workspace() {
-			m.editor.listed(ws, types, list)
-			m.groupsWS = ws
+		if at == wsRootNow(m.c, m.c.Workspace()) {
+			m.editor.listed(at, types, list)
+			m.groupsAt = at
 			m.groupsEdited(list)
 		}
 	})
@@ -60,16 +61,17 @@ func (m *Mindmap) groupsEdited(list []Group) {
 // workspace's are not yet (the page's neighbourhood names the schema's types).
 func (m *Mindmap) OpenSettings() {
 	ws := m.c.Workspace()
+	at := wsRootNow(m.c, ws)
 	m.c.Open("mindmapSettings")
-	if ws == "" || (m.groupsWS == ws && m.editor.ws == ws && !m.editor.loading) {
+	if ws == "" || (m.groupsAt == at && m.editor.lists(at)) {
 		m.editor.show("") // its groups listed already: as they are
 		return
 	}
 	var types []string
-	if m.cur != nil && m.cur.root.WS == ws {
+	if m.cur != nil && m.cur.at == at {
 		types = m.cur.m.Types
 	}
-	m.editor.loadingFor(ws) // not the last workspace's groups while ws's are read
+	m.editor.loadingFor(at) // not the last workspace's groups while ws's are read
 	m.readGroups(ws, types)
 }
 
